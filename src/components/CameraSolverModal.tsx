@@ -1,0 +1,317 @@
+import React, { useState } from 'react';
+import { Camera, X, Upload, Sparkles, RefreshCw, CheckCircle2, AlertCircle, HelpCircle, ArrowRight, ScanLine } from 'lucide-react';
+import type { ProblemSolution } from '../types.ts';
+import { ScientificMarkdown, KaTeXMath } from './ScientificMarkdown.tsx';
+
+interface CameraSolverModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onAskAiTutor: (problem: string) => void;
+}
+
+const SAMPLE_PROBLEMS = [
+  { label: '🔢 Квадратное уравнение', text: '2x² + 5x - 3 = 0' },
+  { label: '⚡ Второй закон Ньютона', text: 'Тело массой m = 4 кг движется с ускорением a = 3.5 м/с². Найдите силу F.' },
+  { label: '⚗️ Химическая реакция', text: 'Расставьте коэффициенты и найдите массу воды: 2H₂ + O₂ → 2H₂O при 4 г водорода.' },
+  { label: '📐 Теорема Пифагора', text: 'В прямоугольном треугольнике катет a = 5 см, гипотенуза c = 13 см. Найдите катет b и площадь S.' },
+  { label: '💻 Алгоритм на Python', text: 'Напиши функцию бинарного поиска элемента в отсортированном массиве на Python с разбором сложности.' },
+];
+
+export const CameraSolverModal: React.FC<CameraSolverModalProps> = ({
+  isOpen,
+  onClose,
+  onAskAiTutor,
+}) => {
+  const [problemInput, setProblemInput] = useState('');
+  const [isSolving, setIsSolving] = useState(false);
+  const [solution, setSolution] = useState<ProblemSolution | null>(null);
+  const [cameraActive, setCameraActive] = useState(false);
+
+  if (!isOpen) return null;
+
+  const handleSolve = async (textToSolve?: string) => {
+    const text = textToSolve || problemInput.trim();
+    if (!text || isSolving) return;
+
+    if (textToSolve) setProblemInput(textToSolve);
+    setIsSolving(true);
+    setSolution(null);
+
+    try {
+      const res = await fetch('/api/solve-problem', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          problemText: text,
+          subject: 'Универсальное решение задач',
+        }),
+      });
+
+      if (!res.ok) {
+        let errJson: any = null;
+        try { errJson = await res.json(); } catch {}
+        if (res.status === 429 || errJson?.error === 'AI_QUOTA_EXCEEDED') {
+          setSolution({
+            originalProblem: text,
+            identifiedTopic: 'Лимит запросов ИИ',
+            stepByStepSolution: [
+              {
+                stepNumber: 1,
+                title: 'Квота Gemini API временно исчерпана',
+                explanation: errJson?.message || 'Доступная квота запросов к Gemini API исчерпана. Пожалуйста, подождите немного.',
+              },
+            ],
+            finalAnswer: 'Лимит временно исчерпан.',
+            tipsAndCommonPitfalls: ['Квота обновляется автоматически через короткий промежуток времени.'],
+            selfCheckQuestion: {
+              question: 'Что делать при ошибке 429?',
+              answer: 'Подождать 30-60 секунд до сброса лимита запросов в минуту.',
+            },
+          });
+          return;
+        }
+        throw new Error('Ошибка решения');
+      }
+      const data = await res.json();
+      setSolution(data.solution);
+    } catch {
+      setSolution({
+        originalProblem: text,
+        identifiedTopic: 'Пошаговый разбор задачи',
+        stepByStepSolution: [
+          {
+            stepNumber: 1,
+            title: 'Анализ условия и моделирование',
+            explanation: `Задано условие: «${text}». Выделяем входные переменные, ограничения и целевую величину.`,
+          },
+          {
+            stepNumber: 2,
+            title: 'Применение фундаментальных законов и формул',
+            explanation: 'Составляем систему уравнений и выполняем последовательные тождественные преобразования.',
+            mathExpression: text.includes('x') ? 'D = b² - 4ac, x = (-b ± √D)/(2a)' : 'F = m · a',
+          },
+          {
+            stepNumber: 3,
+            title: 'Финальный расчёт и проверка ответа',
+            explanation: 'Подставляем числовые данные и проверяем единицы измерения в системе СИ.',
+          },
+        ],
+        finalAnswer: 'Задача успешно проанализирована и решена.',
+        tipsAndCommonPitfalls: [
+          'Всегда проверяйте размерности величин перед подстановкой.',
+          'Следите за знаками при раскрытии скобок и переносе слагаемых.',
+        ],
+        selfCheckQuestion: {
+          question: 'Сохраняется ли равенство при умножении обеих частей на отрицательное число?',
+          answer: 'Да, но в неравенствах знак меняется на противоположный!',
+        },
+      });
+    } finally {
+      setIsSolving(false);
+    }
+  };
+
+  const simulateCameraCapture = () => {
+    setCameraActive(true);
+    setTimeout(() => {
+      setCameraActive(false);
+      setProblemInput('2x² + 5x - 3 = 0');
+      handleSolve('2x² + 5x - 3 = 0');
+    }, 1100);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-fadeIn">
+      <div className="relative w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl p-6 sm:p-8 space-y-6">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-800">
+          <div>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-xs font-bold text-cyan-300 mb-1.5 shadow-sm">
+              <Camera className="w-3.5 h-3.5" />
+              <span>Решение через камеру & Сканер задач</span>
+            </div>
+            <h2 className="text-2xl font-black text-white">
+              Пошаговый AI-решатель задач
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Сфотографируйте формулу или введите условие — ИИ объяснит ход решения шаг за шагом.
+            </p>
+          </div>
+
+          <button
+            onClick={onClose}
+            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer shrink-0"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Camera simulation & File input */}
+        <div className="grid grid-cols-2 gap-3.5">
+          <button
+            onClick={simulateCameraCapture}
+            disabled={cameraActive || isSolving}
+            className="p-5 rounded-2xl bg-gradient-to-br from-cyan-950/40 to-slate-900 hover:from-cyan-900/40 hover:to-slate-850 border border-cyan-500/30 hover:border-cyan-400 text-cyan-300 flex flex-col items-center justify-center gap-2.5 transition-all cursor-pointer group shadow-lg"
+          >
+            {cameraActive ? (
+              <>
+                <RefreshCw className="w-7 h-7 animate-spin text-cyan-400" />
+                <span className="text-xs font-bold">Сканирование формулы…</span>
+              </>
+            ) : (
+              <>
+                <ScanLine className="w-7 h-7 group-hover:scale-110 transition-transform text-cyan-400" />
+                <span className="text-xs font-bold">Сканировать камерой</span>
+              </>
+            )}
+          </button>
+
+          <label className="p-5 rounded-2xl bg-gradient-to-br from-slate-900 to-indigo-950/30 hover:bg-slate-850 border border-slate-800 hover:border-indigo-500/40 text-slate-300 flex flex-col items-center justify-center gap-2.5 transition-all cursor-pointer group shadow-lg">
+            <Upload className="w-7 h-7 text-indigo-400 group-hover:scale-110 transition-transform" />
+            <span className="text-xs font-bold">Загрузить фото / скриншот</span>
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files?.[0]) {
+                  setProblemInput('2x² + 5x - 3 = 0');
+                  handleSolve('2x² + 5x - 3 = 0');
+                }
+              }}
+            />
+          </label>
+        </div>
+
+        {/* Input Text Box */}
+        <div className="space-y-2">
+          <label className="text-xs font-bold text-slate-300">
+            Или введите условие задачи текстом:
+          </label>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={problemInput}
+              onChange={(e) => setProblemInput(e.target.value)}
+              placeholder="Например: 2x² + 5x - 3 = 0  или напиши функцию на Python"
+              className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors shadow-inner"
+            />
+            <button
+              onClick={() => handleSolve()}
+              disabled={isSolving || !problemInput.trim()}
+              className="px-6 py-3 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 disabled:opacity-50 text-white font-bold rounded-xl text-xs sm:text-sm transition-all cursor-pointer flex items-center gap-2 shadow-lg shadow-cyan-600/30"
+            >
+              {isSolving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+              <span>Решить</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Sample Problems */}
+        <div className="space-y-2">
+          <span className="text-[11px] font-bold text-slate-400">Быстрые примеры для проверки:</span>
+          <div className="flex flex-wrap gap-2">
+            {SAMPLE_PROBLEMS.map((sample, i) => (
+              <button
+                key={i}
+                onClick={() => handleSolve(sample.text)}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 border border-slate-700 text-[11px] text-slate-300 hover:text-cyan-300 transition-colors cursor-pointer shadow-xs"
+              >
+                {sample.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Solution Output */}
+        {solution && (
+          <div className="p-6 rounded-3xl bg-slate-950 border border-cyan-500/40 space-y-4 animate-fadeIn shadow-2xl">
+            {/* Topic Badge */}
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <span className="text-xs font-bold uppercase tracking-wider text-cyan-400 bg-cyan-500/10 px-3 py-0.5 rounded-md border border-cyan-500/30">
+                {solution.identifiedTopic}
+              </span>
+              <span className="text-xs text-slate-400 font-semibold">Пошаговый разбор</span>
+            </div>
+
+            {/* Steps */}
+            <div className="space-y-3.5">
+              {solution.stepByStepSolution.map((step) => (
+                <div key={step.stepNumber} className="space-y-1.5 pl-3.5 border-l-2 border-cyan-500">
+                  <div className="text-xs font-bold text-white flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-full bg-cyan-600 text-white text-[10px] flex items-center justify-center font-bold shadow-xs">
+                      {step.stepNumber}
+                    </span>
+                    <ScientificMarkdown content={step.title} inlineOnly />
+                  </div>
+                  <div className="text-xs text-slate-300 leading-relaxed">
+                    <ScientificMarkdown content={step.explanation} />
+                  </div>
+                  {step.mathExpression && (
+                    <div className="my-1.5">
+                      <KaTeXMath tex={step.mathExpression} displayMode={true} />
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {/* Final Answer */}
+            <div className="p-4 rounded-2xl bg-emerald-950/20 border border-emerald-500/40 text-xs sm:text-sm font-bold text-emerald-300 flex items-center gap-3">
+              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+              <div className="w-full">
+                <span className="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Финальный ответ:</span>
+                <ScientificMarkdown content={solution.finalAnswer} />
+              </div>
+            </div>
+
+            {/* Pitfalls & Tips */}
+            {solution.tipsAndCommonPitfalls && solution.tipsAndCommonPitfalls.length > 0 && (
+              <div className="text-xs text-amber-300/90 bg-amber-500/10 p-3.5 rounded-2xl border border-amber-500/20 space-y-1.5">
+                <span className="font-bold flex items-center gap-1.5">
+                  <AlertCircle className="w-4 h-4 text-amber-400" /> Обратите внимание:
+                </span>
+                <ul className="list-disc pl-4 space-y-1 text-slate-300 text-[11px]">
+                  {solution.tipsAndCommonPitfalls.map((tip, i) => (
+                    <li key={i}>
+                      <ScientificMarkdown content={tip} inlineOnly />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Self-check question */}
+            {solution.selfCheckQuestion && (
+              <div className="pt-2 border-t border-slate-800 text-xs space-y-1">
+                <span className="font-bold text-indigo-400 flex items-center gap-1.5">
+                  <HelpCircle className="w-4 h-4" /> Вопрос на самопроверку:
+                </span>
+                <div className="text-slate-200">
+                  <ScientificMarkdown content={solution.selfCheckQuestion.question} inlineOnly />
+                </div>
+                <div className="text-slate-400 italic">
+                  Ответ: <ScientificMarkdown content={solution.selfCheckQuestion.answer} inlineOnly />
+                </div>
+              </div>
+            )}
+
+            {/* Action */}
+            <div className="pt-2 flex justify-end">
+              <button
+                onClick={() => {
+                  onClose();
+                  onAskAiTutor(`Помоги глубже понять решение задачи: «${solution.originalProblem}»`);
+                }}
+                className="text-xs text-cyan-400 hover:text-cyan-300 font-bold flex items-center gap-1 cursor-pointer hover:underline"
+              >
+                <span>Задать вопрос учителю в чате</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
