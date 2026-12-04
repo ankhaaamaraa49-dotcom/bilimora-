@@ -169,6 +169,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
     try {
       const res = await fetch('/api/generate-quiz', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           subject: subject === 'Все предметы' ? 'Школьные науки и открытия' : subject,
@@ -227,6 +228,21 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
     }
   };
 
+  const handleSelectOption = (index: number) => {
+    if (isAnswered || isGeneratingQuiz) return;
+    setSelectedOption(index);
+    setIsAnswered(true);
+
+    if (index === currentQ.correctIndex) {
+      // Points calculation based on speed (500 to 1000 points)
+      const speedBonus = Math.round(500 + (timeLeft / 20) * 500);
+      setScore((s) => s + speedBonus);
+      setStreak((st) => st + 1);
+    } else {
+      setStreak(0);
+    }
+  };
+
   // Timer countdown
   useEffect(() => {
     if (!isOpen || quizFinished || isAnswered || isGeneratingQuiz) return;
@@ -245,21 +261,6 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
   }, [isOpen, quizFinished, isAnswered, timeLeft, isGeneratingQuiz]);
 
   if (!isOpen) return null;
-
-  const handleSelectOption = (index: number) => {
-    if (isAnswered || isGeneratingQuiz) return;
-    setSelectedOption(index);
-    setIsAnswered(true);
-
-    if (index === currentQ.correctIndex) {
-      // Points calculation based on speed (500 to 1000 points)
-      const speedBonus = Math.round(500 + (timeLeft / 20) * 500);
-      setScore((s) => s + speedBonus);
-      setStreak((st) => st + 1);
-    } else {
-      setStreak(0);
-    }
-  };
 
   const handleNext = () => {
     if (currentIndex < questions.length - 1) {

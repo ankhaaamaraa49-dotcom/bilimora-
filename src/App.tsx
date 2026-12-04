@@ -25,6 +25,8 @@ import { OwlQuizModal } from './components/OwlQuizModal.tsx';
 import { SchoolPresentationsModal } from './components/SchoolPresentationsModal.tsx';
 
 import type { BilimoraAgent, Discovery, Lesson, Subject, TeacherMode, UserAccount, UserPlan } from './types.ts';
+import { apiFetch, purgeLegacyAuthStorage } from './services/apiClient.ts';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 
 export default function App() {
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string | null>(null);
@@ -66,9 +68,48 @@ export default function App() {
     }
   });
 
-  const isAdmin =
-    currentUser?.role === 'admin' || currentUser?.email === 'ankhaaamaraa49@gmail.com';
-  const [userPlan, setUserPlan] = useState<UserPlan>(() => (isAdmin ? 'ultra' : 'free'));
+  const isAdmin = currentUser?.role === 'admin';
+  const [userPlan, setUserPlan] = useState<UserPlan>(() =>
+    currentUser?.role === 'admin' ? 'ultra' : 'free'
+  );
+
+  useEffect(() => {
+    purgeLegacyAuthStorage();
+    const controller = new AbortController();
+    apiFetch<{ authenticated: boolean; user: any; quota?: { userPlan?: UserPlan } }>(
+      '/api/auth/session',
+      { signal: controller.signal }
+    )
+      .then((res) => {
+        if (res.authenticated && res.user) {
+          const verifiedAccount: UserAccount = {
+            email: res.user.email,
+            name: res.user.name,
+            role: res.user.role === 'admin' ? 'admin' : 'user',
+            plan: res.user.role === 'admin' ? 'admin' : res.user.plan,
+          };
+          setCurrentUser(verifiedAccount);
+          setUserPlan(
+            verifiedAccount.role === 'admin'
+              ? 'ultra'
+              : res.quota?.userPlan || (res.user.plan as UserPlan) || 'free'
+          );
+          try {
+            localStorage.setItem('ai_current_user', JSON.stringify(verifiedAccount));
+          } catch {}
+        } else {
+          setCurrentUser(null);
+          setUserPlan('free');
+          try {
+            localStorage.removeItem('ai_current_user');
+          } catch {}
+        }
+      })
+      .catch(() => {
+        // Offline or cancelled during unmount
+      });
+    return () => controller.abort();
+  }, []);
 
   const [savedDiscoveryIds, setSavedDiscoveryIds] = useState<string[]>(() => {
     try {
@@ -151,21 +192,21 @@ export default function App() {
   }, []);
 
   const handleLogin = (account: UserAccount) => {
-    const adminCheck =
-      account.email === 'ankhaaamaraa49@gmail.com' || account.role === 'admin';
+    const adminCheck = account.role === 'admin';
     const updatedAccount: UserAccount = {
       ...account,
       role: adminCheck ? 'admin' : 'user',
       plan: adminCheck ? 'admin' : account.plan,
     };
     setCurrentUser(updatedAccount);
-    if (adminCheck) setUserPlan('ultra');
+    setUserPlan(adminCheck ? 'ultra' : account.plan === 'pro' ? 'pro' : 'free');
     try {
       localStorage.setItem('ai_current_user', JSON.stringify(updatedAccount));
     } catch {}
   };
 
   const handleLogout = () => {
+    apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     setCurrentUser(null);
     setUserPlan('free');
     try {
@@ -196,6 +237,7 @@ export default function App() {
       />
 
       <main className="flex-1">
+        <ErrorBoundary fallbackTitle="Ошибка отображения секции">
         <HeroSection
           onStartLearning={() => scrollToSection('categories')}
           onOpenAiTeacher={handleOpenAiTeacher}
@@ -259,21 +301,13 @@ export default function App() {
             scrollToSection('simulation-labs');
           }}
           onAddDecayTopic={(subject, topic) => {
-            const token = localStorage.getItem('ai_session_token') || '';
-            const email = currentUser?.email || localStorage.getItem('ai_user_email') || '';
-            fetch('/api/cognitive/decay/review', {
+            apiFetch('/api/cognitive/decay/review', {
               method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'x-auth-token': token,
-                'x-user-email': email,
-              },
-              body: JSON.stringify({
-                userId: email || undefined,
+              body: {
                 topicOrId: topic,
                 subject,
                 qualityScore: 70,
-              }),
+              },
             })
               .then(() => setCognitiveRefreshTrigger((n) => n + 1))
               .catch(() => {});
@@ -284,22 +318,14 @@ export default function App() {
           activeLabOverride={activeSimulationLab}
           onOpenAiTeacher={handleOpenAiTeacher}
           onRecordSelfAttempt={(subject, topic) => {
-            const token = localStorage.getItem('ai_session_token') || '';
-            const email = currentUser?.email || localStorage.getItem('ai_user_email') || '';
-            fetch('/api/cognitive/record-event', {
+            apiFetch('/api/cognitive/record-event', {
               method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'x-auth-token': token,
-                'x-user-email': email,
-              },
-              body: JSON.stringify({
-                userId: email || undefined,
+              body: {
                 eventType: 'self_attempt',
                 subject,
                 topic,
                 hasStudentAttempt: true,
-              }),
+              },
             })
               .then(() => setCognitiveRefreshTrigger((n) => n + 1))
               .catch(() => {});
@@ -322,6 +348,7 @@ export default function App() {
         />
 
         <FeaturesSection />
+        </ErrorBoundary>
       </main>
 
       <Footer onNavigate={scrollToSection} onOpenAbout={() => setIsAboutOpen(true)} />

@@ -1,12 +1,9 @@
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import { executeGeminiWithResilience } from './geminiResilience.ts';
-import { GoogleGenAI } from '@google/genai';
+import { getDataDir } from './config/env.ts';
+import { getSharedAIClient } from './services/aiClient.ts';
+import { readJsonStore, writeJsonStore } from './utils/atomicStore.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const PREDICTIVE_STORE_FILE = path.join(__dirname, '..', '.server_predictive_store.json');
+const PREDICTIVE_STORE_FILENAME = '.server_predictive_store.json';
 
 export interface PreGeneratedKnowledgeUnit {
   id: string;
@@ -238,6 +235,7 @@ export class PredictivePreGenerationEngine {
   private store: Map<string, PreGeneratedKnowledgeUnit> = new Map();
   private exactCache: Map<string, string> = new Map(); // normalized query -> unitId
   private isInitialized = false;
+  private initializedDataDir = '';
 
   constructor() {
     this.init();
@@ -248,7 +246,10 @@ export class PredictivePreGenerationEngine {
   }
 
   private init() {
-    if (this.isInitialized) return;
+    const currentDir = getDataDir();
+    if (this.isInitialized && this.initializedDataDir === currentDir) return;
+    this.store.clear();
+    this.exactCache.clear();
     this.loadFromDisk();
 
     // If store is empty, seed foundational curriculum units
@@ -258,6 +259,7 @@ export class PredictivePreGenerationEngine {
 
     this.rebuildExactCache();
     this.isInitialized = true;
+    this.initializedDataDir = currentDir;
     console.info(`[Predictive PreGen Engine] Initialized with ${this.store.size} knowledge units.`);
   }
 
@@ -295,39 +297,31 @@ export class PredictivePreGenerationEngine {
   }
 
   private loadFromDisk() {
-    try {
-      if (fs.existsSync(PREDICTIVE_STORE_FILE)) {
-        const raw = fs.readFileSync(PREDICTIVE_STORE_FILE, 'utf-8');
-        const data = JSON.parse(raw);
-        if (Array.isArray(data)) {
-          this.store.clear();
-          data.forEach((unit: PreGeneratedKnowledgeUnit) => {
-            // Recompute embedding if missing or corrupt
-            if (!unit.embeddingVector || unit.embeddingVector.length === 0) {
-              unit.embeddingVector = computeLocalSemanticEmbedding(
-                `${unit.canonicalQuestion} ${unit.topic} ${unit.questionVariations.join(' ')}`
-              );
-            }
-            const identitySeed = FOUNDATIONAL_CURRICULUM_SEEDS[3];
-            if (unit.id === 'pregen-fund-4' && identitySeed) {
-              unit.answerText = identitySeed.answerText;
-            }
-            this.store.set(unit.id, unit);
-          });
+    const data = readJsonStore<PreGeneratedKnowledgeUnit[]>(
+      PREDICTIVE_STORE_FILENAME,
+      [],
+      (raw) => (Array.isArray(raw) ? (raw as PreGeneratedKnowledgeUnit[]) : null)
+    );
+    if (data.length > 0) {
+      this.store.clear();
+      data.forEach((unit: PreGeneratedKnowledgeUnit) => {
+        if (!unit.embeddingVector || unit.embeddingVector.length === 0) {
+          unit.embeddingVector = computeLocalSemanticEmbedding(
+            `${unit.canonicalQuestion} ${unit.topic} ${unit.questionVariations.join(' ')}`
+          );
         }
-      }
-    } catch (e) {
-      console.warn('[Predictive PreGen Engine] Failed to load store from disk:', e);
+        const identitySeed = FOUNDATIONAL_CURRICULUM_SEEDS[3];
+        if (unit.id === 'pregen-fund-4' && identitySeed) {
+          unit.answerText = identitySeed.answerText;
+        }
+        this.store.set(unit.id, unit);
+      });
     }
   }
 
   private saveToDisk() {
-    try {
-      const arr = Array.from(this.store.values());
-      fs.writeFileSync(PREDICTIVE_STORE_FILE, JSON.stringify(arr, null, 2), 'utf-8');
-    } catch (e) {
-      console.warn('[Predictive PreGen Engine] Failed to save store to disk:', e);
-    }
+    const arr = Array.from(this.store.values());
+    writeJsonStore(PREDICTIVE_STORE_FILENAME, arr);
   }
 
   /**
@@ -402,12 +396,12 @@ export class PredictivePreGenerationEngine {
 
     // 3. Level 3: Real-Time LLM Fallback (Gemini API)
     const apiKey = process.env.GEMINI_API_KEY;
-    let answerText = '';
-    let tokensConsumed = 0;
+    let answerText: string;
+    let tokensConsumed: number;
 
     if (apiKey) {
       try {
-        const ai = new GoogleGenAI({ apiKey, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } });
+        const ai = getSharedAIClient();
         const prompt = `Ты — Архи, образовательный ИИ-наставник платформы Bilimora (основатель — Амаржаргал, разработчик — команда Bilimora, философия HUMAN FIRST. AI SECOND). Ответь живо, точно и по сути на вопрос: "${query}".
 Формулы оформляй в KaTeX ($...$ или $$...$$) там, где они уместны. Без шаблонных вступлений и канцелярита.`;
 

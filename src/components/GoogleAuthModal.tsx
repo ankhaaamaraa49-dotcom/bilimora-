@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   X, Sparkles, Shield, User, LogOut, Check, ArrowRight, Lock, 
   Mail, Send, RefreshCw, KeyRound, CheckCircle2, AlertCircle 
 } from 'lucide-react';
-import type { UserAccount, UserPlan } from '../types.ts';
+import type { UserAccount } from '../types.ts';
 import { googleSignIn, getAccessToken, logoutGoogle } from '../services/googleAuth.ts';
+import { apiFetch, purgeLegacyAuthStorage } from '../services/apiClient.ts';
 
 interface GoogleAuthModalProps {
   isOpen: boolean;
@@ -41,6 +42,25 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
   const [sendBody, setSendBody] = useState('');
   const [sendingEmail, setSendingEmail] = useState(false);
   const [sendSuccess, setSendSuccess] = useState('');
+  const [hasGoogleToken, setHasGoogleToken] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!isOpen || !currentUser) {
+      setHasGoogleToken(false);
+      return;
+    }
+    getAccessToken()
+      .then((tok) => {
+        if (active) setHasGoogleToken(Boolean(tok));
+      })
+      .catch(() => {
+        if (active) setHasGoogleToken(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, currentUser]);
 
   if (!isOpen) return null;
 
@@ -56,35 +76,22 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
 
       const googleUser = authResult.user;
       const accessToken = authResult.accessToken;
+      const idToken = authResult.idToken;
       const email = googleUser.email || '';
       const name = googleUser.displayName || email.split('@')[0] || 'Пользователь Google';
 
-      // Send to server to establish session & grant admin if user matches
-      const res = await fetch('/api/auth/login', {
+      const data = await apiFetch<{ user: any }>('/api/auth/login', {
         method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'x-google-token': accessToken,
-        },
-        body: JSON.stringify({
+        headers: accessToken ? { 'x-google-token': accessToken } : undefined,
+        body: {
           email,
           name,
           isGoogleAuth: true,
-        }),
+          idToken,
+        },
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Ошибка подтверждения аккаунта на сервере');
-      }
-
-      if (data.token) {
-        try {
-          localStorage.setItem('ai_session_token', data.token);
-          localStorage.setItem('ai_user_email', data.user.email);
-          localStorage.setItem('ai_google_token', accessToken);
-        } catch {}
-      }
+      purgeLegacyAuthStorage();
 
       const account: UserAccount = {
         email: data.user.email,
@@ -93,7 +100,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
         plan: data.user.role === 'admin' ? 'admin' : data.user.plan,
       };
 
-      onLogin(account, data.token);
+      onLogin(account);
       onClose();
     } catch (err: any) {
       console.error('Google Sign-in failed:', err);
@@ -117,23 +124,15 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
     setCodeMessage('');
 
     try {
-      const googleToken = (await getAccessToken()) || localStorage.getItem('ai_google_token') || '';
-      const res = await fetch('/api/auth/send-code', {
+      const googleToken = (await getAccessToken()) || '';
+      const data = await apiFetch<{ message?: string }>('/api/auth/send-code', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-google-token': googleToken,
-        },
-        body: JSON.stringify({
+        headers: googleToken ? { 'x-google-token': googleToken } : undefined,
+        body: {
           email,
           name: nameInput.trim() || undefined,
-        }),
+        },
       });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Ошибка отправки кода');
-      }
 
       setCodeSent(true);
       setCodeMessage(data.message || 'Проверочный 6-значный код отправлен вам на email!');
@@ -151,8 +150,8 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
     const email = emailInput.trim().toLowerCase();
     const code = codeInput.trim();
 
-    if (!code || code.length < 4) {
-      setError('Введите полученный проверочный код из письма');
+    if (!code || code.length < 6) {
+      setError('Введите 6-значный проверочный код из письма');
       return;
     }
 
@@ -160,31 +159,16 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
     setError('');
 
     try {
-      const googleToken = (await getAccessToken()) || localStorage.getItem('ai_google_token') || '';
-      const res = await fetch('/api/auth/verify-code', {
+      const data = await apiFetch<{ user: any }>('/api/auth/verify-code', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-google-token': googleToken,
-        },
-        body: JSON.stringify({
+        body: {
           email,
           code,
           name: nameInput.trim() || undefined,
-        }),
+        },
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Неверный код подтверждения');
-      }
-
-      if (data.token) {
-        try {
-          localStorage.setItem('ai_session_token', data.token);
-          localStorage.setItem('ai_user_email', data.user.email);
-        } catch {}
-      }
+      purgeLegacyAuthStorage();
 
       const account: UserAccount = {
         email: data.user.email,
@@ -193,7 +177,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
         plan: data.user.role === 'admin' ? 'admin' : data.user.plan,
       };
 
-      onLogin(account, data.token);
+      onLogin(account);
       onClose();
     } catch (err: any) {
       setError(err.message || 'Ошибка проверки кода');
@@ -212,8 +196,8 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
       setError('Введите корректный email');
       return;
     }
-    if (!password) {
-      setError('Введите пароль');
+    if (!password || password.length < 6) {
+      setError('Пароль должен содержать минимум 6 символов');
       return;
     }
 
@@ -221,31 +205,17 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
     setError('');
 
     try {
-      const googleToken = (await getAccessToken()) || localStorage.getItem('ai_google_token') || '';
-      const res = await fetch('/api/auth/login', {
+      const data = await apiFetch<{ user: any }>('/api/auth/login', {
         method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'x-google-token': googleToken,
-        },
-        body: JSON.stringify({
+        body: {
           email,
           password,
           name: nameInput.trim() || undefined,
-        }),
+          mode: authMode === 'register' ? 'register' : 'login',
+        },
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Ошибка входа в аккаунт');
-      }
-
-      if (data.token) {
-        try {
-          localStorage.setItem('ai_session_token', data.token);
-          localStorage.setItem('ai_user_email', data.user.email);
-        } catch {}
-      }
+      purgeLegacyAuthStorage();
 
       const account: UserAccount = {
         email: data.user.email,
@@ -254,7 +224,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
         plan: data.user.role === 'admin' ? 'admin' : data.user.plan,
       };
 
-      onLogin(account, data.token);
+      onLogin(account);
       onClose();
     } catch (err: any) {
       setError(err.message || 'Ошибка подключения к серверу');
@@ -268,19 +238,15 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
     setLoadingGmail(true);
     setGmailError('');
     try {
-      const token = (await getAccessToken()) || localStorage.getItem('ai_google_token') || '';
+      const token = (await getAccessToken()) || '';
       if (!token) {
         throw new Error('Для чтения Gmail войдите через Google аккаунт');
       }
-      const res = await fetch('/api/gmail/messages', {
+      const data = await apiFetch<{ messages?: any[] }>('/api/gmail/messages', {
         headers: {
-          'Authorization': `Bearer ${token}`,
+          'x-google-token': token,
         },
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Не удалось загрузить сообщения Gmail');
-      }
       setGmailMessages(data.messages || []);
     } catch (err: any) {
       setGmailError(err.message || 'Ошибка подключения к Gmail API');
@@ -297,26 +263,21 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
     setSendSuccess('');
     setGmailError('');
     try {
-      const token = (await getAccessToken()) || localStorage.getItem('ai_google_token') || '';
+      const token = (await getAccessToken()) || '';
       if (!token) {
         throw new Error('Для отправки почты подключите аккаунт Google');
       }
-      const res = await fetch('/api/gmail/send', {
+      await apiFetch('/api/gmail/send', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
+          'x-google-token': token,
         },
-        body: JSON.stringify({
+        body: {
           to: sendTo,
           subject: sendSubject,
           body: sendBody,
-        }),
+        },
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Ошибка отправки email');
-      }
       setSendSuccess('Письмо успешно отправлено через Gmail!');
       setSendTo('');
       setSendSubject('');
@@ -332,9 +293,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
     try {
       await logoutGoogle();
     } catch {}
-    localStorage.removeItem('ai_session_token');
-    localStorage.removeItem('ai_google_token');
-    localStorage.removeItem('ai_user_email');
+    purgeLegacyAuthStorage();
     onLogout();
     onClose();
   };
@@ -431,9 +390,15 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
 
                   <div className="flex items-center justify-between text-xs pt-1">
                     <span className="text-zinc-400">Google Workspace (Gmail):</span>
-                    <span className="text-emerald-400 font-semibold flex items-center gap-1">
-                      <Check className="w-3.5 h-3.5" /> Авторизовано
-                    </span>
+                    {hasGoogleToken ? (
+                      <span className="text-emerald-400 font-semibold flex items-center gap-1">
+                        <Check className="w-3.5 h-3.5" /> Подключено
+                      </span>
+                    ) : (
+                      <span className="text-zinc-400 font-medium">
+                        Не подключено
+                      </span>
+                    )}
                   </div>
                 </div>
 

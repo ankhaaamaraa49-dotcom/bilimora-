@@ -321,19 +321,15 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
         parts: m.text,
       }));
 
-      const token = localStorage.getItem('ai_session_token') || '';
-      const email = localStorage.getItem('ai_user_email') || '';
-
       const controller = new AbortController();
       const abortTimer = setTimeout(() => controller.abort(), 100000);
 
       const res = await fetch('/api/chat', {
         method: 'POST',
+        credentials: 'include',
         signal: controller.signal,
         headers: {
           'Content-Type': 'application/json',
-          'x-auth-token': token,
-          'x-user-email': email,
         },
         body: JSON.stringify({
           message: text,

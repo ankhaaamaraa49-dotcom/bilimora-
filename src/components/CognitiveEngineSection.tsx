@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { apiFetch } from '../services/apiClient.ts';
 import {
   RefreshCw,
   ArrowRight,
@@ -68,6 +69,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
   const [profile, setProfile] = useState<UserCognitiveProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   // Cognitive Mirror form
   const [mirrorSubject, setMirrorSubject] = useState('Физика / Математика');
@@ -113,43 +115,37 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
 
   // Cognitive Map radar focused skill
   const [focusedSkillId, setFocusedSkillId] = useState<string | null>(null);
+  const mirrorHydratedRef = useRef(false);
 
-  const getUserHeaders = useCallback(() => {
-    const token = localStorage.getItem('ai_session_token') || '';
-    const email = currentUser?.email || localStorage.getItem('ai_user_email') || '';
-    return { token, email };
-  }, [currentUser]);
-
-  const fetchProfile = useCallback(async () => {
+  const fetchProfile = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const { token, email } = getUserHeaders();
-      const qs = email ? `?userId=${encodeURIComponent(email)}` : '';
-      const res = await fetch(`/api/cognitive/profile${qs}`, {
-        headers: {
-          'x-auth-token': token,
-          'x-user-email': email,
-        },
+      const data = await apiFetch<{ profile?: UserCognitiveProfile }>('/api/cognitive/profile', {
+        signal,
       });
-      if (!res.ok) throw new Error('Не удалось загрузить когнитивный профиль');
-      const data = await res.json();
       if (data.profile) {
         setProfile(data.profile);
+        setNowMs(Date.now());
         setPersonalForm(data.profile.personalProfile);
-        if (!latestMirror && data.profile.mirrorHistory?.length > 0) {
+        if (!mirrorHydratedRef.current && data.profile.mirrorHistory?.length > 0) {
+          mirrorHydratedRef.current = true;
           setLatestMirror(data.profile.mirrorHistory[0]);
         }
       }
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Ошибка загрузки когнитивных данных');
+      if (err?.code !== 'TIMEOUT' && err?.name !== 'AbortError') {
+        setErrorMsg(err?.message || 'Ошибка загрузки когнитивных данных');
+      }
     } finally {
       setLoading(false);
     }
-  }, [getUserHeaders, latestMirror]);
+  }, [currentUser?.email]);
 
   useEffect(() => {
-    fetchProfile();
+    const controller = new AbortController();
+    fetchProfile(controller.signal);
+    return () => controller.abort();
   }, [fetchProfile, refreshTrigger]);
 
   useEffect(() => {
@@ -166,27 +162,22 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
     setMirrorLoading(true);
     setErrorMsg(null);
     try {
-      const { token, email } = getUserHeaders();
-      const res = await fetch('/api/cognitive/mirror', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-auth-token': token,
-          'x-user-email': email,
-        },
-        body: JSON.stringify({
-          userId: email || undefined,
-          subject: mirrorSubject,
-          problemText: mirrorProblem.trim(),
-          studentSolution: mirrorAttempt.trim(),
-          usedAiHelp: mirrorUsedAi,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.message || data?.error || 'Ошибка анализа Cognitive Mirror');
+      const data = await apiFetch<{ report?: CognitiveMirrorReport; profile?: UserCognitiveProfile }>(
+        '/api/cognitive/mirror',
+        {
+          method: 'POST',
+          body: {
+            subject: mirrorSubject,
+            problemText: mirrorProblem.trim(),
+            studentSolution: mirrorAttempt.trim(),
+            usedAiHelp: mirrorUsedAi,
+          },
+        }
+      );
+      if (data.report) {
+        mirrorHydratedRef.current = true;
+        setLatestMirror(data.report);
       }
-      if (data.report) setLatestMirror(data.report);
       if (data.profile) setProfile(data.profile);
     } catch (err: any) {
       setErrorMsg(err?.message || 'Не удалось выполнить анализ');
@@ -199,23 +190,18 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
     setDrillLoadingCat(category);
     setErrorMsg(null);
     try {
-      const { token, email } = getUserHeaders();
-      const res = await fetch('/api/cognitive/error-drill', {
+      const data = await apiFetch<{
+        drill?: {
+          category: ErrorDnaCategory;
+          title: string;
+          problemText: string;
+          trapWarning: string;
+          checkQuestion: string;
+        };
+      }>('/api/cognitive/error-drill', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-auth-token': token,
-          'x-user-email': email,
-        },
-        body: JSON.stringify({
-          userId: email || undefined,
-          errorCategory: category,
-        }),
+        body: { errorCategory: category },
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.message || data?.error || 'Ошибка генерации упражнения');
-      }
       if (data.drill) {
         setActiveDrill(data.drill);
       }
@@ -229,23 +215,13 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
   const handleReviewTopic = async (topicOrId: string, subject: string, qualityScore: number) => {
     setErrorMsg(null);
     try {
-      const { token, email } = getUserHeaders();
-      const res = await fetch('/api/cognitive/decay/review', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-auth-token': token,
-          'x-user-email': email,
-        },
-        body: JSON.stringify({
-          userId: email || undefined,
-          topicOrId,
-          subject,
-          qualityScore,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'Ошибка сохранения');
+      const data = await apiFetch<{ profile?: UserCognitiveProfile }>(
+        '/api/cognitive/decay/review',
+        {
+          method: 'POST',
+          body: { topicOrId, subject, qualityScore },
+        }
+      );
       if (data.profile) setProfile(data.profile);
     } catch (err: any) {
       setErrorMsg(err?.message || 'Ошибка повторения темы');
@@ -264,21 +240,10 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
     if (!personalForm) return;
     setErrorMsg(null);
     try {
-      const { token, email } = getUserHeaders();
-      const res = await fetch('/api/cognitive/profile', {
+      const data = await apiFetch<{ profile?: UserCognitiveProfile }>('/api/cognitive/profile', {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-auth-token': token,
-          'x-user-email': email,
-        },
-        body: JSON.stringify({
-          userId: email || undefined,
-          personalProfile: personalForm,
-        }),
+        body: { personalProfile: personalForm },
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'Ошибка обновления настроек');
       if (data.profile) setProfile(data.profile);
       setProfileSavedNotice(true);
       setTimeout(() => setProfileSavedNotice(false), 2500);
@@ -290,20 +255,13 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
   const handleDeleteCognitiveData = async () => {
     setErrorMsg(null);
     try {
-      const { token, email } = getUserHeaders();
-      const qs = email ? `?userId=${encodeURIComponent(email)}` : '';
-      const res = await fetch(`/api/cognitive/profile${qs}`, {
+      const data = await apiFetch<{ profile?: UserCognitiveProfile }>('/api/cognitive/profile', {
         method: 'DELETE',
-        headers: {
-          'x-auth-token': token,
-          'x-user-email': email,
-        },
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'Ошибка сброса данных');
       if (data.profile) {
         setProfile(data.profile);
         setPersonalForm(data.profile.personalProfile);
+        mirrorHydratedRef.current = false;
         setLatestMirror(null);
         setActiveDrill(null);
       }
@@ -330,21 +288,13 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
     setTransferSolution('');
     setShowTransferHint(false);
     try {
-      const { token, email } = getUserHeaders();
-      const res = await fetch('/api/cognitive/transfer/generate', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-auth-token': token,
-          'x-user-email': email,
-        },
-        body: JSON.stringify({
-          userId: email || undefined,
-          sourceTopic: transferTopicInput.trim() || undefined,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.message || data?.error || 'Ошибка генерации задачи на перенос');
+      const data = await apiFetch<{ challenge?: TransferChallenge }>(
+        '/api/cognitive/transfer/generate',
+        {
+          method: 'POST',
+          body: { sourceTopic: transferTopicInput.trim() || undefined },
+        }
+      );
       if (data.challenge) setTransferChallenge(data.challenge);
     } catch (err: any) {
       setErrorMsg(err?.message || 'Не удалось сгенерировать задачу');
@@ -359,23 +309,17 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
     setTransferEvaluating(true);
     setErrorMsg(null);
     try {
-      const { token, email } = getUserHeaders();
-      const res = await fetch('/api/cognitive/transfer/evaluate', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-auth-token': token,
-          'x-user-email': email,
-        },
-        body: JSON.stringify({
-          userId: email || undefined,
-          sourceConcept: transferChallenge.sourceConcept,
-          problemText: transferChallenge.problemText,
-          studentSolution: transferSolution.trim(),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.message || data?.error || 'Ошибка оценки решения');
+      const data = await apiFetch<{ evaluation?: TransferEvaluationResult; profile?: UserCognitiveProfile }>(
+        '/api/cognitive/transfer/evaluate',
+        {
+          method: 'POST',
+          body: {
+            sourceConcept: transferChallenge.sourceConcept,
+            problemText: transferChallenge.problemText,
+            studentSolution: transferSolution.trim(),
+          },
+        }
+      );
       if (data.evaluation) setTransferResult(data.evaluation);
       if (data.profile) setProfile(data.profile);
     } catch (err: any) {
@@ -391,22 +335,16 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
     setReverseEvaluating(true);
     setErrorMsg(null);
     try {
-      const { token, email } = getUserHeaders();
-      const res = await fetch('/api/cognitive/reverse/evaluate', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-auth-token': token,
-          'x-user-email': email,
-        },
-        body: JSON.stringify({
-          userId: email || undefined,
-          topic: reverseTopic.trim(),
-          studentExplanation: reverseExplanation.trim(),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.message || data?.error || 'Ошибка оценки объяснения');
+      const data = await apiFetch<{ evaluation?: ReverseLearningEvaluation; profile?: UserCognitiveProfile }>(
+        '/api/cognitive/reverse/evaluate',
+        {
+          method: 'POST',
+          body: {
+            topic: reverseTopic.trim(),
+            studentExplanation: reverseExplanation.trim(),
+          },
+        }
+      );
       if (data.evaluation) setReverseResult(data.evaluation);
       if (data.profile) setProfile(data.profile);
     } catch (err: any) {
@@ -445,7 +383,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
 
           <button
             type="button"
-            onClick={fetchProfile}
+            onClick={() => fetchProfile()}
             disabled={loading}
             className="self-start lg:self-auto px-3.5 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] text-xs font-medium text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
@@ -1295,7 +1233,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
               ) : (
                 <div className="divide-y divide-[#DED9CE] dark:divide-[#262A33] border-t border-[#DED9CE] dark:border-[#262A33]">
                   {profile.knowledgeDecay.map((item) => {
-                    const isDue = new Date(item.nextReviewAt).getTime() <= Date.now();
+                    const isDue = new Date(item.nextReviewAt).getTime() <= nowMs;
                     return (
                       <div key={item.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                         <div>

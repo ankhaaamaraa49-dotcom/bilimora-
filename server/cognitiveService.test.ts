@@ -1,8 +1,8 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   normalizeUserKey,
   recalculateIndependenceRatio,
@@ -22,29 +22,25 @@ import {
 } from '../src/data/agentsCatalog.ts';
 import { ARCHI_IDENTITY_BLOCK } from './geminiService.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const STORE_FILE = path.join(__dirname, '..', '.server_cognitive_store.json');
-
 const TEST_USER = '__bilimora_unit_test_user__';
 
 describe('Bilimora Cognitive Engine Service', () => {
-  let previousStoreSnapshot: string | null = null;
-  let hadStoreFile = false;
+  let prevDataDir: string | undefined;
+  let tempDataDir: string;
 
   before(() => {
-    hadStoreFile = fs.existsSync(STORE_FILE);
-    if (hadStoreFile) {
-      previousStoreSnapshot = fs.readFileSync(STORE_FILE, 'utf-8');
-    }
+    prevDataDir = process.env.BILIMORA_DATA_DIR;
+    tempDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bilimora-cog-test-'));
+    process.env.BILIMORA_DATA_DIR = tempDataDir;
   });
 
   after(() => {
-    if (hadStoreFile && previousStoreSnapshot !== null) {
-      fs.writeFileSync(STORE_FILE, previousStoreSnapshot, 'utf-8');
-    } else if (!hadStoreFile && fs.existsSync(STORE_FILE)) {
-      fs.unlinkSync(STORE_FILE);
+    if (prevDataDir === undefined) {
+      delete process.env.BILIMORA_DATA_DIR;
+    } else {
+      process.env.BILIMORA_DATA_DIR = prevDataDir;
     }
+    fs.rmSync(tempDataDir, { recursive: true, force: true });
   });
 
   it('normalizes user keys deterministically with default fallback', () => {

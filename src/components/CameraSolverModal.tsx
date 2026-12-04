@@ -40,6 +40,7 @@ export const CameraSolverModal: React.FC<CameraSolverModalProps> = ({
     try {
       const res = await fetch('/api/solve-problem', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           problemText: text,
@@ -168,15 +169,26 @@ export const CameraSolverModal: React.FC<CameraSolverModalProps> = ({
 
           <label className="p-5 rounded-2xl bg-zinc-950 hover:bg-zinc-900 border border-zinc-800 hover:border-zinc-700 text-zinc-300 flex flex-col items-center justify-center gap-2.5 transition-all cursor-pointer group shadow-lg">
             <Upload className="w-7 h-7 text-white group-hover:scale-110 transition-transform" />
-            <span className="text-xs font-bold">Загрузить фото / скриншот</span>
+            <span className="text-xs font-bold">Загрузить файл / текст задачи</span>
             <input
               type="file"
-              accept="image/*"
+              accept="image/*,.txt,.md,.tex"
               className="hidden"
               onChange={(e) => {
-                if (e.target.files?.[0]) {
-                  setProblemInput('2x² + 5x - 3 = 0');
-                  handleSolve('2x² + 5x - 3 = 0');
+                const file = e.target.files?.[0];
+                if (!file) return;
+                if (file.type.startsWith('text/') || /\.(txt|md|tex)$/i.test(file.name)) {
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    const txt = String(reader.result || '').trim();
+                    if (txt) {
+                      setProblemInput(txt.slice(0, 4000));
+                      handleSolve(txt.slice(0, 4000));
+                    }
+                  };
+                  reader.readAsText(file);
+                } else {
+                  setProblemInput(`Файл «${file.name}» выбран — впишите условие задачи сюда для пошагового разбора`);
                 }
               }}
             />

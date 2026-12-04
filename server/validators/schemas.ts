@@ -1,0 +1,361 @@
+import { z } from 'zod';
+import { HttpError } from '../middleware/security.ts';
+
+export const TEACHER_MODES = [
+  'teacher',
+  'socrates',
+  'examiner',
+  'checker',
+  'trainer',
+  'researcher',
+  'architect',
+  'debater',
+  'inventor',
+  'proof',
+  'reverse',
+  'challenge',
+] as const;
+
+export const USER_PLANS = ['free', 'pro', 'ultra'] as const;
+
+export const COGNITIVE_EVENT_TYPES = [
+  'self_attempt',
+  'hint_used',
+  'direct_answer_request',
+  'reverse_learning',
+  'checker_audit',
+  'transfer_attempt',
+  'chat_turn',
+] as const;
+
+const trimmedEmail = z.string().trim().toLowerCase().email('Некорректный email').max(254);
+
+export const authLoginSchema = z.object({
+  email: trimmedEmail,
+  password: z.string().min(4).max(128).optional(),
+  name: z.string().trim().min(1).max(120).optional(),
+  mode: z.enum(['login', 'register']).optional(),
+  isGoogleAuth: z.boolean().optional(),
+  idToken: z.string().min(10).max(8192).optional(),
+});
+
+export const authSetPasswordSchema = z.object({
+  newPassword: z.string().min(6, 'Пароль должен содержать минимум 6 символов').max(128),
+  currentPassword: z.string().max(128).optional(),
+});
+
+export const authSendCodeSchema = z.object({
+  email: trimmedEmail,
+  name: z.string().trim().max(120).optional(),
+});
+
+export const authVerifyCodeSchema = z.object({
+  email: trimmedEmail,
+  code: z.string().trim().regex(/^\d{6}$/, 'Код должен состоять из 6 цифр'),
+  name: z.string().trim().max(120).optional(),
+});
+
+export const userUpgradeSchema = z.object({
+  plan: z.enum(USER_PLANS),
+  targetUserId: z.string().trim().max(128).optional(),
+});
+
+export const chatSchema = z.object({
+  message: z.string().trim().min(1, 'Сообщение не может быть пустым').max(16000),
+  mode: z.enum(TEACHER_MODES).optional().default('teacher'),
+  subject: z.string().trim().max(200).optional(),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'model']),
+        parts: z.string().max(16000),
+      })
+    )
+    .max(40)
+    .optional()
+    .default([]),
+  aiVersion: z.string().trim().max(64).optional().default('ultra-3.8'),
+  answerStyle: z.enum(['simple', 'academic', 'deep']).optional().default('simple'),
+  deepReasoning: z.boolean().optional().default(false),
+  lang: z.string().trim().max(16).optional().default('auto'),
+  webSearch: z.boolean().optional().default(false),
+  studentAttempt: z.string().max(12000).optional(),
+  agentId: z.string().trim().max(80).optional(),
+});
+
+export const generateMaterialSchema = z.object({
+  topic: z.string().trim().min(1, 'Тема не указана').max(500),
+  format: z
+    .enum(['presentation', 'lesson', 'summary', 'test', 'flashcards', 'explanation'])
+    .optional()
+    .default('presentation'),
+  details: z.record(z.string(), z.unknown()).optional().default({}),
+  model: z.string().trim().max(80).optional(),
+  aiVersion: z.string().trim().max(80).optional(),
+  imageStrategy: z.string().trim().max(80).optional(),
+  slidesCount: z.number().int().min(1).max(60).optional(),
+});
+
+export const regenerateSlideSchema = z.object({
+  topic: z.string().trim().min(1).max(500),
+  slideNumber: z.number().int().min(1).max(100).optional(),
+  slideIndex: z.number().int().min(0).max(100).optional(),
+  totalSlides: z.number().int().min(1).max(100).optional().default(8),
+  stylePreset: z.string().max(80).optional().default('Академический'),
+  templateId: z.string().max(80).optional().default('theme-dark'),
+  aiVersion: z.string().max(80).optional(),
+});
+
+export const refineSlideSchema = z.object({
+  topic: z.string().trim().min(1).max(500),
+  slide: z.record(z.string(), z.unknown()),
+  instruction: z.string().trim().min(1, 'Укажите инструкцию').max(4000).optional(),
+  customInstruction: z.string().max(4000).optional(),
+  action: z.enum(['more_detailed', 'simpler', 'more_visual', 'academic', 'custom']).optional(),
+  totalSlides: z.number().int().min(1).max(100).optional().default(8),
+  stylePreset: z.string().max(80).optional().default('Академический'),
+});
+
+export const solveProblemSchema = z.object({
+  problemText: z.string().trim().min(1, 'Текст задачи обязателен').max(12000),
+  subject: z.string().max(200).optional().default('Математика / Физика'),
+  lang: z.string().max(16).optional().default('ru'),
+});
+
+export const generateQuizSchema = z.object({
+  subject: z.string().trim().max(200).optional().default('Общие знания'),
+  count: z.number().int().min(1).max(25).optional().default(6),
+  difficulty: z.string().trim().max(40).optional().default('средний'),
+});
+
+export const gmailSendSchema = z.object({
+  to: trimmedEmail,
+  subject: z.string().trim().min(1).max(300),
+  body: z.string().trim().min(1).max(50000),
+});
+
+export const socraticStepSchema = z.object({
+  topicId: z.string().trim().max(100).optional(),
+  problemText: z.string().trim().min(1).max(12000),
+  studentInput: z.string().trim().max(12000).optional(),
+  studentMessage: z.string().trim().max(12000).optional(),
+  action: z
+    .enum([
+      'ask_initial_question',
+      'hint_level_1',
+      'hint_level_2',
+      'hint_level_3_full',
+      'check_student_step',
+      'transfer_problem',
+      'active_recall',
+      'reflection',
+    ])
+    .optional(),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(['student', 'tutor', 'user', 'model']),
+        text: z.string().max(12000).optional(),
+        parts: z.string().max(12000).optional(),
+      })
+    )
+    .max(40)
+    .optional()
+    .default([]),
+  hintsUsedSoFar: z.number().int().min(0).max(20).optional(),
+  hintsUsedCount: z.number().int().min(0).max(20).optional(),
+  stepNumber: z.number().int().min(1).max(40).optional().default(1),
+  requestedHintLevel: z.number().int().min(0).max(3).optional(),
+});
+
+export const pedagogyCompareSchema = z.object({
+  topic: z.string().trim().min(1).max(300),
+  problem: z.string().trim().min(1).max(6000),
+});
+
+export const recordResearchSessionSchema = z.object({
+  userId: z.string().trim().max(128).optional(),
+  userEmail: trimmedEmail.optional(),
+  topicId: z.string().trim().min(1).max(100),
+  topicTitle: z.string().trim().min(1).max(300),
+  method: z.enum(['socratic_bilimora', 'direct_explanation']),
+  isDemonstrationSample: z.boolean().optional().default(false),
+  preTestResult: z.object({
+    scorePercent: z.number().min(0).max(100),
+    correctCount: z.number().int().min(0).max(50),
+    totalCount: z.number().int().min(1).max(50),
+    timeSeconds: z.number().min(0).max(86400),
+    answers: z
+      .array(
+        z.object({
+          questionId: z.number().int(),
+          selectedIndex: z.number().int(),
+          isCorrect: z.boolean(),
+        })
+      )
+      .max(50),
+  }),
+  learningPhase: z.object({
+    timeSeconds: z.number().min(0).max(86400),
+    hintsUsedCount: z.number().int().min(0).max(50),
+    independenceScore: z.number().min(0).max(100),
+    studentStepsCount: z.number().int().min(0).max(100),
+    diagnosedErrors: z
+      .array(
+        z.object({
+          type: z.string().max(120),
+          explanation: z.string().max(2000),
+        })
+      )
+      .max(30)
+      .default([]),
+    activeRecallSubmitted: z.string().max(6000).optional(),
+    reflectionText: z.string().max(6000).optional(),
+  }),
+  postTestResult: z.object({
+    scorePercent: z.number().min(0).max(100),
+    correctCount: z.number().int().min(0).max(50),
+    totalCount: z.number().int().min(1).max(50),
+    timeSeconds: z.number().min(0).max(86400),
+    transferTaskSolved: z.boolean(),
+    answers: z
+      .array(
+        z.object({
+          questionId: z.number().int(),
+          selectedIndex: z.number().int(),
+          isCorrect: z.boolean(),
+        })
+      )
+      .max(50),
+  }),
+  deltaScorePercent: z.number().min(-100).max(100).optional(),
+});
+
+export const predictiveQuerySchema = z.object({
+  query: z.string().trim().min(1, 'Пустой запрос').max(4000),
+  language: z.enum(['ru', 'mn']).optional().default('ru'),
+  strategy: z.enum(['C_HYBRID_PREGEN', 'B_EXACT_CACHE', 'A_REALTIME_LLM']).optional().default('C_HYBRID_PREGEN'),
+  userEmail: z.string().optional(),
+});
+
+export const predictiveBenchmarkSchema = z.object({
+  queries: z.array(z.string().trim().min(1).max(1000)).max(20).optional(),
+});
+
+export const knowledgeVerifySchema = z.object({
+  claim: z.string().trim().min(3, 'Укажите утверждение для проверки').max(6000),
+  domain: z.string().trim().max(200).optional(),
+  nodeTitle: z.string().trim().max(200).optional(),
+  lang: z.string().trim().max(16).optional().default('ru'),
+});
+
+export const cognitivePersonalProfileSchema = z.object({
+  userId: z.string().trim().max(128).optional(),
+  personalProfile: z.object({
+    ageCategory: z
+      .enum(['school_junior', 'school_senior', 'university', 'researcher', 'self_learner'])
+      .optional(),
+    currentLevel: z.enum(['beginner', 'intermediate', 'advanced', 'olympiad']).optional(),
+    goals: z.string().max(1000).optional(),
+    preferredMethod: z.enum(['socratic', 'examples', 'formal_proof', 'practice']).optional(),
+    learningPace: z.enum(['measured', 'standard', 'intensive']).optional(),
+  }),
+});
+
+export const cognitiveEventSchema = z.object({
+  userId: z.string().trim().max(128).optional(),
+  eventType: z.enum(COGNITIVE_EVENT_TYPES),
+  mode: z.string().max(64).optional(),
+  subject: z.string().max(120).optional(),
+  topic: z.string().max(240).optional(),
+  hintsUsed: z.number().int().min(0).max(50).optional(),
+  hasStudentAttempt: z.boolean().optional(),
+  foundErrors: z.number().int().min(0).max(50).optional(),
+  transferSolved: z.boolean().optional(),
+  rubricScore: z.number().min(0).max(100).optional(),
+  skillsBoost: z.record(z.string(), z.number().min(-25).max(25)).optional(),
+});
+
+export const cognitiveMirrorSchema = z.object({
+  userId: z.string().trim().max(128).optional(),
+  subject: z.string().trim().max(120).optional().default('Математика / Физика'),
+  problemText: z.string().trim().min(1, 'Условие задачи обязательно').max(10000),
+  studentSolution: z.string().trim().min(1).max(12000).optional(),
+  studentApproach: z.string().trim().min(1).max(12000).optional(),
+  usedAiHelp: z.boolean().optional().default(false),
+});
+
+export const cognitiveErrorDrillSchema = z.object({
+  userId: z.string().trim().max(128).optional(),
+  subject: z.string().trim().max(120).optional().default('Физика и математика'),
+  errorCategory: z
+    .enum([
+      'arithmetic',
+      'algebraic',
+      'logic',
+      'condition_understanding',
+      'formula_application',
+      'argumentation',
+      'scientific_assumption',
+    ])
+    .optional(),
+  focusCategory: z
+    .enum([
+      'arithmetic',
+      'algebraic',
+      'logic',
+      'condition_understanding',
+      'formula_application',
+      'argumentation',
+      'scientific_assumption',
+    ])
+    .optional(),
+});
+
+export const cognitiveDecayReviewSchema = z.object({
+  userId: z.string().trim().max(128).optional(),
+  topicOrId: z.string().trim().max(240).optional(),
+  topicId: z.string().trim().max(120).optional(),
+  topic: z.string().trim().max(240).optional(),
+  subject: z.string().trim().max(120).optional().default('Общие науки'),
+  qualityScore: z.number().min(0).max(100).optional(),
+  quality: z.number().min(0).max(100).optional(),
+});
+
+export const cognitiveTransferGenSchema = z.object({
+  userId: z.string().trim().max(128).optional(),
+  sourceTopic: z.string().trim().max(200).optional(),
+  sourceConcept: z.string().trim().max(200).optional(),
+  subject: z.string().trim().max(120).optional(),
+});
+
+export const cognitiveTransferEvalSchema = z.object({
+  userId: z.string().trim().max(128).optional(),
+  sourceConcept: z.string().trim().max(300).optional().default('Научный принцип'),
+  problemText: z.string().trim().min(1).max(6000).optional(),
+  challengePrompt: z.string().trim().min(1).max(6000).optional(),
+  studentSolution: z.string().trim().min(1, 'Введите решение задачи').max(12000),
+});
+
+export const cognitiveReverseEvalSchema = z.object({
+  userId: z.string().trim().max(128).optional(),
+  topic: z.string().trim().min(1).max(300),
+  studentExplanation: z.string().trim().min(1, 'Напишите своё объяснение темы').max(12000),
+});
+
+export function validateInput<T>(schema: z.ZodType<T>, rawBody: unknown): T {
+  const parsed = schema.safeParse(rawBody);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    throw new HttpError(
+      400,
+      firstIssue?.message || 'Некорректные входные данные запроса',
+      'VALIDATION_ERROR',
+      parsed.error.issues.map((i) => ({
+        path: i.path.join('.'),
+        message: i.message,
+      }))
+    );
+  }
+  return parsed.data;
+}

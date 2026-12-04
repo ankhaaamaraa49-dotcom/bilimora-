@@ -40,22 +40,25 @@ export const initAuth = (
   });
 };
 
-export const googleSignIn = async (): Promise<{ user: User; accessToken: string } | null> => {
+export const googleSignIn = async (): Promise<{ user: User; accessToken: string; idToken: string } | null> => {
   try {
     isSigningIn = true;
     const result = await signInWithPopup(auth, googleProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
-    if (!credential?.accessToken) {
-      throw new Error('Не удалось получить токен доступа Google');
+    const idToken = await result.user.getIdToken();
+    const accessToken = credential?.accessToken || '';
+    if (!accessToken && !idToken) {
+      throw new Error('Не удалось получить токен подтверждения Google');
     }
-    cachedAccessToken = credential.accessToken;
-    return { user: result.user, accessToken: cachedAccessToken };
+    cachedAccessToken = accessToken || null;
+    return { user: result.user, accessToken, idToken };
   } catch (error: any) {
     console.warn('Google Sign-in popup blocked or error:', error);
     throw new Error(
       error.code === 'auth/popup-blocked' || error.message?.includes('popup') || error.message?.includes('closed')
-        ? 'Всплывающие окна Google заблокированы браузером в защищенном фрейме. Пожалуйста, используйте вход по Email или отправку 6-значного кода ниже — это быстро и надежно!'
-        : (error.message || 'Ошибка входа через Google')
+        ? 'Всплывающие окна Google заблокированы браузером в защищенном фрейме. Пожалуйста, используйте вход по Email и паролю ниже.'
+        : (error.message || 'Ошибка входа через Google'),
+      { cause: error }
     );
   } finally {
     isSigningIn = false;

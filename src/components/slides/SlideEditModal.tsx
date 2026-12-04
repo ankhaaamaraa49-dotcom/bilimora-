@@ -115,6 +115,7 @@ export const SlideEditModal: React.FC<SlideEditModalProps> = ({
       const currentPayload = buildCurrentSlidePayload();
       const res = await fetch('/api/refine-slide', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           topic: topic || currentPayload.title,

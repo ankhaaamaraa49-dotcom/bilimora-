@@ -1,45 +1,10 @@
-import { GoogleGenAI } from '@google/genai';
 import { ALL_700_DISCOVERIES, type FullDiscovery } from '../src/data/discoveries700.ts';
 import { executeGeminiWithResilience, GeminiQuotaExceededError } from './geminiResilience.ts';
 import { ARCHI_IDENTITY_BLOCK } from './geminiService.ts';
+import { getSharedAIClient, safeJsonParse } from './services/aiClient.ts';
 
-let aiClient: GoogleGenAI | null = null;
-
-function getAIClient(): GoogleGenAI {
-  if (!aiClient) {
-    const apiKey = process.env.GEMINI_API_KEY || '';
-    aiClient = new GoogleGenAI({
-      apiKey: apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
-  }
-  return aiClient;
-}
-
-function safeJsonParse(text: string, fallback: any = {}) {
-  if (!text) return fallback;
-  try {
-    return JSON.parse(text);
-  } catch {
-    try {
-      let cleaned = text.trim();
-      if (cleaned.startsWith('```json')) {
-        cleaned = cleaned.replace(/^```json\s*/, '');
-      } else if (cleaned.startsWith('```')) {
-        cleaned = cleaned.replace(/^```\s*/, '');
-      }
-      if (cleaned.endsWith('```')) {
-        cleaned = cleaned.replace(/\s*```$/, '');
-      }
-      return JSON.parse(cleaned.trim());
-    } catch {
-      return fallback;
-    }
-  }
+function getAIClient() {
+  return getSharedAIClient();
 }
 
 // Flatten all discoveries for search
@@ -232,7 +197,7 @@ export async function processSocraticStep(params: {
       { operationName: 'SocraticStep', timeoutMs: 40000, maxRetries: 1 }
     );
 
-    const parsed = safeJsonParse(response.text || '{}', null);
+    const parsed = safeJsonParse<any>(response.text || '{}', null);
     if (parsed && parsed.replyText) {
       return {
         action,
@@ -482,7 +447,7 @@ export async function compareAIApproaches(topic: string, problem: string): Promi
         { operationName: 'CompareAIApproaches', timeoutMs: 40000, maxRetries: 1 }
       );
 
-      const parsed = safeJsonParse(res.text || '{}', null);
+      const parsed = safeJsonParse<any>(res.text || '{}', null);
       if (parsed && parsed.approachA_DirectLLM) {
         return parsed;
       }

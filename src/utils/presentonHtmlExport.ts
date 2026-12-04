@@ -51,7 +51,7 @@ function renderChartSvg(slide: PresentationSlide, theme: ThemeConfig): string {
     })
     .join('');
 
-  let seriesSvg = '';
+  let seriesSvg: string;
   if (isLine) {
     const pts = items.map((item, i) => {
       const x = padLeft + (i / Math.max(items.length - 1, 1)) * plotW;

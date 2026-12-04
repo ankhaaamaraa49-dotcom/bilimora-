@@ -1,10 +1,7 @@
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import crypto from 'crypto';
+import { readJsonStore, writeJsonStore } from './utils/atomicStore.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const DATA_FILE = path.join(__dirname, '..', '.server_research_store.json');
+const DATA_FILENAME = '.server_research_store.json';
 
 export interface DiagnosticQuestion {
   id: number;
@@ -230,28 +227,16 @@ export const RESEARCH_BATTERIES: TopicResearchBattery[] = [
   },
 ];
 
-// Helper to load sessions from disk
+// Helper to load sessions from disk safely
 export function loadSessionsFromDisk(): ExperimentSession[] {
-  try {
-    if (fs.existsSync(DATA_FILE)) {
-      const raw = fs.readFileSync(DATA_FILE, 'utf-8');
-      return JSON.parse(raw) || [];
-    }
-  } catch (err) {
-    console.error('Error reading research store:', err);
-  }
-  return [];
+  return readJsonStore<ExperimentSession[]>(DATA_FILENAME, [], (raw) =>
+    Array.isArray(raw) ? (raw as ExperimentSession[]) : null
+  );
 }
 
-// Helper to save sessions to disk
+// Helper to save sessions to disk atomically with backup rotation
 export function saveSessionsToDisk(sessions: ExperimentSession[]): boolean {
-  try {
-    fs.writeFileSync(DATA_FILE, JSON.stringify(sessions, null, 2), 'utf-8');
-    return true;
-  } catch (err) {
-    console.error('Error writing research store:', err);
-    return false;
-  }
+  return writeJsonStore(DATA_FILENAME, sessions);
 }
 
 // Save an experiment session with validation
@@ -260,7 +245,7 @@ export function recordExperimentSession(session: Omit<ExperimentSession, 'sessio
 
   const newSession: ExperimentSession = {
     ...session,
-    sessionId: `exp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    sessionId: `exp_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
     createdAt: new Date().toISOString(),
     isDemonstrationSample: false, // REAL student test run!
   };
@@ -350,7 +335,7 @@ export function generateScientificResearchReport(userId?: string): {
 4. **Задание на перенос знаний (Transfer Task):** Изоморфная задача с измененным контекстом и инвертированными неизвестными.
 
 ### Критерии оценки:
-- **Прирост точности:** $\Delta = \text{Score}_{\text{post}} - \text{Score}_{\text{pre}}$ (в %).
+- **Прирост точности:** $\\Delta = \\text{Score}_{\\text{post}} - \\text{Score}_{\\text{pre}}$ (в %).
 - **Индекс самостоятельности (Independence Index, $I$):**
   $$I = 100\\% \\cdot (1 - 0.25 \\cdot N_{\\text{hints}})$$
   где $N_{\\text{hints}}$ — количество запрошенных подсказок ($N \\in \\{0, 1, 2, 3\\}$).
@@ -368,7 +353,7 @@ ${
 |---|---|
 | Средний результат Pre-test (входной) | **${avgPre}%** |
 | Средний результат Post-test (итоговый) | **${avgPost}%** |
-| Средний прирост успеваемости ($\Delta$) | **+${avgDelta}%** |
+| Средний прирост успеваемости ($\\Delta$) | **+${avgDelta}%** |
 | Средний индекс самостоятельности ($I$) | **${avgIndep}%** |
 | Среднее число использованных подсказок | **${avgHints}** |
 | Успешность решения задач на перенос знаний | **${transferSuccessRate}%** |

@@ -1,68 +1,13 @@
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { ThinkingLevel } from '@google/genai';
 import { generatePresentation } from './presentationService.ts';
 import { executeGeminiWithResilience, GeminiQuotaExceededError } from './geminiResilience.ts';
 import { FLAT_700_DISCOVERIES, type FullDiscovery } from '../src/data/discoveries700.ts';
 import { resolveAgentConfiguration } from '../src/data/agentsCatalog.ts';
 import type { ActiveAgentMeta } from '../src/types.ts';
+import { getSharedAIClient, safeJsonParse } from './services/aiClient.ts';
 
-let aiClient: GoogleGenAI | null = null;
-
-function safeJsonParse(text: string, fallback: any = {}) {
-  if (!text) return fallback;
-  try {
-    return JSON.parse(text);
-  } catch (e1) {
-    try {
-      let cleaned = text.trim();
-      if (cleaned.startsWith('```json')) {
-        cleaned = cleaned.replace(/^```json\s*/, '');
-      } else if (cleaned.startsWith('```')) {
-        cleaned = cleaned.replace(/^```\s*/, '');
-      }
-      if (cleaned.endsWith('```')) {
-        cleaned = cleaned.replace(/\s*```$/, '');
-      }
-      cleaned = cleaned.trim();
-      return JSON.parse(cleaned);
-    } catch (e2) {
-      try {
-        const sanitized = text.replace(/[\u0000-\u001F\u007F-\u009F]/g, (ch) => {
-          if (ch === '\n') return '\\n';
-          if (ch === '\r') return '\\r';
-          if (ch === '\t') return '\\t';
-          return '';
-        });
-        let cleaned = sanitized.trim();
-        if (cleaned.startsWith('```json')) {
-          cleaned = cleaned.replace(/^```json\s*/, '');
-        } else if (cleaned.startsWith('```')) {
-          cleaned = cleaned.replace(/^```\s*/, '');
-        }
-        if (cleaned.endsWith('```')) {
-          cleaned = cleaned.replace(/\s*```$/, '');
-        }
-        return JSON.parse(cleaned.trim());
-      } catch (e3) {
-        console.error("safeJsonParse error in geminiService:", e3);
-        return fallback;
-      }
-    }
-  }
-}
-
-function getAIClient(): GoogleGenAI {
-  if (!aiClient) {
-    const apiKey = process.env.GEMINI_API_KEY || '';
-    aiClient = new GoogleGenAI({
-      apiKey: apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
-  }
-  return aiClient;
+function getAIClient() {
+  return getSharedAIClient();
 }
 
 export type TeacherMode =
@@ -1488,7 +1433,7 @@ export async function handleGenerateQuiz(
         }
         if (opts.length > 4) opts = opts.slice(0, 4);
 
-        let cIdx = typeof q.correctIndex === 'number' && q.correctIndex >= 0 && q.correctIndex < 4 
+        const cIdx = typeof q.correctIndex === 'number' && q.correctIndex >= 0 && q.correctIndex < 4 
           ? q.correctIndex 
           : Math.floor(Math.random() * 4);
 

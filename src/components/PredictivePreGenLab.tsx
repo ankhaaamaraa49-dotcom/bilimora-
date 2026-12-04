@@ -41,7 +41,7 @@ export const PredictivePreGenLab: React.FC = () => {
 
   const fetchStats = async () => {
     try {
-      const res = await fetch('/api/predictive/stats');
+      const res = await fetch('/api/predictive/stats', { credentials: 'include' });
       if (res.ok) setStats(await res.json());
     } catch {}
   };
@@ -58,6 +58,7 @@ export const PredictivePreGenLab: React.FC = () => {
     try {
       const res = await fetch('/api/predictive/query', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: q }),
       });
@@ -77,6 +78,7 @@ export const PredictivePreGenLab: React.FC = () => {
     try {
       const res = await fetch('/api/predictive/run-nightly', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
@@ -95,6 +97,7 @@ export const PredictivePreGenLab: React.FC = () => {
     try {
       const res = await fetch('/api/predictive/benchmark', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });

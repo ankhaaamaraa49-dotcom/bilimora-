@@ -34,22 +34,15 @@ export const ImageSearchModal: React.FC<ImageSearchModalProps> = ({
   const [customAuthor, setCustomAuthor] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (isOpen) {
-      setQuery(initialQuery);
-      if (initialQuery.trim()) {
-        handleSearch(initialQuery.trim());
-      }
-    }
-  }, [isOpen, initialQuery]);
-
   const handleSearch = async (searchQuery: string) => {
     if (!searchQuery.trim()) return;
     setIsLoading(true);
     setErrorMsg(null);
 
     try {
-      const res = await fetch(`/api/search-images?q=${encodeURIComponent(searchQuery.trim())}`);
+      const res = await fetch(`/api/search-images?q=${encodeURIComponent(searchQuery.trim())}`, {
+        credentials: 'include',
+      });
       if (!res.ok) throw new Error('Ошибка сервера при поиске');
       const data = await res.json();
       setResults(data.results || []);
@@ -63,6 +56,15 @@ export const ImageSearchModal: React.FC<ImageSearchModalProps> = ({
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (isOpen) {
+      setQuery(initialQuery);
+      if (initialQuery.trim()) {
+        handleSearch(initialQuery.trim());
+      }
+    }
+  }, [isOpen, initialQuery]);
 
   const handleSubmitSearch = (e: React.FormEvent) => {
     e.preventDefault();

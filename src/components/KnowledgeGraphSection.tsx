@@ -119,6 +119,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
     try {
       const res = await fetch('/api/knowledge/verify', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ claim: claimText.trim(), domain: claimDomain }),
       });

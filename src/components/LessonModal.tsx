@@ -16,6 +16,9 @@ export const LessonModal: React.FC<LessonModalProps> = ({
   onClose,
   onAskAi,
 }) => {
+  const [selectedOption, setSelectedOption] = useState<number | null>(null);
+  const [testSubmitted, setTestSubmitted] = useState(false);
+
   if (!subject) return null;
 
   const currentLesson: Lesson = initialLesson || subject.sampleLessons[0] || {
@@ -46,9 +49,6 @@ export const LessonModal: React.FC<LessonModalProps> = ({
       explanation: `В энциклопедии по предмету ${subject.name} подготовлено ${subject.lessonCount} полноценных уроков.`
     }
   };
-
-  const [selectedOption, setSelectedOption] = useState<number | null>(null);
-  const [testSubmitted, setTestSubmitted] = useState(false);
 
   const isCorrect = selectedOption === currentLesson.miniTest.correctIndex;
 

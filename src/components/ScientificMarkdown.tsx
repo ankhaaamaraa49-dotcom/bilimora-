@@ -31,6 +31,10 @@ export const KaTeXMath: React.FC<{ tex: string; displayMode?: boolean }> = ({ te
         displayMode,
         throwOnError: false,
         errorColor: '#ef4444',
+        trust: false,
+        maxExpand: 1000,
+        maxSize: 10,
+        strict: 'ignore',
       });
     } catch {
       return null;
@@ -65,7 +69,7 @@ export const KaTeXMath: React.FC<{ tex: string; displayMode?: boolean }> = ({ te
 function tokenizeMath(text: string): Array<{ type: 'text' | 'inline-math' | 'block-math'; content: string }> {
   const tokens: Array<{ type: 'text' | 'inline-math' | 'block-math'; content: string }> = [];
   let remaining = text;
-  const mathRegex = /(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|(?<!\$|\w)\$(?!\s|\$|\d+(?:[.,]\d+)?\b)(?:\\\$|[^\$\n])+?(?<!\s|\$)\$)/;
+  const mathRegex = /(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|(?<!\$|\w)\$(?!\s|\$|\d+(?:[.,]\d+)?\b)(?:\\\$|[^$\n])+?(?<!\s|\$)\$)/;
 
   while (remaining.length > 0) {
     const match = remaining.match(mathRegex);
@@ -168,7 +172,7 @@ function parseInlineMarkdown(text: string, keyPrefix: string): React.ReactNode[]
 
   if (lastIndex < text.length) {
     result.push(
-      <React.Fragment key={`${keyPrefix}-end-${subIndex++}`}>
+      <React.Fragment key={`${keyPrefix}-end-${subIndex}`}>
         {text.slice(lastIndex)}
       </React.Fragment>
     );

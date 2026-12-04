@@ -342,6 +342,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
       const currentSlide = generatedResult.slides[currentSlideIndex];
       const res = await fetch('/api/refine-slide', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           topic: generatedResult.topic || topicInput,
@@ -387,6 +388,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
       const currentSlide = generatedResult.slides[currentSlideIndex];
       const res = await fetch('/api/regenerate-slide', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           topic: generatedResult.topic || topicInput,
@@ -473,7 +475,9 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
         res = await fetch(url, { mode: 'cors' });
         if (!res.ok) throw new Error('Direct fetch failed');
       } catch {
-        res = await fetch(`/api/proxy-image?url=${encodeURIComponent(url)}`);
+        res = await fetch(`/api/proxy-image?url=${encodeURIComponent(url)}`, {
+          credentials: 'include',
+        });
       }
 
       if (!res.ok) return null;
@@ -525,6 +529,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
     try {
       const res = await fetch('/api/generate-material', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           topic,
@@ -595,6 +600,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
     try {
       const res = await fetch('/api/generate-material', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           topic,

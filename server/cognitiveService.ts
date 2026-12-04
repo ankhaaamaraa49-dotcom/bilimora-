@@ -1,23 +1,13 @@
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { ThinkingLevel, Type } from '@google/genai';
 import { executeGeminiWithResilience, GeminiQuotaExceededError } from './geminiResilience.ts';
 import { ARCHI_IDENTITY_BLOCK } from './geminiService.ts';
+import { getSharedAIClient } from './services/aiClient.ts';
+import { readJsonStore, writeJsonStore } from './utils/atomicStore.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const STORE_FILE = path.join(__dirname, '..', '.server_cognitive_store.json');
+const STORE_FILENAME = '.server_cognitive_store.json';
 
-let aiClient: GoogleGenAI | null = null;
-function getAIClient(): GoogleGenAI {
-  if (!aiClient) {
-    aiClient = new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY || '',
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-    });
-  }
-  return aiClient;
+function getAIClient() {
+  return getSharedAIClient();
 }
 
 export type CognitiveSkillId =
@@ -288,26 +278,19 @@ function createDefaultProfile(userId: string): UserCognitiveProfile {
 }
 
 function loadStore(): Record<string, UserCognitiveProfile> {
-  try {
-    if (fs.existsSync(STORE_FILE)) {
-      const raw = fs.readFileSync(STORE_FILE, 'utf-8');
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
-        return parsed;
-      }
-    }
-  } catch (err) {
-    console.warn('[CognitiveStore] Failed to load store:', err);
-  }
-  return {};
+  return readJsonStore<Record<string, UserCognitiveProfile>>(
+    STORE_FILENAME,
+    {},
+    (raw) => (raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, UserCognitiveProfile>) : null)
+  );
 }
 
 function saveStore(store: Record<string, UserCognitiveProfile>): void {
-  try {
-    fs.writeFileSync(STORE_FILE, JSON.stringify(store, null, 2), 'utf-8');
-  } catch (err) {
-    console.warn('[CognitiveStore] Failed to save store:', err);
-  }
+  writeJsonStore(STORE_FILENAME, store);
+}
+
+export function exportUserCognitiveProfile(rawUserId?: string): UserCognitiveProfile {
+  return getOrCreateProfile(rawUserId);
 }
 
 export function normalizeUserKey(rawUserId?: string): string {
@@ -662,7 +645,7 @@ export async function runCognitiveMirrorAnalysis(params: {
     { operationName: 'CognitiveMirror', timeoutMs: 40000, maxRetries: 1 }
   );
 
-  let parsed: any = null;
+  let parsed: any;
   try {
     parsed = JSON.parse(res.text || '{}');
   } catch {
@@ -812,7 +795,7 @@ ${errorInfo?.examples.length ? `Недавние примеры у ученик�
     { operationName: 'ErrorDnaDrill', timeoutMs: 40000, maxRetries: 1 }
   );
 
-  let parsed: any = {};
+  let parsed: any;
   try {
     parsed = JSON.parse(res.text || '{}');
   } catch {
@@ -881,7 +864,7 @@ export async function generateTransferChallenge(params: {
     { operationName: 'TransferChallengeGen', timeoutMs: 40000, maxRetries: 1 }
   );
 
-  let parsed: any = {};
+  let parsed: any;
   try {
     parsed = JSON.parse(res.text || '{}');
   } catch {
@@ -949,7 +932,7 @@ export async function evaluateTransferAttempt(params: {
     { operationName: 'TransferEval', timeoutMs: 40000, maxRetries: 1 }
   );
 
-  let parsed: any = {};
+  let parsed: any;
   try {
     parsed = JSON.parse(res.text || '{}');
   } catch {
@@ -1037,7 +1020,7 @@ export async function evaluateReverseLearningExplanation(params: {
     { operationName: 'ReverseLearningEval', timeoutMs: 40000, maxRetries: 1 }
   );
 
-  let parsed: any = {};
+  let parsed: any;
   try {
     parsed = JSON.parse(res.text || '{}');
   } catch {
@@ -1118,7 +1101,7 @@ export async function verifyScientificClaim(params: {
     { operationName: 'KnowledgeVerifyClaim', timeoutMs: 40000, maxRetries: 1 }
   );
 
-  let parsed: any = {};
+  let parsed: any;
   try {
     parsed = JSON.parse(res.text || '{}');
   } catch {

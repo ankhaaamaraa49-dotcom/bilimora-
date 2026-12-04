@@ -18,8 +18,7 @@ export const StripeCheckoutModal: React.FC<StripeCheckoutModalProps> = ({
 }) => {
   if (!isOpen) return null;
 
-  const userEmail = typeof window !== 'undefined' ? localStorage.getItem('ai_user_email') || '' : '';
-  const isArchitect = userEmail === 'ankhaaamaraa49@gmail.com' || currentPlan === 'ultra';
+  const isArchitect = currentPlan === 'ultra';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fadeIn">

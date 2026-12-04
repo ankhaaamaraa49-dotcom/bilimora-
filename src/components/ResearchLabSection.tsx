@@ -67,9 +67,10 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
   const [reportLoading, setReportLoading] = useState<boolean>(false);
   const [copiedReport, setCopiedReport] = useState<boolean>(false);
 
-  // Fetch batteries on mount
+  // Fetch batteries & sessions on mount with AbortController cleanup
   useEffect(() => {
-    fetch('/api/research/batteries')
+    const controller = new AbortController();
+    fetch('/api/research/batteries', { signal: controller.signal, credentials: 'include' })
       .then((res) => res.json())
       .then((data) => {
         if (data.batteries && data.batteries.length > 0) {
@@ -77,13 +78,30 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
           setSelectedBatteryId(data.batteries[0].topicId);
         }
       })
-      .catch((err) => console.warn('Failed to load research batteries:', err));
+      .catch((err) => {
+        if (err?.name !== 'AbortError') {
+          console.warn('Failed to load research batteries:', err);
+        }
+      });
 
-    loadSessions();
+    fetch('/api/research/sessions', { signal: controller.signal, credentials: 'include' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.sessions) {
+          setStoredSessions(data.sessions);
+        }
+      })
+      .catch((err) => {
+        if (err?.name !== 'AbortError') {
+          console.warn('Failed to load research sessions:', err);
+        }
+      });
+
+    return () => controller.abort();
   }, []);
 
   const loadSessions = () => {
-    fetch('/api/research/sessions')
+    fetch('/api/research/sessions', { credentials: 'include' })
       .then((res) => res.json())
       .then((data) => {
         if (data.sessions) {
@@ -159,6 +177,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
     try {
       const res = await fetch('/api/pedagogy/socratic-step', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           problemText: currentBattery.learningTask.problemText,
@@ -262,14 +281,15 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
     try {
       await fetch('/api/research/record-session', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(sessionPayload),
       });
       await fetch('/api/cognitive/record-event', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userId: currentUser?.email || undefined,
           eventType: hintsUsedCount > 0 ? 'hint_used' : 'self_attempt',
           subject: currentBattery.topicTitle,
           topic: currentBattery.topicTitle,
@@ -279,9 +299,9 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
       });
       await fetch('/api/cognitive/record-event', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userId: currentUser?.email || undefined,
           eventType: 'transfer_attempt',
           subject: currentBattery.topicTitle,
           topic: currentBattery.topicTitle,
@@ -303,6 +323,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
     try {
       const res = await fetch('/api/pedagogy/compare', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           topic: compareTopic,
@@ -322,7 +343,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
   const handleLoadReport = async () => {
     setReportLoading(true);
     try {
-      const res = await fetch('/api/research/report');
+      const res = await fetch('/api/research/report', { credentials: 'include' });
       const data = await res.json();
       setReportMarkdown(data.markdownReport || '');
     } catch (err) {
