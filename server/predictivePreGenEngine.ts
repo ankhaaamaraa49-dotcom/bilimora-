@@ -212,7 +212,7 @@ const FOUNDATIONAL_CURRICULUM_SEEDS: Omit<PreGeneratedKnowledgeUnit, 'id' | 'emb
       'кто сделал архи'
     ],
     intent: 'concept_explanation',
-    answerText: 'Платформу **Bilimora** и интеллектуального ассистента **Архи** разработал исследователь и инженер **Амаржаргал**.\n\nПроект создан для развития самостоятельного научного мышления школьников, подготовки к олимпиадам и исследовательским конкурсам («Шаг в будущее»).',
+    answerText: 'Я — **Архи**, образовательный ИИ-наставник платформы **Bilimora**. Основатель Bilimora — **Амаржаргал**, разработчик — **команда Bilimora**. Назначение системы — обучать человека думать самостоятельно по философии *HUMAN FIRST. AI SECOND.*',
     preGeneratedTokensCount: 65,
     qualityScore: 1.0,
     language: 'ru'
@@ -307,6 +307,10 @@ export class PredictivePreGenerationEngine {
               unit.embeddingVector = computeLocalSemanticEmbedding(
                 `${unit.canonicalQuestion} ${unit.topic} ${unit.questionVariations.join(' ')}`
               );
+            }
+            const identitySeed = FOUNDATIONAL_CURRICULUM_SEEDS[3];
+            if (unit.id === 'pregen-fund-4' && identitySeed) {
+              unit.answerText = identitySeed.answerText;
             }
             this.store.set(unit.id, unit);
           });
@@ -404,15 +408,15 @@ export class PredictivePreGenerationEngine {
     if (apiKey) {
       try {
         const ai = new GoogleGenAI({ apiKey, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } });
-        const prompt = `Ты — Архи, образовательный помощник Bilimora. Ответь кратко, точно и содержательно на вопрос ученика: "${query}".
-Формулы оформляй в KaTeX ($...$ или $$...$$). Без лишних шаблонных вступлений.`;
+        const prompt = `Ты — Архи, образовательный ИИ-наставник платформы Bilimora (основатель — Амаржаргал, разработчик — команда Bilimora, философия HUMAN FIRST. AI SECOND). Ответь живо, точно и по сути на вопрос: "${query}".
+Формулы оформляй в KaTeX ($...$ или $$...$$) там, где они уместны. Без шаблонных вступлений и канцелярита.`;
 
         const res = await executeGeminiWithResilience(
           () =>
             ai.models.generateContent({
-              model: 'gemini-3.8-flash',
+              model: 'gemini-4-hydrogen',
               contents: prompt,
-              config: { temperature: 0.2, maxOutputTokens: 600 },
+              config: { maxOutputTokens: 600 },
             }),
           { operationName: 'PredictiveEngineFallback', timeoutMs: 15000, maxRetries: 1 }
         );
@@ -433,7 +437,12 @@ export class PredictivePreGenerationEngine {
     const latencyMs = Math.max(300, Date.now() - startTime);
 
     // Opportunistically save quality answer into the predictive cache for future queries
-    if (answerText.length > 30 && !options.bypassRegistration) {
+    if (
+      answerText.length > 30 && 
+      !options.bypassRegistration && 
+      !answerText.includes('в данной области ключевую роль') && 
+      !answerText.includes('[Автономный режим]')
+    ) {
       this.registerLearnedUnit(query, answerText, tokensConsumed);
     }
 

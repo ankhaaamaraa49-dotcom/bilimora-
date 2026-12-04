@@ -2,9 +2,9 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import { handleTeacherChat, handleGenerateMaterial, handleSolveProblem, handleGenerateQuiz } from './server/geminiService.ts';
+import { handleTeacherChatWithRouting, handleGenerateMaterial, handleSolveProblem, handleGenerateQuiz } from './server/geminiService.ts';
 import { searchRealImages } from './server/imageSearchService.ts';
-import { regenerateSingleSlide } from './server/presentationService.ts';
+import { regenerateSingleSlide, refineSingleSlide } from './server/presentationService.ts';
 import { 
   handleLogin, 
   handleUpgradeSubscription, 
@@ -25,6 +25,19 @@ import {
   GeminiUnavailableError
 } from './server/geminiResilience.ts';
 import { predictiveEngine } from './server/predictivePreGenEngine.ts';
+import {
+  getOrCreateProfile,
+  updatePersonalProfile,
+  deleteUserProfile,
+  recordLearningEvent,
+  reviewKnowledgeDecayTopic,
+  runCognitiveMirrorAnalysis,
+  generateErrorDnaDrill,
+  generateTransferChallenge,
+  evaluateTransferAttempt,
+  evaluateReverseLearningExplanation,
+  verifyScientificClaim,
+} from './server/cognitiveService.ts';
 
 dotenv.config();
 
@@ -368,19 +381,30 @@ app.post('/api/chat', async (req, res) => {
       });
     }
 
-    const { message, mode, subject, history, aiVersion, answerStyle, deepReasoning, lang, webSearch } = req.body;
-    const text = await handleTeacherChat(
-      message, 
-      mode, 
-      subject, 
-      history, 
-      aiVersion, 
-      answerStyle, 
-      Boolean(deepReasoning), 
+    const { message, mode, subject, history, aiVersion, answerStyle, deepReasoning, lang, webSearch, studentAttempt, agentId } = req.body;
+    const { text, activeAgent } = await handleTeacherChatWithRouting(
+      message,
+      mode,
+      subject,
+      history,
+      aiVersion,
+      answerStyle,
+      Boolean(deepReasoning),
       lang || 'ru',
-      Boolean(webSearch)
+      Boolean(webSearch),
+      studentAttempt,
+      agentId
     );
-    res.json({ text, quota: quotaCheck });
+    const userKey = email || token || 'default_learner';
+    recordLearningEvent({
+      userId: userKey,
+      eventType: mode === 'reverse' ? 'reverse_learning' : 'chat_turn',
+      mode: mode || 'teacher',
+      subject: subject || activeAgent.divisionTitle || 'Общие науки',
+      topic: typeof message === 'string' ? message.slice(0, 80) : undefined,
+      hasStudentAttempt: Boolean(studentAttempt && String(studentAttempt).trim()),
+    });
+    res.json({ text, activeAgent, quota: quotaCheck });
   } catch (err: any) {
     sendGeminiApiError(err, res, 'Chat');
   }
@@ -435,19 +459,47 @@ app.post('/api/regenerate-slide', async (req, res) => {
       });
     }
 
-    const { topic, slideNumber, totalSlides, stylePreset, templateId, aiVersion } = req.body;
-    const modelName = aiVersion === 'academic-3.5' ? 'gemini-3.5-flash' : 'gemini-3.8-flash';
+    const { topic, slideNumber, totalSlides, stylePreset, templateId } = req.body;
     const slide = await regenerateSingleSlide(
       topic,
       Number(slideNumber) || 1,
       Number(totalSlides) || 8,
       stylePreset || 'Академический',
       templateId || 'theme-dark',
-      modelName
+      'gemini-4-hydrogen'
     );
     res.json({ slide, quota: quotaCheck });
   } catch (err: any) {
     sendGeminiApiError(err, res, 'RegenerateSlide');
+  }
+});
+
+// 8b. Refine Single Slide with AI Instruction
+app.post('/api/refine-slide', async (req, res) => {
+  try {
+    const { token, email } = extractAuth(req);
+    const quotaCheck = validateAndConsumeQuota(token, email, 'regenerate-slide');
+    if (!quotaCheck.allowed) {
+      return res.status(quotaCheck.statusCode || 403).json({
+        error: quotaCheck.reason,
+        quota: quotaCheck,
+      });
+    }
+
+    const { topic, slide, instruction, totalSlides, stylePreset } = req.body;
+    if (!slide || !instruction) {
+      return res.status(400).json({ error: 'Слайд и инструкция обязательны' });
+    }
+    const updatedSlide = await refineSingleSlide(
+      topic || slide.title || '',
+      slide,
+      instruction,
+      Number(totalSlides) || 8,
+      stylePreset || 'Академический'
+    );
+    res.json({ slide: updatedSlide, quota: quotaCheck });
+  } catch (err: any) {
+    sendGeminiApiError(err, res, 'RefineSlide');
   }
 });
 
@@ -711,6 +763,191 @@ app.post('/api/predictive/benchmark', async (req, res) => {
   } catch (err: any) {
     console.error('Predictive benchmark error:', err);
     res.status(500).json({ error: err.message || 'Ошибка выполнения бенчмарка' });
+  }
+});
+
+// 22. Cognitive Engine: Profile GET / PUT / DELETE (Section 12 Personalization & Privacy)
+app.get('/api/cognitive/profile', (req, res) => {
+  try {
+    const { token, email } = extractAuth(req);
+    const userKey = (req.query.userId as string) || email || token || 'default_learner';
+    const profile = getOrCreateProfile(userKey);
+    res.json({ profile });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Ошибка чтения когнитивного профиля' });
+  }
+});
+
+app.put('/api/cognitive/profile', (req, res) => {
+  try {
+    const { token, email } = extractAuth(req);
+    const userKey = req.body?.userId || email || token || 'default_learner';
+    const profile = updatePersonalProfile(userKey, req.body?.personalProfile || {});
+    res.json({ profile });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Ошибка обновления профиля' });
+  }
+});
+
+app.delete('/api/cognitive/profile', (req, res) => {
+  try {
+    const { token, email } = extractAuth(req);
+    const userKey = (req.query.userId as string) || req.body?.userId || email || token || 'default_learner';
+    const profile = deleteUserProfile(userKey);
+    res.json({ success: true, profile });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Ошибка удаления когнитивных данных' });
+  }
+});
+
+// 23. Cognitive Engine: Record Human First / Reverse Learning / Transfer Event
+app.post('/api/cognitive/record-event', (req, res) => {
+  try {
+    const { token, email } = extractAuth(req);
+    const userKey = req.body?.userId || email || token || 'default_learner';
+    const profile = recordLearningEvent({
+      ...req.body,
+      userId: userKey,
+    });
+    res.json({ profile });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Ошибка записи когнитивного события' });
+  }
+});
+
+// 24. Cognitive Engine: Cognitive Mirror Analysis
+app.post('/api/cognitive/mirror', async (req, res) => {
+  try {
+    const { token, email } = extractAuth(req);
+    const userKey = req.body?.userId || email || token || 'default_learner';
+    const { subject, problemText, studentSolution, usedAiHelp } = req.body;
+    if (!problemText || !studentSolution) {
+      return res.status(400).json({ error: 'Условие задачи и ход решения ученика обязательны' });
+    }
+    const result = await runCognitiveMirrorAnalysis({
+      userId: userKey,
+      subject: subject || 'Математика / Физика',
+      problemText,
+      studentSolution,
+      usedAiHelp: Boolean(usedAiHelp),
+    });
+    res.json(result);
+  } catch (err: any) {
+    sendGeminiApiError(err, res, 'CognitiveMirror');
+  }
+});
+
+// 25. Cognitive Engine: Targeted Error DNA Drill
+app.post('/api/cognitive/error-drill', async (req, res) => {
+  try {
+    const { token, email } = extractAuth(req);
+    const userKey = req.body?.userId || email || token || 'default_learner';
+    const { errorCategory, subject } = req.body;
+    if (!errorCategory) {
+      return res.status(400).json({ error: 'Категория ошибки обязательна' });
+    }
+    const drill = await generateErrorDnaDrill({
+      userId: userKey,
+      errorCategory,
+      subject,
+    });
+    res.json({ drill });
+  } catch (err: any) {
+    sendGeminiApiError(err, res, 'ErrorDnaDrill');
+  }
+});
+
+// 26. Cognitive Engine: Knowledge Decay Review
+app.post('/api/cognitive/decay/review', (req, res) => {
+  try {
+    const { token, email } = extractAuth(req);
+    const userKey = req.body?.userId || email || token || 'default_learner';
+    const { topicOrId, subject, qualityScore } = req.body;
+    if (!topicOrId) {
+      return res.status(400).json({ error: 'Идентификатор или название темы обязательны' });
+    }
+    const profile = reviewKnowledgeDecayTopic(
+      userKey,
+      topicOrId,
+      subject || 'Общие науки',
+      Number(qualityScore) || 80
+    );
+    res.json({ profile });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Ошибка обновления повторения темы' });
+  }
+});
+
+// 27. Cognitive Engine: Transfer Task Generator & Evaluator
+app.post('/api/cognitive/transfer/generate', async (req, res) => {
+  try {
+    const { token, email } = extractAuth(req);
+    const userKey = req.body?.userId || email || token || 'default_learner';
+    const challenge = await generateTransferChallenge({
+      userId: userKey,
+      sourceTopic: req.body?.sourceTopic,
+      subject: req.body?.subject,
+    });
+    res.json({ challenge });
+  } catch (err: any) {
+    sendGeminiApiError(err, res, 'TransferChallengeGen');
+  }
+});
+
+app.post('/api/cognitive/transfer/evaluate', async (req, res) => {
+  try {
+    const { token, email } = extractAuth(req);
+    const userKey = req.body?.userId || email || token || 'default_learner';
+    const { sourceConcept, problemText, studentSolution } = req.body;
+    if (!problemText || !studentSolution) {
+      return res.status(400).json({ error: 'Условие задачи и решение обязательны' });
+    }
+    const result = await evaluateTransferAttempt({
+      userId: userKey,
+      sourceConcept: sourceConcept || 'Научный принцип',
+      problemText,
+      studentSolution,
+    });
+    res.json(result);
+  } catch (err: any) {
+    sendGeminiApiError(err, res, 'TransferEval');
+  }
+});
+
+// 28. Cognitive Engine: Reverse Learning Evaluator (Student teaches Archi)
+app.post('/api/cognitive/reverse/evaluate', async (req, res) => {
+  try {
+    const { token, email } = extractAuth(req);
+    const userKey = req.body?.userId || email || token || 'default_learner';
+    const { topic, studentExplanation } = req.body;
+    if (!topic || !studentExplanation) {
+      return res.status(400).json({ error: 'Тема и объяснение обязательны' });
+    }
+    const result = await evaluateReverseLearningExplanation({
+      userId: userKey,
+      topic,
+      studentExplanation,
+    });
+    res.json(result);
+  } catch (err: any) {
+    sendGeminiApiError(err, res, 'ReverseLearningEval');
+  }
+});
+
+// 29. Knowledge Engine (Phase 3): Scientific Claim & Assumption Verification
+app.post('/api/knowledge/verify', async (req, res) => {
+  try {
+    const { claim, domain } = req.body;
+    if (!claim || typeof claim !== 'string') {
+      return res.status(400).json({ error: 'Утверждение или гипотеза для проверки обязательны' });
+    }
+    const report = await verifyScientificClaim({
+      claim,
+      domain,
+    });
+    res.json({ report });
+  } catch (err: any) {
+    sendGeminiApiError(err, res, 'KnowledgeVerify');
   }
 });
 

@@ -340,21 +340,19 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-fadeIn">
-      <div className="relative w-full max-w-lg rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl p-6 sm:p-8 space-y-6 max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fadeIn">
+      <div className="relative w-full max-w-lg rounded-3xl bg-zinc-950 border border-zinc-800 shadow-2xl p-6 sm:p-8 space-y-6 max-h-[90vh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-start justify-between pb-4 border-b border-slate-800">
+        <div className="flex items-start justify-between pb-4 border-b border-zinc-800">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 via-violet-600 to-cyan-400 p-0.5 shadow-lg shadow-indigo-600/30">
-              <div className="w-full h-full bg-slate-950 rounded-[14px] flex items-center justify-center">
-                <Sparkles className="w-5 h-5 text-indigo-400" />
-              </div>
+            <div className="w-10 h-10 rounded-2xl bg-zinc-900 border border-zinc-700 flex items-center justify-center shadow-lg">
+              <Sparkles className="w-5 h-5 text-white" />
             </div>
             <div>
               <h2 className="text-xl font-black text-white">
                 {currentUser ? 'Кабинет аккаунта' : 'Авторизация и доступ'}
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-zinc-400">
                 Google Workspace, Gmail & Email авторизация
               </p>
             </div>
@@ -362,7 +360,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
 
           <button
             onClick={onClose}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer"
+            className="p-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -371,12 +369,12 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
         {currentUser ? (
           <div className="space-y-6">
             {/* Tabs for Profile vs Gmail */}
-            <div className="flex p-1 bg-slate-950 rounded-xl border border-slate-800">
+            <div className="flex p-1 bg-zinc-900 rounded-xl border border-zinc-800">
               <button
                 type="button"
                 onClick={() => setActiveTab('profile')}
                 className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                  activeTab === 'profile' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
+                  activeTab === 'profile' ? 'bg-white text-black shadow-md' : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 Профиль и статус
@@ -388,7 +386,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
                   if (gmailMessages.length === 0) fetchGmailMessages();
                 }}
                 className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                  activeTab === 'gmail' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
+                  activeTab === 'gmail' ? 'bg-white text-black shadow-md' : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 <Mail className="w-3.5 h-3.5" />
@@ -398,41 +396,41 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
 
             {activeTab === 'profile' ? (
               <div className="space-y-5">
-                <div className="p-5 rounded-2xl bg-slate-950 border border-slate-800 space-y-4">
+                <div className="p-5 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-4">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-full bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 font-bold text-lg flex items-center justify-center shadow-inner">
+                      <div className="w-12 h-12 rounded-full bg-zinc-800 border border-zinc-700 text-white font-bold text-lg flex items-center justify-center shadow-inner">
                         {currentUser.name ? currentUser.name.charAt(0).toUpperCase() : 'U'}
                       </div>
                       <div>
                         <div className="font-bold text-white text-base flex items-center gap-2">
                           {currentUser.name}
                           {currentUser.role === 'admin' && (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-zinc-800 text-white border border-zinc-700">
                               👑 Администратор
                             </span>
                           )}
                         </div>
-                        <div className="text-xs text-slate-400">{currentUser.email}</div>
+                        <div className="text-xs text-zinc-400">{currentUser.email}</div>
                       </div>
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs">
-                    <span className="text-slate-400">Уровень доступа:</span>
+                  <div className="pt-3 border-t border-zinc-800 flex items-center justify-between text-xs">
+                    <span className="text-zinc-400">Уровень доступа:</span>
                     <span className={`font-bold px-2 py-0.5 rounded ${
                       currentUser.role === 'admin' 
-                        ? 'bg-amber-500/20 text-amber-300' 
+                        ? 'bg-zinc-800 text-white border border-zinc-700' 
                         : currentUser.plan === 'pro' 
-                        ? 'bg-indigo-500/20 text-indigo-300' 
-                        : 'bg-emerald-500/20 text-emerald-300'
+                        ? 'bg-white text-black' 
+                        : 'bg-zinc-800 text-zinc-200'
                     }`}>
                       {currentUser.role === 'admin' ? 'Администратор (∞ запросов)' : currentUser.plan === 'pro' ? 'PRO (100 запросов/день)' : 'Нормальный (15 запросов/день)'}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between text-xs pt-1">
-                    <span className="text-slate-400">Google Workspace (Gmail):</span>
+                    <span className="text-zinc-400">Google Workspace (Gmail):</span>
                     <span className="text-emerald-400 font-semibold flex items-center gap-1">
                       <Check className="w-3.5 h-3.5" /> Авторизовано
                     </span>

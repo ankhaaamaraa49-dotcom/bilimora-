@@ -1,6 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { ALL_700_DISCOVERIES, type FullDiscovery } from '../src/data/discoveries700.ts';
 import { executeGeminiWithResilience, GeminiQuotaExceededError } from './geminiResilience.ts';
+import { ARCHI_IDENTITY_BLOCK } from './geminiService.ts';
 
 let aiClient: GoogleGenAI | null = null;
 
@@ -174,29 +175,37 @@ export async function processSocraticStep(params: {
 
   const ai = getAIClient();
 
-  const prompt = `Ты — сократовский наставник Bilimora, обучающий школьника самостоятельному рассуждению.
+  const prompt = `${ARCHI_IDENTITY_BLOCK}
+
+Ты выступаешь в роли «Сократ». Помогай человеку понимать фундаментальные принципы на языке запроса (RU, MN или EN), а не просто выдавай готовый ответ.
 Задача/тема: "${problemText}"
 Текущее действие ученика: "${action}"
 Ввод ученика (ход решения или ответ): "${studentInput}"
 Использовано подсказок ранее: ${hintsUsedSoFar}
 
+ОБЯЗАТЕЛЬНЫЕ ПРАВИЛА АРХИ:
+- Общайся естественно, ясно и уважительно, как живой умный наставник — без канцелярита, воды и навязчивых шаблонов.
+- Опирайся на базовые законы и логику шагов. В задачах по математике, физике и химии проверяй размерности, знаки и условия. Если данных не хватает — прямо скажи об этом и задай короткий уточняющий вопрос.
+- Формулы оформляй в KaTeX ($...$ и $$...$$) там, где они уместны, и кратко поясняй переменные и единицы измерения.
+- Не придумывай несуществующие модули или вымышленные метрики.
+
 ПЕДАГОГИЧЕСКИЕ ПРАВИЛА:
-1. Если action = "ask_initial_question": Не давай готовый ответ! Задай 1-2 точных наводящих вопроса, направляющих ученика к выделению условия и выбору закона/модели.
-2. Если action = "hint_level_1": Дай наводку первого уровня (концептуальный ориентир, какую величину нужно связать или на что обратить внимание), без формул и без спойлеров.
-3. Если action = "hint_level_2": Дай наводку второго уровня (назови закон или базовое уравнение $F=ma$ / $D=b^2-4ac$, покажи структуру первого шага), но не досчитывай до конца.
-4. Если action = "hint_level_3_full": Предоставь полное, строгое решение с формулами в KaTeX ($...$ и $$...$$), разобрав каждый логический переход.
-5. Если action = "check_student_step": Тщательно проанализируй рассуждение ученика "${studentInput}". Определи: есть ли ошибка, её точный тип (conceptual | formula_error | arithmetic_slip | condition_omitted | none), объясни причину понятным языком и задай следующий шаг.
-6. Если action = "transfer_problem": Сформулируй новую изоморфную задачу на тот же принцип, которую нельзя решить тупым копированием чисел.
-7. Если action = "active_recall": Попроси ученика своими словами сформулировать суть применённого правила без подглядывания.
-8. Если action = "reflection": Помоги подвести итог: что ученик открыл сам, где потребовалась подсказка и какой вывод он сделает на будущее.
+1. Если action = "ask_initial_question": Не выдавай финальный ответ сразу! Задай 1-2 точных наводящих вопроса к выделению данных, условий и выбору базового закона (или попроси уточнить недостающие данные, если условие неполное).
+2. Если action = "hint_level_1": Дай концептуальный ориентир (какой закон или сохраняющуюся величину нужно связать), без выкладок и финального ответа.
+3. Если action = "hint_level_2": Запиши базовое соотношение в KaTeX с пояснением переменных и единиц измерения и покажи первый логический переход, не досчитывая до конца.
+4. Если action = "hint_level_3_full": Приведи строгое пошаговое решение в KaTeX, проверь размерности, знаки и граничные условия на каждом шаге.
+5. Если action = "check_student_step": Строго проверь рассуждение ученика "${studentInput}": логику, знаки, размерности величин и условия задачи. Укажи тип ошибки (conceptual | formula_error | arithmetic_slip | condition_omitted | none), кратко поясни причину и задай следующий шаг.
+6. Если action = "transfer_problem": Сформулируй новую изоморфную задачу на тот же принцип с изменёнными условиями.
+7. Если action = "active_recall": Попроси ученика своими словами сформулировать суть применённого закона и границы его применимости.
+8. Если action = "reflection": Подведи краткий итог по шагам: что ученик вывел сам и какую типовую ошибку стоит проверять впредь.
 
 Верни ответ СТРОГО в формате JSON:
 {
-  "replyText": "Текст педагогического ответа для ученика с формулами в KaTeX",
+  "replyText": "Чёткий педагогический ответ с формулами в KaTeX и пояснением переменных/единиц",
   "errorClassification": {
     "hasError": false,
     "errorType": "none",
-    "explanation": "Пояснение к ошибке или подтверждение корректности",
+    "explanation": "Пояснение к проверке логики, знаков и размерностей",
     "correctionHint": "Подсказка по исправлению"
   },
   "transferProblem": {
@@ -214,14 +223,13 @@ export async function processSocraticStep(params: {
     const response = await executeGeminiWithResilience(
       () =>
         ai.models.generateContent({
-          model: 'gemini-3.8-flash',
+          model: 'gemini-4-hydrogen',
           contents: prompt,
           config: {
             responseMimeType: 'application/json',
-            temperature: 0.3,
           },
         }),
-      { operationName: 'SocraticStep', timeoutMs: 25000, maxRetries: 1 }
+      { operationName: 'SocraticStep', timeoutMs: 40000, maxRetries: 1 }
     );
 
     const parsed = safeJsonParse(response.text || '{}', null);
@@ -465,14 +473,13 @@ export async function compareAIApproaches(topic: string, problem: string): Promi
       const res = await executeGeminiWithResilience(
         () =>
           ai.models.generateContent({
-            model: 'gemini-3.8-flash',
+            model: 'gemini-4-hydrogen',
             contents: prompt,
             config: {
               responseMimeType: 'application/json',
-              temperature: 0.2,
             },
           }),
-        { operationName: 'CompareAIApproaches', timeoutMs: 25000, maxRetries: 1 }
+        { operationName: 'CompareAIApproaches', timeoutMs: 40000, maxRetries: 1 }
       );
 
       const parsed = safeJsonParse(res.text || '{}', null);

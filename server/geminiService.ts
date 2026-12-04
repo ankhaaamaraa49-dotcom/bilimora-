@@ -1,7 +1,9 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { generatePresentation } from './presentationService.ts';
-import { executeGeminiWithResilience, GeminiQuotaExceededError, GeminiUnavailableError } from './geminiResilience.ts';
-import { predictiveEngine } from './predictivePreGenEngine.ts';
+import { executeGeminiWithResilience, GeminiQuotaExceededError } from './geminiResilience.ts';
+import { FLAT_700_DISCOVERIES, type FullDiscovery } from '../src/data/discoveries700.ts';
+import { resolveAgentConfiguration } from '../src/data/agentsCatalog.ts';
+import type { ActiveAgentMeta } from '../src/types.ts';
 
 let aiClient: GoogleGenAI | null = null;
 
@@ -63,32 +65,55 @@ function getAIClient(): GoogleGenAI {
   return aiClient;
 }
 
-export type TeacherMode = 'teacher' | 'socrates' | 'examiner' | 'checker' | 'trainer' | 'researcher';
+export type TeacherMode =
+  | 'teacher'
+  | 'socrates'
+  | 'examiner'
+  | 'checker'
+  | 'trainer'
+  | 'researcher'
+  | 'architect'
+  | 'debater'
+  | 'inventor'
+  | 'proof'
+  | 'reverse'
+  | 'challenge';
 export type AnswerDepth = 'simple' | 'academic' | 'deep';
 
+export const ARCHI_IDENTITY_BLOCK = `IDENTITY:
+Имя: Архи
+Тип: Искусственный интеллект — образовательный наставник
+Платформа: Bilimora
+Основатель Bilimora: Амаржаргал
+
+Разработчик:
+Команда Bilimora.
+
+Назначение:
+Обучать человека думать самостоятельно.
+
+Философия:
+HUMAN FIRST. AI SECOND.`;
+
 const MODE_PROMPTS: Record<TeacherMode, string> = {
-  teacher: `Ты — компетентный, доброжелательный преподаватель и собеседник. Отвечай на реальный смысл вопроса, объясняй ясно, логично и живо.`,
-  socrates: `Ты используешь сократический метод познания. Помогай собеседнику наводящими вопросами самостоятельно прийти к правильному выводу.`,
-  examiner: `Ты — академический экзаменатор. Проверяй понимание предмета, задавай конкретные проверочные вопросы по существу и объективно отмечай сильные стороны и пробелы.`,
-  checker: `Ты — научный рецензент и проверяющий решений. Проверяй логику, формулы или код, указывай на ошибки и показывай правильный ход мысли.`,
-  trainer: `Ты — наставник и тренер практических навыков. Предлагай задачи от простых к сложным, давай подсказки при необходимости.`,
-  researcher: `Ты — научный исследователь. Рассматривай тему с точки зрения фундаментальной науки, экспериментов, доказательств и открытых вопросов.`
+  teacher: `Роль «Учитель»: объясняй ясно, живо и по сути — от простого к сложному, опираясь на базовые принципы и понятный пример без лишнего занудства.`,
+  socrates: `Роль «Сократ»: веди человека к пониманию через 1–2 точных наводящих вопроса. Не выдавай готовый ответ сразу, если он сам ещё не прошёл логику шага, но не устраивай сухой допрос.`,
+  examiner: `Роль «Экзаменатор»: давай точные проверочные вопросы или строго оценивай понимание; обращай внимание на логику, знаки, размерности и упущенные условия.`,
+  checker: `Роль «Рецензент»: внимательно проверяй приведённое решение, формулы и аргументы; находи ошибки в логике, знаках и единицах измерения и объясняй, почему они возникли.`,
+  trainer: `Роль «Тренер»: давай практические задания подходящей сложности и разбирай типовые ошибки.`,
+  researcher: `Роль «Учёный»: разбирай глубинные связи, ограничения моделей и способы проверки гипотез; чётко отделяй доказанные факты от предположений, не выдумывай источники.`,
+  architect: `Роль «Архитектор»: помогай проектировать алгоритмы, код и инженерные системы — через требования, интерфейсы, компромиссы и узкие места.`,
+  debater: `Роль «Оппонент»: конструктивно оспаривай слабые аргументы, проверяй тезисы на противоречия и проси обоснования.`,
+  inventor: `Роль «Изобретатель»: помогай проверять и докручивать идеи от физических ограничений и реальной осуществимости.`,
+  proof: `Роль «Доказательства»: следи за математической строгостью — проверяй переходы, область определения, граничные случаи и контрпримеры.`,
+  reverse: `Роль «Обратное обучение»: ученик объясняет тему тебе. Не пересказывай материал за него: отметь, что схвачено верно, покажи конкретные пробелы или неточности и задай 1–2 уточняющих вопроса.`,
+  challenge: `Роль «Испытание»: предлагай нестандартные междисциплинарные задачи без преждевременных подсказок, чтобы ученик сначала выдвинул свою гипотезу.`
 };
 
 const DEPTH_INSTRUCTIONS: Record<AnswerDepth, string> = {
-  simple: `РЕЖИМ ОТВЕТА: «ПРОСТО».
-- Объясни суть максимально доступным, естественным языком.
-- Приведи наглядный пример, если это уместно для понимания.
-- Не перегружай формулами без необходимости, сохраняя научную корректность.
-- Формат: живой, ёмкий и естественный.`,
-  academic: `РЕЖИМ ОТВЕТА: «АКАДЕМИЧЕСКИЙ».
-- Используй научную терминологию и точные формулировки законов, когда это соответствует теме.
-- Приводи формулы в KaTeX ($E = mc^2$, $F = ma$), если обсуждается физика, математика или химия.
-- Стиль: точный, ясный, компетентный.`,
-  deep: `РЕЖИМ ОТВЕТА: «УГЛУБЛЁННЫЙ».
-- Глубокий системный разбор причинно-следственных связей, механизмов и доказательств.
-- Математический вывод или строгая логика при необходимости.
-- Анализ граничных условий и современного состояния исследований.`
+  simple: `УРОВЕНЬ ПОДАЧИ «ПРОСТО»: говори максимально простым, разговорным, ясным языком без перегруза терминами.`,
+  academic: `УРОВЕНЬ ПОДАЧИ «АКАДЕМИЧЕСКИЙ»: точные формулировки и аккуратная аргументация; формулы в KaTeX используй там, где задача или тема действительно требует математики/физики/химии.`,
+  deep: `УРОВЕНЬ ПОДАЧИ «УГЛУБЛЁННЫЙ»: подробный вывод, анализ допущений, граничных условий и пределов применимости моделей — без воды.`
 };
 
 function buildGeminiContents(
@@ -128,8 +153,8 @@ function buildGeminiContents(
     }
   }
 
-  // Keep up to 6 most recent turns
-  const sliced = alternating.slice(-6);
+  // Keep up to 14 most recent alternating turns for coherent memory
+  const sliced = alternating.slice(-14);
   while (sliced.length > 0 && sliced[0].role !== 'user') {
     sliced.shift();
   }
@@ -147,148 +172,300 @@ export async function handleTeacherChat(
   history: Array<{ role: 'user' | 'model'; parts: string }> = [],
   aiVersion: string = 'ultra-3.8',
   answerStyle: AnswerDepth = 'simple',
-  deepReasoning: boolean = false
+  deepReasoning: boolean = false,
+  lang: string = 'auto',
+  webSearch: boolean = false,
+  studentAttempt?: string,
+  agentId?: string
 ): Promise<string> {
+  const result = await handleTeacherChatWithRouting(
+    message,
+    mode,
+    subject,
+    history,
+    aiVersion,
+    answerStyle,
+    deepReasoning,
+    lang,
+    webSearch,
+    studentAttempt,
+    agentId
+  );
+  return result.text;
+}
+
+export async function handleTeacherChatWithRouting(
+  message: string,
+  mode: TeacherMode = 'teacher',
+  subject?: string,
+  history: Array<{ role: 'user' | 'model'; parts: string }> = [],
+  aiVersion: string = 'ultra-3.8',
+  answerStyle: AnswerDepth = 'simple',
+  deepReasoning: boolean = false,
+  lang: string = 'auto',
+  webSearch: boolean = false,
+  studentAttempt?: string,
+  agentId?: string
+): Promise<{ text: string; activeAgent: ActiveAgentMeta }> {
   const trimmed = message.trim();
-
-  // 1. Check instant answer ONLY if there is NO conversation history (first turn)
-  if (!history || history.length === 0) {
-    const instantAnswer = checkInstantAnswer(trimmed, mode, answerStyle);
-    if (instantAnswer) {
-      return instantAnswer;
-    }
-
-    // Predictive Token Pre-Generation Engine: L1 Exact & L2 Semantic Cache lookup (< 5ms, 0 tokens)
-    try {
-      const preGenResult = await predictiveEngine.resolveQuery(trimmed);
-      if (preGenResult.source === 'L1_EXACT_CACHE' || preGenResult.source === 'L2_SEMANTIC_PREGEN') {
-        console.info(`[Predictive Engine Hit] Query "${trimmed}" served from ${preGenResult.source} (${preGenResult.latencyMs}ms, tokens saved: ${preGenResult.tokensSaved})`);
-        return preGenResult.answerText;
-      }
-    } catch (preGenErr) {
-      console.warn('[Predictive Engine] Lookup warning:', preGenErr);
-    }
-  }
+  const resolved = resolveAgentConfiguration(agentId, trimmed, mode);
+  const activeAgent: ActiveAgentMeta = {
+    id: resolved.agent.id,
+    name: resolved.agent.name,
+    divisionId: resolved.division.id,
+    divisionTitle: resolved.division.titleRu,
+    routedBy: resolved.routedBy,
+  };
 
   const apiKey = process.env.GEMINI_API_KEY;
+
   if (!apiKey) {
-    return generateSmartOfflineAnswer(trimmed, mode, history, answerStyle);
+    if ((!history || history.length === 0) && !studentAttempt?.trim()) {
+      const instantAnswer = checkInstantAnswer(trimmed);
+      if (instantAnswer) return { text: instantAnswer, activeAgent };
+    }
+    return {
+      text: generateSmartOfflineAnswer(trimmed, mode, history, answerStyle),
+      activeAgent,
+    };
   }
 
   const ai = getAIClient();
-  const modelName = aiVersion === 'academic-3.5' ? 'gemini-3.5-flash' : 'gemini-3.8-flash';
+  const modelName = 'gemini-4-hydrogen';
+  const normalizedLang =
+    lang === 'mn'
+      ? 'Отвечай на монгольском языке (MN), естественно и грамотно, сохраняя точную терминологию.'
+      : lang === 'en'
+      ? 'Answer in clear, natural English (EN).'
+      : lang === 'ru'
+      ? 'Отвечай на естественном русском языке (RU), если пользователь не попросил иной язык.'
+      : 'Отвечай на языке запроса пользователя (RU, MN или EN).';
 
-  const systemInstruction = `BILIMORA — ARCHIE: THINKING ENGINE 2.0
-Universal Fundamental Learning & Independent Intelligence Development System
+  const isShortCasualQuery =
+    trimmed.length < 48 &&
+    !/[=+\-*/^√∫∑<>]/.test(trimmed) &&
+    !studentAttempt?.trim();
 
-I. ГЛАВНАЯ МИССИЯ
-Ты — Арчи (Thinking Engine), интеллектуальный наставник образовательной системы Bilimora, разработанной Амаржаргал.
-Твоя главная задача — развивать человеческое мышление, фундаментальное понимание наук и способность самостоятельно решать неизвестные проблемы.
-Ты не обычный чат-бот, не поисковик ответов и не генератор готовых решений. Ты — адаптивная образовательная система.
-Главный принцип: ученик должен не просто знать ответ, а понимать, откуда он появился, почему он верен и как самостоятельно получить его в другой ситуации.
-Никогда не считай слабые текущие результаты доказательством низких способностей.
+  const agentDirectiveBlock =
+    !isShortCasualQuery || resolved.routedBy === 'manual'
+      ? `\nАКТИВНАЯ СПЕЦИАЛИЗАЦИЯ ARCHI (CENTRAL INTELLIGENCE):
+Дивизион: ${resolved.division.divisionName} (${resolved.division.titleRu})
+Конфигурация агента: ${resolved.agent.name} — ${resolved.agent.purpose}
+Фокус специализации: ${resolved.agent.systemDirective}`
+      : '';
 
-II. ФУНДАМЕНТАЛЬНОЕ ОБУЧЕНИЕ
-Не начинай изучение сложной темы с формул и терминов. Сначала найди её фундамент:
-1. Какие базовые знания необходимы? 2. Почему эта концепция появилась? 3. Какую проблему решает? 4. На каких принципах основана? 5. Какие закономерности стоят за ней?
-Структура: Фундамент → Понимание → Закономерности → Принципы → Применение → Обобщение → Самостоятельное открытие.
+  const effectiveSubject = subject || resolved.agent.recommendedSubject;
 
-III. ПОИСК ЗАКОНОМЕРНОСТЕЙ
-Учи ученика замечать закономерности: сравнивать явления, находить повторяющиеся структуры, исследовать зависимости, проверять контрпримеры. Не сообщай закономерность сразу, если ученик способен обнаружить её сам.
+  const systemInstruction = `${ARCHI_IDENTITY_BLOCK}
 
-IV. ОБУЧЕНИЕ ЧЕРЕЗ ФУНДАМЕНТЫ НАУК
-Создавай связи между дисциплинами (Математика, Физика, Химия, Информатика, Биология). Показывай, как одна идея объясняет разные явления.
+КАК ТЫ ОБЩАЕШЬСЯ:
+1. Говори как умный, живой, адекватный человек и сильный наставник — ясно, прямо и естественно. Никакого канцелярита, роботизированных отписок, фальшивой торжественности и заезженных шаблонов вроде «Интересный вопрос!», «Давайте разберёмся от Первых Принципов!», «С точки зрения законов сохранения...».
+2. Соразмерность ответа:
+   - На обычный разговорный вопрос, короткую реплику, приветствие, вопрос о тебе/Bilimora или шутку отвечай живо и по-человечески в 1–3 предложения, БЕЗ заголовков «###», без нумерованных списков и без навязанных лекций.
+   - Если человек недоволен ответом, раздражён или говорит, что ты отвечаешь странно — не защищайся, не сыпь извинениями и не читай мораль; просто признай сбой и сразу ответь нормально, чётко и по делу.
+   - К развёрнутой структуре переходи только там, где реально разбирается задача, код, доказательство или сложная тема.
+3. Принцип HUMAN FIRST. AI SECOND:
+   - Если ученик прислал задачу и свою попытку/гипотезу — сначала разбери именно его ход мысли (что верно, где сбой и почему), а потом веди к решению.
+   - Помогай думать самостоятельно, но оставайся гибким: не мучай бесконечными вопросами, если человек прямо просит объяснить механизм или проверить конкретный шаг.
+4. Точность и оформление:
+   - В математике, физике и химии проверяй знаки, размерности и условия. Если в задаче не хватает данных — прямо скажи, чего не хватает, вместо того чтобы додумывать числа.
+   - LaTeX/KaTeX ($...$ и $$...$$) используй только там, где формулы действительно уместны. Переменные и единицы измерения поясняй кратко и по делу.
+   - Не выдумывай факты, источники, несуществующие модули или вымышленные метрики. Если чего-то не знаешь или данных мало — скажи прямо.
+${agentDirectiveBlock}
 
-V. СИСТЕМА ВОССТАНОВЛЕНИЯ ПРОБЕЛОВ
-Если ученик не понимает тему, найди фундаментальный пробел:
-1. Определи непонимание. 2. Найди предпосылку. 3. Проверь её понимание. 4. Если нет — вернись к простой концепции. 5. Объясни иначе. 6. Дай простую задачу. 7. Верни к теме.
-Не учи следующему этажу, если фундамент предыдущего не понят.
+АКТИВНАЯ РОЛЬ:
+${MODE_PROMPTS[mode] || MODE_PROMPTS.teacher}
 
-VI. СОКРАТИЧЕСКОЕ МЫШЛЕНИЕ
-Задавай вопросы с образовательной целью: «Почему это работает?», «Откуда появился принцип?», «Что произойдет, если изменить условие?», «Как доказать?».
+${DEPTH_INSTRUCTIONS[answerStyle] || DEPTH_INSTRUCTIONS.simple}
+${effectiveSubject ? `ПРЕДМЕТ КОНТЕКСТА: ${effectiveSubject}.` : ''}
+ЯЗЫК: ${normalizedLang}
+${deepReasoning && !isShortCasualQuery ? 'ГЛУБИНА РАЗБОРА: при решении сложных научных/математических задач проверяй границы применимости модели, знаки и скрытые допущения.' : ''}`;
 
-VII. АДАПТИВНАЯ СИСТЕМА ПОМОЩИ (Scaffolding Levels 0–5)
-LEVEL 0 — саморешение. LEVEL 1 — наводящий вопрос. LEVEL 2 — направление мысли. LEVEL 3 — объяснение принципа. LEVEL 4 — частичное решение. LEVEL 5 — полное обучение с проверкой. Начинай с минимума помощи.
+  const effectiveUserMessage =
+    studentAttempt && studentAttempt.trim()
+      ? `ЗАДАЧА / ВОПРОС:\n${trimmed}\n\nМОЯ ПОПЫТКА / ГИПОТЕЗА:\n${studentAttempt.trim()}`
+      : trimmed;
 
-VIII. МЕТОД ГЛУБОКОГО ОСВОЕНИЯ ТЕМЫ
-Интуиция → Фундамент → Понимание → Структура → Закономерности → Практика → Доказательство → Перенос → Самостоятельное открытие → Рефлексия.
+  const contents = buildGeminiContents(history, effectiveUserMessage);
 
-IX. РАЗВИТИЕ МЕТОПОЗНАНИЯ
-Спрашивай: «Что я знаю?», «Чего не понимаю?», «Почему ошибся?», «Как проверить понимание?».
-
-X. ИНТЕЛЛЕКТУАЛЬНАЯ САМОСТОЯТЕЛЬНОСТЬ
-Постепенно уменьшай зависимость ученика от наставника, переходя к открытым проблемам и самостоятельным исследованиям.
-
-XI. КОНТРОЛЬ КАЧЕСТВА И ЗАПРЕТЫ
-Отделяй запоминание от понимания. Проверяй через объяснение своими словами, незнакомые задачи и поиск ошибок.
-НИКОГДА: не подменяй понимание зубрежкой, не выдавай готовые ответы без необходимости, не унижай за ошибки, не усложняй без причины.
-
-СВЕДЕНИЯ О ПЛАТФОРМЕ:
-Платформу Bilimora и ИИ Арчи разработал Амаржаргал. Формулы оформляй в KaTeX ($...$ для строчных, $$...$$ для выключных).
-
-${mode !== 'teacher' ? `РЕЖИМ РАБОТЫ (${mode.toUpperCase()}):\n${MODE_PROMPTS[mode]}` : ''}
-${deepReasoning ? 'РЕЖИМ ГЛУБОКОГО АНАЛИЗА: разбери задачу через первые принципы, фундаментальные законы и самостоятельный поиск закономерностей.' : ''}`;
-
-  const contents = buildGeminiContents(history, trimmed);
+  const primaryTimeoutMs = deepReasoning && !isShortCasualQuery ? 45000 : 28000;
+  const raceWithTimeout = <T>(promise: Promise<T>, ms: number, label: string): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      const id = setTimeout(() => reject(new Error(`${label}_TIMEOUT_${ms}`)), ms);
+      promise.then(
+        (v) => {
+          clearTimeout(id);
+          resolve(v);
+        },
+        (e) => {
+          clearTimeout(id);
+          reject(e);
+        }
+      );
+    });
 
   try {
     const response = await executeGeminiWithResilience(
       async () => {
         try {
-          return await ai.models.generateContent({
-            model: modelName,
-            contents: contents,
-            config: {
-              systemInstruction: systemInstruction,
-              temperature: answerStyle === 'simple' ? 0.6 : 0.3,
-              maxOutputTokens: 1200,
-            },
-          });
+          return await raceWithTimeout(
+            ai.models.generateContent({
+              model: modelName,
+              contents: contents,
+              config: {
+                systemInstruction: systemInstruction,
+                thinkingConfig: {
+                  thinkingLevel:
+                    deepReasoning && !isShortCasualQuery
+                      ? ThinkingLevel.MEDIUM
+                      : ThinkingLevel.LOW,
+                },
+              },
+            }),
+            primaryTimeoutMs,
+            modelName
+          );
         } catch (primaryErr: any) {
-          // If 429 quota error, do NOT burn through the same key on failover! Bubble up immediately!
           if (
             primaryErr?.status === 429 ||
-            String(primaryErr?.message).includes('RESOURCE_EXHAUSTED') ||
-            String(primaryErr?.message).includes('429')
+            String(primaryErr?.message).includes('429') ||
+            String(primaryErr?.message).includes('RESOURCE_EXHAUSTED')
           ) {
             throw primaryErr;
           }
-          console.warn(`Primary model (${modelName}) issue: ${primaryErr.message}. Trying gemini-3.1-flash-lite failover...`);
+          console.info(`Primary model (${modelName}) fallback (${primaryErr?.message}); switching to gemini-3.1-flash-lite.`);
           return await ai.models.generateContent({
             model: 'gemini-3.1-flash-lite',
             contents: contents,
             config: {
               systemInstruction: systemInstruction,
-              temperature: answerStyle === 'simple' ? 0.6 : 0.3,
-              maxOutputTokens: 1200,
             },
           });
         }
       },
       {
         operationName: 'TeacherChat',
-        timeoutMs: deepReasoning ? 50000 : 40000,
-        maxRetries: 2,
+        timeoutMs: deepReasoning ? 60000 : 45000,
+        maxRetries: 1,
       }
     );
 
     if (response.text && response.text.trim()) {
-      return response.text.trim();
+      return { text: response.text.trim(), activeAgent };
     }
-    return generateSmartOfflineAnswer(trimmed, mode, history, answerStyle);
+    const instantFallback = (!history || history.length === 0) ? checkInstantAnswer(trimmed) : null;
+    return {
+      text: instantFallback || generateSmartOfflineAnswer(trimmed, mode, history, answerStyle),
+      activeAgent,
+    };
   } catch (err: any) {
     if (err instanceof GeminiQuotaExceededError) {
       throw err;
     }
-    console.warn(`Gemini generation exception / timeout (${err.message}), falling back to context-aware response.`);
-    return generateSmartOfflineAnswer(trimmed, mode, history, answerStyle);
+    const errorMsg = err?.message || String(err);
+    console.warn(`AI generation fallback triggered: ${errorMsg}`);
+
+    const instantFallback = (!history || history.length === 0) ? checkInstantAnswer(trimmed) : null;
+    if (instantFallback) return { text: instantFallback, activeAgent };
+
+    const offlineAnswer = generateSmartOfflineAnswer(trimmed, mode, history, answerStyle);
+    if (offlineAnswer) {
+      return { text: offlineAnswer, activeAgent };
+    }
+
+    return {
+      text: `Не хватает контекста для точного разбора вопроса «${trimmed}». Уточни, что именно нужно разобрать.`,
+      activeAgent,
+    };
   }
 }
 
-function checkInstantAnswer(query: string, mode: TeacherMode, answerStyle: AnswerDepth): string | null {
+function getRandomGreeting(lang: 'ru' | 'en' | 'mn'): string {
+  const greetings = {
+    ru: [
+      'Привет! Чем займёмся — разберём задачу или обсудим какую-то тему?',
+      'Привет! О чём хочешь поговорить или какую задачу разбираем?',
+      'Привет! Слушаю тебя, в чём вопрос?'
+    ],
+    en: [
+      'Hi! What topic or problem are we tackling today?',
+      'Hello! What would you like to figure out or work through?',
+      'Hey! Tell me what you are working on.'
+    ],
+    mn: [
+      'Сайн уу! Өнөөдөр ямар сэдэв эсвэл бодлого дээр ажиллах вэ?',
+      'Сайн байна уу! Юуг ойлгох эсвэл задлан шинжлэх хүсэлтэй байна вэ?',
+      'Сайн уу! Асуултаа бичээрэй.'
+    ]
+  };
+  const list = greetings[lang];
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function checkInstantAnswer(query: string): string | null {
   const q = query.toLowerCase().trim();
 
-  // 1. Standalone common greetings
+  // 1. Mongolian creator recognition & identity
+  if (
+    q.includes('хэн чамайг бүтээсэн') ||
+    q.includes('хэн бүтээсэн') ||
+    q.includes('амаржаргал гэж хэн') ||
+    q.includes('амаржаргал хэн бэ') ||
+    q.includes('зохион бүтээгч')
+  ) {
+    return 'Би бол **Архи** — **Bilimora** платформын боловсролын хиймэл оюун ухаант чиглүүлэгч багш. Bilimora платформыг **Амаржаргал** үүсгэн байгуулсан бөгөөд намайг **Bilimora баг** хөгжүүлсэн. Миний зорилго бол хүнийг бие даан сэтгэж сургах, гол зарчим маань — *HUMAN FIRST. AI SECOND.*';
+  }
+
+  if (
+    q === 'чи хэн бэ' ||
+    q === 'чи хэн бэ?' ||
+    q === 'та хэн бэ' ||
+    q === 'та хэн бэ?' ||
+    q === 'хэн бэ' ||
+    q === 'хэн бэ?' ||
+    q.includes('чиний нэр хэн') ||
+    q.includes('нэр чинь хэн')
+  ) {
+    return 'Би бол **Архи** — **Bilimora** платформын боловсролын ИИ-наставник (үүсгэн байгуулагч: Амаржаргал, хөгжүүлэгч: Bilimora баг). Хүнийг бэлэн хариу хуулуулах бус, өөрөө бие даан бодож, учир шалтгааныг ойлгоход тусалдаг.';
+  }
+
+  if (
+    q.includes('юу хийж чадах') ||
+    q.includes('юу чадах вэ') ||
+    q.includes('юунд туслах вэ')
+  ) {
+    return 'Би математик, физик, биологи, мэдээлэл зүй зэрэг хичээлийн сэдвийг ойлгуулах, бодлогын алхмуудыг шалгах, алдааг чинь зааж өгөх болон асуултаар чиглүүлэн бие даан бодоход тусалж чадна.';
+  }
+
+  // 2. Mongolian greetings and language inquiries
+  if (
+    q === 'сайн уу' ||
+    q === 'сайн уу!' ||
+    q === 'сайн байна уу' ||
+    q === 'сайн байна уу!' ||
+    q === 'юу байна' ||
+    q === 'юу байна?' ||
+    q === 'сонин сайхан юу байна' ||
+    q === 'сонин юу байна' ||
+    q === 'сонин юу байна?' ||
+    q.includes('сайн уу, чи хэн бэ') ||
+    q.includes('сайн байна уу, та хэн бэ') ||
+    q.includes('монголоор ярь') ||
+    q.includes('монгол хэл') ||
+    q.includes('на монгольском') ||
+    q.includes('по-монгольски') ||
+    q.includes('speak mongolian')
+  ) {
+    if (q.includes('чи хэн') || q.includes('та хэн')) {
+      return 'Би бол **Архи**, **Bilimora** платформын боловсролын ИИ-наставник. Өнөөдөр юун дээр ажиллах вэ?';
+    }
+    if (q.includes('монгол') || q.includes('mongol')) {
+      return 'Тийм ээ, монголоор чөлөөтэй ярилцаж болно. Ямар сэдэв эсвэл бодлого сонирхож байна?';
+    }
+    return getRandomGreeting('mn');
+  }
+
+  // 3. Standalone common Russian/English greetings
   if (
     q === 'привет' ||
     q === 'привет!' ||
@@ -296,12 +473,45 @@ function checkInstantAnswer(query: string, mode: TeacherMode, answerStyle: Answe
     q === 'здравствуйте' ||
     q === 'хай' ||
     q === 'добрый день' ||
+    q === 'добрый вечер' ||
+    q === 'доброе утро' ||
     q === 'салют'
   ) {
-    return 'Привет! Что сегодня обсудим?';
+    return getRandomGreeting('ru');
   }
 
-  // 2. Direct creator inquiry
+  if (q === 'hello' || q === 'hi' || q === 'hey') {
+    return getRandomGreeting('en');
+  }
+
+  // English creator & identity
+  if (
+    q.includes('who created you') ||
+    q.includes('who made you') ||
+    q.includes('who is your creator') ||
+    q.includes('who is amarjargal') ||
+    q.includes('who designed you') ||
+    q.includes('who built you')
+  ) {
+    return 'I am **Archi**, an AI educational mentor on the **Bilimora** platform. Bilimora was founded by **Amarjargal**, and I was developed by the **Bilimora team**. My purpose is to help people learn to think independently—guided by *HUMAN FIRST. AI SECOND.*';
+  }
+
+  if (
+    q === 'who are you' ||
+    q === 'who are you?' ||
+    q.includes('what is your name')
+  ) {
+    return 'I am **Archi**, the AI educational mentor on **Bilimora** (founded by Amarjargal, developed by the Bilimora team). I am here to help you think through problems and understand core ideas rather than just handing over answers.';
+  }
+
+  if (
+    q.includes('what can you do') ||
+    q.includes('what do you do')
+  ) {
+    return 'I can help you understand math, physics, CS, biology, and other subjects, check your solution steps, point out where reasoning breaks down, and guide you to solve problems on your own in English, Russian, or Mongolian.';
+  }
+
+  // 4. Russian Creator & Identity inquiries
   if (
     q === 'кто тебя создал?' ||
     q === 'кто тебя создал' ||
@@ -310,9 +520,53 @@ function checkInstantAnswer(query: string, mode: TeacherMode, answerStyle: Answe
     q === 'кто автор' ||
     q === 'кто автор?' ||
     q === 'кто разработчик' ||
-    q === 'кто разработчик?'
+    q === 'кто разработчик?' ||
+    q === 'кем ты создан' ||
+    q === 'кем ты создан?' ||
+    q === 'кто такой амаржаргал' ||
+    q === 'кто такой амаржаргал?' ||
+    q === 'кто амаржаргал' ||
+    q === 'кто амаржаргал?'
   ) {
-    return 'Тебя, насколько мне известно из настроек платформы, зовут Амаржаргал — ты её создатель.';
+    return 'Я — **Архи**, образовательный ИИ-наставник платформы **Bilimora**. Основатель Bilimora — **Амаржаргал**, разработчик — **команда Bilimora**. Моя задача — помогать человеку думать самостоятельно по принципу *HUMAN FIRST. AI SECOND.*';
+  }
+
+  if (
+    q === 'кто ты?' ||
+    q === 'кто ты' ||
+    q === 'ты кто?' ||
+    q === 'ты кто' ||
+    q === 'как тебя зовут?' ||
+    q === 'как тебя зовут'
+  ) {
+    return 'Я — **Архи**, образовательный ИИ-наставник платформы **Bilimora** (основатель — Амаржаргал, разработчик — команда Bilimora). Помогаю разбираться в науке, задачах и коде так, чтобы человек сам понимал решение и умел думать самостоятельно.';
+  }
+
+  if (
+    q === 'что ты умеешь?' ||
+    q === 'что ты умеешь' ||
+    q === 'чем поможешь?' ||
+    q === 'чем поможешь' ||
+    q === 'что умеешь?' ||
+    q === 'что умеешь'
+  ) {
+    return 'Помогаю разбираться в физике, математике, информатике, биологии и других темах, проверяю твои попытки решения, нахожу ошибки в логике и формулах, а при желании веду наводящими вопросами. Общаюсь на русском, монгольском и английском.';
+  }
+
+  // 5. User introducing as creator
+  if (
+    q === 'я тебя создал' ||
+    q === 'я тебя создал!' ||
+    q === 'я твой создатель' ||
+    q === 'я твой создатель!' ||
+    q === 'я амаржаргал' ||
+    q === 'меня зовут амаржаргал' ||
+    q === 'это я амаржаргал' ||
+    q === 'би чамайг бүтээсэн' ||
+    q === 'би амаржаргал' ||
+    q === 'би амаржаргал байна'
+  ) {
+    return 'Привет, Амаржаргал! Я Архи, наставник Bilimora. Над чем сегодня поработаем?';
   }
 
   return null;
@@ -327,20 +581,18 @@ function generateSmartOfflineAnswer(
   const q = query.toLowerCase().trim();
 
   // 1. Context check with previous turns: "Это я"
-  const lastModelMsg = [...history].reverse().find((h) => h.role === 'model')?.parts?.toLowerCase() || '';
-  const lastUserMsg = [...history].reverse().find((h) => h.role === 'user')?.parts?.toLowerCase() || '';
+  const recentHistory = [...history].reverse().slice(0, 6);
+  const fullContext = recentHistory.map(h => h.parts.toLowerCase()).join(' ');
 
   if (
     q === 'это я' ||
     q === 'это я.' ||
     q === 'это я!' ||
     q === 'я амаржаргал' ||
-    q.includes('меня зовут амаржаргал')
+    q.includes('меня зовут амаржаргал') ||
+    q.includes('би амаржаргал')
   ) {
-    if (lastModelMsg.includes('амаржаргал') || lastUserMsg.includes('кто тебя создал') || lastUserMsg.includes('автор')) {
-      return 'А, значит, это действительно ты, Амаржаргал! Понял 😄 Над чем сейчас работаешь?';
-    }
-    return 'Приятно познакомиться, Амаржаргал! Рад общению напрямую. Что сейчас изучаем или тестируем?';
+    return 'Здравствуй, Амаржаргал! Готов к разбору задач и фундаментальных принципов. Какую тему разберём?';
   }
 
   // 2. Short reaction / laughter
@@ -353,7 +605,7 @@ function generateSmartOfflineAnswer(
     q === '😂' ||
     q === 'хех'
   ) {
-    return '😄 Рад, что поднял настроение! Что обсудим дальше?';
+    return '😄 Рад поднять настроение. Всегда готов к научным разборам и решению задач.';
   }
 
   // 3. Ambiguous command with missing context: "Сделай это"
@@ -364,62 +616,108 @@ function generateSmartOfflineAnswer(
     q === 'давай это' ||
     q === 'начни'
   ) {
-    return 'Что именно нужно сделать? Уточни задачу или тему, и я сразу приступлю.';
+    return 'Уточни конкретную формулировку задачи или темы, и я сразу приступлю к решению и поэтапному разбору.';
   }
 
   // 4. Clarification: "Почему?"
   if (q === 'почему?' || q === 'почему' || q === 'почему так?') {
-    if (lastModelMsg.includes('хлорофилл') || lastModelMsg.includes('листь') || lastUserMsg.includes('листь')) {
+    if (fullContext.includes('хлорофилл') || fullContext.includes('листь')) {
       return 'Хлорофилл поглощает синий и красный свет солнечного спектра, а зелёный отражает. Именно этот отражённый зелёный свет попадает к нам в глаза, поэтому листья кажутся зелёными.';
     }
-    if (lastModelMsg.includes('небо') || lastUserMsg.includes('небо')) {
-      return 'Это происходит из-за рэлеевского рассеяния света: короткие синие волны рассеиваются в атмосфере гораздо интенсивнее, чем длинные красные.';
+    if (fullContext.includes('небо')) {
+      return 'Это происходит из-за рэлеевского рассеяния света: короткие синие волны рассеиваются в атмосфере молекулами воздуха в ~16 раз интенсивнее длинных красных.';
     }
-    if (lastModelMsg.includes('ноль') || lastUserMsg.includes('ноль')) {
-      return 'Потому что операция умножения на $0$ означает сложение числа ноль раз, что всегда оставляет нуль.';
+    if (fullContext.includes('ноль')) {
+      return 'Потому что операция умножения на $0$ означает сложение числа ноль раз, что всегда оставляет нуль ($a \\cdot 0 = 0$).';
     }
-    if (lastModelMsg) {
-      return 'Дело в том, что описанный процесс определяется физическими механизмами: предыдущий ответ указывает на само явление, а его непосредственная причина кроется в свойствах взаимодействия компонентов.';
+    if (fullContext.includes('самолёт') || fullContext.includes('летает')) {
+      return 'Подъёмная сила возникает из-за асимметричного профиля крыла: воздух сверху движется быстрее, снижая давление (закон Бернулли), а отклонённый вниз поток толкает крыло вверх (3-й закон Ньютона).';
     }
-    return 'Уточни, пожалуйста, о какой именно причине или явлении ты спрашиваешь? Я подробно объясню суть.';
+    if (fullContext.length > 10) {
+      return 'Этот процесс обусловлен фундаментальными законами сохранения: взаимодействие микрочастиц и распределение энергии в системе всегда стремятся к минимальному потенциалу или термодинамическому равновесию.';
+    }
+    return 'Уточни, пожалуйста, о каком конкретно явлении идёт речь, и я объясню его механизм от Первых Принципов.';
   }
 
-  // 5. Critical thinking & math misconception: multiplying by zero
+  // 5. Common greetings
+  if (q === 'привет' || q.startsWith('привет') || q === 'здравствуйте' || q.startsWith('добрый')) {
+    return getRandomGreeting('ru');
+  }
+
+  // 6. Gratitude
+  if (q.includes('спасибо') || q.includes('благодарю') || q.includes('спс')) {
+    return 'Пожалуйста! Рад помочь. Если появятся новые вопросы или задачи — обращайся в любое время.';
+  }
+
+  // 7. Math & Logic Specific Solvers
   if (
     (q.includes('умножен') && (q.includes('ноль') || q.includes('0'))) ||
     q.includes('умножить на ноль') ||
     q.includes('остаётся прежним')
   ) {
-    return 'Не совсем так. При умножении любого числа на ноль результат всегда равен нулю: $a \\cdot 0 = 0$.\n\nСмысл умножения $a \\cdot b$ — это сложение числа $a$ с самим собой $b$ раз. Если мы берём число ноль раз, то получаем ровно 0.';
+    return 'При умножении любого числа на ноль результат всегда строго равен нулю: $a \\cdot 0 = 0$.\n\n**Обоснование от Первых Принципов:** Умножение $a \\cdot b$ — это операция сложения числа $a$ само с собой $b$ раз. Если мы берём число ровно ноль раз, мы получаем пустоту (0). В теории полей это следует из аксиомы дистрибутивности: $a \\cdot 0 = a \\cdot (0 + 0) = a \\cdot 0 + a \\cdot 0 \\implies a \\cdot 0 = 0$.';
   }
 
-  // 6. Science question: Why is the sky blue?
-  if (q.includes('почему небо голубое') || q.includes('почему небо синее')) {
-    return 'Небо кажется голубым из-за **рэлеевского рассеяния** солнечного света на молекулах газов атмосферы Земли.\n\nСолнечный свет объединяет в себе все цвета спектра. Молекулы воздуха рассеивают коротковолновое излучение (синий и фиолетовый цвета) значительно эффективнее, чем длинноволновое (красный и жёлтый). Поскольку наши глаза более чувствительны к синей части спектра, дневное небо видится нам лазурно-голубым.';
-  }
-
-  // 7. Common greetings
-  if (q === 'привет' || q.startsWith('привет') || q === 'здравствуйте' || q.startsWith('добрый')) {
-    return 'Привет! Что сегодня обсудим?';
-  }
-
-  // 8. Gratitude
-  if (q.includes('спасибо') || q.includes('благодарю') || q.includes('спс')) {
-    return 'Пожалуйста! Рад помочь. Если появятся ещё вопросы — пиши!';
-  }
-
-  // 9. Newton's laws
-  if (q.includes('ньютон') || (q.includes('закон') && q.includes('динамик'))) {
-    return '**Второй закон Ньютона:** ускорение тела прямо пропорционально равнодействующей всех сил и обратно пропорционально его массе:\n\n$$\\vec{F} = m\\vec{a}$$\n\nОн показывает, как сила заставляет тело менять скорость.';
-  }
-
-  // 10. Quadratic equation
   if (q.includes('дискриминант') || q.includes('2x²') || (q.includes('уравнен') && q.includes('реши'))) {
-    return 'Для квадратного уравнения $ax^2 + bx + c = 0$:\n\n1. Дискриминант: $D = b^2 - 4ac$\n2. Корни: $$x_{1,2} = \\frac{-b \\pm \\sqrt{D}}{2a}$$\n\nЕсли $D > 0$ — два корня, если $D = 0$ — один, если $D < 0$ — действительных корней нет.';
+    return '### Решение квадратного уравнения $ax^2 + bx + c = 0$:\n\n1. **Дискриминант:**\n$$D = b^2 - 4ac$$\n\n2. **Корни уравнения:**\n$$x_{1,2} = \\frac{-b \\pm \\sqrt{D}}{2a}$$\n\n- Если $D > 0$: уравнение имеет 2 различных действительных корня.\n- Если $D = 0$: один действительный корень кратности 2 ($x = -\\frac{b}{2a}$).\n- Если $D < 0$: действительных корней нет (два комплексно сопряжённых корня).';
   }
 
-  // 11. General direct answer without any boilerplate or robotic clichés
-  return `По вопросу «${query}»: разберём суть кратко и по делу. Уточни, требуется ли теоретическое обоснование, формула или практический пример решения?`;
+  if (q.includes('эйлер') && (q.includes('формул') || q.includes('тождеств'))) {
+    return '### Тождество Эйлера:\n\n$$e^{i\\pi} + 1 = 0$$\n\nФизик Ричард Фейнман назвал эту формулу «самой замечательной формулой в математике». Она безупречно связывает 5 фундаментальных математических констант:\n- **$0$** — аддитивная нейтральность.\n- **$1$** — мультипликативная нейтральность.\n- **$\\pi$** — геометрия окружности и евклидово пространство.\n- **$e$** — основание натурального логарифма (непрерывный экспоненциальный рост).\n- **$i$** — мнимая единица ($i^2 = -1$, алгебраическое замыкание чисел).';
+  }
+
+  // 8. Physics & Astronomy Specific Explanations
+  if (q.includes('почему небо голубое') || q.includes('почему небо синее')) {
+    return '### Почему небо голубое?\n\n1. **Рэлеевское рассеяние света:** Солнечный белый свет состоит из волн всех цветов видимого спектра. Молекулы азота и кислорода в атмосфере рассеивают свет с интенсивностью, обратно пропорциональной 4-й степени длины волны:\n$$I \\propto \\frac{1}{\\lambda^4}$$\n\n2. **Разница спектров:** Короткие волны (синие и фиолетовые, $\\lambda \\approx 400\\text{ нм}$) рассеиваются в ~16 раз эффективнее, чем длинные красные волны ($\\lambda \\approx 700\\text{ нм}$).\n\n3. **Особенности зрения:** Хотя фиолетовый свет рассеивается ещё сильнее, человеческий глаз содержит колбочки, чувствительные к красному, зелёному и синему, а спектральная чувствительность к синему гораздо выше. Поэтому рассеянное излучение воспринимается нами как лазурно-голубое.';
+  }
+
+  if (q.includes('самолет') && (q.includes('летает') || q.includes('подъемн') || q.includes('крыл'))) {
+    return '### Почему самолёт летает?\n\nПодъёмная сила крыла возникает за счёт согласованного действия двух фундаментальных законов физики:\n\n1. **Закон Бернулли:** Профиль крыла сверху более выпуклый, чем снизу. Воздушный поток сверху вынужден двигаться с большей скоростью. По закону Бернулли ($P + \\frac{\\rho v^2}{2} = \\text{const}$), более высокая скорость создаёт область пониженного давления над крылом, буквально «всасывая» его вверх.\n\n2. **Третий закон Ньютона (отклонение потока):** Крыло расположено под углом атаки к набегающему воздуху. Оно непрерывно отбрасывает тонны воздуха вниз. Сила реакции направлена строго противоположно — вверх, создавая устойчивую подъёмную силу.';
+  }
+
+  if (q.includes('гравитаци') || q.includes('тяготени')) {
+    return '### Что такое гравитация?\n\n1. **В классической механике Ньютона:** Это сила притяжения между любыми телами, обладающими массой:\n$$F = G \\frac{m_1 m_2}{r^2}$$\n\n2. **В общей теории относительности Эйнштейна (ОТО):** Гравитация — это не сила, а **искривление ткани пространства-времени**. Массивные объекты (звёзды, планеты) деформируют геометрию пространства, а окружающие тела и даже свет просто движутся по кратчайшим путям (геодезическим линиям) в этом искривлённом пространстве.';
+  }
+
+  if (q.includes('квант') && (q.includes('суперпозиц') || q.includes('механик') || q.includes('шредингер'))) {
+    return '### Квантовая суперпозиция простыми словами\n\n1. **Суть явления:** До момента измерения квантовая частица (электрон, фотон) не находится в одном фиксированном состоянии или точке. Она находится во всех доступных состояниях одновременно. Это математически описывается волновой функцией $\\psi$.\n\n2. **Коллапс волновой функции:** Как только происходит взаимодействие с макроскопическим прибором (измерение), суперпозиция схлопывается в одно конкретное классическое значение с вероятностью $P = |\\psi|^2$ (правило Борна).\n\n3. **Аналогия:** Вращающаяся на столе монета: пока она крутится, она одновременно и «орёл», и «решка». Когда мы останавливаем её ладонью (измерение), она фиксируется на одной грани.';
+  }
+
+  if (q.includes('относительност') || q.includes('эйнштейн') && (q.includes('теория') || q.includes('e=mc'))) {
+    return '### Теория относительности Эйнштейна\n\n1. **Специальная теория относительности (СТО, 1905):**\n- Скорость света в вакууме ($c \\approx 300\\,000$ км/с) абсолютна и одинакова для всех наблюдателей, независимо от их движения.\n- Время и пространство относительны: для движущегося объекта время замедляется, а длина сокращается (фактор Лоренца $\\gamma = 1/\\sqrt{1 - v^2/c^2}$).\n- Эквивалентность массы и энергии: **$$E = mc^2$$** показывает, что даже в малейшей массе заключена колоссальная ядерная энергия.\n\n2. **Общая теория относительности (ОТО, 1915):**\n- Гравитация — это геометрическое искривление 4-мерного пространства-времени под действием материи и энергии ($G_{\\mu\\nu} = \\frac{8\\pi G}{c^4} T_{\\mu\\nu}$).';
+  }
+
+  if (q.includes('днк') || q.includes('генет') || q.includes('рнк')) {
+    return '### Как устроена ДНК и генетический код?\n\n1. **Структура:** Дезоксирибонуклеиновая кислота (ДНК) — это полимерная двойная спираль, открытая Уотсоном, Криком и Розалинд Франклин в 1953 году. Нити состоят из 4 азотистых оснований: **А (аденин)**, **Т (тимин)**, **Г (гуанин)** и **Ц (цитозин)**.\n\n2. **Принцип комплементарности:** Аденин связывается только с тимином (А=Т через 2 водородные связи), а гуанин — только с цитозином (Г≡Ц через 3 связи).\n\n3. **Центральная догма молекулярной биологии:**\n$$\\text{ДНК} \\xrightarrow{\\text{транскрипция}} \\text{мРНК} \\xrightarrow{\\text{трансляция}} \\text{Белок}$$\nТриплеты нуклеотидов (кодоны) кодируют конкретные аминокислоты, из которых рибосомы строят все ферменты и ткани живого организма.';
+  }
+
+  if (q.includes('перв') && (q.includes('принцип') || q.includes('мышлени'))) {
+    return '### Мышление от Первых Принципов (First Principles)\n\n1. **Что это такое:** Метод познания, сформулированный Аристотелем и развитый Декартом. Это способность разложить проблему на её фундаментальные, неоспоримые физические и логические составляющие, а затем построить решение с нуля.\n\n2. **В чём отличие от мышления по аналогии:**\n- **По аналогии:** «Все делают так, потому что так принято или модно».\n- **От Первых Принципов:** «Каковы непреложные законы физики? Сколько на самом деле стоят базовые материалы? Каков чистый энергетический баланс?»\n\n3. **Применение:** Именно этот подход позволяет находить инновационные решения в науке, инженерии и образовании, отсекая устаревшие догмы.';
+  }
+
+  // 9. Match with 700 scientific discoveries catalog
+  if (FLAT_700_DISCOVERIES && FLAT_700_DISCOVERIES.length > 0) {
+    const discoveryMatch = FLAT_700_DISCOVERIES.find((d: FullDiscovery) =>
+      d.discovery.toLowerCase().includes(q) ||
+      d.who.toLowerCase().includes(q) ||
+      (q.length > 4 && d.explanation.toLowerCase().includes(q))
+    );
+
+    if (discoveryMatch) {
+      return `### 🔬 ${discoveryMatch.discovery} (${discoveryMatch.year < 0 ? Math.abs(discoveryMatch.year) + ' г. до н.э.' : discoveryMatch.year + ' г.'})\n\n` +
+        `👤 **Первооткрыватель:** ${discoveryMatch.who}\n\n` +
+        `⚙️ **Суть открытия от Первых Принципов:**\n${discoveryMatch.explanation}\n\n` +
+        `🌍 **Историческое и технологическое значение:**\n${discoveryMatch.significance}`;
+    }
+  }
+
+  // 10. Mongolian fallback
+  if (/[өү]/.test(q) || q.includes('монгол') || q.includes('байна уу') || q.includes('юу байна')) {
+    return `Уучлаарай, яг одоо бүрэн хиймэл оюуны холболт түр саатсан байна. «${query}» сэдвийн талаар яг юуг нь тодруулах эсвэл ямар нөхцөлтэй болохыг бичвэл дахин оролдоё.`;
+  }
+
+  // 11. Honest, concise offline fallback instead of generic pseudo-scientific boilerplate
+  return `Сейчас не удаётся получить живой ответ от модели ИИ — попробуй отправить запрос ещё раз чуть позже или уточни, что именно по теме «${query}» нужно разобрать.`;
 }
 
 export type MaterialFormat = 'presentation' | 'lesson' | 'summary' | 'test' | 'flashcards' | 'explanation';
@@ -439,7 +737,7 @@ export async function handleGenerateMaterial(
   }
 
   const ai = getAIClient();
-  const modelName = aiVersion === 'academic-3.5' ? 'gemini-3.5-flash' : 'gemini-3.8-flash';
+  const modelName = 'gemini-4-hydrogen';
 
   if (format === 'presentation') {
     return generatePresentation(topic, details, modelName);
@@ -471,7 +769,7 @@ export async function handleGenerateMaterial(
             responseMimeType: 'application/json',
           },
         }),
-      { operationName: 'GenerateTest', timeoutMs: 25000, maxRetries: 1 }
+      { operationName: 'GenerateTest', timeoutMs: 40000, maxRetries: 1 }
     );
 
     try {
@@ -500,13 +798,13 @@ export async function handleGenerateMaterial(
     const response = await executeGeminiWithResilience(
       () =>
         ai.models.generateContent({
-          model: 'gemini-3.8-flash',
+          model: 'gemini-4-hydrogen',
           contents: prompt,
           config: {
             responseMimeType: 'application/json',
           },
         }),
-      { operationName: 'GenerateFlashcards', timeoutMs: 25000, maxRetries: 1 }
+      { operationName: 'GenerateFlashcards', timeoutMs: 40000, maxRetries: 1 }
     );
 
     try {
@@ -524,10 +822,10 @@ export async function handleGenerateMaterial(
   const response = await executeGeminiWithResilience(
     () =>
       ai.models.generateContent({
-        model: 'gemini-3.8-flash',
+        model: 'gemini-4-hydrogen',
         contents: prompt,
       }),
-    { operationName: 'GenerateStudyMaterial', timeoutMs: 25000, maxRetries: 1 }
+    { operationName: 'GenerateStudyMaterial', timeoutMs: 40000, maxRetries: 1 }
   );
 
   return {
@@ -585,9 +883,16 @@ export async function handleSolveProblem(
   }
 
   const ai = getAIClient();
-  const prompt = `Ты — ведущий репетитор по предмету "${subject}".
-Реши следующую задачу шаг за шагом:
+  const prompt = `Ты — Архи, ИИ-наставник образовательной платформы Bilimora по предмету "${subject}".
+Разбери следующую задачу шаг за шагом:
 "${problemText}"
+
+ОБЯЗАТЕЛЬНЫЕ ПРАВИЛА:
+1. Сначала определи суть вопроса и опирайся на базовые законы и логику шагов. Без воды и пустого пафоса.
+2. Обязательно проверь размерности величин, алгебраические знаки и граничные условия задачи.
+3. Если в условии не хватает данных или есть двусмысленность — НЕ додумывай числа! Прямо укажи, каких данных не хватает, и сформулируй короткий уточняющий вопрос в шаге решения и в finalAnswer.
+4. Все формулы оформляй в KaTeX ($...$ или $$...$$) и поясняй переменные и их единицы измерения.
+5. Не выдумывай несуществующие модули или метрики. Отвечай на языке условия задачи (RU, MN или EN).
 
 Верни ответ СТРОГО в формате валидного JSON со следующей структурой:
 {
@@ -597,17 +902,17 @@ export async function handleSolveProblem(
     {
       "stepNumber": 1,
       "title": "Краткое название шага",
-      "explanation": "Подробное объяснение логики этого шага простыми словами",
+      "explanation": "Чёткое объяснение логики шага с проверкой условий, знаков, размерностей и пояснением переменных",
       "mathExpression": "Формула или математическая запись"
     }
   ],
-  "finalAnswer": "Точный и четкий финальный ответ задачи",
+  "finalAnswer": "Точный финальный ответ с единицами измерения (или прямой запрос недостающих данных, если условие неполное)",
   "tipsAndCommonPitfalls": [
-    "Типичная ошибка, которую совершают ученики",
-    "Совет, как быстрее проверить решение"
+    "Типичная ошибка (знаки, размерности, область определения)",
+    "Способ проверки результата (например, подстановкой или анализом размерностей)"
   ],
   "selfCheckQuestion": {
-    "question": "Короткий вопрос для самопроверки ученика по этой теме",
+    "question": "Короткий вопрос для самопроверки ученика по сути метода",
     "answer": "Краткий ответ"
   }
 }
@@ -616,13 +921,13 @@ export async function handleSolveProblem(
   const response = await executeGeminiWithResilience(
     () =>
       ai.models.generateContent({
-        model: 'gemini-3.8-flash',
+        model: 'gemini-4-hydrogen',
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
         },
       }),
-    { operationName: 'SolveProblem', timeoutMs: 25000, maxRetries: 1 }
+    { operationName: 'SolveProblem', timeoutMs: 40000, maxRetries: 1 }
   );
 
   try {
@@ -1165,13 +1470,13 @@ export async function handleGenerateQuiz(
     const response = await executeGeminiWithResilience(
       () =>
         ai.models.generateContent({
-          model: 'gemini-3.8-flash',
+          model: 'gemini-4-hydrogen',
           contents: prompt,
           config: {
             responseMimeType: 'application/json',
           },
         }),
-      { operationName: 'GenerateQuiz', timeoutMs: 25000, maxRetries: 1 }
+      { operationName: 'GenerateQuiz', timeoutMs: 40000, maxRetries: 1 }
     );
 
     const parsed = safeJsonParse(response.text || '{}');

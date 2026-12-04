@@ -1,15 +1,14 @@
 import React, { useState } from 'react';
-import { 
-  Sparkles, ArrowRight, BookOpen, Send, Compass, ShieldCheck, 
-  BrainCircuit, Globe as GlobeIcon, GraduationCap 
-} from 'lucide-react';
+import { ArrowRight, Send, Globe as GlobeIcon, Sparkles, BrainCircuit } from 'lucide-react';
 import { Globe3D } from './Globe3D.tsx';
+import { CelestialMap3D } from './CelestialMap3D.tsx';
 import { useLanguage } from '../i18n/LanguageContext.tsx';
 
 interface HeroSectionProps {
   onStartLearning: () => void;
   onOpenAiTeacher: (presetQuery?: string) => void;
   onSelectCategory?: (category: string) => void;
+  isDarkMode?: boolean;
 }
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
@@ -17,10 +16,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onOpenAiTeacher,
   onSelectCategory,
 }) => {
-  const [activeTab, setActiveTab] = useState<'globe' | 'ai'>('globe');
-  const [interactiveStep, setInteractiveStep] = useState<number>(1);
+  const [activeTab, setActiveTab] = useState<'globe' | 'celestial' | 'ai'>('globe');
   const [customMiniInput, setCustomMiniInput] = useState('');
   const { lang, t } = useLanguage();
+  const isMn = lang === 'mn';
 
   const handleMiniSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,247 +29,208 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     }
   };
 
-  const isMn = lang === 'mn';
-
   return (
-    <section id="hero" className="relative pt-12 pb-20 md:pt-20 md:pb-28 overflow-hidden bg-radial-aurora bg-grid-mesh">
-      {/* Background ambient glowing orbs */}
-      <div className="absolute top-10 left-1/4 w-[500px] h-[500px] bg-indigo-600/15 rounded-full blur-3xl pointer-events-none -z-10 animate-floatOrb" />
-      <div className="absolute top-1/3 right-10 w-[420px] h-[420px] bg-violet-600/15 rounded-full blur-3xl pointer-events-none -z-10 animate-pulseGlow" />
-      <div className="absolute -bottom-20 left-1/3 w-[600px] h-[300px] bg-cyan-500/10 rounded-full blur-3xl pointer-events-none -z-10" />
-
+    <section
+      id="hero"
+      className="relative pt-10 pb-16 lg:pt-16 lg:pb-20 border-b border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E] bg-observatory-grid"
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid lg:grid-cols-12 gap-12 lg:gap-8 items-center">
-          {/* Left Column: Hero Text & CTAs */}
-          <div className="lg:col-span-7 space-y-8 text-center lg:text-left">
-            {/* Top Badge */}
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-slate-900/90 border border-amber-500/40 text-amber-300 text-xs sm:text-sm font-semibold shadow-lg shadow-amber-500/10 backdrop-blur-md">
-              <span className="flex h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
-              <span>{t.heroTopBadge}</span>
+        <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
+          {/* Left Column: Editorial Lead */}
+          <div className="lg:col-span-6 flex flex-col justify-between py-2">
+            <div className="space-y-6">
+              {/* Unboxed Editorial Kicker */}
+              <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#787268] dark:text-[#848077]">
+                {isMn
+                  ? 'Амаржаргал · Нээлттэй мэдлэгийн сан'
+                  : 'Амаржаргал · Открытая научная обсерватория'}
+              </p>
+
+              {/* Editorial Serif Headline */}
+              <h1 className="font-serif text-4xl sm:text-5xl lg:text-[3.5rem] font-bold tracking-tight text-[#181715] dark:text-[#F4F1EA] leading-[1.08]">
+                {t.heroTitleMain}{' '}
+                <span className="italic font-semibold text-[#1D4ED8] dark:text-[#3B82F6]">
+                  {t.heroTitleHighlight}
+                </span>
+              </h1>
+
+              {/* Editorial Subtitle */}
+              <p className="text-base sm:text-lg text-[#524E48] dark:text-[#B8B3A8] max-w-xl leading-relaxed">
+                {t.heroSubtitle}
+              </p>
+
+              {/* Actions */}
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <button
+                  onClick={onStartLearning}
+                  className="px-6 py-3 rounded-lg bg-[#1D4ED8] dark:bg-[#3B82F6] hover:bg-[#1E40AF] dark:hover:bg-[#2563EB] text-white font-semibold text-sm transition-colors flex items-center gap-2 cursor-pointer"
+                >
+                  <span>{t.heroCtaStart}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+
+                <button
+                  onClick={() => onOpenAiTeacher()}
+                  className="px-6 py-3 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] hover:border-[#181715] dark:hover:border-[#F4F1EA] text-[#181715] dark:text-[#F4F1EA] font-semibold text-sm transition-colors flex items-center gap-2 cursor-pointer"
+                >
+                  <BrainCircuit className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6]" />
+                  <span>{t.heroCtaTeacher}</span>
+                </button>
+              </div>
             </div>
 
-            {/* Main Headline with multi-color gradient */}
-            <h1 className="text-4xl sm:text-5xl md:text-6xl font-black tracking-tight text-white leading-[1.12]">
-              {t.heroTitleMain} <br />
-              <span className="bg-gradient-to-r from-indigo-400 via-violet-300 to-cyan-300 bg-clip-text text-transparent">
-                {t.heroTitleHighlight}
-              </span>
-            </h1>
-
-            {/* Subtitle */}
-            <p className="text-lg sm:text-xl text-slate-300 max-w-2xl mx-auto lg:mx-0 font-normal leading-relaxed">
-              {t.heroSubtitle}
-            </p>
-
-            {/* CTAs */}
-            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-4 pt-2">
-              <button
-                onClick={onStartLearning}
-                className="group relative px-7 py-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-base shadow-xl shadow-indigo-600/30 hover:shadow-indigo-600/50 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center gap-2.5 cursor-pointer"
-              >
-                <GraduationCap className="w-5 h-5 text-indigo-200" />
-                <span>{t.heroCtaStart}</span>
-                <ArrowRight className="w-5 h-5 group-hover:translate-x-1.5 transition-transform" />
-              </button>
-
-              <button
-                onClick={() => onOpenAiTeacher()}
-                className="px-7 py-4 rounded-2xl bg-slate-900/90 hover:bg-slate-800 text-slate-100 hover:text-white font-bold text-base border border-slate-700 hover:border-indigo-500/50 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center gap-2.5 cursor-pointer shadow-lg backdrop-blur-md"
-              >
-                <Sparkles className="w-5 h-5 text-indigo-400" />
-                <span>{t.heroCtaTeacher}</span>
-              </button>
-            </div>
-
-            {/* Indicators */}
-            <div className="pt-2 flex flex-wrap items-center justify-center lg:justify-start gap-3 text-xs sm:text-sm text-slate-300 font-medium">
-              <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/80 border border-slate-800 shadow-sm backdrop-blur-md">
-                <Compass className="w-4 h-4 text-cyan-400" />
-                <span>{t.heroBadgeDiscoveries}</span>
+            {/* Unboxed Hairline Stat Strip */}
+            <div className="mt-10 pt-6 border-t border-[#DED9CE] dark:border-[#262A33] grid grid-cols-2 sm:grid-cols-4 gap-6">
+              <div>
+                <div className="font-mono text-2xl font-semibold tabular-nums text-[#181715] dark:text-[#F4F1EA]">
+                  700+
+                </div>
+                <div className="text-xs text-[#787268] dark:text-[#848077] mt-0.5">
+                  {isMn ? 'Шинжлэх ухааны нээлт' : 'Открытий в архиве'}
+                </div>
               </div>
-              <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/80 border border-slate-800 shadow-sm backdrop-blur-md">
-                <BookOpen className="w-4 h-4 text-violet-400" />
-                <span>{t.heroBadgeCategories}</span>
+              <div>
+                <div className="font-mono text-2xl font-semibold tabular-nums text-[#181715] dark:text-[#F4F1EA]">
+                  12
+                </div>
+                <div className="text-xs text-[#787268] dark:text-[#848077] mt-0.5">
+                  {isMn ? 'Салбар ухаан' : 'Дисциплин науки'}
+                </div>
               </div>
-              <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/80 border border-slate-800 shadow-sm backdrop-blur-md">
-                <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                <span>{t.heroBadgeAssistant}</span>
+              <div>
+                <div className="font-mono text-2xl font-semibold tabular-nums text-[#181715] dark:text-[#F4F1EA]">
+                  2 280
+                </div>
+                <div className="text-xs text-[#787268] dark:text-[#848077] mt-0.5">
+                  {isMn ? 'Хичээлийн сэдэв' : 'Уроков с KaTeX'}
+                </div>
+              </div>
+              <div>
+                <div className="font-mono text-2xl font-semibold tabular-nums text-[#1D4ED8] dark:text-[#3B82F6]">
+                  24/7
+                </div>
+                <div className="text-xs text-[#787268] dark:text-[#848077] mt-0.5">
+                  {isMn ? 'Архи туслах' : 'Архи на связи'}
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Right Column: Interactive 3D Earth Globe or AI Assistant */}
-          <div className="lg:col-span-5 flex flex-col items-center">
-            {/* View Switcher Tabs */}
-            <div className="mb-4 inline-flex items-center p-1 rounded-2xl bg-slate-900/90 border border-slate-800 backdrop-blur-md shadow-lg">
+          {/* Right Column: Interactive Observatory Frame */}
+          <div className="lg:col-span-6 flex flex-col justify-between">
+            {/* Rectangular Segmented Switcher */}
+            <div className="flex items-center border-b border-[#DED9CE] dark:border-[#262A33] mb-4">
               <button
                 onClick={() => setActiveTab('globe')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                className={`px-4 py-2.5 text-xs font-semibold border-b-2 -mb-px transition-colors flex items-center gap-2 cursor-pointer ${
                   activeTab === 'globe'
-                    ? 'bg-gradient-to-r from-indigo-600 to-cyan-600 text-white shadow-md shadow-indigo-600/30'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#181715] dark:text-[#F4F1EA]'
+                    : 'border-transparent text-[#787268] dark:text-[#848077] hover:text-[#181715] dark:hover:text-[#F4F1EA]'
                 }`}
               >
-                <GlobeIcon className="w-3.5 h-3.5 text-cyan-300" />
-                <span>{isMn ? '3D Дэлхий' : '3D Земля'}</span>
+                <GlobeIcon className="w-3.5 h-3.5" />
+                <span>{isMn ? '3D Дэлхий' : '3D Глобус'}</span>
+              </button>
+              <button
+                onClick={() => setActiveTab('celestial')}
+                className={`px-4 py-2.5 text-xs font-semibold border-b-2 -mb-px transition-colors flex items-center gap-2 cursor-pointer ${
+                  activeTab === 'celestial'
+                    ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#181715] dark:text-[#F4F1EA]'
+                    : 'border-transparent text-[#787268] dark:text-[#848077] hover:text-[#181715] dark:hover:text-[#F4F1EA]'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{isMn ? 'Одны зураг' : 'Звёздная карта'}</span>
               </button>
               <button
                 onClick={() => setActiveTab('ai')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                className={`px-4 py-2.5 text-xs font-semibold border-b-2 -mb-px transition-colors flex items-center gap-2 cursor-pointer ${
                   activeTab === 'ai'
-                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#181715] dark:text-[#F4F1EA]'
+                    : 'border-transparent text-[#787268] dark:text-[#848077] hover:text-[#181715] dark:hover:text-[#F4F1EA]'
                 }`}
               >
-                <BrainCircuit className="w-3.5 h-3.5 text-indigo-300" />
-                <span>{isMn ? 'Хиймэл оюун' : 'ИИ-Учитель'}</span>
+                <BrainCircuit className="w-3.5 h-3.5" />
+                <span>{isMn ? 'Архи Багш' : 'ИИ Архи'}</span>
               </button>
             </div>
 
-            {activeTab === 'globe' ? (
-              <div className="w-full flex justify-center animate-fadeIn">
-                <Globe3D 
+            {activeTab === 'globe' && (
+              <div className="animate-fadeIn">
+                <Globe3D
                   onSelectCategory={onSelectCategory}
                   onExploreKnowledge={onStartLearning}
                 />
               </div>
-            ) : (
-              <div className="relative w-full max-w-md rounded-3xl bg-slate-950/80 backdrop-blur-xl border border-indigo-500/30 shadow-2xl shadow-indigo-950/60 p-6 transition-all hover:border-indigo-500/50 animate-fadeIn">
-                {/* Card Header */}
-                <div className="flex items-center justify-between pb-4 border-b border-slate-800 mb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="relative">
-                      <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-md shadow-indigo-600/30">
-                        <BrainCircuit className="w-5 h-5 text-white" />
-                      </div>
-                      <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 ring-2 ring-slate-950 animate-pulse" />
-                    </div>
+            )}
+
+            {activeTab === 'celestial' && (
+              <div className="animate-fadeIn">
+                <CelestialMap3D
+                  onSelectCategory={onSelectCategory}
+                  onExploreKnowledge={onStartLearning}
+                />
+              </div>
+            )}
+
+            {activeTab === 'ai' && (
+              <div className="w-full h-full min-h-[460px] rounded-xl bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] p-6 flex flex-col justify-between animate-fadeIn">
+                <div>
+                  <div className="flex items-center justify-between pb-4 border-b border-[#DED9CE] dark:border-[#262A33] mb-5">
                     <div>
-                      <h3 className="font-bold text-sm text-white flex items-center gap-2">
-                        {isMn ? 'Архи Багш' : 'ИИ-учитель Архи'}
-                        <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                          v3.8 Ultra
-                        </span>
+                      <h3 className="font-serif text-lg font-semibold text-[#181715] dark:text-[#F4F1EA]">
+                        {isMn ? 'Архи Багш' : 'Архи · Наставник от Первых Принципов'}
                       </h3>
-                      <p className="text-[11px] text-emerald-400 font-semibold flex items-center gap-1">
-                        ● {isMn ? 'Онлайн · Бүх асуултад хариулна' : 'Онлайн · Отвечает на любые вопросы'}
+                      <p className="text-xs text-[#787268] dark:text-[#848077] font-mono mt-0.5">
+                        3.8 Ultra · KaTeX · RU / MN / EN
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => onOpenAiTeacher()}
+                      className="text-xs font-semibold text-[#1D4ED8] dark:text-[#3B82F6] hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>{isMn ? 'Нээх' : 'Открыть чат'}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="space-y-4 text-sm">
+                    <div className="p-3.5 rounded-lg bg-[#EFECE6] dark:bg-[#1A1D23] text-[#181715] dark:text-[#F4F1EA]">
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-[#787268] dark:text-[#848077] mb-1">
+                        {isMn ? 'Жишээ асуулт' : 'Пример разбора'}
+                      </div>
+                      {isMn
+                        ? 'Ньютоны инерцийн хууль яагаад орчлон ертөнцийн суурь зарчим болдог вэ?'
+                        : 'Почему первый закон Ньютона вводит понятие инерциальной системы отсчёта?'}
+                    </div>
+
+                    <div className="p-4 rounded-lg border border-[#DED9CE] dark:border-[#262A33] text-[#524E48] dark:text-[#B8B3A8] leading-relaxed">
+                      <p>
+                        {isMn
+                          ? 'Галилей ба Ньютон хоёр хөдөлгөөнийг биш, харин хурдатгалыг (өөрчлөлтийг) шалтгаантай холбосон. Хэрэв бие дээр нийлбэр хүч тэг бол хурд өөрчлөгдөхгүй — өөрөөр хэлбэл орон зайн симметр хадгалагдана.'
+                          : 'Без внешней силы сохраняется вектор скорости. Это следствие однородности пространства: физика не меняется при равномерном прямолинейном движении, поэтому причину имеет не само движение, а лишь его изменение — ускорение.'}
                       </p>
                     </div>
                   </div>
-                  <button
-                    onClick={() => onOpenAiTeacher()}
-                    className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1 cursor-pointer hover:underline"
-                  >
-                    {isMn ? 'Чат' : 'Чат'} <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
                 </div>
 
-                {/* Chat simulation */}
-                <div className="space-y-3.5 text-xs sm:text-sm">
-                  <div className="flex justify-end">
-                    <div className="bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-2xl rounded-tr-xs px-4 py-2.5 max-w-[85%] shadow-md">
-                      {isMn ? 'Ньютоны 1-р хуулийг энгийнээр тайлбарлаж өгнө үү' : 'Объясни закон Ньютона простыми словами'}
-                    </div>
-                  </div>
-
-                  <div className="flex justify-start">
-                    <div className="bg-slate-900/90 text-slate-200 border border-slate-800 rounded-2xl rounded-tl-xs px-4 py-3 max-w-[92%] space-y-2 shadow-sm">
-                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-400">
-                        <Sparkles className="w-3.5 h-3.5" /> {isMn ? 'Ньютоны инерцийн хууль' : 'Первый закон Ньютона'}
-                      </div>
-                      <p className="leading-relaxed text-slate-300">
-                        {isMn 
-                          ? 'Ньютоны 1-р хууль (инерци): Гадны хүч үйлчлэхгүй бол аливаа бие тайван эсвэл шулуун замаар жигд хөдөлсөөр байдаг...' 
-                          : 'Первый закон Ньютона — закон инерции: тело остаётся в покое или движется равномерно прямолинейно, пока внешняя сила не изменит это состояние…'}
-                      </p>
-                    </div>
-                  </div>
-
-                  {interactiveStep === 1 && (
-                    <div className="pt-1 flex flex-col items-start gap-2">
-                      <button
-                        onClick={() => setInteractiveStep(2)}
-                        className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-cyan-300 hover:text-cyan-200 border border-cyan-500/40 text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer group shadow-sm"
-                      >
-                        <span>💡 {isMn ? 'Амьдрал дээрх жишээг харуул' : 'Приведи пример из жизни'}</span>
-                        <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                      </button>
-                    </div>
-                  )}
-
-                  {interactiveStep === 2 && (
-                    <div className="space-y-3 animate-fadeIn">
-                      <div className="flex justify-end">
-                        <div className="bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-2xl rounded-tr-xs px-4 py-2 max-w-[85%]">
-                          {isMn ? 'Амьдрал дээрх жишээ' : 'Приведи пример из жизни'}
-                        </div>
-                      </div>
-                      <div className="flex justify-start">
-                        <div className="bg-slate-900/90 text-slate-200 border border-slate-800 rounded-2xl rounded-tl-xs px-4 py-3 max-w-[92%] space-y-1.5">
-                          <p className="leading-relaxed text-slate-300">
-                            {isMn
-                              ? '🚗 Автобус гэнэт тоормослоход зорчигчид инерцийн улмаас урагш шидэгддэг. Тийм ч учраас хамгаалалтын бүс амь нас авардаг!'
-                              : '🚗 Когда автобус резко тормозит, тело продолжает двигаться вперёд по инерции. Именно поэтому ремни безопасности спасают жизни!'}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Input Form */}
-                <form onSubmit={handleMiniSubmit} className="mt-4 pt-3 border-t border-slate-800 flex gap-2">
+                <form onSubmit={handleMiniSubmit} className="mt-6 pt-4 border-t border-[#DED9CE] dark:border-[#262A33] flex gap-2">
                   <input
                     type="text"
                     value={customMiniInput}
                     onChange={(e) => setCustomMiniInput(e.target.value)}
                     placeholder={t.heroAiPlaceholder}
-                    className="flex-1 bg-slate-900/90 border border-slate-700/80 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors"
+                    className="flex-1 bg-[#F9F7F2] dark:bg-[#0B0C0E] border border-[#DED9CE] dark:border-[#262A33] rounded-lg px-3.5 py-2.5 text-sm text-[#181715] dark:text-[#F4F1EA] placeholder-[#787268] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6]"
                   />
                   <button
                     type="submit"
-                    className="px-3.5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center shadow-md shadow-indigo-600/30"
+                    className="px-4 py-2.5 rounded-lg bg-[#1D4ED8] dark:bg-[#3B82F6] hover:bg-[#1E40AF] dark:hover:bg-[#2563EB] text-white font-semibold text-sm transition-colors cursor-pointer flex items-center gap-1.5"
                   >
-                    <Send className="w-3.5 h-3.5" />
+                    <Send className="w-4 h-4" />
                   </button>
                 </form>
               </div>
             )}
-          </div>
-        </div>
-
-        {/* Platform in Numbers */}
-        <div className="mt-20 pt-10 border-t border-slate-800/80">
-          <div className="text-center mb-8">
-            <h2 className="text-xs uppercase font-extrabold tracking-widest text-slate-400">
-              {isMn ? 'Платформын үндсэн үзүүлэлт' : 'Платформа в цифрах'}
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
-            <div className="p-6 rounded-2xl bg-slate-900/50 backdrop-blur-md border border-slate-800 hover:border-indigo-500/40 transition-all hover:-translate-y-1 text-center shadow-lg">
-              <div className="text-3xl sm:text-4xl font-black text-indigo-400 mb-1">700+</div>
-              <div className="text-sm font-bold text-slate-200">{isMn ? 'Шинжлэх ухааны нээлт' : 'Научных открытий'}</div>
-              <div className="text-xs text-slate-400 mt-1">{isMn ? 'Бүрэн тайлбар, зохиогчтой' : 'С описаниями и авторами'}</div>
-            </div>
-
-            <div className="p-6 rounded-2xl bg-slate-900/50 backdrop-blur-md border border-slate-800 hover:border-violet-500/40 transition-all hover:-translate-y-1 text-center shadow-lg">
-              <div className="text-3xl sm:text-4xl font-black text-violet-400 mb-1">12</div>
-              <div className="text-sm font-bold text-slate-200">{isMn ? 'Суурь чиглэл' : 'Категорий знаний'}</div>
-              <div className="text-xs text-slate-400 mt-1">{isMn ? 'Квантаас хэл шинжлэл хүртэл' : 'От квантов до языков'}</div>
-            </div>
-
-            <div className="p-6 rounded-2xl bg-slate-900/50 backdrop-blur-md border border-slate-800 hover:border-cyan-500/40 transition-all hover:-translate-y-1 text-center shadow-lg">
-              <div className="text-3xl sm:text-4xl font-black text-cyan-400 mb-1">2 280</div>
-              <div className="text-sm font-bold text-slate-200">{isMn ? 'Хичээлийн хөтөлбөр' : 'Уроков и лекций'}</div>
-              <div className="text-xs text-slate-400 mt-1">{isMn ? 'Томьёоны KaTeX баталгаатай' : 'С формулами и доказательствами'}</div>
-            </div>
-
-            <div className="p-6 rounded-2xl bg-slate-900/50 backdrop-blur-md border border-slate-800 hover:border-emerald-500/40 transition-all hover:-translate-y-1 text-center shadow-lg">
-              <div className="text-3xl sm:text-4xl font-black text-emerald-400 mb-1">24/7</div>
-              <div className="text-sm font-bold text-slate-200">{isMn ? 'Хиймэл оюун туслах' : 'AI-помощник онлайн'}</div>
-              <div className="text-xs text-slate-400 mt-1">{isMn ? 'Шуурхай хариулагч' : 'Мгновенные ответы'}</div>
-            </div>
           </div>
         </div>
       </div>

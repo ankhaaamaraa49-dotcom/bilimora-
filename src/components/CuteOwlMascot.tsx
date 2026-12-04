@@ -74,25 +74,25 @@ export const CuteOwlMascot: React.FC<CuteOwlMascotProps> = ({
       <div
         className={`absolute inset-0 rounded-full blur-xl transition-all duration-500 pointer-events-none ${
           emotion === 'happy' || activeWaving
-            ? 'bg-amber-400/35 scale-115'
+            ? 'bg-amber-400/25 scale-115'
             : emotion === 'thinking'
-            ? 'bg-indigo-500/30 scale-105'
+            ? 'bg-white/20 scale-105'
             : emotion === 'sad'
-            ? 'bg-blue-600/20 scale-95'
-            : 'bg-indigo-600/25 group-hover/mascot:bg-indigo-500/40 group-hover/mascot:scale-110'
+            ? 'bg-zinc-600/20 scale-95'
+            : 'bg-white/10 group-hover/mascot:bg-white/20 group-hover/mascot:scale-110'
         }`}
       />
 
       {/* Floating Sparkles & Hearts for Happy / Waving / Thinking */}
       {(emotion === 'happy' || activeWaving) && (
         <>
-          <div className="absolute -top-3 -right-2 text-amber-300 text-lg animate-bounce pointer-events-none drop-shadow-md">
+          <div className="absolute -top-3 -right-2 text-zinc-200 text-lg animate-bounce pointer-events-none drop-shadow-md">
             ✨
           </div>
-          <div className="absolute top-2 -left-3 text-pink-400 text-base animate-pulse pointer-events-none" style={{ animationDelay: '0.3s' }}>
-            💖
+          <div className="absolute top-2 -left-3 text-zinc-300 text-base animate-pulse pointer-events-none" style={{ animationDelay: '0.3s' }}>
+            💡
           </div>
-          <div className="absolute -bottom-1 -right-2 text-yellow-300 text-sm animate-ping pointer-events-none">
+          <div className="absolute -bottom-1 -right-2 text-zinc-300 text-sm animate-ping pointer-events-none">
             ⭐
           </div>
         </>
@@ -100,8 +100,8 @@ export const CuteOwlMascot: React.FC<CuteOwlMascotProps> = ({
 
       {emotion === 'thinking' && (
         <div className="absolute -top-5 -right-2 flex items-center gap-1 animate-pulse pointer-events-none">
-          <span className="text-amber-300 text-xl font-bold drop-shadow">💡</span>
-          <span className="text-xs text-indigo-300 font-extrabold bg-slate-900/95 px-2 py-0.5 rounded-full border border-indigo-500/50 shadow-md">
+          <span className="text-zinc-200 text-xl font-bold drop-shadow">💡</span>
+          <span className="text-xs text-white font-extrabold bg-zinc-900/95 px-2 py-0.5 rounded-full border border-zinc-700 shadow-md">
             ?
           </span>
         </div>

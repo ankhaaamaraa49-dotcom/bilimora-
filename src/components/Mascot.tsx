@@ -149,12 +149,12 @@ export const Mascot: React.FC<MascotProps> = ({
     return (
       <button
         onClick={() => setIsMinimized(false)}
-        className="fixed bottom-5 right-5 z-40 p-3 rounded-full bg-gradient-to-tr from-indigo-600 via-violet-600 to-amber-500 text-white shadow-2xl hover:scale-110 active:scale-95 transition-all cursor-pointer border-2 border-indigo-400/80 group"
+        className="fixed bottom-5 right-5 z-40 p-3 rounded-full bg-zinc-900 text-white shadow-2xl hover:scale-110 active:scale-95 transition-all cursor-pointer border border-zinc-700 group"
         title="Нээх"
       >
-        <Sparkles className="w-6 h-6 animate-spin text-amber-300" style={{ animationDuration: '6s' }} />
-        <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-emerald-400 rounded-full ring-2 ring-slate-900 animate-pulse" />
-        <span className="absolute -bottom-1 -left-1 px-1.5 py-0.2 rounded-full bg-slate-950 text-[9px] font-bold text-amber-300 border border-amber-500/40">
+        <Sparkles className="w-6 h-6 animate-spin text-zinc-300" style={{ animationDuration: '6s' }} />
+        <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-white rounded-full ring-2 ring-black animate-pulse" />
+        <span className="absolute -bottom-1 -left-1 px-1.5 py-0.2 rounded-full bg-black text-[9px] font-bold text-zinc-300 border border-zinc-700">
           Архи
         </span>
       </button>
@@ -165,12 +165,12 @@ export const Mascot: React.FC<MascotProps> = ({
     <div className="fixed bottom-5 right-5 z-40 flex flex-col items-end pointer-events-none select-none">
       {/* Speech Bubble */}
       {isBubbleVisible && (
-        <div className="pointer-events-auto mb-3 max-w-xs sm:max-w-sm rounded-2xl bg-slate-900/95 backdrop-blur-xl border border-indigo-500/40 shadow-2xl shadow-indigo-950/80 p-4 text-xs text-slate-100 animate-fadeIn relative mr-2">
+        <div className="pointer-events-auto mb-3 max-w-xs sm:max-w-sm rounded-2xl bg-zinc-950/95 backdrop-blur-xl border border-zinc-800 shadow-2xl p-4 text-xs text-zinc-100 animate-fadeIn relative mr-2">
           {/* Bubble Header */}
           <div className="flex items-start justify-between gap-2 mb-2">
-            <div className="flex items-center gap-1.5 font-bold text-indigo-400">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="bg-gradient-to-r from-indigo-300 to-violet-200 bg-clip-text text-transparent">
+            <div className="flex items-center gap-1.5 font-bold text-white">
+              <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+              <span>
                 {isMn ? 'Архи (Мэдлэгийн туслах)' : 'Архи (Маскот Энциклопедии)'}
               </span>
             </div>
@@ -178,18 +178,18 @@ export const Mascot: React.FC<MascotProps> = ({
             <div className="flex items-center gap-1">
               <button
                 onClick={handleVoiceBubble}
-                className="text-slate-400 hover:text-amber-300 p-1 rounded hover:bg-slate-800 transition-colors cursor-pointer"
+                className="text-zinc-400 hover:text-white p-1 rounded hover:bg-zinc-800 transition-colors cursor-pointer"
                 title={isSpeaking ? 'Зогсоох' : 'Сонсох'}
               >
                 {isSpeaking ? (
-                  <VolumeX className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+                  <VolumeX className="w-3.5 h-3.5 text-white animate-pulse" />
                 ) : (
                   <Volume2 className="w-3.5 h-3.5" />
                 )}
               </button>
               <button
                 onClick={() => setIsBubbleVisible(false)}
-                className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 transition-colors cursor-pointer"
+                className="text-zinc-400 hover:text-white p-1 rounded hover:bg-zinc-800 transition-colors cursor-pointer"
                 title="Хаах"
               >
                 <X className="w-3.5 h-3.5" />
@@ -198,15 +198,15 @@ export const Mascot: React.FC<MascotProps> = ({
           </div>
 
           {/* Bubble Message */}
-          <div className="leading-relaxed text-slate-200 font-medium text-xs sm:text-[13px]">
+          <div className="leading-relaxed text-zinc-200 font-medium text-xs sm:text-[13px]">
             <ScientificMarkdown content={bubbleText} inlineOnly />
           </div>
 
           {/* Interactive Fast Actions */}
-          <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex flex-wrap gap-1.5">
+          <div className="mt-3 pt-2.5 border-t border-zinc-800 flex flex-wrap gap-1.5">
             <button
               onClick={() => handleQuickQuestion(isMn ? 'Шинжлэх ухааны нэг сонирхолтой баримт хэлж өгөөч!' : 'Расскажи интересный исторический или научный факт!')}
-              className="text-[10px] font-bold px-2 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 transition-colors cursor-pointer flex items-center gap-1"
+              className="text-[10px] font-bold px-2 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 transition-colors cursor-pointer flex items-center gap-1"
             >
               <span>🦉 {isMn ? 'Архигийн зөвлөгөө' : 'Совет Архи'}</span>
             </button>
@@ -227,15 +227,6 @@ export const Mascot: React.FC<MascotProps> = ({
                 className="text-[10px] font-black px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-colors cursor-pointer flex items-center gap-1 shadow-sm"
               >
                 <span>🦉 {isMn ? 'Квиз тоглох' : 'Сыграть в квиз'}</span>
-              </button>
-            )}
-
-            {userPlan === 'free' && onOpenPricing && (
-              <button
-                onClick={onOpenPricing}
-                className="text-[10px] font-black px-2 py-1 rounded-lg bg-gradient-to-r from-amber-500/20 to-orange-500/20 hover:from-amber-500/30 hover:to-orange-500/30 text-amber-300 border border-amber-500/40 transition-colors cursor-pointer flex items-center gap-1"
-              >
-                <span>⭐ {isMn ? 'PRO $5' : 'PRO за $5'}</span>
               </button>
             )}
           </div>

@@ -1,65 +1,134 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { 
-  Sparkles, Send, Volume2, Copy, Check, Trash2, RefreshCw, 
-  BookOpen, Zap, AlertCircle, Bot, BrainCircuit, Lightbulb, 
-  HelpCircle, ArrowRight, Download, Award
+import {
+  Send, Volume2, Copy, Check, RefreshCw,
+  AlertCircle, BrainCircuit, Download, Mic, FileDown
 } from 'lucide-react';
-import type { TeacherMode, ChatMessage, UserPlan } from '../types.ts';
+import type { TeacherMode, ChatMessage, UserPlan, ActiveAgentMeta } from '../types.ts';
 import { FLAT_700_DISCOVERIES, type FullDiscovery } from '../data/discoveries700.ts';
+import { AGENT_DIVISIONS, BILIMORA_AGENTS, AGENT_BY_ID } from '../data/agentsCatalog.ts';
 import { ScientificMarkdown } from './ScientificMarkdown.tsx';
 
 interface AiTeacherSectionProps {
   initialPrompt?: string;
+  selectedAgentId?: string;
+  onSelectAgentId?: (agentId: string) => void;
+  selectedModeOverride?: TeacherMode;
   userPlan?: UserPlan;
   requestsRemaining?: number;
   maxRequests?: number;
   onConsumeRequest?: () => boolean;
   onOpenPricing?: () => void;
+  onCognitiveUpdated?: () => void;
+  onSendToMirror?: (problem: string, attempt: string) => void;
 }
 
-const MODES: Array<{ id: TeacherMode; label: string; icon: string; desc: string }> = [
-  { id: 'teacher', label: 'Учитель', icon: '📖', desc: 'Структурированное и наглядное объяснение' },
-  { id: 'socrates', label: 'Сократ', icon: '🤔', desc: 'Метод наводящих вопросов для озарения' },
-  { id: 'examiner', label: 'Экзаменатор', icon: '📝', desc: 'Строгая проверка знаний и выявление пробелов' },
-  { id: 'checker', label: 'Рецензент', icon: '✅', desc: 'Пошаговый аудит решений, уравнений и кода' },
-  { id: 'trainer', label: 'Тренер', icon: '🎯', desc: 'Олимпиадные задачи с постепенным усложнением' },
-  { id: 'researcher', label: 'Учёный', icon: '🔬', desc: 'Фундаментальная физика, доказательства и гипотезы' },
+const MODES: Array<{ id: TeacherMode; label: string; desc: string }> = [
+  { id: 'teacher', label: 'Учитель', desc: 'Объяснение от базовых законов с примером' },
+  { id: 'socrates', label: 'Сократ', desc: 'Наводящие вопросы без преждевременного ответа' },
+  { id: 'checker', label: 'Рецензент', desc: 'Проверка логики, знаков и размерностей' },
+  { id: 'examiner', label: 'Экзаменатор', desc: 'Проверка понимания и выявление пробелов' },
+  { id: 'trainer', label: 'Тренер', desc: 'Практика и разбор типовых ошибок' },
+  { id: 'researcher', label: 'Учёный', desc: 'Гипотезы, модели и границы применимости' },
+  { id: 'reverse', label: 'Обратное обучение', desc: 'Вы объясняете тему Архи, Архи ищет пробелы' },
+  { id: 'proof', label: 'Доказательства', desc: 'Формальная логика и поиск контрпримеров' },
+  { id: 'architect', label: 'Архитектор', desc: 'Проектирование систем и алгоритмов' },
+  { id: 'debater', label: 'Оппонент', desc: 'Критика аргументов и проверка доказательств' },
+  { id: 'inventor', label: 'Изобретатель', desc: 'Проработка идей и инженерных решений' },
+  { id: 'challenge', label: 'Испытание', desc: 'Нестандартные междисциплинарные задачи' },
 ];
 
-const QUICK_CHIPS = [
-  { label: '🧠 Принцип неопределённости Гейзенберга', query: 'Объясни квантовый принцип неопределённости Гейзенберга с математическим выводом и интуицией' },
-  { label: '⚙️ Теория относительности Эйнштейна', query: 'Специальная теория относительности: почему скорость света абсолютна и как выводится E=mc²' },
-  { label: '🧬 Механизм CRISPR-Cas9', query: 'Как работает молекулярная система редактирования генома CRISPR-Cas9 по шагам' },
-  { label: '√ Неравенство Коши-Буняковского', query: 'Сформулируй и строго докажи неравенство Коши-Буняковского-Шварца' },
-  { label: '💻 Быстрая сортировка QuickSort', query: 'Разбери алгоритм QuickSort: доказательство асимптотики O(N log N) и реализация' },
-  { label: '🌌 Гравитационные волны LIGO', query: 'Как детектор LIGO регистрирует искривление пространства-времени от слияния чёрных дыр' },
-  { label: '⚗️ Уравнение Шрёдингера', query: 'Физический смысл волновой функции и стационарное уравнение Шрёдингера' },
-];
+const QUICK_CHIPS_BY_LANG: Record<'ru' | 'mn' | 'en', Array<{ label: string; query: string }>> = {
+  ru: [
+    { label: 'Принцип Гейзенберга', query: 'Объясни квантовый принцип неопределённости Гейзенберга с математическим выводом и интуицией' },
+    { label: 'Теория относительности', query: 'Специальная теория относительности: почему скорость света абсолютна и как выводится E=mc²' },
+    { label: 'CRISPR-Cas9', query: 'Как работает молекулярная система редактирования генома CRISPR-Cas9 по шагам' },
+    { label: 'Неравенство Коши', query: 'Сформулируй и строго докажи неравенство Коши-Буняковского-Шварца' },
+    { label: 'Алгоритм QuickSort', query: 'Разбери алгоритм QuickSort: доказательство асимптотики O(N log N) и реализация' },
+  ],
+  mn: [
+    { label: 'Сайн уу', query: 'Сайн уу, өнөөдөр ямар сонирхолтой шинжлэх ухааны сэдэв ярилцах вэ?' },
+    { label: 'Харьцангуйн онол', query: 'Эйнштейний харьцангуйн тусгай онолын үндсэн зарчим ба E=mc² томьёог тайлбарлаж өгнө үү' },
+    { label: 'ДНХ ба генийн код', query: 'ДНХ молекулын бүтэц, генийн мэдээлэл хэрхэн уураг болж хувирдаг вэ?' },
+    { label: 'Пифагорын теорем', query: 'Пифагорын теоремын геометрийн болон алгебрын хамгийн гоёмсог баталгаа' },
+    { label: 'Квант компьютер', query: 'Квант суперпозиция ба квант орооцолдоон гэж юу вэ?' },
+  ],
+  en: [
+    { label: 'Quantum Mechanics', query: 'Explain the core principles of quantum mechanics from first principles' },
+    { label: 'General Relativity', query: 'How does spacetime curvature explain gravitational attraction mathematically?' },
+    { label: 'CRISPR Editing', query: 'How does the CRISPR-Cas9 mechanism precisely cut and edit genetic code?' },
+    { label: 'Transformers', query: 'Explain the attention mechanism in Transformer neural networks mathematically' },
+  ],
+};
 
 const FOLLOW_UP_SUGGESTIONS = [
-  '🔍 Приведи строгое математическое доказательство',
-  '💡 Объясни эту концепцию на жизненном примере',
-  '🎯 Дай сложную олимпиадную задачу по этой теме',
-  '⚠️ В чём заключаются границы применимости этого закона?',
+  'Приведи строгое математическое доказательство',
+  'Объясни эту концепцию на жизненном примере',
+  'Дай сложную олимпиадную задачу по этой теме',
+  'В чём заключаются границы применимости этого закона?',
 ];
 
-export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({ 
+const MODE_STARTERS: Partial<Record<TeacherMode, Array<{ label: string; query: string }>>> = {
+  socrates: [
+    { label: 'Сократ: импульс при ударе', query: 'Задача: шар массой 2 кг летит со скоростью 6 м/с и упруго отскакивает от стены. Задай мне первый наводящий вопрос (без ответа).' },
+  ],
+  reverse: [
+    { label: 'Я объясню 2-й закон Ньютона', query: 'Проверь моё объяснение: второй закон Ньютона означает, что сила равна массе, умноженной на ускорение, и действует всегда, даже для ракет с меняющейся массой.' },
+    { label: 'Я объясню градиентный спуск', query: 'Проверь моё объяснение: градиентный спуск всегда находит глобальный минимум любой функции за счёт движения против производной.' },
+  ],
+  checker: [
+    { label: 'Аудит с ошибкой знака', query: 'Проверь моё решение уравнения x² - 5x + 6 = 0: по теореме Виета сумма корней равна -5, а произведение 6, значит корни -2 и -3.' },
+  ],
+  proof: [
+    { label: 'Доказать иррациональность √2', query: 'Проверь моё доказательство иррациональности √2 или задай первый шаг строгого доказательства от противного.' },
+  ],
+  architect: [
+    { label: 'Архитектура кеша и очередей', query: 'Спроектируем отказоустойчивую систему тестирования для 50 000 учеников: с чего начинать декомпозицию и где главные узкие места?' },
+  ],
+  debater: [
+    { label: 'Оспорить: «энтропия — просто хаос»', query: 'Оспорь тезис: «Энтропия — это просто беспорядок, поэтому живые организмы нарушают второе начало термодинамики».' },
+  ],
+  inventor: [
+    { label: 'Идея: рекуперация на спуске', query: 'Оцени инженерную идею с первых принципов: можно ли полностью питать электровелосипед только за счёт рекуперативного торможения в городе?' },
+  ],
+  challenge: [
+    { label: 'Междисциплинарное испытание', query: 'Дай мне 1 нестандартную междисциплинарную задачу на стыке физики и информатики. Не подсказывай решение — жди мою гипотезу!' },
+  ],
+};
+
+export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
   initialPrompt,
-  userPlan = 'free',
-  requestsRemaining = 15,
-  maxRequests = 15,
+  selectedAgentId,
+  onSelectAgentId,
+  selectedModeOverride,
+  requestsRemaining = 500,
+  maxRequests = 500,
   onConsumeRequest,
-  onOpenPricing,
+  onCognitiveUpdated,
+  onSendToMirror,
 }) => {
-  const [selectedMode, setSelectedMode] = useState<TeacherMode>('teacher');
-  const [answerStyle, setAnswerStyle] = useState<'simple' | 'academic' | 'deep'>('simple');
-  const [deepReasoning, setDeepReasoning] = useState<boolean>(true);
-  const [aiVersion, setAiVersion] = useState<'ultra-3.8' | 'pro-3.8' | 'academic-3.5'>('ultra-3.8');
+  const [selectedMode, setSelectedMode] = useState<TeacherMode>(selectedModeOverride || 'teacher');
+  const [internalAgentId, setInternalAgentId] = useState<string>(selectedAgentId || 'auto');
+  const activeAgentId = selectedAgentId ?? internalAgentId;
+  const setActiveAgentId = (id: string) => {
+    setInternalAgentId(id);
+    onSelectAgentId?.(id);
+  };
+  const selectedAgentProfile = activeAgentId !== 'auto' ? AGENT_BY_ID[activeAgentId] : undefined;
+
+  const [answerStyle, setAnswerStyle] = useState<'simple' | 'academic' | 'deep'>('academic');
+  const [deepReasoning, setDeepReasoning] = useState<boolean>(false);
+  const [aiVersion] = useState<'ultra-3.8' | 'pro-3.8' | 'academic-3.5'>('ultra-3.8');
+  const [activeLang, setActiveLang] = useState<'ru' | 'mn' | 'en'>('ru');
+  const [showAttemptBox, setShowAttemptBox] = useState<boolean>(false);
+  const [studentAttempt, setStudentAttempt] = useState<string>('');
+  const [isListening, setIsListening] = useState(false);
+  const recognitionRef = useRef<any>(null);
+
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
       role: 'model',
-      text: 'Здравствуйте! Я — Архи, интеллектуальный ИИ-собеседник и наставник платформы «Энциклопедия знаний».\n\nЗадайте вопрос, опишите задачу или просто начните диалог — помогу разобраться в сути понятно, точно и без лишних шаблонов. Чем могу помочь?',
+      text: 'Привет! Я Архи, наставник Bilimora. Помогаю разбираться в задачах и науке так, чтобы ты сам понимал суть решения (принцип Human First. AI Second). С чего начнём?',
       timestamp: 'Сейчас',
       mode: 'teacher',
     },
@@ -77,157 +146,173 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
   }, [initialPrompt]);
 
   useEffect(() => {
+    if (selectedModeOverride) {
+      setSelectedMode(selectedModeOverride);
+    }
+  }, [selectedModeOverride]);
+
+  useEffect(() => {
+    if (selectedAgentId !== undefined) {
+      setInternalAgentId(selectedAgentId);
+    }
+  }, [selectedAgentId]);
+
+  useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
 
-  const generateSmartFallbackAnswer = (text: string, mode: TeacherMode): string => {
-    const q = text.toLowerCase().trim();
+  const toggleVoiceInput = () => {
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) return;
 
-    // Context from previous messages
+    if (isListening) {
+      try {
+        recognitionRef.current?.stop();
+      } catch {}
+      setIsListening(false);
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = true;
+      recognition.lang = activeLang === 'mn' ? 'mn-MN' : activeLang === 'en' ? 'en-US' : 'ru-RU';
+
+      recognition.onstart = () => setIsListening(true);
+      recognition.onresult = (event: any) => {
+        let transcript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          transcript += event.results[i][0].transcript;
+        }
+        if (transcript) {
+          setInputValue((prev) => (prev ? prev + ' ' + transcript : transcript));
+        }
+      };
+      recognition.onerror = () => setIsListening(false);
+      recognition.onend = () => setIsListening(false);
+
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch {
+      setIsListening(false);
+    }
+  };
+
+  const handleExportFullChat = () => {
+    const textContent = [
+      '# Диалог с Архи (Bilimora)',
+      `*Дата экспорта: ${new Date().toLocaleString('ru-RU')}*`,
+      `*Основатель Bilimora: Амаржаргал · Разработчик: Команда Bilimora.*\n`,
+      '---',
+      ...messages.map((m) => {
+        const author = m.role === 'user' ? '### Вы' : '### Архи (ИИ)';
+        return `${author} (${m.timestamp})\n\n${m.text}\n\n---`;
+      }),
+    ].join('\n\n');
+
+    const blob = new Blob([textContent], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bilimora-chat-${Date.now()}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const generateSmartFallbackAnswer = (text: string): string => {
+    const q = text.toLowerCase().trim();
     const lastModelMsg = [...messages].reverse().find((m) => m.role === 'model')?.text?.toLowerCase() || '';
     const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user')?.text?.toLowerCase() || '';
 
-    // 1. Contextual "Это я"
     if (
-      q === 'это я' ||
-      q === 'это я.' ||
-      q === 'это я!' ||
-      q === 'я амаржаргал' ||
-      q.includes('меня зовут амаржаргал')
+      q === 'сайн уу' || q === 'сайн уу!' || q === 'сайн байна уу' ||
+      q.includes('монголоор ярь') || q.includes('монгол хэл') ||
+      q.includes('на монгольском') || q.includes('по-монгольски') || q.includes('speak mongolian')
     ) {
-      if (lastModelMsg.includes('амаржаргал') || lastUserMsg.includes('кто тебя создал') || lastUserMsg.includes('автор')) {
-        return 'А, значит, это действительно ты, Амаржаргал! Понял 😄 Над чем сейчас работаешь?';
+      if (q.includes('монгол') || q.includes('mongol')) {
+        return 'Тийм ээ, би монголоор чөлөөтэй ярьж чадна! Танд шинжлэх ухаан, математик, сэтгэлгээний аливаа асуултаар туслахад бэлэн.';
       }
-      return 'Приятно познакомиться, Амаржаргал! Рад прямому общению. Что сейчас изучаем или тестируем?';
+      return 'Сайн байна уу! Би танд шинжлэх ухаан, математик болон сэтгэлгээний аливаа асуултаар туслахад бэлэн байна.';
     }
 
-    // 2. Short reaction / laughter
-    if (
-      q === 'хахаха' ||
-      q === 'хаха' ||
-      q === 'ахах' ||
-      q === 'ахаха' ||
-      q === 'лол' ||
-      q === '😂' ||
-      q === 'хех'
-    ) {
-      return '😄 Рад, что поднял настроение! Что обсудим дальше?';
+    if (q === 'это я' || q === 'я амаржаргал' || q.includes('меня зовут амаржаргал') || q === 'би амаржаргал') {
+      return 'Здравствуй, Амаржаргал! Готов к разбору задач и фундаментальных принципов. Над какой темой поработаем?';
     }
 
-    // 3. Ambiguous command with missing context: "Сделай это"
-    if (
-      q === 'сделай это' ||
-      q === 'сделай это.' ||
-      q === 'сделай' ||
-      q === 'давай это' ||
-      q === 'начни'
-    ) {
-      return 'Что именно нужно сделать? Уточни задачу или тему, и я сразу приступлю.';
-    }
-
-    // 4. Clarification: "Почему?"
     if (q === 'почему?' || q === 'почему' || q === 'почему так?') {
       if (lastModelMsg.includes('небо') || lastUserMsg.includes('небо')) {
-        return 'Это происходит из-за рэлеевского рассеяния: коротковолновый синий свет рассеивается в атмосфере гораздо сильнее длинноволнового красного.';
+        return 'Из-за рэлеевского рассеяния: коротковолновый синий свет рассеивается молекулами атмосферы в ~16 раз сильнее красного ($I \\propto 1/\\lambda^4$).';
       }
-      if (lastModelMsg.includes('ноль') || lastUserMsg.includes('ноль')) {
-        return 'Потому что операция умножения на $0$ означает сложение числа ноль раз, что всегда оставляет 0.';
-      }
-      return 'Уточни, пожалуйста, о какой именно причине ты спрашиваешь? Я подробно объясню.';
+      return 'Этот процесс определяется фундаментальными законами природы: сохранением энергии, импульса и симметриями пространства-времени.';
     }
 
-    // 5. Critical thinking & math misconception: multiplying by zero
-    if (
-      (q.includes('умножен') && (q.includes('ноль') || q.includes('0'))) ||
-      q.includes('умножить на ноль') ||
-      q.includes('остаётся прежним')
-    ) {
-      return 'Не совсем так. При умножении любого числа на ноль результат всегда равен нулю: $a \\cdot 0 = 0$.\n\nСмысл умножения $a \\cdot b$ — это сложение числа $a$ с самим собой $b$ раз. Если мы берём число ноль раз, то получаем ровно 0.';
-    }
-
-    // 6. Science question: Why is the sky blue?
     if (q.includes('почему небо голубое') || q.includes('почему небо синее')) {
-      return 'Небо кажется голубым из-за **рэлеевского рассеяния** солнечного света на молекулах газов атмосферы Земли.\n\nСолнечный свет содержит волны разной длины. Газы атмосферы рассеивают короткие синие и фиолетовые волны значительно сильнее длинных красных. Человеческий глаз чувствительнее к синей части спектра, поэтому дневное небо мы видим лазурно-голубым.';
+      return '### Почему небо голубое?\n\n1. **Рэлеевское рассеяние:** Молекулы азота и кислорода рассеивают свет пропорционально $1/\\lambda^4$.\n2. **Короткие волны:** Синий свет ($\\approx 450$ нм) рассеивается примерно в 16 раз интенсивнее красного ($\\approx 700$ нм).\n3. **Восприятие глаза:** Колбочки сетчатки более чувствительны к синей области, чем к фиолетовой.';
     }
 
-    // 7. Greetings
+    if (q === 'привет' || q === 'привет!' || q === 'здравствуй' || q === 'здравствуйте') {
+      return 'Привет! На связи. Готов разобрать любую задачу, научную концепцию или формулу.';
+    }
+
     if (
-      q === 'привет' ||
-      q === 'привет!' ||
-      q === 'здравствуй' ||
-      q === 'здравствуйте' ||
-      q === 'хай' ||
-      q === 'добрый день' ||
-      q === 'салют'
-    ) {
-      return 'Привет! Что сегодня обсудим?';
-    }
-
-    // 8. Gratitude
-    if (q.includes('спасибо') || q.includes('благодарю') || q.includes('спс') || q.includes('пасиб')) {
-      return 'Пожалуйста! Всегда рад помочь. Обращайтесь, если появятся новые вопросы ✨';
-    }
-
-    // 9. Creator inquiries
-    if (
-      q.includes('кто тебя обучил') || 
-      q.includes('кто тебя создал') || 
-      q.includes('кто твой создатель') || 
+      q.includes('кто тебя обучил') ||
+      q.includes('кто тебя создал') ||
       q.includes('кто автор') ||
-      q.includes('кто разработчик')
+      q.includes('кто разработчик') ||
+      q === 'кто ты' ||
+      q === 'кто ты?'
     ) {
-      return 'Тебя, насколько мне известно из настроек платформы, зовут Амаржаргал — ты её создатель.';
+      return 'Я — **Архи**, образовательный ИИ-наставник платформы **Bilimora**. Основатель Bilimora — **Амаржаргал**, разработчик — **команда Bilimora**. Моё назначение — обучать человека думать самостоятельно (философия *HUMAN FIRST. AI SECOND.*).';
     }
 
-    // 10. Math solving
     if (q.includes('2x²') || q.includes('x²') || (q.includes('уравнен') && q.includes('реши')) || q.includes('дискриминант')) {
-      return `**Решение уравнения $2x^2 + 5x - 3 = 0$**:\n\n1. Дискриминант:\n$$D = b^2 - 4ac = 5^2 - 4 \\cdot 2 \\cdot (-3) = 25 + 24 = 49 = 7^2$$\n\n2. Корни:\n$$x_{1,2} = \\frac{-5 \\pm 7}{4}$$\n- $x_1 = \\frac{2}{4} = 0.5$\n- $x_2 = \\frac{-12}{4} = -3$\n\n**Ответ:** $x_1 = 0.5$; $x_2 = -3$.`;
+      return `### Решение квадратного уравнения $2x^2 + 5x - 3 = 0$\n\n1. **Дискриминант:**\n$$D = b^2 - 4ac = 5^2 - 4 \\cdot 2 \\cdot (-3) = 49 = 7^2$$\n\n2. **Корни:**\n$$x_{1,2} = \\frac{-5 \\pm 7}{4} \\Rightarrow x_1 = 0.5,\\; x_2 = -3$$`;
     }
 
-    // 11. Discovery match
     const match = FLAT_700_DISCOVERIES.find((d: FullDiscovery) =>
       d.discovery.toLowerCase().includes(q) ||
       d.who.toLowerCase().includes(q) ||
-      d.explanation.toLowerCase().includes(q)
+      (q.length > 4 && d.explanation.toLowerCase().includes(q))
     );
 
     if (match) {
-      return `### 🔬 ${match.discovery} (${match.year < 0 ? Math.abs(match.year) + ' до н.э.' : match.year} г.)\n\n👤 **Первооткрыватель:** ${match.who}\n\n**Суть:** ${match.explanation}\n\n**Значение:** ${match.significance}`;
+      return `### ${match.discovery} (${match.year < 0 ? Math.abs(match.year) + ' до н.э.' : match.year} г.)\n\n**Первооткрыватель:** ${match.who}\n\n**Суть:**\n${match.explanation}\n\n**Значение:**\n${match.significance}`;
     }
 
-    // 12. Meaningful direct response without boilerplate
-    return `По вопросу «${text}»: давай разберём суть. Уточни, пожалуйста, интересует теоретическое объяснение, вывод формулы или разбор примера?`;
+    return `Не получилось связаться с сервером для ответа на «${text}». Попробуй отправить сообщение ещё раз через пару секунд.`;
   };
 
   const handleSendMessage = async (textToSend?: string) => {
     const text = (textToSend || inputValue).trim();
     if (!text || isLoading) return;
 
-    if (onConsumeRequest) {
-      const canProceed = onConsumeRequest();
-      if (!canProceed) {
-        const quotaExceededMessage: ChatMessage = {
+    if (onConsumeRequest && !onConsumeRequest()) {
+      setMessages((prev) => [
+        ...prev,
+        {
           id: `quota-exceeded-${Date.now()}`,
           role: 'model',
-          text: `⚠️ **Вы исчерпали дневной лимит запросов** (${maxRequests} в день для вашего тарифа).\n\n⚡ **Перейдите на PRO или УЛЬТРА:**\n- **PRO ($5 / мес):** 100 запросов в день\n- **ULTRA ($15 / мес):** 1000 запросов в день и неограниченный доступ к Архи 3.8 Ultra!\n\nНажмите кнопку ниже для обновления тарифа.`,
+          text: `Дневной лимит запросов (${maxRequests}) исчерпан.`,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           mode: selectedMode,
-        };
-        setMessages((prev) => [...prev, quotaExceededMessage]);
-        if (onOpenPricing) onOpenPricing();
-        return;
-      }
+        },
+      ]);
+      return;
     }
 
+    const trimmedAttempt = studentAttempt.trim();
     const userMessage: ChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
-      text,
+      text: trimmedAttempt ? `${text}\n\nМоя попытка: ${trimmedAttempt}` : text,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      studentAttempt: trimmedAttempt || undefined,
     };
 
     setMessages((prev) => [...prev, userMessage]);
     setInputValue('');
+    setStudentAttempt('');
     setIsLoading(true);
 
     try {
@@ -240,12 +325,12 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
       const email = localStorage.getItem('ai_user_email') || '';
 
       const controller = new AbortController();
-      const abortTimer = setTimeout(() => controller.abort(), 50000);
+      const abortTimer = setTimeout(() => controller.abort(), 100000);
 
       const res = await fetch('/api/chat', {
         method: 'POST',
         signal: controller.signal,
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           'x-auth-token': token,
           'x-user-email': email,
@@ -253,68 +338,77 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
         body: JSON.stringify({
           message: text,
           mode: selectedMode,
+          agentId: activeAgentId,
           history: historyPayload,
           aiVersion,
           answerStyle,
           deepReasoning,
+          lang: activeLang,
+          studentAttempt: trimmedAttempt || undefined,
         }),
       });
       clearTimeout(abortTimer);
 
       if (!res.ok) {
-        let errJson: any = null;
+        let errData: any = null;
         try {
-          errJson = await res.json();
+          errData = await res.json();
         } catch {}
 
-        if (res.status === 429 || errJson?.error === 'AI_QUOTA_EXCEEDED') {
-          const quotaMsg: ChatMessage = {
-            id: `quota-${Date.now()}`,
-            role: 'model',
-            text: `⚠️ **Лимит ИИ временно исчерпан**\n\n${errJson?.message || 'Доступная квота запросов к Gemini API исчерпана. Пожалуйста, подождите немного или проверьте состояние квоты в консоли Google AI Studio.'}`,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            mode: selectedMode,
-          };
-          setMessages((prev) => [...prev, quotaMsg]);
+        if (res.status === 429 || errData?.error === 'AI_QUOTA_EXCEEDED') {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `ai-quota-${Date.now()}`,
+              role: 'model',
+              text: errData?.message || 'Лимит запросов к ИИ временно исчерпан. Подождите немного и повторите запрос.',
+              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              mode: selectedMode,
+            },
+          ]);
           return;
         }
 
-        if (res.status === 503 || res.status === 504 || errJson?.error === 'AI_TEMPORARILY_UNAVAILABLE') {
-          const unavailMsg: ChatMessage = {
-            id: `unavail-${Date.now()}`,
+        const fallbackReply = generateSmartFallbackAnswer(text);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `ai-fb-${Date.now()}`,
             role: 'model',
-            text: `⏳ **ИИ временно не отвечает**\n\n${errJson?.message || 'Сервис генерации сейчас испытывает нагрузку. Попробуйте повторить запрос ещё раз через несколько секунд.'}`,
+            text: fallbackReply,
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             mode: selectedMode,
-          };
-          setMessages((prev) => [...prev, unavailMsg]);
-          return;
-        }
-
-        throw new Error(errJson?.error || errJson?.message || 'Ошибка сервера при генерации ответа');
+          },
+        ]);
+        return;
       }
 
       const data = await res.json();
-      const aiMessage: ChatMessage = {
-        id: `ai-${Date.now()}`,
-        role: 'model',
-        text: data.text || 'Ответ сформирован.',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        mode: selectedMode,
-      };
-
-      setMessages((prev) => [...prev, aiMessage]);
-    } catch (err: any) {
-      // Automatically fallback to smart educational answer without showing frustrating timeout messages
-      const fallbackReply = generateSmartFallbackAnswer(text, selectedMode);
-      const fallbackMsg: ChatMessage = {
-        id: `ai-fb-${Date.now()}`,
-        role: 'model',
-        text: fallbackReply,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        mode: selectedMode,
-      };
-      setMessages((prev) => [...prev, fallbackMsg]);
+      const resolvedAgent: ActiveAgentMeta | undefined = data.activeAgent;
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `ai-${Date.now()}`,
+          role: 'model',
+          text: data.text || 'Ответ сформирован.',
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          mode: selectedMode,
+          activeAgent: resolvedAgent,
+        },
+      ]);
+      onCognitiveUpdated?.();
+    } catch {
+      const fallbackReply = generateSmartFallbackAnswer(text);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `ai-fb-${Date.now()}`,
+          role: 'model',
+          text: fallbackReply,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          mode: selectedMode,
+        },
+      ]);
     } finally {
       setIsLoading(false);
     }
@@ -346,8 +440,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
       window.speechSynthesis.cancel();
       const cleanText = text.replace(/[\u{1F300}-\u{1F9FF}]/gu, '');
       const utterance = new SpeechSynthesisUtterance(cleanText);
-      utterance.lang = 'ru-RU';
-      utterance.rate = 1.0;
+      utterance.lang = activeLang === 'mn' ? 'mn-MN' : activeLang === 'en' ? 'en-US' : 'ru-RU';
       utterance.onend = () => setIsSpeaking(false);
       utterance.onerror = () => setIsSpeaking(false);
       setIsSpeaking(true);
@@ -356,15 +449,13 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
   };
 
   const clearChat = () => {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     setIsSpeaking(false);
     setMessages([
       {
         id: 'welcome-reset',
         role: 'model',
-        text: 'Чат очищен. Какой научный закон, теорему или задачу разберём сейчас? Создатель платформы: Амаржаргал.',
+        text: 'Чат очищен. Спрашивай любую тему или задачу — разберёмся вместе.',
         timestamp: 'Сейчас',
         mode: selectedMode,
       },
@@ -372,184 +463,260 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
   };
 
   return (
-    <section id="ai-teacher" className="py-16 md:py-24 border-t border-slate-800 bg-slate-950">
+    <section
+      id="ai-teacher"
+      className="py-16 lg:py-24 border-b border-[#DED9CE] dark:border-[#262A33] bg-[#EFECE6]/45 dark:bg-[#0B0C0E]"
+    >
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-        {/* Section Header */}
-        <div className="text-center max-w-3xl mx-auto space-y-3">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900 border border-amber-500/40 text-amber-300 text-xs font-semibold shadow-sm">
-            <Award className="w-4 h-4 text-amber-400" />
-            <span>Архитектура и обучение: Амаржаргал · Элитный ИИ-интеллект</span>
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#787268] dark:text-[#848077] mb-2">
+              04 · Образовательный наставник · Bilimora
+            </p>
+            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#181715] dark:text-[#F4F1EA] tracking-tight">
+              ИИ-наставник Архи
+            </h2>
+            <p className="mt-2 text-base text-[#524E48] dark:text-[#B8B3A8]">
+              Живой разбор задач, понятные объяснения и диалог по принципу Human First. AI Second.
+            </p>
           </div>
-          <h2 className="text-3xl sm:text-5xl font-black text-white tracking-tight">
-            ИИ-наставник Архи
-          </h2>
-          <p className="text-base text-slate-300 max-w-2xl mx-auto font-normal leading-relaxed">
-            Интеллектуальная система глубокого анализа задач, доказательства теорем в KaTeX и олимпиадного разбора.
-          </p>
+
+          <div className="text-xs font-mono text-[#787268] dark:text-[#848077] tabular-nums">
+            Лимит: <strong className="text-[#181715] dark:text-[#F4F1EA]">{requestsRemaining}</strong> / {maxRequests}
+          </div>
         </div>
 
-        {/* Master AI Console */}
-        <div className="bg-slate-900/95 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[740px]">
-          {/* Top Control Bar */}
-          <div className="px-5 py-4 border-b border-slate-800 bg-slate-950/90 flex flex-wrap items-center justify-between gap-4">
-            {/* Persona & Creator Info */}
+        {/* Scholarly Console */}
+        <div className="rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] overflow-hidden flex flex-col h-[700px]">
+          {/* Console Toolbar */}
+          <div className="px-5 py-3.5 border-b border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#1A1D23] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 via-violet-600 to-amber-500 p-0.5 shadow-md">
-                <div className="w-full h-full bg-slate-950 rounded-[14px] flex items-center justify-center">
-                  <Bot className="w-5 h-5 text-amber-400" />
-                </div>
-              </div>
+              <BrainCircuit className="w-5 h-5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
               <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-black text-white">Архи 3.8 Ultra</span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                    Амаржаргал
-                  </span>
+                <div className="text-sm font-semibold text-[#181715] dark:text-[#F4F1EA]">
+                  Архи {selectedAgentProfile ? `· ${selectedAgentProfile.name}` : '· Авто-роутер'}
                 </div>
-                <div className="text-xs text-slate-400 flex items-center gap-2">
-                  <span>Доступно: <strong className="text-emerald-400">{requestsRemaining}/{maxRequests}</strong></span>
-                  <span aria-hidden="true">·</span>
-                  <span>700 открытий</span>
+                <div className="text-[11px] font-mono text-[#787268] dark:text-[#848077]">
+                  {selectedAgentProfile
+                    ? selectedAgentProfile.purpose
+                    : 'Центральный интеллект Bilimora · 101 агент'}
                 </div>
               </div>
             </div>
 
-            {/* Middle: Deep Reasoning Toggle */}
             <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                <select
+                  aria-label="Выбор AI-агента Bilimora"
+                  value={activeAgentId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setActiveAgentId(nextId);
+                    if (nextId !== 'auto') {
+                      const prof = AGENT_BY_ID[nextId];
+                      if (prof) setSelectedMode(prof.defaultMode);
+                    }
+                  }}
+                  className="max-w-[210px] px-2.5 py-1.5 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] text-xs font-medium text-[#181715] dark:text-[#F4F1EA] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6] cursor-pointer"
+                >
+                  <option value="auto">ARCHI · Авто-роутер (101)</option>
+                  {AGENT_DIVISIONS.map((div) => (
+                    <optgroup key={div.id} label={`${div.code} · ${div.titleRu}`}>
+                      {BILIMORA_AGENTS.filter((a) => a.divisionId === div.id).map((agent) => (
+                        <option key={agent.id} value={agent.id}>
+                          {agent.name} — {agent.purpose}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    document.getElementById('agents-catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg border border-[#DED9CE] dark:border-[#262A33] text-[11px] font-mono text-[#1D4ED8] dark:text-[#3B82F6] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Каталог (101) →
+                </button>
+              </div>
+              <div className="flex items-center border border-[#DED9CE] dark:border-[#262A33] rounded-lg p-0.5 bg-white dark:bg-[#121418]">
+                {(
+                  [
+                    { id: 'simple', label: 'Просто' },
+                    { id: 'academic', label: 'Академ' },
+                    { id: 'deep', label: 'Глубоко' },
+                  ] as const
+                ).map((lvl) => (
+                  <button
+                    key={lvl.id}
+                    type="button"
+                    onClick={() => setAnswerStyle(lvl.id)}
+                    className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                      answerStyle === lvl.id
+                        ? 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white'
+                        : 'text-[#524E48] dark:text-[#B8B3A8]'
+                    }`}
+                  >
+                    {lvl.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center border border-[#DED9CE] dark:border-[#262A33] rounded-lg p-0.5 bg-white dark:bg-[#121418]">
+                {(['ru', 'mn', 'en'] as const).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => setActiveLang(code)}
+                    className={`px-2.5 py-1 rounded text-[11px] font-mono font-semibold uppercase transition-colors cursor-pointer ${
+                      activeLang === code
+                        ? 'bg-[#181715] dark:bg-[#F4F1EA] text-white dark:text-[#0B0C0E]'
+                        : 'text-[#524E48] dark:text-[#B8B3A8]'
+                    }`}
+                  >
+                    {code}
+                  </button>
+                ))}
+              </div>
+
               <button
                 type="button"
                 onClick={() => setDeepReasoning(!deepReasoning)}
-                className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                  deepReasoning 
-                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-sm shadow-amber-500/20' 
-                    : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white'
+                className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+                  deepReasoning
+                    ? 'bg-[#1D4ED8]/10 dark:bg-[#3B82F6]/15 border-[#1D4ED8] dark:border-[#3B82F6] text-[#1D4ED8] dark:text-[#3B82F6]'
+                    : 'border-[#DED9CE] dark:border-[#262A33] text-[#524E48] dark:text-[#B8B3A8]'
                 }`}
-                title="Активирует разбор олимпиадного уровня с полными доказательствами"
               >
-                <BrainCircuit className="w-3.5 h-3.5 text-amber-400" />
-                <span>Глубокое рассуждение</span>
+                Глубокий вывод
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportFullChat}
+                className="px-3 py-1.5 rounded-lg border border-[#DED9CE] dark:border-[#262A33] text-xs font-medium text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Экспорт</span>
+              </button>
+
+              <button
+                onClick={clearChat}
+                className="px-3 py-1.5 rounded-lg border border-[#DED9CE] dark:border-[#262A33] text-xs font-medium text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Сбросить</span>
               </button>
             </div>
-
-            {/* Right: Clear Chat */}
-            <button
-              onClick={clearChat}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Очистить</span>
-            </button>
           </div>
 
-          {/* Mode Tabs */}
-          <div className="px-5 py-2.5 bg-slate-950/50 border-b border-slate-800 flex items-center gap-2 overflow-x-auto no-scrollbar">
+          {/* Segmented Mode Tabs */}
+          <div className="px-5 border-b border-[#DED9CE] dark:border-[#262A33] flex items-center gap-4 overflow-x-auto no-scrollbar bg-white dark:bg-[#121418]">
             {MODES.map((mode) => {
               const isCurrent = selectedMode === mode.id;
               return (
                 <button
                   key={mode.id}
                   onClick={() => setSelectedMode(mode.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                  title={mode.desc}
+                  className={`py-2.5 text-xs font-semibold border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap ${
                     isCurrent
-                      ? 'bg-indigo-600 text-white shadow-md'
-                      : 'bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200 border border-slate-800'
+                      ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#181715] dark:text-[#F4F1EA]'
+                      : 'border-transparent text-[#787268] dark:text-[#848077] hover:text-[#181715] dark:hover:text-[#F4F1EA]'
                   }`}
                 >
-                  <span>{mode.icon}</span>
-                  <span>{mode.label}</span>
+                  {mode.label}
                 </button>
               );
             })}
           </div>
 
           {/* Chat Feed */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 bg-slate-950/30">
-            {messages.map((msg) => (
+          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5 bg-[#F9F7F2]/50 dark:bg-[#0B0C0E]/50">
+            {messages.map((msg, mIdx) => (
               <div
                 key={msg.id}
-                className={`flex gap-3 sm:gap-4 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
               >
-                {msg.role === 'model' && (
-                  <div className="w-8 h-8 rounded-xl bg-indigo-600/30 border border-indigo-500/40 flex items-center justify-center shrink-0 shadow-md text-amber-300 mt-1">
-                    <Sparkles className="w-4 h-4" />
-                  </div>
-                )}
-
                 <div
-                  className={`max-w-[85%] sm:max-w-[80%] rounded-2xl p-4 sm:p-5 text-xs sm:text-sm leading-relaxed ${
+                  className={`max-w-[85%] sm:max-w-[78%] rounded-xl p-4 sm:p-5 text-sm leading-relaxed ${
                     msg.role === 'user'
-                      ? 'bg-indigo-600 text-white shadow-md'
-                      : 'bg-slate-900 text-slate-100 border border-slate-800 shadow-xl'
+                      ? 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white'
+                      : 'bg-white dark:bg-[#121418] text-[#181715] dark:text-[#F4F1EA] border border-[#DED9CE] dark:border-[#262A33]'
                   }`}
                 >
                   {msg.role === 'model' ? (
                     <ScientificMarkdown content={msg.text} />
                   ) : (
-                    <div className="whitespace-pre-wrap font-medium">{msg.text}</div>
+                    <div className="whitespace-pre-wrap">{msg.text}</div>
                   )}
 
                   {msg.role === 'model' && (
-                    <div className="mt-4 pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-400">
-                      <div className="flex items-center gap-2">
+                    <div className="mt-4 pt-3 border-t border-[#DED9CE] dark:border-[#262A33] flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#787268] dark:text-[#848077]">
+                      <div className="flex flex-wrap items-center gap-2 font-mono">
                         <span>{msg.timestamp}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="text-amber-400 font-semibold">Архитектура: Амаржаргал</span>
+                        {msg.activeAgent && (
+                          <>
+                            <span>·</span>
+                            <span className="text-[#1D4ED8] dark:text-[#3B82F6]">
+                              {msg.activeAgent.routedBy === 'router' ? 'Роутер' : 'Агент'}: {msg.activeAgent.name}
+                            </span>
+                          </>
+                        )}
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-3">
+                        {onSendToMirror && mIdx > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const prevUser = [...messages]
+                                .slice(0, mIdx)
+                                .reverse()
+                                .find((m) => m.role === 'user');
+                              onSendToMirror(
+                                prevUser?.text || 'Задача из диалога с Архи',
+                                prevUser?.studentAttempt || ''
+                              );
+                            }}
+                            className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
+                          >
+                            В Cognitive Mirror →
+                          </button>
+                        )}
                         <button
                           onClick={() => handleSpeak(msg.text)}
-                          className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer flex items-center gap-1.5"
-                          title="Озвучить ответ"
+                          className="hover:text-[#181715] dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
-                          <span>{isSpeaking ? 'Стоп' : 'Слушать'}</span>
+                          <span>{isSpeaking ? 'Стоп' : 'Озвучить'}</span>
                         </button>
                         <button
                           onClick={() => handleCopy(msg.text, msg.id)}
-                          className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer flex items-center gap-1.5"
-                          title="Скопировать"
+                          className="hover:text-[#181715] dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
                         >
-                          {copiedId === msg.id ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-emerald-400" />
-                              <span className="text-emerald-400">Скопировано</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5" />
-                              <span>Копировать</span>
-                            </>
-                          )}
+                          {copiedId === msg.id ? <Check className="w-3.5 h-3.5 text-[#1D4ED8]" /> : <Copy className="w-3.5 h-3.5" />}
+                          <span>{copiedId === msg.id ? 'Скопировано' : 'Копировать'}</span>
                         </button>
                         <button
                           onClick={() => handleDownloadNote(msg.text)}
-                          className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer flex items-center gap-1.5"
-                          title="Сохранить конспект в файл .md"
+                          className="hover:text-[#181715] dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
                         >
                           <Download className="w-3.5 h-3.5" />
-                          <span>Конспект</span>
+                          <span>.md</span>
                         </button>
                       </div>
                     </div>
                   )}
                 </div>
-
-                {msg.role === 'user' && (
-                  <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center shrink-0 shadow-md text-white font-bold text-xs mt-1">
-                    Я
-                  </div>
-                )}
               </div>
             ))}
 
             {isLoading && (
-              <div className="flex gap-3 items-start animate-fadeIn">
-                <div className="w-8 h-8 rounded-xl bg-indigo-600/30 border border-indigo-500/40 flex items-center justify-center shrink-0 text-amber-400">
-                  <Sparkles className="w-4 h-4 animate-spin" />
-                </div>
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl px-5 py-3.5 text-xs text-indigo-300 flex items-center gap-3 shadow-lg">
-                  <RefreshCw className="w-4 h-4 animate-spin text-indigo-400" />
-                  <span>Архи формулирует глубокий разбор с доказательством формул...</span>
+              <div className="flex justify-start animate-fadeIn">
+                <div className="bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] rounded-xl px-4 py-3 text-xs text-[#524E48] dark:text-[#B8B3A8] flex items-center gap-2.5">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#1D4ED8] dark:text-[#3B82F6]" />
+                  <span>Архи анализирует задачу...</span>
                 </div>
               </div>
             )}
@@ -557,68 +724,93 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Follow-up Prompts / Quick Chips */}
-          <div className="px-5 py-2.5 bg-slate-950/70 border-t border-slate-800/80 overflow-x-auto flex gap-2 no-scrollbar">
-            <span className="text-[11px] font-semibold text-slate-500 self-center shrink-0">Темы:</span>
-            {QUICK_CHIPS.map((chip, idx) => (
+          {/* Quick Prompt Row (Adaptive per Active Mode + Language) */}
+          <div className="px-5 py-2.5 border-t border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#1A1D23] overflow-x-auto flex gap-2 no-scrollbar">
+            {(MODE_STARTERS[selectedMode] || []).map((starter, sIdx) => (
+              <button
+                key={`ms-${sIdx}`}
+                type="button"
+                onClick={() => handleSendMessage(starter.query)}
+                className="px-3 py-1 rounded-md bg-[#1D4ED8]/10 dark:bg-[#3B82F6]/15 border border-[#1D4ED8]/40 dark:border-[#3B82F6]/40 text-xs font-semibold text-[#1D4ED8] dark:text-[#3B82F6] hover:bg-[#1D4ED8]/20 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {starter.label}
+              </button>
+            ))}
+            {QUICK_CHIPS_BY_LANG[activeLang].map((chip, idx) => (
               <button
                 key={idx}
                 onClick={() => handleSendMessage(chip.query)}
-                className="px-3 py-1 rounded-xl bg-slate-900 hover:bg-indigo-600/20 border border-slate-800 hover:border-indigo-500/40 text-xs font-medium text-slate-300 hover:text-white transition-all cursor-pointer whitespace-nowrap shrink-0 shadow-xs"
+                className="px-3 py-1 rounded-md bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] text-xs font-medium text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 {chip.label}
               </button>
             ))}
+            {selectedMode === 'socrates' &&
+              FOLLOW_UP_SUGGESTIONS.slice(0, 2).map((s, idx) => (
+                <button
+                  key={`f-${idx}`}
+                  onClick={() => handleSendMessage(s)}
+                  className="px-3 py-1 rounded-md bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] text-xs font-medium text-[#1D4ED8] dark:text-[#3B82F6] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  {s}
+                </button>
+              ))}
           </div>
 
-          {/* Follow-up Interactive Action Buttons */}
-          <div className="px-5 py-2 bg-slate-950/90 border-t border-slate-800/60 overflow-x-auto flex gap-2 no-scrollbar">
-            <span className="text-[11px] font-semibold text-amber-400 self-center shrink-0">
-              {selectedMode === 'socrates' ? 'Сократ-действие:' : 'Действие:'}
-            </span>
-            {(selectedMode === 'socrates' ? [
-              '💡 Дай наводку 1-го уровня (ориентир без спойлера формул)',
-              '🔍 Дай подсказку 2-го уровня (закон и базовое уравнение)',
-              '📖 Дай полный аналитический разбор',
-              '🎯 Сформулируй задачу на перенос знаний',
-              '🧠 Проверь моё активное воспроизведение сути',
-              '🧘 Проведи рефлексию: что усвоено и где ошибка',
-            ] : FOLLOW_UP_SUGGESTIONS).map((item, idx) => (
-              <button
-                key={idx}
-                onClick={() => handleSendMessage(item)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
-                  selectedMode === 'socrates'
-                    ? 'bg-cyan-500/10 hover:bg-cyan-500/20 border-cyan-500/30 text-cyan-300'
-                    : 'bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/30 text-amber-300'
-                }`}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
-
-          {/* Prompt Input Form */}
-          <form onSubmit={(e) => { e.preventDefault(); handleSendMessage(); }} className="p-4 border-t border-slate-800 bg-slate-950 flex flex-col gap-2.5">
+          {/* Input Bar with Human First Protocol */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSendMessage();
+            }}
+            className="p-4 border-t border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-2.5"
+          >
             {requestsRemaining <= 0 && (
-              <div className="px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-center justify-between">
-                <span className="flex items-center gap-1.5 font-medium">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  Дневной лимит запросов исчерпан ({maxRequests})
-                </span>
-                {onOpenPricing && (
-                  <button
-                    type="button"
-                    onClick={onOpenPricing}
-                    className="font-bold underline cursor-pointer hover:text-white"
-                  >
-                    Активировать PRO / УЛЬТРА
-                  </button>
-                )}
+              <div className="px-3 py-2 rounded-lg bg-[#EFECE6] dark:bg-[#1A1D23] text-xs text-[#181715] dark:text-[#F4F1EA] flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6]" />
+                <span>Дневной лимит ({maxRequests}) исчерпан.</span>
               </div>
             )}
 
-            <div className="flex gap-2.5 items-end">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAttemptBox((prev) => !prev)}
+                  className={`px-2.5 py-1 rounded border text-[11px] font-medium transition-colors cursor-pointer ${
+                    showAttemptBox || studentAttempt.trim()
+                      ? 'bg-[#1D4ED8]/10 dark:bg-[#3B82F6]/15 border-[#1D4ED8] dark:border-[#3B82F6] text-[#1D4ED8] dark:text-[#3B82F6]'
+                      : 'border-[#DED9CE] dark:border-[#262A33] text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA]'
+                  }`}
+                >
+                  {showAttemptBox ? 'Скрыть мою попытку' : '+ Добавить свою попытку (Human First)'}
+                </button>
+                <span className="text-[11px] text-[#787268] dark:text-[#848077] hidden sm:inline">
+                  {MODES.find((m) => m.id === selectedMode)?.desc}
+                </span>
+              </div>
+              {onSendToMirror && inputValue.trim() && studentAttempt.trim() && (
+                <button
+                  type="button"
+                  onClick={() => onSendToMirror(inputValue.trim(), studentAttempt.trim())}
+                  className="text-[11px] font-medium text-[#1D4ED8] dark:text-[#3B82F6] hover:underline cursor-pointer"
+                >
+                  Разобрать ход мысли в Cognitive Mirror →
+                </button>
+              )}
+            </div>
+
+            {showAttemptBox && (
+              <textarea
+                value={studentAttempt}
+                onChange={(e) => setStudentAttempt(e.target.value)}
+                rows={2}
+                placeholder="Опишите вашу гипотезу, выбранный закон или первые шаги решения — Архи проверит именно их..."
+                className="w-full bg-[#EFECE6]/70 dark:bg-[#1A1D23] border border-[#DED9CE] dark:border-[#262A33] rounded-lg px-4 py-2 text-xs text-[#181715] dark:text-[#F4F1EA] placeholder-[#787268] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6] resize-none"
+              />
+            )}
+
+            <div className="flex gap-2 items-end">
               <textarea
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
@@ -629,22 +821,37 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                   }
                 }}
                 rows={2}
-                placeholder="Спросите Архи о любой задаче, законе физики, доказательстве теоремы или алгоритме (Enter для отправки)..."
-                className="flex-1 bg-slate-900 border border-slate-800 rounded-2xl px-4 py-3 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors resize-none max-h-36 shadow-inner"
+                placeholder={
+                  selectedMode === 'reverse'
+                    ? 'Объясните тему своими словами так, как будто обучаете Архи...'
+                    : activeLang === 'mn'
+                    ? 'Архиас асуух асуултаа бичнэ үү...'
+                    : activeLang === 'en'
+                    ? 'Ask Archie about science, mathematics, or problem solving...'
+                    : 'Задайте вопрос, введите формулу или условие задачи (Enter — отправить)...'
+                }
+                className="flex-1 bg-[#F9F7F2] dark:bg-[#0B0C0E] border border-[#DED9CE] dark:border-[#262A33] rounded-lg px-4 py-2.5 text-sm text-[#181715] dark:text-[#F4F1EA] placeholder-[#787268] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6] resize-none max-h-32"
               />
+              <button
+                type="button"
+                onClick={toggleVoiceInput}
+                className={`p-3 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+                  isListening
+                    ? 'bg-red-600 text-white border-red-600'
+                    : 'border-[#DED9CE] dark:border-[#262A33] text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA]'
+                }`}
+                title="Голосовой ввод"
+              >
+                <Mic className="w-4 h-4" />
+              </button>
               <button
                 type="submit"
                 disabled={!inputValue.trim() || isLoading}
-                className="px-6 py-4 bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-50 text-white rounded-2xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-2 shadow-lg shadow-indigo-600/30 shrink-0"
+                className="px-5 py-3 rounded-lg bg-[#1D4ED8] dark:bg-[#3B82F6] hover:bg-[#1E40AF] dark:hover:bg-[#2563EB] disabled:opacity-40 text-white text-sm font-semibold transition-colors cursor-pointer flex items-center gap-2 shrink-0"
               >
-                <span>Отправить</span>
+                <span className="hidden sm:inline">Отправить</span>
                 <Send className="w-4 h-4" />
               </button>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-center justify-between text-[11px] text-slate-400 px-1 pt-1 gap-1">
-              <span>ИИ Архи 3.8 Ultra · 700 фундаментальных открытий · KaTeX формулы</span>
-              <span className="text-amber-400 font-medium">Архитектура и разработка платформы: Амаржаргал</span>
             </div>
           </form>
         </div>

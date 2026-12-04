@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { resolveSlideImage } from './imageSearchService.ts';
 import { executeGeminiWithResilience, GeminiQuotaExceededError } from './geminiResilience.ts';
 import { getCachedResponse, setCachedResponse, generateCacheKey } from './geminiCache.ts';
@@ -9,7 +9,7 @@ function safeJsonParse(text: string, fallback: any = {}) {
   if (!text) return fallback;
   try {
     return JSON.parse(text);
-  } catch (e1) {
+  } catch {
     try {
       let cleaned = text.trim();
       if (cleaned.startsWith('```json')) {
@@ -20,9 +20,8 @@ function safeJsonParse(text: string, fallback: any = {}) {
       if (cleaned.endsWith('```')) {
         cleaned = cleaned.replace(/\s*```$/, '');
       }
-      cleaned = cleaned.trim();
-      return JSON.parse(cleaned);
-    } catch (e2) {
+      return JSON.parse(cleaned.trim());
+    } catch {
       try {
         const sanitized = text.replace(/[\u0000-\u001F\u007F-\u009F]/g, (ch) => {
           if (ch === '\n') return '\\n';
@@ -41,7 +40,7 @@ function safeJsonParse(text: string, fallback: any = {}) {
         }
         return JSON.parse(cleaned.trim());
       } catch (e3) {
-        console.error("safeJsonParse error in presentationService:", e3);
+        console.error('safeJsonParse error in presentationService:', e3);
         return fallback;
       }
     }
@@ -52,14 +51,13 @@ function getAIClient(): GoogleGenAI {
   if (!aiClient) {
     const apiKey = process.env.GEMINI_API_KEY || '';
     aiClient = new GoogleGenAI({
-      apiKey: apiKey,
+      apiKey,
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
     });
   }
   return aiClient;
 }
 
-// Presentation Template Archetypes
 export interface PresentationTemplateSpec {
   id: string;
   name: string;
@@ -85,16 +83,16 @@ export const PRESENTATION_TEMPLATES: Record<string, PresentationTemplateSpec> = 
     philosophy: 'Кинематографичный минимализм: 1 слайд = 1 глубокая мысль, крупный заголовок, ключевая метрика.',
     visualAtmosphere: 'Темная элегантность, контрастные фото, неоновый акцент, стеклянные полупрозрачные карточки фактов.',
     palette: { bg: '0a0f1d', title: '38bdf8', subtitle: '94a3b8', text: 'f8fafc', accent: 'f59e0b' },
-    preferredLayouts: ['hero-split', 'stat-highlight', 'key-concept'],
+    preferredLayouts: ['hero-split', 'stat-highlight', 'bento-grid', 'data-chart', 'key-concept'],
   },
   'theme-bento': {
     id: 'theme-bento',
     name: '🍱 Модульная Бенто-Сетка',
     description: 'Модульная бенто-сетка: разбиение слайда на информационные карточки с четкой визуальной иерархией',
-    philosophy: 'Модульная структура: компактные блоки, тезисы в виде информационных чипов, акцент на структурированность.',
+    philosophy: 'Модульная структура: компактные блоки, тезисы в виде информационных карточек, акцент на структурированность.',
     visualAtmosphere: 'Геометрическая гармония, раздельные карточки со скругленными углами, индиго и розовые акценты.',
     palette: { bg: '0f172a', title: '818cf8', subtitle: 'cbd5e1', text: 'ffffff', accent: 'ec4899' },
-    preferredLayouts: ['bento-grid', 'hero-split', 'stat-highlight'],
+    preferredLayouts: ['bento-grid', 'comparison-table', 'stat-highlight', 'hero-split'],
   },
   'theme-ivory': {
     id: 'theme-ivory',
@@ -103,7 +101,7 @@ export const PRESENTATION_TEMPLATES: Record<string, PresentationTemplateSpec> = 
     philosophy: 'Классическая академическая чистота: идеальная читаемость, воздушные отступы, строгие университетские тезисы.',
     visualAtmosphere: 'Светлый фарфор, чернильная контрастная типографика, глубокий сапфировый акцент.',
     palette: { bg: 'fbfbfa', title: '0f172a', subtitle: '475569', text: '1e293b', accent: '2563eb' },
-    preferredLayouts: ['hero-split', 'chronicle-step', 'key-concept'],
+    preferredLayouts: ['hero-split', 'timeline-roadmap', 'key-concept', 'comparison-table'],
   },
   'theme-biotech': {
     id: 'theme-biotech',
@@ -112,7 +110,7 @@ export const PRESENTATION_TEMPLATES: Record<string, PresentationTemplateSpec> = 
     philosophy: 'Органическая наука: фокус на природных явлениях, экосистемах, биохимии, клетках и медицинских открытиях.',
     visualAtmosphere: 'Глубокий изумрудный, мятные маркеры, чистый светлый текст.',
     palette: { bg: '022c22', title: '34d399', subtitle: 'a7f3d0', text: 'f0fdf4', accent: '10b981' },
-    preferredLayouts: ['hero-split', 'stat-highlight', 'bento-grid'],
+    preferredLayouts: ['hero-split', 'stat-highlight', 'bento-grid', 'data-chart'],
   },
   'theme-cyber': {
     id: 'theme-cyber',
@@ -121,7 +119,7 @@ export const PRESENTATION_TEMPLATES: Record<string, PresentationTemplateSpec> = 
     philosophy: 'Технологический футуризм: акцент на инновациях, алгоритмах, архитектуре чипов и цифровой эволюции.',
     visualAtmosphere: 'Космическая бездна, фиолетовые градиенты, бирюзовые неоновые индикаторы.',
     palette: { bg: '0b0b1a', title: 'a855f7', subtitle: 'cbd5e1', text: 'f5f3ff', accent: '06b6d4' },
-    preferredLayouts: ['stat-highlight', 'bento-grid', 'hero-split'],
+    preferredLayouts: ['stat-highlight', 'bento-grid', 'data-chart', 'comparison-table'],
   },
   'theme-academic': {
     id: 'theme-academic',
@@ -130,475 +128,451 @@ export const PRESENTATION_TEMPLATES: Record<string, PresentationTemplateSpec> = 
     philosophy: 'Абсолютный научный минимализм: нулевой визуальный шум, акцент на доказательствах, гипотезах и выводах.',
     visualAtmosphere: 'Белоснежный фон, глубокий угольный текст, строгие линии разделения.',
     palette: { bg: 'ffffff', title: '18181b', subtitle: '3f3f46', text: '09090b', accent: '4338ca' },
-    preferredLayouts: ['chronicle-step', 'key-concept', 'stat-highlight'],
+    preferredLayouts: ['timeline-roadmap', 'key-concept', 'stat-highlight', 'comparison-table'],
   },
-  // Backward compatibility aliases
-  'neuroslide-dark': {
-    id: 'theme-dark',
-    name: '🌟 Тёмный Графит',
-    description: 'Графитовый обсидиановый фон с контрастной неоновой типографикой',
-    philosophy: 'Кинематографичный минимализм: 1 слайд = 1 глубокая мысль, крупный заголовок, ключевая метрика.',
-    visualAtmosphere: 'Темная элегантность, контрастные фото, неоновый акцент, стеклянные полупрозрачные карточки фактов.',
-    palette: { bg: '0a0f1d', title: '38bdf8', subtitle: '94a3b8', text: 'f8fafc', accent: 'f59e0b' },
-    preferredLayouts: ['hero-split', 'stat-highlight', 'key-concept'],
+  'theme-nova': {
+    id: 'theme-nova',
+    name: '🌌 Неоновая Nova (Presenton)',
+    description: 'Лазурные неоновые акценты для технологий и космоса',
+    philosophy: 'Технологичный нарратив с выразительной графикой и метриками.',
+    visualAtmosphere: 'Глубокий ночной сапфир, неоновый голубой, воздушный текст.',
+    palette: { bg: '081225', title: '38bdf8', subtitle: '93c5fd', text: 'f8fafc', accent: '06b6d4' },
+    preferredLayouts: ['hero-split', 'data-chart', 'stat-highlight', 'bento-grid'],
   },
-  'neuroslide-bento': {
-    id: 'theme-bento',
-    name: '🍱 Модульная Бенто-Сетка',
-    description: 'Модульная бенто-сетка: разбиение слайда на информационные карточки с четкой визуальной иерархией',
-    philosophy: 'Модульная структура: компактные блоки, тезисы в виде информационных чипов, акцент на структурированность.',
-    visualAtmosphere: 'Геометрическая гармония, раздельные карточки со скругленными углами, индиго и розовые акценты.',
-    palette: { bg: '0f172a', title: '818cf8', subtitle: 'cbd5e1', text: 'ffffff', accent: 'ec4899' },
-    preferredLayouts: ['bento-grid', 'hero-split', 'stat-highlight'],
+  'theme-momentum': {
+    id: 'theme-momentum',
+    name: '🚀 Моментум (Presenton)',
+    description: 'Деловой и проектный стиль с королевским кобальтом',
+    philosophy: 'Ясность бизнес-аргументации, структура и доказательная база.',
+    visualAtmosphere: 'Хрустящий светлый фон, графитовый шрифт, синий акцент.',
+    palette: { bg: 'f8fafc', title: '1e293b', subtitle: '475569', text: '0f172a', accent: '2563eb' },
+    preferredLayouts: ['stat-highlight', 'comparison-table', 'data-chart', 'timeline-roadmap'],
   },
-  'neuroslide-ivory': {
-    id: 'theme-ivory',
-    name: '🏛️ Слоновая Кость',
-    description: 'Светлый академический стандарт: фарфоровый белый фон с сапфировыми буллетами и швейцарской сеткой',
-    philosophy: 'Классическая академическая чистота: идеальная читаемость, воздушные отступы, строгие университетские тезисы.',
-    visualAtmosphere: 'Светлый фарфор, чернильная контрастная типографика, глубокий сапфировый акцент.',
-    palette: { bg: 'fbfbfa', title: '0f172a', subtitle: '475569', text: '1e293b', accent: '2563eb' },
-    preferredLayouts: ['hero-split', 'chronicle-step', 'key-concept'],
+  'theme-verdant': {
+    id: 'theme-verdant',
+    name: '🍃 Вердант (Presenton)',
+    description: 'Органический хвойный стиль для экологии и биологии',
+    philosophy: 'Гармония данных и природной эстетики.',
+    visualAtmosphere: 'Тёплый светло-шалфейный фон, глубокий лесной зелёный.',
+    palette: { bg: 'f4f7f4', title: '14532d', subtitle: '166534', text: '1f2937', accent: '15803d' },
+    preferredLayouts: ['hero-split', 'bento-grid', 'data-chart', 'key-concept'],
   },
-  'neuroslide-biotech': {
-    id: 'theme-biotech',
-    name: '🌿 Изумрудный Биотех',
-    description: 'Экологический и медико-биологический шаблон с глубокими изумрудными и мятными тонами',
-    philosophy: 'Органическая наука: фокус на природных явлениях, экосистемах, биохимии, клетках и медицинских открытиях.',
-    visualAtmosphere: 'Глубокий изумрудный, мятные маркеры, чистый светлый текст.',
-    palette: { bg: '022c22', title: '34d399', subtitle: 'a7f3d0', text: 'f0fdf4', accent: '10b981' },
-    preferredLayouts: ['hero-split', 'stat-highlight', 'bento-grid'],
+  'theme-dynamic': {
+    id: 'theme-dynamic',
+    name: '🔥 Динамичный Уголь (Presenton)',
+    description: 'Обсидиан с янтарным акцентом для сильных выступлений',
+    philosophy: 'Высококонтрастный TED-формат для удержания внимания.',
+    visualAtmosphere: 'Глубокий угольный, огненный янтарь, плотная типографика.',
+    palette: { bg: '171717', title: 'fb923c', subtitle: 'fed7aa', text: 'fafafa', accent: 'f97316' },
+    preferredLayouts: ['stat-highlight', 'key-concept', 'hero-split', 'bento-grid'],
   },
-  'neuroslide-cyber': {
-    id: 'theme-cyber',
-    name: '⚡ Квантум & Технологии',
-    description: 'Технологический шаблон для квантовой физики, микроэлектроники и информатики',
-    philosophy: 'Технологический футуризм: акцент на инновациях, алгоритмах, архитектуре чипов и цифровой эволюции.',
-    visualAtmosphere: 'Космическая бездна, фиолетовые градиенты, бирюзовые неоновые индикаторы.',
-    palette: { bg: '0b0b1a', title: 'a855f7', subtitle: 'cbd5e1', text: 'f5f3ff', accent: '06b6d4' },
-    preferredLayouts: ['stat-highlight', 'bento-grid', 'hero-split'],
+  'theme-pulse': {
+    id: 'theme-pulse',
+    name: '🩺 Клинический Пульс (Presenton)',
+    description: 'Чистый светлый стиль для медицины и естественных наук',
+    philosophy: 'Точность данных, стерильная аккуратность и визуальные графики.',
+    visualAtmosphere: 'Ледяной голубой фон, темно-синяя типографика.',
+    palette: { bg: 'f0f7ff', title: '0f2847', subtitle: '1e40af', text: '1e293b', accent: '0284c7' },
+    preferredLayouts: ['data-chart', 'comparison-table', 'stat-highlight', 'bento-grid'],
   },
-  'neuroslide-academic': {
-    id: 'theme-academic',
-    name: '🔬 Академический Чистый',
-    description: 'Строгий университетский монохромный шаблон со швейцарской типографикой',
-    philosophy: 'Абсолютный научный минимализм: нулевой визуальный шум, акцент на доказательствах, гипотезах и выводах.',
-    visualAtmosphere: 'Белоснежный фон, глубокий угольный текст, строгие линии разделения.',
-    palette: { bg: 'ffffff', title: '18181b', subtitle: '3f3f46', text: '09090b', accent: '4338ca' },
-    preferredLayouts: ['chronicle-step', 'key-concept', 'stat-highlight'],
+  'theme-executive': {
+    id: 'theme-executive',
+    name: '👑 Лидерский Аметист (Presenton)',
+    description: 'Статусный стиль для стратегических презентаций и защиты проектов',
+    philosophy: 'Стратегическая глубина, убедительные цифры и сильные выводы.',
+    visualAtmosphere: 'Темный аметист, лавандовые заголовки.',
+    palette: { bg: '0f0a1c', title: 'c084fc', subtitle: 'e9d5ff', text: 'fdf4ff', accent: '9333ea' },
+    preferredLayouts: ['hero-split', 'stat-highlight', 'timeline-roadmap', 'comparison-table'],
   },
 };
+
+// Backward compatibility aliases
+PRESENTATION_TEMPLATES['neuroslide-dark'] = PRESENTATION_TEMPLATES['theme-dark'];
+PRESENTATION_TEMPLATES['neuroslide-bento'] = PRESENTATION_TEMPLATES['theme-bento'];
+PRESENTATION_TEMPLATES['neuroslide-ivory'] = PRESENTATION_TEMPLATES['theme-ivory'];
+PRESENTATION_TEMPLATES['neuroslide-biotech'] = PRESENTATION_TEMPLATES['theme-biotech'];
+PRESENTATION_TEMPLATES['neuroslide-cyber'] = PRESENTATION_TEMPLATES['theme-cyber'];
+PRESENTATION_TEMPLATES['neuroslide-academic'] = PRESENTATION_TEMPLATES['theme-academic'];
+
 export const NEUROSLIDE_TEMPLATES = PRESENTATION_TEMPLATES;
 
-// Curated High-Fidelity Unsplash CDN Asset Catalog (Academic Standard)
-interface CuratedPhoto {
-  url: string;
-  tags: string[];
-  description: string;
-}
-
-const NEUROSLIDE_IMAGE_CATALOG: Record<string, CuratedPhoto[]> = {
-  inventors: [
-    {
-      url: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1200&q=80',
-      tags: ['radio', 'popov', 'marconi', 'telegraph', 'antenna', 'broadcast', 'signals', 'transmission', 'communication', 'радио', 'попов', 'маркони'],
-      description: 'Vintage electrical radio transmission and wireless telegraphy apparatus',
+const SLIDE_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    slideNumber: { type: Type.INTEGER },
+    layout: {
+      type: Type.STRING,
+      description: 'One of: hero-split, bento-grid, stat-highlight, timeline-roadmap, comparison-table, data-chart, key-concept',
     },
-    {
-      url: 'https://images.unsplash.com/photo-1513542789411-b6a5d4f31634?auto=format&fit=crop&w=1200&q=80',
-      tags: ['tesla', 'edison', 'light bulb', 'electricity', 'current', 'energy', 'power', 'тесла', 'эдисон', 'ток'],
-      description: 'Glowing vintage filament incandescent bulb of early electrical engineering',
+    kicker: { type: Type.STRING, description: 'Short 2-4 word contextual eyebrow label above the headline' },
+    title: { type: Type.STRING, description: 'Punchy, insightful headline (3-7 words, never generic like "Введение")' },
+    subtitle: { type: Type.STRING, description: 'Crisp 1-sentence clarifying subtitle' },
+    bulletPoints: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+      description: '2-3 high-signal bullet points with **Bold Lead-In:** followed by concrete facts, dates, names, or numbers',
     },
-    {
-      url: 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=1200&q=80',
-      tags: ['turing', 'computer', 'code', 'algorithm', 'programming', 'software', 'тюринг', 'компьютер', 'код'],
-      description: 'Clean high-contrast software code displayed on widescreen monitor',
+    highlightFact: { type: Type.STRING, description: 'One surprising insight, benchmark, or memorable fact' },
+    speakerNotes: { type: Type.STRING, description: 'Natural 35-50 second TED-style presenter monologue with smooth transition to next slide' },
+    statValue: { type: Type.STRING, description: 'For stat-highlight layout: big hero number/metric (e.g. "1895", "99.4%", "300 000 км/с")' },
+    statLabel: { type: Type.STRING, description: 'For stat-highlight layout: short label under the big number' },
+    statContext: { type: Type.STRING, description: 'For stat-highlight layout: 1-sentence explanation why this number matters' },
+    cards: {
+      type: Type.ARRAY,
+      description: 'For bento-grid layout: 3 or 4 modular cards',
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          title: { type: Type.STRING },
+          body: { type: Type.STRING },
+          metric: { type: Type.STRING },
+        },
+        required: ['title', 'body'],
+      },
     },
-    {
-      url: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80',
-      tags: ['jobs', 'apple', 'microchip', 'processor', 'hardware', 'silicon', 'cpu', 'джобс', 'процессор'],
-      description: 'Macro gold-plated silicon computer microprocessor circuit',
+    timelineSteps: {
+      type: Type.ARRAY,
+      description: 'For timeline-roadmap layout: 3 or 4 chronological steps or stages',
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          period: { type: Type.STRING },
+          title: { type: Type.STRING },
+          detail: { type: Type.STRING },
+        },
+        required: ['period', 'title', 'detail'],
+      },
     },
-  ],
-  history: [
-    {
-      url: 'https://images.unsplash.com/photo-1524654458049-e36be0b40fa9?auto=format&fit=crop&w=1200&q=80',
-      tags: ['map', 'europe', 'vintage', 'compass', 'exploration', 'geography', 'borders', 'territory', 'origins', 'карта', 'история', 'путешествие'],
-      description: 'Vintage historical map with brass compass and navigational charts',
+    comparison: {
+      type: Type.OBJECT,
+      description: 'For comparison-table layout: side-by-side comparison',
+      properties: {
+        leftTitle: { type: Type.STRING },
+        leftItems: { type: Type.ARRAY, items: { type: Type.STRING } },
+        rightTitle: { type: Type.STRING },
+        rightItems: { type: Type.ARRAY, items: { type: Type.STRING } },
+      },
+      required: ['leftTitle', 'leftItems', 'rightTitle', 'rightItems'],
     },
-    {
-      url: 'https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&w=1200&q=80',
-      tags: ['treaty', 'document', 'archive', 'diplomacy', 'signature', 'law', 'manuscript', 'peace', 'agreement', 'документ', 'архив'],
-      description: 'Vintage quill pen and historical parchment treaty document',
+    chartData: {
+      type: Type.OBJECT,
+      description: 'For data-chart layout: 4-6 real quantitative data points to plot as bar or line chart',
+      properties: {
+        title: { type: Type.STRING },
+        unit: { type: Type.STRING },
+        chartType: { type: Type.STRING, description: 'bar or line' },
+        items: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              label: { type: Type.STRING },
+              value: { type: Type.NUMBER },
+            },
+            required: ['label', 'value'],
+          },
+        },
+      },
+      required: ['title', 'chartType', 'items'],
     },
-    {
-      url: 'https://images.unsplash.com/photo-1579965342575-16428a7c8881?auto=format&fit=crop&w=1200&q=80',
-      tags: ['war', 'battlefield', 'conflict', 'military', 'soldiers', 'battle', 'front', 'heroism', 'война', 'сражение'],
-      description: 'Dramatic historical landscape and wartime memorial',
+    formula: { type: Type.STRING, description: 'Optional KaTeX formula without $ delimiters when relevant to physics/math/chemistry/CS' },
+    quote: {
+      type: Type.OBJECT,
+      description: 'Optional authentic historical or scientific quote for key-concept slides',
+      properties: {
+        text: { type: Type.STRING },
+        author: { type: Type.STRING },
+      },
+      required: ['text', 'author'],
     },
-    {
-      url: 'https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=1200&q=80',
-      tags: ['architecture', 'monument', 'headquarters', 'strategy', 'command', 'capitol', 'архитектура', 'монумент'],
-      description: 'Classical neoclassical monument and strategic architecture',
+    webSearchQuery: { type: Type.STRING, description: 'Specific person name, invention, landmark or phenomenon for real photo search' },
+    searchTerms: { type: Type.ARRAY, items: { type: Type.STRING } },
+    visualConcept: { type: Type.STRING, description: 'Accurate English stock photo search phrase matching this slide' },
+    transition: {
+      type: Type.OBJECT,
+      properties: {
+        type: { type: Type.STRING },
+        duration: { type: Type.NUMBER },
+        direction: { type: Type.STRING },
+      },
+      required: ['type', 'duration'],
     },
-    {
-      url: 'https://images.unsplash.com/photo-1461360370896-922624d12aa1?auto=format&fit=crop&w=1200&q=80',
-      tags: ['archive', 'old book', 'history', 'chronicle', 'timeline', 'records', 'legacy', 'книга', 'летопись'],
-      description: 'Historical archives and rare historical leather-bound books',
-    },
-  ],
-  science: [
-    {
-      url: 'https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=1200&q=80',
-      tags: ['einstein', 'physics', 'atom', 'experiment', 'laboratory', 'reactions', 'matter', 'эйнштейн', 'физика', 'химия', 'атом'],
-      description: 'Advanced chemistry laboratory glassware with luminous reactant solution',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1635070041078-e363dbe005cb?auto=format&fit=crop&w=1200&q=80',
-      tags: ['quantum', 'computer', 'qubit', 'superconducting', 'cryostat', 'processor', 'квант', 'квантовый'],
-      description: 'Futuristic quantum optical computing lattice and laser grid',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1507413245164-6160d8298b31?auto=format&fit=crop&w=1200&q=80',
-      tags: ['laser', 'optics', 'prism', 'light', 'spectrum', 'refraction', 'лазер', 'оптика', 'свет'],
-      description: 'Physics laser refraction through optical glass prism splitting light spectrum',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1200&q=80',
-      tags: ['space', 'cosmos', 'orbit', 'earth', 'satellite', 'gravity', 'universe', 'космос', 'вселенная', 'земля'],
-      description: 'Planet Earth and illuminated satellite orbit from deep space',
-    },
-  ],
-  biology: [
-    {
-      url: 'https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?auto=format&fit=crop&w=1200&q=80',
-      tags: ['photosynthesis', 'leaf', 'plant', 'sunlight', 'chlorophyll', 'green', 'cells', 'botany', 'листьев', 'растение', 'биология'],
-      description: 'Macro photography of translucent green leaf veins absorbing sunlight',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1530497610245-94d3c16cda28?auto=format&fit=crop&w=1200&q=80',
-      tags: ['dna', 'genetics', 'genes', 'molecular', 'helix', 'chromosome', 'biology', 'днк', 'генетика'],
-      description: 'High-tech molecular visualization of double helix DNA structure',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&w=1200&q=80',
-      tags: ['microscope', 'lab', 'research', 'biology', 'laboratory', 'analysis', 'микроскоп', 'лаборатория'],
-      description: 'Clinical laboratory optical microscope and specimen slide analysis',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1559757175-5700dde675bc?auto=format&fit=crop&w=1200&q=80',
-      tags: ['brain', 'neuron', 'neural', 'neuroscience', 'anatomy', 'mind', 'мозг', 'нейрон'],
-      description: 'Neurobiological brain mapping with illuminated neural pathways',
-    },
-  ],
-  technology: [
-    {
-      url: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80',
-      tags: ['ai', 'neural network', 'artificial intelligence', 'future', 'cybernetics', 'digital', 'data', 'ии', 'нейросеть', 'технологии'],
-      description: 'Abstract high-tech generative 3D wave symbolizing artificial intelligence',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80',
-      tags: ['chip', 'processor', 'microchip', 'hardware', 'semiconductor', 'silicon', 'cpu', 'чип', 'процессор'],
-      description: 'Macro gold-plated silicon computer microprocessor circuit',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1485827404703-89b55fcc595e?auto=format&fit=crop&w=1200&q=80',
-      tags: ['robot', 'robotics', 'automation', 'cyber', 'android', 'engineering', 'робот', 'робототехника'],
-      description: 'Advanced robotic engineering arm and precision automation',
-    },
-  ],
-  business: [
-    {
-      url: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1200&q=80',
-      tags: ['business', 'finance', 'analytics', 'strategy', 'growth', 'chart', 'startup', 'маркетинг', 'бизнес', 'аналитика', 'стратегия'],
-      description: 'Modern corporate financial analytics dashboard and strategy growth charts',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1552664730-d307ca884978?auto=format&fit=crop&w=1200&q=80',
-      tags: ['team', 'meeting', 'office', 'presentation', 'collaboration', 'команда', 'встреча', 'офис'],
-      description: 'Corporate executive strategy team collaborating in modern glass boardroom',
-    },
-  ],
-  academic: [
-    {
-      url: 'https://images.unsplash.com/photo-1497633762265-9d179a990aa6?auto=format&fit=crop&w=1200&q=80',
-      tags: ['books', 'library', 'education', 'study', 'knowledge', 'university', 'research', 'книги', 'библиотека', 'образование', 'университет'],
-      description: 'Curated university library books and scholarly academic research',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1509228468518-180dd4864904?auto=format&fit=crop&w=1200&q=80',
-      tags: ['math', 'mathematics', 'geometry', 'equations', 'blackboard', 'formula', 'logic', 'математика', 'уравнение', 'формула'],
-      description: 'Chalkboard geometry theorems and advanced mathematical equations',
-    },
+    motionIntent: { type: Type.STRING },
+  },
+  required: [
+    'slideNumber',
+    'layout',
+    'kicker',
+    'title',
+    'subtitle',
+    'bulletPoints',
+    'highlightFact',
+    'speakerNotes',
+    'webSearchQuery',
+    'visualConcept',
   ],
 };
 
-function resolveNeuroSlideImage(topic: string, slideTitle: string, keywords?: string, slideIndex: number = 0): string {
-  const fullText = `${topic} ${slideTitle} ${keywords || ''}`.toLowerCase();
-  const searchTerms = fullText.split(/[^\wа-яА-ЯёЁ]+/).filter(w => w.length > 2);
+const PRESENTATION_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    title: { type: Type.STRING },
+    topic: { type: Type.STRING },
+    motionDirector: {
+      type: Type.OBJECT,
+      properties: {
+        intent: { type: Type.STRING },
+        pace: { type: Type.STRING },
+      },
+      required: ['intent', 'pace'],
+    },
+    slides: {
+      type: Type.ARRAY,
+      items: SLIDE_RESPONSE_SCHEMA,
+    },
+  },
+  required: ['title', 'topic', 'slides'],
+};
 
-  let bestMatchUrl = '';
-  let maxScore = 0;
+const STYLE_PRESET_GUIDANCE: Record<string, string> = {
+  'Академический': 'Глубокая доказательная база, точные научные термины, первоисточники, даты, имена исследователей, формулы в KaTeX ($...$), логика от фундаментальных принципов.',
+  'TED-выступление': 'Яркий сторителлинг, провокационные вопросы, неожиданные контрасты и парадоксы, 1 сильная идея на слайд, живая харизматичная речь спикера.',
+  'Стартап и Питч-дек': 'Фокус на проблеме, масштабе рынка, решении, бизнес-модели, метриках роста и конкурентном преимуществе. Четкие цифры и графики.',
+  'Урок для школы': 'Понятные аналогии из жизни, наглядные шаги, вовлекающие факты для запоминания, доступная лексика без потери точности.',
+  'Научный отчёт': 'Строгая методология: гипотеза, эксперимент, количественные графики, сравнительный анализ результатов и практические выводы.',
+};
 
-  for (const category of Object.values(NEUROSLIDE_IMAGE_CATALOG)) {
-    for (const photo of category) {
-      let score = 0;
-      for (const tag of photo.tags) {
-        if (fullText.includes(tag)) {
-          score += tag.length > 4 ? 3 : 2;
-        }
-      }
-      if (score > maxScore) {
-        maxScore = score;
-        bestMatchUrl = photo.url;
-      }
+function normalizeSlideData(slide: any, idx: number) {
+  const defaultTransitions = [
+    { type: 'fade' as const, duration: 0.7 },
+    { type: 'morph' as const, duration: 0.9 },
+    { type: 'push' as const, duration: 0.65, direction: 'left' as const },
+    { type: 'reveal' as const, duration: 0.75 },
+    { type: 'zoom' as const, duration: 0.8 },
+    { type: 'wipe' as const, duration: 0.7, direction: 'right' as const },
+  ];
+
+  const validLayouts = new Set([
+    'hero-split',
+    'bento-grid',
+    'stat-highlight',
+    'timeline-roadmap',
+    'chronicle-step',
+    'comparison-table',
+    'data-chart',
+    'key-concept',
+    'metric-cards',
+  ]);
+
+  let layout = validLayouts.has(slide.layout)
+    ? slide.layout
+    : idx === 0
+    ? 'hero-split'
+    : idx % 3 === 1
+    ? 'stat-highlight'
+    : idx % 3 === 2
+    ? 'bento-grid'
+    : 'key-concept';
+
+  // Ensure layout actually has matching payload, or gracefully enrich
+  if (layout === 'data-chart' && (!slide.chartData?.items || slide.chartData.items.length < 2)) {
+    layout = slide.statValue ? 'stat-highlight' : 'bento-grid';
+  }
+  if (layout === 'comparison-table' && (!slide.comparison?.leftItems?.length || !slide.comparison?.rightItems?.length)) {
+    layout = 'bento-grid';
+  }
+  if ((layout === 'timeline-roadmap' || layout === 'chronicle-step') && (!slide.timelineSteps || slide.timelineSteps.length < 2)) {
+    // Convert bulletPoints to timelineSteps if missing
+    if (Array.isArray(slide.bulletPoints) && slide.bulletPoints.length >= 2) {
+      slide.timelineSteps = slide.bulletPoints.slice(0, 4).map((bp: string, sIdx: number) => ({
+        period: `Этап 0${sIdx + 1}`,
+        title: bp.split(':')[0]?.replace(/\*\*/g, '').slice(0, 40) || `Шаг ${sIdx + 1}`,
+        detail: bp.includes(':') ? bp.split(':').slice(1).join(':').trim() : bp,
+      }));
     }
   }
 
-  if (bestMatchUrl && maxScore > 0) {
-    return bestMatchUrl;
-  }
+  const transition =
+    slide.transition && slide.transition.type
+      ? slide.transition
+      : defaultTransitions[idx % defaultTransitions.length];
 
-  // Fallback: cycle through a rich default list based on slideIndex and topic hash so each slide gets a stunning unique photo
-  const allPhotos = Object.values(NEUROSLIDE_IMAGE_CATALOG).flat();
-  const hash = (topic + slideTitle).split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-  const selectedPhoto = allPhotos[(hash + slideIndex) % allPhotos.length];
-  return selectedPhoto ? selectedPhoto.url : 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1200&q=80';
+  return {
+    ...slide,
+    slideNumber: slide.slideNumber || idx + 1,
+    layout,
+    kicker: slide.kicker || (idx === 0 ? 'Вводный обзор' : `Раздел 0${idx + 1}`),
+    bulletPoints: Array.isArray(slide.bulletPoints) && slide.bulletPoints.length > 0
+      ? slide.bulletPoints
+      : ['Ключевой тезис раздела'],
+    imageMorphId: slide.imageMorphId || 'shared-slide-image',
+    transition,
+    motionIntent: slide.motionIntent || `Плавный переход ${String(transition.type).toUpperCase()}`,
+  };
 }
 
-export async function generatePresentation(topic: string, details: any, modelName: string) {
-  const slidesCount = details?.slidesCount || 6;
+async function resolveSlideImageWithTimeout(
+  topic: string,
+  title: string,
+  webSearchQuery: string,
+  visualConcept: string,
+  searchTerms: string[],
+  idx: number,
+  usedUrls: Set<string>
+) {
+  const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 6500));
+  const result = await Promise.race([
+    resolveSlideImage(topic, title, webSearchQuery, visualConcept, searchTerms, idx, usedUrls),
+    timeoutPromise,
+  ]);
+  if (result) return result;
+  return {
+    url: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1200&q=80',
+    thumbnailUrl: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=800&q=80',
+    proxyUrl: '',
+    backupUrls: [],
+    author: 'NASA',
+    source: 'Curated HD',
+    title: topic,
+  };
+}
+
+export async function generatePresentation(topic: string, details: any, _requestedModel?: string) {
+  const slidesCount = Math.min(30, Math.max(3, Number(details?.slidesCount) || 8));
   const templateId = details?.template || 'theme-dark';
   const stylePreset = details?.stylePreset || 'Академический';
+  const audience = details?.audience || 'Студенты и профессионалы';
+  const goal = details?.goal || 'Глубокий обзор и практические выводы';
   const templateSpec = NEUROSLIDE_TEMPLATES[templateId] || NEUROSLIDE_TEMPLATES['theme-dark'];
 
-  const cacheKey = generateCacheKey('presentation', { topic, slidesCount, templateId, stylePreset });
+  const cacheKey = generateCacheKey('presentation_v2', { topic, slidesCount, templateId, stylePreset, audience, goal });
   const cached = getCachedResponse(cacheKey);
   if (cached) {
     console.info(`[Presentation Cache] Hit for topic: "${topic}"`);
     return cached;
   }
 
-  const ai = getAIClient();
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY не настроен на сервере.');
+  }
 
-  const prompt = `Ты — ведущий профессиональный генератор презентаций уровня NeuroSlide и Gamma с безупречной академической и визуальной эстетикой:
-• АРХИТЕКТУРА И СТРУКТУРА: идеальная композиция, оптимальный объем текста, чистый JSON без единой ошибки.
-• СТИЛИСТИЧЕСКИЙ ШАБЛОН КОНТЕНТА: "${stylePreset}" (учитывай этот стиль при формировании глубины тезисов, тональности, акцентов и формулировок).
-• СТИЛЬ ОФОРМЛЕНИЯ ВИЗУАЛА: "${templateSpec.name}"
-  - Философия стиля: ${templateSpec.philosophy}
-  - Визуальная атмосфера: ${templateSpec.visualAtmosphere}
-  - Палитра: ${JSON.stringify(templateSpec.palette)}
-  - Предпочтительные макеты слайдов: ${templateSpec.preferredLayouts.join(', ')}
+  const ai = getAIClient();
+  const styleGuidance = STYLE_PRESET_GUIDANCE[stylePreset] || STYLE_PRESET_GUIDANCE['Академический'];
+
+  const systemInstruction = `Ты — ведущий мировой архитектор презентаций (уровня Gamma, Keynote и McKinsey) и блестящий популяризатор науки.
+Твоя задача — создавать не сухие отписки с одинаковыми списками, а выдающиеся, визуально разнообразные, содержательные и запоминающиеся презентации.
+
+АБСОЛЮТНЫЕ ПРАВИЛА КАЧЕСТВА:
+1. ЯЗЫК: Пиши строго на языке темы пользователя (если тема на русском — на чистом русском; если на монгольском — на монгольском; если на английском — на английском).
+2. АНТИ-КЛИШЕ: КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНЫ пустые штампы («В современном динамично развивающемся мире...», «Ни для кого не секрет...», «Важно отметить...», «В заключение хочется сказать...», «Ключевой аспект...»). Начинай сразу с факта, механизма, парадокса или конкретной цифры!
+3. ДРАМАТУРГИЯ И СЮЖЕТНАЯ ДУГА (Narrative Arc):
+   - Слайд 1 (hero-split): Сильный заголовок-крючок, чёткий контекст и 2–3 опорных тезиса презентации.
+   - Внутренние слайды: Развивай тему от первопричин и истории через механизмы, данные и сравнения к практическому влиянию.
+   - Финальный слайд (key-concept или hero-split): Мощный синтез, ключевой вывод и перспектива будущего.
+4. ВИЗУАЛЬНОЕ РАЗНООБРАЗИЕ МАКЕТОВ (НИКАКИХ ДВУХ ОДИНАКОВЫХ МАКЕТОВ ПОДРЯД!):
+   Обязательно чередуй макеты из доступных 7 типов и заполняй их специализированные поля:
+   - "hero-split": Заглавный или сюжетный слайд с сильным фото и 2–3 тезисами.
+   - "stat-highlight": Обязательно заполни statValue (крупная цифра/год/процент/константа, например "1895" или "300 000 км/с" или "+42%"), statLabel (3–6 слов) и statContext (почему эта цифра важна).
+   - "bento-grid": Обязательно заполни массив cards (3 или 4 модульные карточки с полями title, body и опционально metric).
+   - "timeline-roadmap": Обязательно заполни массив timelineSteps (3 или 4 этапа с полями period, title, detail).
+   - "comparison-table": Обязательно заполни объект comparison (leftTitle, leftItems[2-3], rightTitle, rightItems[2-3] — например, «До прорыва vs После», «Теория vs Практика», «Преимущества vs Ограничения»).
+   - "data-chart": Обязательно заполни объект chartData (title, unit, chartType: "bar" или "line", items: 4–6 реальных количественных значений по годам или категориям!). Используй минимум на 1 слайде, если в теме есть эволюция во времени, сравнение масштабов, статистика или показатели.
+   - "key-concept": Глубокий принцип, закон или формула. Если тема связана с физикой/математикой/химией/ИИ — добавь formula в формате KaTeX (без $), иначе — quote (точную историческую цитату с автором).
+5. ПЛОТНОСТЬ ТЕКСТА:
+   - Заголовок: 3–7 слов, передаёт главный инсайт слайда (не «История вопроса», а «1895: Как Попов и Маркони укротили радиоволны»).
+   - Тезисы (bulletPoints): ровно 2–3 лаконичных пункта, формат «**Жирный якорь:** конкретный факт или механизм» (12–25 слов на пункт).
+   - Формулы в тексте (если есть) оформляй в KaTeX ($...$).
+6. РЕЧЬ СПИКЕРА (speakerNotes): Живая, естественная речь увлечённого эксперта на 35–50 секунд с логическим мостиком к следующему слайду.
+7. ПОИСК РЕАЛЬНЫХ ФОТО: Для каждого слайда давай максимально точный webSearchQuery (имя изобретателя, конкретное устройство, историческое место или научное явление) и visualConcept на английском.`;
+
+  const prompt = `Создай исключительную презентацию из ${slidesCount} слайдов.
 
 ТЕМА: "${topic}"
-КОЛИЧЕСТВО СЛАЙДОВ: ${slidesCount}
-ЦЕЛЕВАЯ АУДИТОРИЯ: "${details?.audience || 'Студенты и профессионалы'}"
-ЦЕЛЬ ПРЕЗЕНТАЦИИ: "${details?.goal || 'Образовательный обзор'}"
+СТИЛЬ ПОДАЧИ: "${stylePreset}" — ${styleGuidance}
+ВИЗУАЛЬНАЯ ТЕМА: "${templateSpec.name}" (${templateSpec.philosophy})
+ЦЕЛЕВАЯ АУДИТОРИЯ: "${audience}"
+ЦЕЛЬ ПРЕЗЕНТАЦИИ: "${goal}"
 
-ПРАВИЛА ОФОРМЛЕНИЯ СЛАЙДОВ:
-0. ЖИВОЙ ЯЗЫК И АНТИ-КЛИШЕ (БЕЗ ШАБЛОННОГО ИИ-СТИЛЯ):
-   - КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНЫ роботизированные штампы: «В современном динамично развивающемся мире...», «Ни для кого не секрет...», «В заключение хочется отметить...», «Нельзя не упомянуть...», «Является важным аспектом...».
-   - Пиши живым, емким, увлекательным языком первоклассного популяризатора науки или спикера TED: конкретные факты, точные имена, парадоксы, открытия, цифры и практические аналогии.
-   - Речь спикера (speakerNotes) должна звучать как искренний, естественный рассказ увлеченного человека, а не робота.
-1. Заголовок: сильный, емкий (3-6 слов).
-2. Подзаголовок: короткое пояснение сути.
-3. Буллеты: ровно 2-3 мощных тезиса с максимальной концентрацией полезной информации (без шаблонной "воды").
-4. highlightFact: 1 поразительный факт, цитата или числовая метрика темы (начинается с идеи или открытия).
-5. speakerNotes: готовая речь спикера для уверенного доклада на 30-45 секунд.
-6. layout: выбери наиболее подходящий тип компоновки слайда ('hero-split' | 'bento-grid' | 'stat-highlight' | 'chronicle-step' | 'key-concept').
-7. webSearchQuery: ТОЧНЕЙШИЙ поисковый запрос для поиска реальной фотографии в интернете (Яндекс/Google/DuckDuckGo). Если речь идет о создателе/изобретателе/событии — указывай ТОЧНОЕ ИМЯ ЛИЧНОСТИ, НАЗВАНИЕ ИЗОБРЕТЕНИЯ или СОБЫТИЯ!
-   Например:
-   - для темы "Кто создал радио": "Александр Степанович Попов изобретатель радио портрет" или "Гульельмо Маркони радио"
-   - для темы "Кто создал телефон": "Александр Грэм Белл телефон изобретение"
-   - для темы "Периодическая таблица": "Дмитрий Иванович Менделеев портрет химик"
-   - для темы "Чингисхан": "Чингисхан монгольская империя портрет"
-   - для темы "Кто создал Apple": "Стив Джобс и Стив Возняк 1976 Apple 1"
-   - для темы "Квантовый компьютер": "квантовый процессор криостат IBM"
-8. searchTerms: массив из 2-3 альтернативных коротких поисковых запросов.
-9. visualConcept: точный поисковый запрос на английском языке для стокового фото высокого разрешения.
-10. transition: кинематографический переход к слайду ('morph' | 'fade' | 'push' | 'wipe' | 'split' | 'reveal' | 'zoom' | 'cover' | 'uncover' | 'none'). Для слайда 2 используй 'morph', для аналитических слайдов 'push' или 'fade', для ключевых выводов 'zoom' или 'split'.
-11. motionIntent: режиссерская цель движения (например: "Плавный Morph ключевого объекта", "Каскадное раскрытие аналитических тезисов").
+Соблюдай точное количество слайдов: ровно ${slidesCount}. Убедись, что ни один соседний слайд не повторяет макет предыдущего, и используй все подходящие форматы (stat-highlight, bento-grid, timeline-roadmap, comparison-table, data-chart, key-concept, hero-split).`;
 
-Верни ответ СТРОГО в формате валидного JSON со следующей структурой:
-{
-  "title": "Название презентации",
-  "topic": "${topic}",
-  "template": "${templateSpec.id}",
-  "templateName": "${templateSpec.name}",
-  "stylePreset": "${stylePreset}",
-  "engine": "NeuroSlide & Motion Director Engine",
-  "motionDirector": {
-    "intent": "Кинематографическая подача с плавным фокусом и Morph-трансформацией",
-    "pace": "cinematic"
-  },
-  "slides": [
-    {
-      "slideNumber": 1,
-      "layout": "hero-split",
-      "title": "Лаконичный, мощный заголовок",
-      "subtitle": "Короткий подзаголовок",
-      "bulletPoints": ["Тезис 1", "Тезис 2", "Тезис 3"],
-      "highlightFact": "Главный факт или ключевая цифра",
-      "speakerNotes": "Речь спикера для этого слайда",
-      "webSearchQuery": "Точное имя создателя, изобретателя или события для поиска фото",
-      "searchTerms": ["Запрос 1", "Запрос 2"],
-      "visualConcept": "accurate english photography concept matching this slide",
-      "imageMorphId": "shared-hero-image",
-      "transition": {
-        "type": "fade",
-        "duration": 0.8,
-        "direction": "left"
-      },
-      "motionIntent": "Плавное появление главного фокуса темы"
-    }
-  ]
-}
-Только чистый валидный JSON.`;
-
-  try {
-    const response = await executeGeminiWithResilience(
-      async () => {
-        try {
-          return await ai.models.generateContent({
-            model: modelName,
-            contents: prompt,
-            config: {
-              responseMimeType: 'application/json',
+  const response = await executeGeminiWithResilience(
+    async () => {
+      try {
+        return await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: prompt,
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: PRESENTATION_RESPONSE_SCHEMA,
+            thinkingConfig: {
+              thinkingLevel: ThinkingLevel.MEDIUM,
             },
-          });
-        } catch (modelErr: any) {
-          if (modelErr?.status === 429 || String(modelErr?.message).includes('429') || String(modelErr?.message).includes('RESOURCE_EXHAUSTED')) {
-            throw modelErr;
-          }
-          console.warn(`Primary model ${modelName} encountered error (${modelErr.message}), trying backup model gemini-3.5-flash...`);
-          return await ai.models.generateContent({
-            model: 'gemini-3.5-flash',
-            contents: prompt,
-            config: {
-              responseMimeType: 'application/json',
-            },
-          });
+          },
+        });
+      } catch (primaryErr: any) {
+        if (
+          primaryErr?.status === 429 ||
+          String(primaryErr?.message).includes('429') ||
+          String(primaryErr?.message).includes('RESOURCE_EXHAUSTED')
+        ) {
+          throw primaryErr;
         }
-      },
-      { operationName: 'GeneratePresentation', timeoutMs: 35000, maxRetries: 1 }
-    );
+        console.warn(`Primary model gemini-4-hydrogen failed (${primaryErr?.message}), trying gemini-3.1-flash-lite...`);
+        return await ai.models.generateContent({
+          model: 'gemini-3.1-flash-lite',
+          contents: prompt,
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: PRESENTATION_RESPONSE_SCHEMA,
+          },
+        });
+      }
+    },
+    { operationName: 'GeneratePresentation', timeoutMs: 55000, maxRetries: 1 }
+  );
 
-    const rawData = safeJsonParse(response.text || '{}');
-    if (!rawData.slides || !Array.isArray(rawData.slides)) {
-      throw new Error('Invalid slides data');
-    }
-
-    rawData.template = templateSpec.id;
-    rawData.templateName = templateSpec.name;
-
-    // Concurrently resolve verified real images from Live Web Search / Wikipedia / Wikimedia for every slide
-    const usedUrls = new Set<string>();
-    const defaultTransitions = [
-      { type: 'fade' as const, duration: 0.8 },
-      { type: 'morph' as const, duration: 1.0 },
-      { type: 'push' as const, duration: 0.7, direction: 'left' as const },
-      { type: 'split' as const, duration: 0.8 },
-      { type: 'zoom' as const, duration: 0.9 },
-      { type: 'wipe' as const, duration: 0.8, direction: 'right' as const },
-    ];
-
-    rawData.slides = await Promise.all(
-      rawData.slides.map(async (slide: any, idx: number) => {
-        const imgResult = await resolveSlideImage(
-          topic,
-          slide.title || '',
-          slide.webSearchQuery || slide.title || topic,
-          slide.visualConcept || '',
-          slide.searchTerms || [],
-          idx,
-          usedUrls
-        );
-        const transition = slide.transition && slide.transition.type
-          ? slide.transition
-          : defaultTransitions[idx % defaultTransitions.length];
-
-        return {
-          ...slide,
-          slideNumber: slide.slideNumber || idx + 1,
-          layout: slide.layout || (idx === 0 ? 'hero-split' : idx % 2 === 0 ? 'bento-grid' : 'stat-highlight'),
-          imageUrl: imgResult.url,
-          imageThumbnailUrl: imgResult.thumbnailUrl,
-          imageProxyUrl: imgResult.proxyUrl,
-          backupUrls: imgResult.backupUrls || [],
-          imageAuthor: imgResult.author,
-          imageSource: imgResult.source,
-          imageTitle: imgResult.title,
-          imageMorphId: slide.imageMorphId || 'shared-slide-image',
-          transition,
-          motionIntent: slide.motionIntent || `Кинематографический переход ${transition.type.toUpperCase()}`,
-        };
-      })
-    );
-
-    setCachedResponse(cacheKey, rawData, 1000 * 60 * 60 * 2);
-    return rawData;
-  } catch (e: any) {
-    if (e instanceof GeminiQuotaExceededError) {
-      throw e;
-    }
-    console.error('Presentation generation failed, activating intelligent fallback', e);
-    const usedUrls = new Set<string>();
-    const defaultTransitions = [
-      { type: 'fade' as const, duration: 0.8 },
-      { type: 'morph' as const, duration: 1.0 },
-      { type: 'push' as const, duration: 0.7, direction: 'left' as const },
-      { type: 'split' as const, duration: 0.8 },
-      { type: 'zoom' as const, duration: 0.9 },
-      { type: 'wipe' as const, duration: 0.8, direction: 'right' as const },
-    ];
-
-    const fallbackSlides = await Promise.all(
-      Array.from({ length: slidesCount }).map(async (_, i) => {
-        const imgResult = await resolveSlideImage(
-          topic,
-          `Слайд ${i + 1}: ${topic}`,
-          `${topic} слайд ${i + 1}`,
-          `${topic} overview slide ${i + 1}`,
-          [topic],
-          i,
-          usedUrls
-        );
-        const transition = defaultTransitions[i % defaultTransitions.length];
-        return {
-          slideNumber: i + 1,
-          layout: i === 0 ? 'hero-split' : i % 2 === 0 ? 'bento-grid' : 'stat-highlight',
-          title: i === 0 ? topic : `Ключевой аспект ${i + 1}: ${topic}`,
-          subtitle: i === 0 ? 'Обзор темы и фундаментальные предпосылки' : 'Детальный разбор факторов и практическое значение',
-          bulletPoints: [
-            'Фундаментальные предпосылки и ключевые действующие лица',
-            'Технологический и научный контекст эпохи',
-            'Влияние на дальнейшее развитие цивилизации',
-          ],
-          highlightFact: 'Ключевое историческое событие, определившее развитие эпохи',
-          speakerNotes: `На этом слайде мы анализируем центральные аспекты темы ${topic}.`,
-          imageUrl: imgResult.url,
-          imageThumbnailUrl: imgResult.thumbnailUrl,
-          imageProxyUrl: imgResult.proxyUrl,
-          backupUrls: imgResult.backupUrls || [],
-          imageAuthor: imgResult.author,
-          imageSource: imgResult.source,
-          imageTitle: imgResult.title,
-          imageMorphId: 'shared-slide-image',
-          transition,
-          motionIntent: `Кинематографический переход ${transition.type.toUpperCase()}`,
-        };
-      })
-    );
-
-    return {
-      title: `Презентация: ${topic}`,
-      topic,
-      template: templateSpec.id,
-      templateName: templateSpec.name,
-      slides: fallbackSlides,
-    };
+  const rawData = safeJsonParse(response.text || '{}');
+  if (!rawData.slides || !Array.isArray(rawData.slides) || rawData.slides.length === 0) {
+    throw new Error('ИИ вернул пустую структуру слайдов. Попробуйте повторить запрос.');
   }
+
+  rawData.template = templateSpec.id;
+  rawData.templateName = templateSpec.name;
+  rawData.stylePreset = stylePreset;
+  rawData.engine = 'Gemini 4 Presentation Architect';
+
+  const usedUrls = new Set<string>();
+  rawData.slides = await Promise.all(
+    rawData.slides.map(async (slide: any, idx: number) => {
+      const normalized = normalizeSlideData(slide, idx);
+      const imgResult = await resolveSlideImageWithTimeout(
+        topic,
+        normalized.title || '',
+        normalized.webSearchQuery || normalized.title || topic,
+        normalized.visualConcept || '',
+        normalized.searchTerms || [],
+        idx,
+        usedUrls
+      );
+
+      return {
+        ...normalized,
+        imageUrl: imgResult.url,
+        imageThumbnailUrl: imgResult.thumbnailUrl,
+        imageProxyUrl: imgResult.proxyUrl,
+        backupUrls: imgResult.backupUrls || [],
+        imageAuthor: imgResult.author,
+        imageSource: imgResult.source,
+        imageTitle: imgResult.title,
+      };
+    })
+  );
+
+  setCachedResponse(cacheKey, rawData, 1000 * 60 * 60 * 2);
+  return rawData;
 }
 
 export async function regenerateSingleSlide(
@@ -607,121 +581,177 @@ export async function regenerateSingleSlide(
   totalSlides: number = 8,
   stylePreset: string = 'Академический',
   templateId: string = 'theme-dark',
-  modelName: string = 'gemini-3.8-flash'
+  _modelName?: string
 ) {
   const ai = getAIClient();
   const templateSpec = NEUROSLIDE_TEMPLATES[templateId] || NEUROSLIDE_TEMPLATES['theme-dark'];
 
-  const prompt = `Ты — профессиональный ИИ-дизайнер презентаций.
+  const prompt = `Ты — профессиональный архитектор презентаций.
 Перегенерируй ОДИН слайд под номером ${slideNumber} из ${totalSlides} на тему: "${topic}".
-Стилистический шаблон: "${stylePreset}".
-Шаблон дизайна: "${templateSpec.name}".
+Стиль подачи: "${stylePreset}".
+Визуальная тема: "${templateSpec.name}".
 
-Требования:
-- Заголовок: емкий, профессиональный (3-6 слов).
-- Подзаголовок: четкое пояснение сути.
-- Буллеты: ровно 2-3 убедительных тезиса без воды.
-- highlightFact: ключевой факт, число или цитата.
-- speakerNotes: готовая речь спикера на 30 секунд.
-- layout: выбери 'hero-split' | 'bento-grid' | 'stat-highlight' | 'chronicle-step' | 'key-concept'.
-- webSearchQuery: точное имя человека/создателя/изобретателя или конкретное название для поиска реального фото в интернете.
-- searchTerms: 2-3 альтернативных запроса.
-- visualConcept: точный английский поисковый запрос для поиска фотографии.
+Сделай слайд по-настоящему сильным, без воды и штампов, с конкретными цифрами, датами или механизмами.
+Выбери наиболее подходящий макет ('hero-split' | 'bento-grid' | 'stat-highlight' | 'timeline-roadmap' | 'comparison-table' | 'data-chart' | 'key-concept') и обязательно заполни его специализированные поля (cards / statValue+statLabel / timelineSteps / comparison / chartData / formula / quote).
+Напиши живую речь спикера (speakerNotes) и точный webSearchQuery для поиска реального фото.`;
 
-Верни ответ СТРОГО в формате валидного JSON:
-{
-  "slideNumber": ${slideNumber},
-  "layout": "hero-split",
-  "title": "Заголовок",
-  "subtitle": "Подзаголовок",
-  "bulletPoints": ["Тезис 1", "Тезис 2", "Тезис 3"],
-  "highlightFact": "Факт",
-  "speakerNotes": "Речь спикера",
-  "webSearchQuery": "точное имя изобретателя или объекта",
-  "searchTerms": ["запрос 1", "запрос 2"],
-  "visualConcept": "accurate english search query"
-}
-Только чистый JSON.`;
-
-  try {
-    const response = await executeGeminiWithResilience(
-      async () => {
-        try {
-          return await ai.models.generateContent({
-            model: modelName,
-            contents: prompt,
-            config: { responseMimeType: 'application/json' },
-          });
-        } catch (err: any) {
-          if (err?.status === 429 || String(err?.message).includes('429') || String(err?.message).includes('RESOURCE_EXHAUSTED')) {
-            throw err;
-          }
-          console.warn(`regenerateSingleSlide: ${modelName} failed (${err.message}), trying gemini-3.5-flash...`);
-          return await ai.models.generateContent({
-            model: 'gemini-3.5-flash',
-            contents: prompt,
-            config: { responseMimeType: 'application/json' },
-          });
+  const response = await executeGeminiWithResilience(
+    async () => {
+      try {
+        return await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: SLIDE_RESPONSE_SCHEMA,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        });
+      } catch (err: any) {
+        if (err?.status === 429 || String(err?.message).includes('429') || String(err?.message).includes('RESOURCE_EXHAUSTED')) {
+          throw err;
         }
-      },
-      { operationName: 'RegenerateSingleSlide', timeoutMs: 22000, maxRetries: 1 }
-    );
+        return await ai.models.generateContent({
+          model: 'gemini-3.1-flash-lite',
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: SLIDE_RESPONSE_SCHEMA,
+          },
+        });
+      }
+    },
+    { operationName: 'RegenerateSingleSlide', timeoutMs: 28000, maxRetries: 1 }
+  );
 
-    const slide = safeJsonParse(response.text || '{}');
-    const imgResult = await resolveSlideImage(
-      topic,
-      slide.title || `Слайд ${slideNumber}`,
-      slide.webSearchQuery || slide.title || topic,
-      slide.visualConcept || '',
-      slide.searchTerms || [],
-      slideNumber - 1
-    );
+  const slide = safeJsonParse(response.text || '{}');
+  if (!slide || !slide.title) {
+    throw new Error('Не удалось обновить слайд');
+  }
 
+  const normalized = normalizeSlideData({ ...slide, slideNumber }, slideNumber - 1);
+  const imgResult = await resolveSlideImageWithTimeout(
+    topic,
+    normalized.title,
+    normalized.webSearchQuery || normalized.title || topic,
+    normalized.visualConcept || '',
+    normalized.searchTerms || [],
+    slideNumber - 1,
+    new Set()
+  );
+
+  return {
+    ...normalized,
+    imageUrl: imgResult.url,
+    imageThumbnailUrl: imgResult.thumbnailUrl,
+    imageProxyUrl: imgResult.proxyUrl,
+    backupUrls: imgResult.backupUrls || [],
+    imageAuthor: imgResult.author,
+    imageSource: imgResult.source,
+    imageTitle: imgResult.title,
+  };
+}
+
+export async function refineSingleSlide(
+  topic: string,
+  currentSlide: any,
+  instruction: string,
+  totalSlides: number = 8,
+  stylePreset: string = 'Академический'
+) {
+  const ai = getAIClient();
+
+  const prompt = `Ты — редактор и дизайнер презентаций мирового уровня.
+Улучши существующий слайд #${currentSlide?.slideNumber || 1} из ${totalSlides} по теме презентации: "${topic}" (стиль: "${stylePreset}").
+
+ИНСТРУКЦИЯ ПОЛЬЗОВАТЕЛЯ:
+"${instruction}"
+
+ТЕКУЩИЙ СЛАЙД (JSON):
+${JSON.stringify({
+    slideNumber: currentSlide?.slideNumber,
+    layout: currentSlide?.layout,
+    kicker: currentSlide?.kicker,
+    title: currentSlide?.title,
+    subtitle: currentSlide?.subtitle,
+    bulletPoints: currentSlide?.bulletPoints,
+    highlightFact: currentSlide?.highlightFact,
+    speakerNotes: currentSlide?.speakerNotes,
+    statValue: currentSlide?.statValue,
+    statLabel: currentSlide?.statLabel,
+    cards: currentSlide?.cards,
+    timelineSteps: currentSlide?.timelineSteps,
+    comparison: currentSlide?.comparison,
+    chartData: currentSlide?.chartData,
+    formula: currentSlide?.formula,
+    quote: currentSlide?.quote,
+  })}
+
+Выполни инструкцию максимально точно. Если просят график — выбери layout "data-chart" и заполни chartData с реальными данными. Если просят сравнение — выбери "comparison-table" и заполни comparison. Если просят сделать короче/ярче — оставь суть и убери лишние слова.`;
+
+  const response = await executeGeminiWithResilience(
+    async () => {
+      try {
+        return await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: SLIDE_RESPONSE_SCHEMA,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        });
+      } catch (err: any) {
+        if (err?.status === 429 || String(err?.message).includes('429') || String(err?.message).includes('RESOURCE_EXHAUSTED')) {
+          throw err;
+        }
+        return await ai.models.generateContent({
+          model: 'gemini-3.1-flash-lite',
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: SLIDE_RESPONSE_SCHEMA,
+          },
+        });
+      }
+    },
+    { operationName: 'RefineSingleSlide', timeoutMs: 28000, maxRetries: 1 }
+  );
+
+  const refined = safeJsonParse(response.text || '{}');
+  if (!refined || !refined.title) {
+    throw new Error('Не удалось улучшить слайд');
+  }
+
+  const idx = Math.max(0, (Number(currentSlide?.slideNumber) || 1) - 1);
+  const normalized = normalizeSlideData({ ...refined, slideNumber: currentSlide?.slideNumber || idx + 1 }, idx);
+
+  // Keep existing image unless query changed substantially or image missing
+  if (currentSlide?.imageUrl && refined.webSearchQuery === currentSlide?.webSearchQuery) {
     return {
-      slideNumber,
-      layout: slide.layout || 'hero-split',
-      title: slide.title || `Слайд ${slideNumber}: ${topic}`,
-      subtitle: slide.subtitle || stylePreset,
-      bulletPoints: slide.bulletPoints || ['Ключевой аспект', 'Анализ факторов', 'Практический вывод'],
-      highlightFact: slide.highlightFact || 'Важнейший показатель темы',
-      speakerNotes: slide.speakerNotes || 'Речь спикера к слайду.',
-      imageUrl: imgResult.url,
-      imageThumbnailUrl: imgResult.thumbnailUrl,
-      imageProxyUrl: imgResult.proxyUrl,
-      backupUrls: imgResult.backupUrls || [],
-      imageAuthor: imgResult.author,
-      imageSource: imgResult.source,
-      imageTitle: imgResult.title,
-    };
-  } catch (err: any) {
-    if (err instanceof GeminiQuotaExceededError) {
-      throw err;
-    }
-    console.warn('Single slide regen error, using fallback:', err.message);
-    const imgResult = await resolveSlideImage(
-      topic,
-      `Слайд ${slideNumber}: ${topic}`,
-      `${topic} слайд ${slideNumber}`,
-      '',
-      [topic],
-      slideNumber - 1
-    );
-    return {
-      slideNumber,
-      layout: 'hero-split',
-      title: `Обновленный слайд ${slideNumber}: ${topic}`,
-      subtitle: 'Анализ ключевых аспектов и развитие темы',
-      bulletPoints: ['Новый аналитический ракурс', 'Фактологические доказательства', 'Заключительный вывод'],
-      highlightFact: 'Прорывное открытие или ключевой вывод раздела',
-      speakerNotes: 'Доклад спикера по данному слайду.',
-      imageUrl: imgResult.url,
-      imageThumbnailUrl: imgResult.thumbnailUrl,
-      imageProxyUrl: imgResult.proxyUrl,
-      backupUrls: imgResult.backupUrls || [],
-      imageAuthor: imgResult.author,
-      imageSource: imgResult.source,
-      imageTitle: imgResult.title,
+      ...currentSlide,
+      ...normalized,
     };
   }
-}
 
+  const imgResult = await resolveSlideImageWithTimeout(
+    topic,
+    normalized.title,
+    normalized.webSearchQuery || normalized.title || topic,
+    normalized.visualConcept || '',
+    normalized.searchTerms || [],
+    idx,
+    new Set()
+  );
+
+  return {
+    ...normalized,
+    imageUrl: imgResult.url,
+    imageThumbnailUrl: imgResult.thumbnailUrl,
+    imageProxyUrl: imgResult.proxyUrl,
+    backupUrls: imgResult.backupUrls || [],
+    imageAuthor: imgResult.author,
+    imageSource: imgResult.source,
+    imageTitle: imgResult.title,
+  };
+}

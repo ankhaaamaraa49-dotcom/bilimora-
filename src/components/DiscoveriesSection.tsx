@@ -1,8 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { DISCOVERIES, type Discovery } from '../data/discoveries.ts';
-import { 
-  Search, Bookmark, BookmarkCheck, ArrowRight, Sparkles, Calendar, 
-  LayoutGrid, Table as TableIcon, ArrowUpDown, Download, Check 
+import {
+  Search, Bookmark, BookmarkCheck, ArrowRight,
+  LayoutGrid, Table as TableIcon, ArrowUpDown, Download, Check
 } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext.tsx';
 
@@ -46,7 +46,8 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc' | 'default'>('default');
   const [downloaded, setDownloaded] = useState(false);
 
-  const effectiveCategory = selectedCategoryFilter || (activeTab === 'Все' || activeTab === 'Бүгд' ? null : activeTab);
+  const effectiveCategory =
+    selectedCategoryFilter || (activeTab === 'Все' || activeTab === 'Бүгд' ? null : activeTab);
 
   const filteredDiscoveries = useMemo(() => {
     let list = DISCOVERIES.filter((d) => {
@@ -60,8 +61,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
         const inSummary = d.summary.toLowerCase().includes(q);
         const inYear = d.year.toLowerCase().includes(q);
         const inScientists = d.scientists.some((s) => s.toLowerCase().includes(q));
-        const inTags = d.tags.some((t) => t.toLowerCase().includes(q));
-
+        const inTags = d.tags.some((tag) => tag.toLowerCase().includes(q));
         return inTitle || inSummary || inYear || inScientists || inTags;
       }
 
@@ -70,15 +70,12 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
 
     if (sortOrder !== 'default') {
       list = [...list].sort((a, b) => {
-        // parse numeric year if possible
         const parseY = (y: string) => {
           if (y.includes('до н.э.') || y.includes('МЭӨ')) {
-            const num = parseInt(y.replace(/\D/g, ''), 10) || 0;
-            return -num;
+            return -(parseInt(y.replace(/\D/g, ''), 10) || 0);
           }
           if (y.includes('млн')) {
-            const num = parseInt(y.replace(/\D/g, ''), 10) || 0;
-            return -num * 1000000;
+            return -(parseInt(y.replace(/\D/g, ''), 10) || 0) * 1000000;
           }
           return parseInt(y.replace(/\D/g, ''), 10) || 0;
         };
@@ -97,7 +94,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = isMn ? 'Medleg_Neeltuud.json' : 'Энциклопедия_Открытия.json';
+    a.download = isMn ? 'Medleg_Neeltuud.json' : 'Bilimora_Discoveries.json';
     a.click();
     URL.revokeObjectURL(url);
     setDownloaded(true);
@@ -105,101 +102,94 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
   };
 
   return (
-    <section id="discoveries" className="py-16 md:py-24 border-t border-slate-800 bg-slate-950">
+    <section
+      id="discoveries"
+      className="py-16 lg:py-24 border-b border-[#DED9CE] dark:border-[#262A33] bg-[#EFECE6]/45 dark:bg-[#0B0C0E]"
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Section Header */}
-        <div className="text-center max-w-3xl mx-auto mb-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900 border border-slate-800 text-xs font-semibold text-cyan-400 mb-3">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>{isMn ? '700+ Шинжлэх ухааны нээлт' : '700+ Открытий в базе знаний'}</span>
-          </div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-            {t.discoveriesTitle}
-          </h2>
-          <p className="mt-2 text-base sm:text-lg text-slate-300">
-            {t.discoveriesSubtitle}
-          </p>
-        </div>
-
-        {/* Search Bar + Controls */}
-        <div className="max-w-4xl mx-auto mb-6 flex flex-col sm:flex-row items-center gap-3">
-          <div className="relative flex-1 w-full">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t.discoveriesSearchPlaceholder}
-              className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-11 pr-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors shadow-sm"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-white"
-              >
-                {isMn ? 'Цэвэрлэх' : 'Очистить'}
-              </button>
-            )}
+        {/* Editorial Header */}
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
+          <div className="max-w-2xl">
+            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#787268] dark:text-[#848077] mb-2">
+              {isMn ? '02 · Шинжлэх ухааны архив' : '02 · Архив открытий'}
+            </p>
+            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#181715] dark:text-[#F4F1EA] tracking-tight">
+              {t.discoveriesTitle}
+            </h2>
+            <p className="mt-2 text-base text-[#524E48] dark:text-[#B8B3A8]">
+              {t.discoveriesSubtitle}
+            </p>
           </div>
 
-          {/* View switcher & Sort & Export */}
-          <div className="flex items-center gap-2 shrink-0">
-            {/* View Mode Toggle */}
-            <div className="flex items-center bg-slate-900 border border-slate-800 p-1 rounded-xl">
+          {/* Search & View Controls */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#787268] dark:text-[#848077]" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t.discoveriesSearchPlaceholder}
+                className="w-full bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] rounded-lg pl-9 pr-3 py-2 text-xs text-[#181715] dark:text-[#F4F1EA] placeholder-[#787268] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6]"
+              />
+            </div>
+
+            <div className="flex items-center border border-[#DED9CE] dark:border-[#262A33] rounded-lg bg-white dark:bg-[#121418] p-0.5">
               <button
                 onClick={() => setViewMode('grid')}
-                className={`p-2 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
-                  viewMode === 'grid' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+                className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  viewMode === 'grid'
+                    ? 'bg-[#181715] dark:bg-[#F4F1EA] text-[#F9F7F2] dark:text-[#0B0C0E]'
+                    : 'text-[#524E48] dark:text-[#B8B3A8]'
                 }`}
-                title="Вид: Сетка карточек"
               >
-                <LayoutGrid className="w-4 h-4" />
-                <span className="hidden md:inline">Сетка</span>
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{isMn ? 'Хүснэгт' : 'Каталог'}</span>
               </button>
               <button
                 onClick={() => setViewMode('table')}
-                className={`p-2 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
-                  viewMode === 'table' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+                className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  viewMode === 'table'
+                    ? 'bg-[#181715] dark:bg-[#F4F1EA] text-[#F9F7F2] dark:text-[#0B0C0E]'
+                    : 'text-[#524E48] dark:text-[#B8B3A8]'
                 }`}
-                title="Вид: Таблица открытий"
               >
-                <TableIcon className="w-4 h-4" />
-                <span className="hidden md:inline">Таблица</span>
+                <TableIcon className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{isMn ? 'Жагсаалт' : 'Реестр'}</span>
               </button>
             </div>
 
-            {/* Sort Order */}
             <button
               onClick={() => {
                 if (sortOrder === 'default') setSortOrder('asc');
                 else if (sortOrder === 'asc') setSortOrder('desc');
                 else setSortOrder('default');
               }}
-              className="px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-850 border border-slate-800 text-slate-300 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
-              title="Сортировка по годам"
+              className="px-3 py-2 rounded-lg bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] text-xs font-medium text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
             >
-              <ArrowUpDown className="w-3.5 h-3.5 text-indigo-400" />
-              <span className="hidden sm:inline">
-                {sortOrder === 'default' ? 'Год' : sortOrder === 'asc' ? 'Сначала древние' : 'Сначала новые'}
+              <ArrowUpDown className="w-3.5 h-3.5" />
+              <span className="font-mono">
+                {sortOrder === 'default' ? 'Хронология' : sortOrder === 'asc' ? '↑ Древние' : '↓ Новые'}
               </span>
             </button>
 
-            {/* Export Button */}
             <button
               onClick={handleExportData}
-              className="px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-850 border border-slate-800 text-slate-300 hover:text-white text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
-              title="Экспорт базы открытий в JSON"
+              className="px-3 py-2 rounded-lg bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] text-xs font-medium text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
+              title="JSON"
             >
-              {downloaded ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Download className="w-3.5 h-3.5 text-cyan-400" />}
-              <span className="hidden sm:inline">Экспорт</span>
+              {downloaded ? <Check className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" /> : <Download className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline font-mono">JSON</span>
             </button>
           </div>
         </div>
 
-        {/* Category Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-4 no-scrollbar mb-8 justify-start lg:justify-center">
+        {/* Category Filter Tabs */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-4 no-scrollbar mb-6 border-b border-[#DED9CE] dark:border-[#262A33]">
           {CATEGORY_TABS.map((tab) => {
-            const isSelected = (effectiveCategory === null && tab === 'Все') || (effectiveCategory?.toLowerCase() === tab.toLowerCase());
+            const isSelected =
+              (effectiveCategory === null && tab === 'Все') ||
+              effectiveCategory?.toLowerCase() === tab.toLowerCase();
 
             return (
               <button
@@ -208,10 +198,10 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                   onClearCategoryFilter();
                   setActiveTab(tab);
                 }}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer border ${
+                className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm shadow-indigo-600/30'
-                    : 'bg-slate-900/80 text-slate-400 border-slate-800 hover:text-white hover:bg-slate-800'
+                    ? 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white'
+                    : 'text-[#524E48] dark:text-[#B8B3A8] hover:bg-white dark:hover:bg-[#121418]'
                 }`}
               >
                 {tab}
@@ -220,57 +210,61 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
           })}
         </div>
 
-        {/* Results Counter */}
-        <div className="flex items-center justify-between text-xs text-slate-400 mb-6 px-1">
-          <span>Найдено открытий: <strong className="text-white">{filteredDiscoveries.length}</strong></span>
+        {/* Accession Count */}
+        <div className="flex items-center justify-between text-xs font-mono text-[#787268] dark:text-[#848077] mb-6">
+          <span>
+            {isMn ? 'Нийт олдсон:' : 'Записей в выборке:'}{' '}
+            <strong className="text-[#181715] dark:text-[#F4F1EA] tabular-nums">
+              {filteredDiscoveries.length}
+            </strong>
+          </span>
           {effectiveCategory && (
-            <span className="text-indigo-400">Категория: {effectiveCategory}</span>
+            <button
+              onClick={onClearCategoryFilter}
+              className="text-[#1D4ED8] dark:text-[#3B82F6] hover:underline cursor-pointer"
+            >
+              {effectiveCategory} ×
+            </button>
           )}
         </div>
 
-        {/* Table View matching appmedo.com */}
+        {/* Chronological Register Table View */}
         {viewMode === 'table' ? (
-          <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/60 shadow-xl">
+          <div className="overflow-x-auto rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418]">
             <table className="w-full text-left text-xs sm:text-sm">
-              <thead className="bg-slate-950/80 text-slate-400 text-[11px] uppercase tracking-wider border-b border-slate-800">
+              <thead className="bg-[#EFECE6]/70 dark:bg-[#1A1D23] text-[#787268] dark:text-[#848077] font-mono text-[11px] uppercase tracking-wider border-b border-[#DED9CE] dark:border-[#262A33]">
                 <tr>
                   <th className="py-3 px-4 font-semibold">Открытие</th>
-                  <th className="py-3 px-4 font-semibold">Кто открыл</th>
+                  <th className="py-3 px-4 font-semibold">Автор</th>
                   <th className="py-3 px-4 font-semibold">Год</th>
-                  <th className="py-3 px-4 font-semibold hidden md:table-cell">Суть открытия</th>
-                  <th className="py-3 px-4 font-semibold hidden lg:table-cell">Значение</th>
+                  <th className="py-3 px-4 font-semibold hidden md:table-cell">Суть</th>
                   <th className="py-3 px-4 font-semibold text-right">Действие</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/80">
+              <tbody className="divide-y divide-[#DED9CE] dark:divide-[#262A33]">
                 {filteredDiscoveries.map((discovery) => (
                   <tr
                     key={discovery.id}
                     onClick={() => onSelectDiscovery(discovery)}
-                    className="hover:bg-slate-850/80 cursor-pointer transition-colors group"
+                    className="hover:bg-[#EFECE6]/50 dark:hover:bg-[#1A1D23]/60 cursor-pointer transition-colors group"
                   >
-                    <td className="py-3.5 px-4 font-bold text-white group-hover:text-indigo-300">
+                    <td className="py-3.5 px-4 font-semibold text-[#181715] dark:text-[#F4F1EA] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6]">
                       <div>{discovery.title}</div>
-                      <div className="text-[10px] font-normal text-indigo-400 md:hidden mt-0.5">
+                      <div className="text-[11px] font-mono text-[#787268] dark:text-[#848077] md:hidden mt-0.5">
                         {discovery.category}
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 text-slate-300 font-medium whitespace-nowrap">
+                    <td className="py-3.5 px-4 text-[#524E48] dark:text-[#B8B3A8]">
                       {discovery.scientists.join(', ')}
                     </td>
-                    <td className="py-3.5 px-4 text-amber-400 font-bold whitespace-nowrap">
+                    <td className="py-3.5 px-4 font-mono tabular-nums text-[#1D4ED8] dark:text-[#3B82F6] whitespace-nowrap">
                       {discovery.year}
                     </td>
-                    <td className="py-3.5 px-4 text-slate-300 hidden md:table-cell max-w-xs truncate">
+                    <td className="py-3.5 px-4 text-[#524E48] dark:text-[#B8B3A8] hidden md:table-cell max-w-md truncate">
                       {discovery.summary}
                     </td>
-                    <td className="py-3.5 px-4 text-slate-400 hidden lg:table-cell max-w-xs truncate">
-                      {discovery.practicalApplication || discovery.summary}
-                    </td>
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      <span className="text-xs text-indigo-400 group-hover:text-indigo-300 font-semibold">
-                        Открыть →
-                      </span>
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap font-mono text-xs text-[#787268] dark:text-[#848077] group-hover:text-[#181715] dark:group-hover:text-[#F4F1EA]">
+                      Открыть →
                     </td>
                   </tr>
                 ))}
@@ -278,97 +272,74 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
             </table>
           </div>
         ) : (
-          /* Grid Cards View */
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          /* Editorial Grid View */
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {filteredDiscoveries.map((discovery) => {
               const isSaved = savedDiscoveryIds.includes(discovery.id);
 
               return (
-                <div
+                <article
                   key={discovery.id}
                   onClick={() => onSelectDiscovery(discovery)}
-                  className="group relative rounded-2xl p-6 bg-slate-900/60 hover:bg-slate-900 border border-slate-800/90 hover:border-indigo-500/50 shadow-lg hover:shadow-indigo-500/10 transition-all duration-200 cursor-pointer flex flex-col justify-between"
+                  className="group rounded-xl p-6 bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] transition-colors cursor-pointer flex flex-col justify-between"
                 >
                   <div>
-                    {/* Category & Year Header */}
+                    {/* Unboxed Metadata Line */}
                     <div className="flex items-center justify-between gap-2 mb-3">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-400 bg-indigo-500/10 px-2.5 py-1 rounded-md border border-indigo-500/20">
-                        {discovery.category}
+                      <span className="text-[11px] font-mono uppercase tracking-wider text-[#787268] dark:text-[#848077]">
+                        {discovery.category} · <span className="tabular-nums text-[#1D4ED8] dark:text-[#3B82F6]">{discovery.year}</span>
                       </span>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-extrabold text-amber-400 flex items-center gap-1">
-                          <Calendar className="w-3.5 h-3.5 text-amber-400/80" />
-                          {discovery.year}
-                        </span>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onToggleSave(discovery.id);
-                          }}
-                          className="p-1 rounded-lg text-slate-500 hover:text-amber-400 transition-colors"
-                          title={isSaved ? 'Удалить из закладок' : 'Сохранить открытие'}
-                        >
-                          {isSaved ? (
-                            <BookmarkCheck className="w-4 h-4 text-amber-400" />
-                          ) : (
-                            <Bookmark className="w-4 h-4" />
-                          )}
-                        </button>
-                      </div>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleSave(discovery.id);
+                        }}
+                        className="p-1 text-[#787268] dark:text-[#848077] hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] transition-colors cursor-pointer"
+                        title={isSaved ? 'Удалить из закладок' : 'Сохранить'}
+                      >
+                        {isSaved ? (
+                          <BookmarkCheck className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6]" />
+                        ) : (
+                          <Bookmark className="w-4 h-4" />
+                        )}
+                      </button>
                     </div>
 
-                    {/* Title */}
-                    <h3 className="text-lg font-bold text-white group-hover:text-indigo-300 transition-colors mb-2 leading-snug">
+                    <h3 className="font-serif text-lg font-semibold text-[#181715] dark:text-[#F4F1EA] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6] transition-colors mb-2 leading-snug">
                       {discovery.title}
                     </h3>
 
-                    {/* Summary */}
-                    <p className="text-xs text-slate-300 line-clamp-4 leading-relaxed mb-4">
+                    <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] line-clamp-3 leading-relaxed mb-4">
                       {discovery.summary}
                     </p>
                   </div>
 
-                  <div>
-                    {/* Tags */}
-                    <div className="flex flex-wrap gap-1.5 mb-4">
-                      {discovery.tags.map((tag, idx) => (
-                        <span
-                          key={idx}
-                          className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700/60"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-
-                    {/* Footer: Scientists & Action */}
-                    <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
-                      <span className="font-medium text-slate-300 line-clamp-1">
-                        {discovery.scientists.join(', ')}
-                      </span>
-                      <span className="text-indigo-400 group-hover:text-indigo-300 flex items-center gap-1 font-semibold shrink-0 ml-2">
-                        Подробнее <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-                      </span>
-                    </div>
+                  <div className="pt-3 border-t border-[#DED9CE]/70 dark:border-[#262A33] flex items-center justify-between text-xs">
+                    <span className="text-[#787268] dark:text-[#848077] truncate">
+                      {discovery.scientists.join(', ')}
+                    </span>
+                    <span className="font-medium text-[#181715] dark:text-[#F4F1EA] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6] flex items-center gap-1 shrink-0 ml-2">
+                      Подробнее <ArrowRight className="w-3.5 h-3.5" />
+                    </span>
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>
         )}
 
         {filteredDiscoveries.length === 0 && (
-          <div className="text-center py-16 text-slate-500 space-y-3">
-            <p className="text-lg">Ничего не найдено по вашему запросу</p>
+          <div className="text-center py-16 text-[#787268] dark:text-[#848077] space-y-3">
+            <p className="text-base">По вашему запросу ничего не найдено.</p>
             <button
               onClick={() => {
                 setSearchQuery('');
                 setActiveTab('Все');
                 onClearCategoryFilter();
               }}
-              className="text-xs text-indigo-400 hover:underline"
+              className="text-xs text-[#1D4ED8] dark:text-[#3B82F6] hover:underline cursor-pointer"
             >
-              Сбросить фильтры поиска
+              Сбросить фильтры
             </button>
           </div>
         )}

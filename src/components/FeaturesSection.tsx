@@ -1,79 +1,53 @@
 import React from 'react';
 import { PLATFORM_FEATURES } from '../data/features.ts';
-import { 
-  GraduationCap, Search, Sparkles, Camera, CheckCircle2, 
-  UserCheck, TrendingUp, FileText, Gift, Languages, Smartphone 
-} from 'lucide-react';
-
-const ICON_MAP: Record<string, React.ElementType> = {
-  GraduationCap,
-  Search,
-  Sparkles,
-  Camera,
-  CheckCircle2,
-  UserCheck,
-  TrendingUp,
-  FileText,
-  Gift,
-  Languages,
-  Smartphone,
-};
 
 export const FeaturesSection: React.FC = () => {
   return (
-    <section id="features" className="py-20 border-t border-slate-800 bg-slate-900/40 relative">
+    <section
+      id="features"
+      className="py-16 lg:py-24 border-b border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E]"
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Section Header */}
-        <div className="text-center max-w-2xl mx-auto mb-16">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-slate-900 border border-slate-800 text-xs font-bold text-emerald-400 mb-3 shadow-sm">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Преимущества платформы</span>
-          </div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-            Возможности
+        <div className="max-w-2xl mb-12">
+          <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#787268] dark:text-[#848077] mb-2">
+            07 · Архитектура платформы
+          </p>
+          <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#181715] dark:text-[#F4F1EA] tracking-tight">
+            Возможности Bilimora
           </h2>
-          <p className="mt-2 text-lg text-slate-300 font-medium">
-            Всё для успешной учёбы, подготовки к экзаменам и исследований
+          <p className="mt-2 text-base text-[#524E48] dark:text-[#B8B3A8]">
+            Инструменты для глубокого понимания науки, исследований и подготовки к экзаменам.
           </p>
         </div>
 
-        {/* 11 Features Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-          {PLATFORM_FEATURES.map((feature) => {
-            const Icon = ICON_MAP[feature.iconName] || GraduationCap;
-
-            return (
-              <div
-                key={feature.number}
-                className="group relative rounded-3xl p-6 bg-slate-950/70 hover:bg-slate-900 border border-slate-800/90 hover:border-indigo-500/40 transition-all duration-300 shadow-lg hover:shadow-indigo-500/15 flex flex-col justify-between hover:-translate-y-1.5"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <span className="text-2xl font-black font-mono text-slate-700 group-hover:text-indigo-400 transition-colors">
-                      {feature.number}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 border-t border-l border-[#DED9CE] dark:border-[#262A33]">
+          {PLATFORM_FEATURES.map((feature) => (
+            <div
+              key={feature.number}
+              className="p-6 border-r border-b border-[#DED9CE] dark:border-[#262A33] bg-white/60 dark:bg-[#121418]/60 flex flex-col justify-between"
+            >
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <span className="font-mono text-sm font-semibold text-[#1D4ED8] dark:text-[#3B82F6] tabular-nums">
+                    {feature.number}
+                  </span>
+                  {feature.badge && (
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-[#787268] dark:text-[#848077]">
+                      {feature.badge}
                     </span>
-                    {feature.badge && (
-                      <span className="text-[10px] uppercase font-extrabold tracking-wider px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
-                        {feature.badge}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform shadow-sm">
-                    <Icon className="w-6 h-6" />
-                  </div>
-
-                  <h3 className="text-lg font-bold text-white mb-2 group-hover:text-indigo-200 transition-colors">
-                    {feature.title}
-                  </h3>
-
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    {feature.description}
-                  </p>
+                  )}
                 </div>
+
+                <h3 className="font-serif text-lg font-semibold text-[#181715] dark:text-[#F4F1EA] mb-2">
+                  {feature.title}
+                </h3>
+
+                <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] leading-relaxed">
+                  {feature.description}
+                </p>
               </div>
-            );
-          })}
+            </div>
+          ))}
         </div>
       </div>
     </section>

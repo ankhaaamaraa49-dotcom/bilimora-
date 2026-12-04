@@ -113,7 +113,7 @@ export async function executeGeminiWithResilience<T>(
 ): Promise<T> {
   const {
     operationName = 'Gemini API Call',
-    timeoutMs = 28000,
+    timeoutMs = 45000,
     maxRetries = 2,
   } = options;
 
@@ -138,10 +138,15 @@ export async function executeGeminiWithResilience<T>(
 
       const classification = classifyGeminiError(rawError);
 
-      // Log sanitized warning
-      console.warn(
-        `[Gemini Resilience] ${operationName} attempt ${attempt}/${maxRetries + 1} failed: ${classification.message}`
-      );
+      if (attempt > maxRetries || (!classification.isUnavailable && !classification.isTimeout && !classification.isQuota)) {
+        console.warn(
+          `[Gemini Resilience] ${operationName} attempt ${attempt}/${maxRetries + 1} failed: ${classification.message}`
+        );
+      } else {
+        console.info(
+          `[Gemini Resilience] ${operationName} retry ${attempt}/${maxRetries + 1} scheduled (${classification.isTimeout ? 'slow response' : 'transient error'})`
+        );
+      }
 
       // 1. Quota Exceeded (429)
       if (classification.isQuota) {

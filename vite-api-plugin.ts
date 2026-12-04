@@ -1,7 +1,7 @@
 import type { Plugin } from 'vite';
-import { handleTeacherChat, handleGenerateMaterial, handleSolveProblem, handleGenerateQuiz } from './server/geminiService.ts';
+import { handleTeacherChatWithRouting, handleGenerateMaterial, handleSolveProblem, handleGenerateQuiz } from './server/geminiService.ts';
 import { searchRealImages } from './server/imageSearchService.ts';
-import { regenerateSingleSlide } from './server/presentationService.ts';
+import { regenerateSingleSlide, refineSingleSlide } from './server/presentationService.ts';
 import { 
   handleLogin, 
   handleUpgradeSubscription, 
@@ -16,6 +16,19 @@ import {
   generateScientificResearchReport 
 } from './server/researchStore.ts';
 import { predictiveEngine } from './server/predictivePreGenEngine.ts';
+import {
+  getOrCreateProfile,
+  updatePersonalProfile,
+  deleteUserProfile,
+  recordLearningEvent,
+  reviewKnowledgeDecayTopic,
+  runCognitiveMirrorAnalysis,
+  generateErrorDnaDrill,
+  generateTransferChallenge,
+  evaluateTransferAttempt,
+  evaluateReverseLearningExplanation,
+  verifyScientificClaim,
+} from './server/cognitiveService.ts';
 
 // In-memory verification codes store
 interface VerificationCodeEntry {
@@ -397,10 +410,42 @@ export function apiPlugin(): Plugin {
               return;
             }
 
-            const { message, mode, subject, history, aiVersion, answerStyle, deepReasoning, lang } = body;
-            const reply = await handleTeacherChat(message, mode, subject, history, aiVersion, answerStyle, Boolean(deepReasoning), lang || 'ru');
-            res.statusCode = 200;
-            res.end(JSON.stringify({ text: reply, quota: quotaCheck }));
+            const { message, mode, subject, history, aiVersion, answerStyle, deepReasoning, lang, webSearch, studentAttempt, agentId } = body;
+            try {
+              const { text: reply, activeAgent } = await handleTeacherChatWithRouting(
+                message,
+                mode,
+                subject,
+                history,
+                aiVersion,
+                answerStyle,
+                Boolean(deepReasoning),
+                lang || 'ru',
+                Boolean(webSearch),
+                studentAttempt,
+                agentId
+              );
+              const userKey = email || token || 'default_learner';
+              recordLearningEvent({
+                userId: userKey,
+                eventType: mode === 'reverse' ? 'reverse_learning' : 'chat_turn',
+                mode: mode || 'teacher',
+                subject: subject || activeAgent.divisionTitle || 'Общие науки',
+                topic: typeof message === 'string' ? message.slice(0, 80) : undefined,
+                hasStudentAttempt: Boolean(studentAttempt && String(studentAttempt).trim()),
+              });
+              res.statusCode = 200;
+              res.end(JSON.stringify({ text: reply, activeAgent, quota: quotaCheck }));
+            } catch (chatErr: any) {
+              const status = Number(chatErr?.status || 500);
+              res.statusCode = status === 429 || status === 503 ? status : 500;
+              res.end(
+                JSON.stringify({
+                  error: chatErr?.code || 'CHAT_ERROR',
+                  message: chatErr?.message || 'Ошибка при обращении к ИИ.',
+                })
+              );
+            }
             return;
           }
 
@@ -468,18 +513,46 @@ export function apiPlugin(): Plugin {
               return;
             }
 
-            const { topic, slideNumber, totalSlides, stylePreset, templateId, aiVersion } = body;
-            const modelName = aiVersion === 'academic-3.5' ? 'gemini-3.5-flash' : 'gemini-3.8-flash';
+            const { topic, slideNumber, totalSlides, stylePreset, templateId } = body;
             const slide = await regenerateSingleSlide(
               topic,
               Number(slideNumber) || 1,
               Number(totalSlides) || 8,
               stylePreset || 'Академический',
               templateId || 'theme-dark',
-              modelName
+              'gemini-4-hydrogen'
             );
             res.statusCode = 200;
             res.end(JSON.stringify({ slide, quota: quotaCheck }));
+            return;
+          }
+
+          // 9b. Refine Single Slide with AI Instruction
+          if (req.url === '/api/refine-slide' && req.method === 'POST') {
+            const body = await readBody();
+            const { token, email } = extractAuth(body);
+            const quotaCheck = validateAndConsumeQuota(token, email, 'regenerate-slide');
+            if (!quotaCheck.allowed) {
+              res.statusCode = quotaCheck.statusCode || 403;
+              res.end(JSON.stringify({ error: quotaCheck.reason, quota: quotaCheck }));
+              return;
+            }
+
+            const { topic, slide, instruction, totalSlides, stylePreset } = body;
+            if (!slide || !instruction) {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ error: 'Слайд и инструкция обязательны' }));
+              return;
+            }
+            const updatedSlide = await refineSingleSlide(
+              topic || slide.title || '',
+              slide,
+              instruction,
+              Number(totalSlides) || 8,
+              stylePreset || 'Академический'
+            );
+            res.statusCode = 200;
+            res.end(JSON.stringify({ slide: updatedSlide, quota: quotaCheck }));
             return;
           }
 
@@ -620,6 +693,219 @@ export function apiPlugin(): Plugin {
             );
             res.statusCode = 200;
             res.end(JSON.stringify({ success: true, metrics, timestamp: new Date().toISOString() }));
+            return;
+          }
+
+          // 21. Cognitive Engine: Profile GET / PUT / DELETE
+          if (req.url?.startsWith('/api/cognitive/profile') && req.method === 'GET') {
+            const parsedUrl = new URL(req.url, 'http://localhost');
+            const qUser = parsedUrl.searchParams.get('userId') || undefined;
+            const hdrEmail = (req.headers['x-user-email'] as string) || undefined;
+            const hdrToken = (req.headers['x-auth-token'] as string) || undefined;
+            const profile = getOrCreateProfile(qUser || hdrEmail || hdrToken || 'default_learner');
+            res.statusCode = 200;
+            res.end(JSON.stringify({ profile }));
+            return;
+          }
+
+          if (req.url === '/api/cognitive/profile' && req.method === 'PUT') {
+            const body = await readBody();
+            const { token, email } = extractAuth(body);
+            const profile = updatePersonalProfile(
+              body.userId || email || token || 'default_learner',
+              body.personalProfile || {}
+            );
+            res.statusCode = 200;
+            res.end(JSON.stringify({ profile }));
+            return;
+          }
+
+          if (req.url?.startsWith('/api/cognitive/profile') && req.method === 'DELETE') {
+            const parsedUrl = new URL(req.url, 'http://localhost');
+            const qUser = parsedUrl.searchParams.get('userId') || undefined;
+            const hdrEmail = (req.headers['x-user-email'] as string) || undefined;
+            const hdrToken = (req.headers['x-auth-token'] as string) || undefined;
+            const profile = deleteUserProfile(qUser || hdrEmail || hdrToken || 'default_learner');
+            res.statusCode = 200;
+            res.end(JSON.stringify({ success: true, profile }));
+            return;
+          }
+
+          // 22. Cognitive Engine: Record Event
+          if (req.url === '/api/cognitive/record-event' && req.method === 'POST') {
+            const body = await readBody();
+            const { token, email } = extractAuth(body);
+            const profile = recordLearningEvent({
+              ...body,
+              userId: body.userId || email || token || 'default_learner',
+            });
+            res.statusCode = 200;
+            res.end(JSON.stringify({ profile }));
+            return;
+          }
+
+          // 23. Cognitive Engine: Cognitive Mirror
+          if (req.url === '/api/cognitive/mirror' && req.method === 'POST') {
+            const body = await readBody();
+            const { token, email } = extractAuth(body);
+            if (!body.problemText || !body.studentSolution) {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ error: 'Условие задачи и ход решения ученика обязательны' }));
+              return;
+            }
+            try {
+              const result = await runCognitiveMirrorAnalysis({
+                userId: body.userId || email || token || 'default_learner',
+                subject: body.subject || 'Математика / Физика',
+                problemText: body.problemText,
+                studentSolution: body.studentSolution,
+                usedAiHelp: Boolean(body.usedAiHelp),
+              });
+              res.statusCode = 200;
+              res.end(JSON.stringify(result));
+            } catch (err: any) {
+              const status = Number(err?.status || 500);
+              res.statusCode = status === 429 || status === 503 ? status : 500;
+              res.end(JSON.stringify({ error: err?.code || 'MIRROR_ERROR', message: err?.message || 'Ошибка Cognitive Mirror' }));
+            }
+            return;
+          }
+
+          // 24. Cognitive Engine: Targeted Error DNA Drill
+          if (req.url === '/api/cognitive/error-drill' && req.method === 'POST') {
+            const body = await readBody();
+            const { token, email } = extractAuth(body);
+            if (!body.errorCategory) {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ error: 'Категория ошибки обязательна' }));
+              return;
+            }
+            try {
+              const drill = await generateErrorDnaDrill({
+                userId: body.userId || email || token || 'default_learner',
+                errorCategory: body.errorCategory,
+                subject: body.subject,
+              });
+              res.statusCode = 200;
+              res.end(JSON.stringify({ drill }));
+            } catch (err: any) {
+              const status = Number(err?.status || 500);
+              res.statusCode = status === 429 || status === 503 ? status : 500;
+              res.end(JSON.stringify({ error: err?.code || 'DRILL_ERROR', message: err?.message || 'Ошибка генерации упражнения' }));
+            }
+            return;
+          }
+
+          // 25. Cognitive Engine: Knowledge Decay Review
+          if (req.url === '/api/cognitive/decay/review' && req.method === 'POST') {
+            const body = await readBody();
+            const { token, email } = extractAuth(body);
+            if (!body.topicOrId) {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ error: 'Идентификатор или название темы обязательны' }));
+              return;
+            }
+            const profile = reviewKnowledgeDecayTopic(
+              body.userId || email || token || 'default_learner',
+              body.topicOrId,
+              body.subject || 'Общие науки',
+              Number(body.qualityScore) || 80
+            );
+            res.statusCode = 200;
+            res.end(JSON.stringify({ profile }));
+            return;
+          }
+
+          // 26. Transfer Task Generate & Evaluate
+          if (req.url === '/api/cognitive/transfer/generate' && req.method === 'POST') {
+            const body = await readBody();
+            const { token, email } = extractAuth(body);
+            try {
+              const challenge = await generateTransferChallenge({
+                userId: body.userId || email || token || 'default_learner',
+                sourceTopic: body.sourceTopic,
+                subject: body.subject,
+              });
+              res.statusCode = 200;
+              res.end(JSON.stringify({ challenge }));
+            } catch (err: any) {
+              const status = Number(err?.status || 500);
+              res.statusCode = status === 429 || status === 503 ? status : 500;
+              res.end(JSON.stringify({ error: err?.code || 'TRANSFER_GEN_ERROR', message: err?.message || 'Ошибка генерации задачи' }));
+            }
+            return;
+          }
+
+          if (req.url === '/api/cognitive/transfer/evaluate' && req.method === 'POST') {
+            const body = await readBody();
+            const { token, email } = extractAuth(body);
+            if (!body.problemText || !body.studentSolution) {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ error: 'Условие задачи и решение обязательны' }));
+              return;
+            }
+            try {
+              const result = await evaluateTransferAttempt({
+                userId: body.userId || email || token || 'default_learner',
+                sourceConcept: body.sourceConcept || 'Научный принцип',
+                problemText: body.problemText,
+                studentSolution: body.studentSolution,
+              });
+              res.statusCode = 200;
+              res.end(JSON.stringify(result));
+            } catch (err: any) {
+              const status = Number(err?.status || 500);
+              res.statusCode = status === 429 || status === 503 ? status : 500;
+              res.end(JSON.stringify({ error: err?.code || 'TRANSFER_EVAL_ERROR', message: err?.message || 'Ошибка оценки переноса' }));
+            }
+            return;
+          }
+
+          // 27. Reverse Learning Evaluator
+          if (req.url === '/api/cognitive/reverse/evaluate' && req.method === 'POST') {
+            const body = await readBody();
+            const { token, email } = extractAuth(body);
+            if (!body.topic || !body.studentExplanation) {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ error: 'Тема и объяснение обязательны' }));
+              return;
+            }
+            try {
+              const result = await evaluateReverseLearningExplanation({
+                userId: body.userId || email || token || 'default_learner',
+                topic: body.topic,
+                studentExplanation: body.studentExplanation,
+              });
+              res.statusCode = 200;
+              res.end(JSON.stringify(result));
+            } catch (err: any) {
+              const status = Number(err?.status || 500);
+              res.statusCode = status === 429 || status === 503 ? status : 500;
+              res.end(JSON.stringify({ error: err?.code || 'REVERSE_EVAL_ERROR', message: err?.message || 'Ошибка оценки объяснения' }));
+            }
+            return;
+          }
+
+          // 28. Knowledge Engine (Phase 3): Scientific Claim Verification
+          if (req.url === '/api/knowledge/verify' && req.method === 'POST') {
+            const body = await readBody();
+            if (!body.claim || typeof body.claim !== 'string') {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ error: 'Утверждение или гипотеза обязательны' }));
+              return;
+            }
+            try {
+              const report = await verifyScientificClaim({
+                claim: body.claim,
+                domain: body.domain,
+              });
+              res.statusCode = 200;
+              res.end(JSON.stringify({ report }));
+            } catch (err: any) {
+              const status = Number(err?.status || 500);
+              res.statusCode = status === 429 || status === 503 ? status : 500;
+              res.end(JSON.stringify({ error: err?.code || 'VERIFY_ERROR', message: err?.message || 'Ошибка верификации' }));
+            }
             return;
           }
 

@@ -398,8 +398,8 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                 disabled={isGeneratingQuiz}
                 className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${
                   isSel
-                    ? 'bg-indigo-600 text-white shadow-md'
-                    : 'bg-slate-900 text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-800'
+                    ? 'bg-white text-black shadow-md'
+                    : 'bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 border border-zinc-800'
                 }`}
               >
                 {subj}
@@ -409,15 +409,15 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
         </div>
 
         {/* Main Quiz Area */}
-        <div className="p-4 sm:p-8 bg-slate-900/95 flex flex-col gap-6 flex-1">
+        <div className="p-4 sm:p-8 bg-zinc-900/95 flex flex-col gap-6 flex-1">
           
           {isMultiplayerMode && (
-            <div className="p-3 rounded-2xl bg-indigo-950/60 border border-indigo-500/40 text-xs text-indigo-200 flex items-center justify-between animate-fadeIn">
+            <div className="p-3 rounded-2xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-300 flex items-center justify-between animate-fadeIn">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
                 <span>Комната викторины активна. ПИН-код класса: <strong className="text-white font-mono tracking-wider">#OWL-8842</strong></span>
               </div>
-              <span className="text-[10px] text-slate-400">Одиночный и командный раунд</span>
+              <span className="text-[10px] text-zinc-400">Одиночный и командный раунд</span>
             </div>
           )}
 
@@ -425,9 +425,9 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
             <>
               {/* Top Stats Bar: Progress, Timer, Score, Streak */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-3 flex items-center justify-between">
-                  <span className="text-xs text-slate-400 font-medium">Вопрос</span>
-                  <span className="text-sm font-black text-indigo-300">{currentIndex + 1} / {questions.length}</span>
+                <div className="bg-zinc-950/80 border border-zinc-800 rounded-2xl p-3 flex items-center justify-between">
+                  <span className="text-xs text-zinc-400 font-medium">Вопрос</span>
+                  <span className="text-sm font-black text-white">{currentIndex + 1} / {questions.length}</span>
                 </div>
 
                 <div className={`bg-slate-950/80 border rounded-2xl p-3 flex items-center justify-between transition-all ${
@@ -556,7 +556,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
 
               {/* Explanation & Next Step Banner after answering */}
               {isAnswered && (
-                <div className="p-5 rounded-3xl bg-slate-950/90 border border-indigo-500/50 animate-fadeIn space-y-3 shadow-xl">
+                <div className="p-5 rounded-3xl bg-zinc-950/90 border border-zinc-700 animate-fadeIn space-y-3 shadow-xl">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 font-black text-sm">
                       {selectedOption === currentQ.correctIndex ? (
@@ -571,15 +571,15 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                     </div>
                   </div>
 
-                  <p className="text-xs sm:text-sm text-slate-200 leading-relaxed font-medium">
+                  <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed font-medium">
                     {currentQ.explanation}
                   </p>
 
-                  <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs font-semibold text-amber-300 italic flex items-center justify-between">
+                  <div className="p-3 rounded-2xl bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-300 italic flex items-center justify-between">
                     <span>🦉 Шутка учителя Архи: {currentQ.joke}</span>
                     <button
                       onClick={() => handleSpeakText(currentQ.explanation + '. ' + currentQ.joke)}
-                      className="p-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-[10px]"
+                      className="p-1 rounded bg-zinc-800 hover:bg-zinc-750 text-white text-[10px]"
                     >
                       🔊 Слушать
                     </button>
@@ -588,7 +588,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                   <div className="flex justify-end pt-2">
                     <button
                       onClick={handleNext}
-                      className="px-6 py-3 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 text-white font-extrabold text-sm shadow-xl flex items-center gap-2 cursor-pointer transform hover:scale-105 transition-all"
+                      className="px-6 py-3 rounded-2xl bg-white hover:bg-zinc-200 text-black font-extrabold text-sm shadow-xl flex items-center gap-2 cursor-pointer transition-all"
                     >
                       <span>{currentIndex < questions.length - 1 ? 'Следующий вопрос' : 'Итоги викторины'}</span>
                       <ArrowRight className="w-4 h-4" />
@@ -602,28 +602,28 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
             <div className="py-8 text-center space-y-6 animate-fadeIn">
               <div className="flex items-center justify-center gap-4">
                 <CuteOwlMascot emotion="happy" size={130} />
-                <div className="w-20 h-20 rounded-3xl bg-gradient-to-tr from-amber-400 via-orange-500 to-red-500 flex items-center justify-center shadow-2xl text-4xl animate-bounce border-2 border-amber-300">
+                <div className="w-20 h-20 rounded-3xl bg-zinc-900 border border-zinc-700 flex items-center justify-center shadow-2xl text-4xl animate-bounce text-white">
                   🏆
                 </div>
               </div>
 
               <div className="space-y-2">
                 <h2 className="text-2xl sm:text-3xl font-black text-white">Викторина завершена!</h2>
-                <p className="text-sm text-slate-300 max-w-md mx-auto">
+                <p className="text-sm text-zinc-400 max-w-md mx-auto">
                   Сова Архи в восторге от ваших знаний! Ваш итоговый результат в интеллектуальной битве:
                 </p>
               </div>
 
-              <div className="inline-flex flex-col items-center p-6 rounded-3xl bg-slate-950 border border-amber-500/40 shadow-2xl">
-                <span className="text-xs uppercase font-extrabold tracking-widest text-slate-400">Набрано очков</span>
-                <span className="text-4xl sm:text-5xl font-black text-amber-400 mt-1">{score}</span>
+              <div className="inline-flex flex-col items-center p-6 rounded-3xl bg-zinc-950 border border-zinc-800 shadow-2xl">
+                <span className="text-xs uppercase font-extrabold tracking-widest text-zinc-400">Набрано очков</span>
+                <span className="text-4xl sm:text-5xl font-black text-white mt-1">{score}</span>
                 <span className="text-xs text-emerald-400 mt-2 font-semibold">🔥 Максимальная серия: x{streak}</span>
               </div>
 
               <div className="flex flex-wrap justify-center gap-4 pt-4">
                 <button
                   onClick={restartQuiz}
-                  className="px-6 py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-extrabold text-sm flex items-center gap-2 cursor-pointer"
+                  className="px-6 py-3.5 rounded-2xl bg-zinc-900 hover:bg-zinc-800 text-zinc-200 font-extrabold text-sm flex items-center gap-2 cursor-pointer"
                 >
                   <RefreshCw className="w-4 h-4" />
                   <span>Переиграть эти вопросы</span>
@@ -631,9 +631,9 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
 
                 <button
                   onClick={() => handleGenerateQuestions(selectedSubject)}
-                  className="px-8 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 text-white font-extrabold text-sm shadow-xl flex items-center gap-2 cursor-pointer transform hover:scale-105 transition-all"
+                  className="px-8 py-3.5 rounded-2xl bg-white hover:bg-zinc-200 text-black font-extrabold text-sm shadow-xl flex items-center gap-2 cursor-pointer transition-all"
                 >
-                  <Shuffle className="w-4 h-4 text-amber-300" />
+                  <Shuffle className="w-4 h-4 text-black" />
                   <span>Сгенерировать новые вопросы</span>
                 </button>
 

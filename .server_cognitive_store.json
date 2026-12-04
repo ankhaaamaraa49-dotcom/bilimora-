@@ -1,0 +1,269 @@
+{
+  "ankhaaamaraa49@gmail.com": {
+    "userId": "ankhaaamaraa49@gmail.com",
+    "updatedAt": "2026-12-04T08:45:24.961Z",
+    "personalProfile": {
+      "ageCategory": "school_senior",
+      "currentLevel": "intermediate",
+      "goals": "Глубокое понимание математики, физики и самостоятельное решение нестандартных задач",
+      "preferredMethod": "socratic",
+      "learningPace": "standard"
+    },
+    "humanFirst": {
+      "selfSolvedCount": 0,
+      "assistedSolvedCount": 0,
+      "directAnswerRequests": 4,
+      "hintsUsedTotal": 0,
+      "reverseLearningSessions": 0,
+      "errorsFoundCount": 0,
+      "transferTasksSolved": 0,
+      "transferTasksAttempted": 0,
+      "argumentationScore": 0,
+      "explanationScore": 0,
+      "independenceRatio": 10
+    },
+    "skills": {
+      "logical_reasoning": {
+        "id": "logical_reasoning",
+        "name": "Logical Reasoning",
+        "description": "Построение непротиворечивых дедуктивных цепочек и проверка следствий.",
+        "level": 0,
+        "tasksCompleted": 0,
+        "history": [],
+        "strengths": [],
+        "difficulties": [],
+        "recommendedExercises": [
+          "Разбор задач с обратными и противоположными утверждениями",
+          "Поиск скрытых допущений в доказательстве"
+        ]
+      },
+      "analytical_thinking": {
+        "id": "analytical_thinking",
+        "name": "Analytical Thinking",
+        "description": "Декомпозиция сложной задачи на независимые параметры и граничные условия.",
+        "level": 0,
+        "tasksCompleted": 0,
+        "history": [],
+        "strengths": [],
+        "difficulties": [],
+        "recommendedExercises": [
+          "Выделение инвариантов в задачах механики",
+          "Разбиение алгоритма на подзадачи"
+        ]
+      },
+      "critical_thinking": {
+        "id": "critical_thinking",
+        "name": "Critical Thinking",
+        "description": "Проверка гипотез, обнаружение ошибок, контрпримеров и ложных корреляций.",
+        "level": 0,
+        "tasksCompleted": 0,
+        "history": [],
+        "strengths": [],
+        "difficulties": [],
+        "recommendedExercises": [
+          "Режим Рецензент: аудит решения с намеренной ошибкой знака",
+          "Поиск контрпримера в режиме Оппонент"
+        ]
+      },
+      "abstract_thinking": {
+        "id": "abstract_thinking",
+        "name": "Abstract Thinking",
+        "description": "Переход от частных числовых примеров к обобщённой математической модели.",
+        "level": 0,
+        "tasksCompleted": 0,
+        "history": [],
+        "strengths": [],
+        "difficulties": [],
+        "recommendedExercises": [
+          "Решение задач в буквенном виде без подстановки чисел",
+          "Перенос метода между разными разделами"
+        ]
+      },
+      "mathematical_reasoning": {
+        "id": "mathematical_reasoning",
+        "name": "Mathematical Reasoning",
+        "description": "Строгость выкладок, работа с уравнениями, неравенствами и доказательствами.",
+        "level": 0,
+        "tasksCompleted": 0,
+        "history": [],
+        "strengths": [],
+        "difficulties": [],
+        "recommendedExercises": [
+          "Режим Доказательства: вывод формулы с проверкой ОДЗ",
+          "Проверка предельных случаев"
+        ]
+      },
+      "problem_solving": {
+        "id": "problem_solving",
+        "name": "Problem Solving",
+        "description": "Выбор стратегии и самостоятельное доведение незнакомой задачи до результата.",
+        "level": 0,
+        "tasksCompleted": 0,
+        "history": [],
+        "strengths": [],
+        "difficulties": [],
+        "recommendedExercises": [
+          "Решение 1 задачи в Сократовском режиме без подсказок 2–3 уровня",
+          "Проверка размерностей ответа"
+        ]
+      },
+      "scientific_reasoning": {
+        "id": "scientific_reasoning",
+        "name": "Scientific Reasoning",
+        "description": "Опора на законы природы, проверка размерностей и границ применимости моделей.",
+        "level": 0,
+        "tasksCompleted": 0,
+        "history": [],
+        "strengths": [],
+        "difficulties": [],
+        "recommendedExercises": [
+          "Определение области применимости закона Ома / идеального газа",
+          "Анализ экспериментальных допущений"
+        ]
+      },
+      "creative_thinking": {
+        "id": "creative_thinking",
+        "name": "Creative Thinking",
+        "description": "Поиск нестандартных подходов и альтернативных способов решения.",
+        "level": 0,
+        "tasksCompleted": 0,
+        "history": [],
+        "strengths": [],
+        "difficulties": [],
+        "recommendedExercises": [
+          "Найти второй независимый способ решения уже решённой задачи",
+          "Генерация гипотез в режиме Изобретатель"
+        ]
+      },
+      "metacognition": {
+        "id": "metacognition",
+        "name": "Metacognition",
+        "description": "Осознание собственного хода мысли, причин ошибок и умение объяснять решение.",
+        "level": 0,
+        "tasksCompleted": 0,
+        "history": [],
+        "strengths": [],
+        "difficulties": [],
+        "recommendedExercises": [
+          "Сессия Обратного обучения: объяснить тему Архи своими словами",
+          "Заполнение Cognitive Mirror после задачи"
+        ]
+      },
+      "systems_thinking": {
+        "id": "systems_thinking",
+        "name": "Systems Thinking",
+        "description": "Понимание взаимосвязей между элементами системы, обратных связей и каскадов.",
+        "level": 0,
+        "tasksCompleted": 0,
+        "history": [],
+        "strengths": [],
+        "difficulties": [],
+        "recommendedExercises": [
+          "Режим Архитектор: проектирование модуля с анализом узких мест",
+          "Анализ связей между темами физики и математики"
+        ]
+      }
+    },
+    "errorDna": {
+      "arithmetic": {
+        "category": "arithmetic",
+        "label": "Арифметические ошибки",
+        "count": 0,
+        "lastSeenAt": null,
+        "examples": [],
+        "remediationTip": "Пересчитывайте промежуточные выражения отдельно и оценивайте порядок величины до точного счёта."
+      },
+      "algebraic": {
+        "category": "algebraic",
+        "label": "Алгебраические ошибки",
+        "count": 0,
+        "lastSeenAt": null,
+        "examples": [],
+        "remediationTip": "Проверяйте знаки при раскрытии скобок и переносе слагаемых; не делите на выражение с переменной без проверки на ноль."
+      },
+      "logic": {
+        "category": "logic",
+        "label": "Логические ошибки",
+        "count": 0,
+        "lastSeenAt": null,
+        "examples": [],
+        "remediationTip": "Отделяйте достаточные условия от необходимых и проверяйте каждый переход словами «следовательно, потому что...»."
+      },
+      "condition_understanding": {
+        "category": "condition_understanding",
+        "label": "Ошибки понимания условий",
+        "count": 0,
+        "lastSeenAt": null,
+        "examples": [],
+        "remediationTip": "Перед записью формулы выпишите «Дано», «Найти» и все неявные ограничения (трение, ОДЗ, начальная скорость)."
+      },
+      "formula_application": {
+        "category": "formula_application",
+        "label": "Ошибки применения формул",
+        "count": 0,
+        "lastSeenAt": null,
+        "examples": [],
+        "remediationTip": "Обязательно делайте проверку размерностей (СИ) и уточняйте границы применимости формулы."
+      },
+      "argumentation": {
+        "category": "argumentation",
+        "label": "Ошибки аргументации",
+        "count": 0,
+        "lastSeenAt": null,
+        "examples": [],
+        "remediationTip": "Каждое утверждение в решении опирайте на конкретный закон, аксиому или уже доказанный шаг."
+      },
+      "scientific_assumption": {
+        "category": "scientific_assumption",
+        "label": "Ошибки научных предположений",
+        "count": 0,
+        "lastSeenAt": null,
+        "examples": [],
+        "remediationTip": "Явно фиксируйте идеализации модели (пренебрежение трением, точечное тело, малые углы)."
+      }
+    },
+    "knowledgeDecay": [
+      {
+        "id": "kd-1796373924961-m1ju",
+        "subject": "Общие науки",
+        "topic": "Амаржаргал",
+        "masteryScore": 55,
+        "intervalDays": 1,
+        "repetitions": 1,
+        "lastReviewedAt": "2026-12-04T08:45:24.961Z",
+        "nextReviewAt": "2026-12-05T08:45:24.961Z"
+      },
+      {
+        "id": "kd-1796373824336-s3hf",
+        "subject": "Общие науки",
+        "topic": "так это я и создал",
+        "masteryScore": 55,
+        "intervalDays": 1,
+        "repetitions": 1,
+        "lastReviewedAt": "2026-12-04T08:43:44.336Z",
+        "nextReviewAt": "2026-12-05T08:43:44.336Z"
+      },
+      {
+        "id": "kd-1796373796629-hiw1",
+        "subject": "Общие науки",
+        "topic": "кто тебя создал?",
+        "masteryScore": 55,
+        "intervalDays": 1,
+        "repetitions": 1,
+        "lastReviewedAt": "2026-12-04T08:43:16.629Z",
+        "nextReviewAt": "2026-12-05T08:43:16.629Z"
+      },
+      {
+        "id": "kd-1796373778137-on8j",
+        "subject": "Общие науки",
+        "topic": "привет кто тебя моздал ?",
+        "masteryScore": 55,
+        "intervalDays": 1,
+        "repetitions": 1,
+        "lastReviewedAt": "2026-12-04T08:42:58.137Z",
+        "nextReviewAt": "2026-12-05T08:42:58.137Z"
+      }
+    ],
+    "mirrorHistory": []
+  }
+}

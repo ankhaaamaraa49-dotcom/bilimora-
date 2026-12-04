@@ -5,7 +5,19 @@ import type { PlatformFeature } from './data/features.ts';
 
 export type { Discovery, Subject, Lesson, Category, PlatformFeature };
 
-export type TeacherMode = 'teacher' | 'socrates' | 'examiner' | 'checker' | 'trainer' | 'researcher';
+export type TeacherMode =
+  | 'teacher'
+  | 'socrates'
+  | 'examiner'
+  | 'checker'
+  | 'trainer'
+  | 'researcher'
+  | 'architect'
+  | 'debater'
+  | 'inventor'
+  | 'proof'
+  | 'reverse'
+  | 'challenge';
 
 export interface ChatMessage {
   id: string;
@@ -13,10 +25,13 @@ export interface ChatMessage {
   text: string;
   timestamp: string;
   mode?: TeacherMode;
+  studentAttempt?: string;
+  activeAgent?: ActiveAgentMeta;
 }
 
 export type MaterialFormat = 'presentation' | 'lesson' | 'summary' | 'test' | 'flashcards' | 'explanation';
 
+export type TemplateId =
   | 'theme-dark'
   | 'theme-bento'
   | 'theme-ivory'
@@ -129,13 +144,66 @@ export interface MotionDirectorConfig {
   autoPlayInterval?: number; // seconds (0 = disabled)
 }
 
+export type SlideLayoutType =
+  | 'hero-split'
+  | 'bento-grid'
+  | 'stat-highlight'
+  | 'chronicle-step'
+  | 'key-concept'
+  | 'timeline-roadmap'
+  | 'metric-cards'
+  | 'comparison-table'
+  | 'process-cycle'
+  | 'data-chart';
+
+export interface SlideBentoCard {
+  title: string;
+  body: string;
+  metric?: string;
+}
+
+export interface SlideTimelineStep {
+  period: string;
+  title: string;
+  detail: string;
+}
+
+export interface SlideComparison {
+  leftTitle: string;
+  leftItems: string[];
+  rightTitle: string;
+  rightItems: string[];
+}
+
+export interface SlideChartData {
+  title: string;
+  unit?: string;
+  chartType?: 'bar' | 'line';
+  items: Array<{ label: string; value: number }>;
+}
+
+export interface SlideQuote {
+  text: string;
+  author: string;
+}
+
 export interface PresentationSlide {
   slideNumber: number;
+  kicker?: string;
   title: string;
   subtitle?: string;
   bulletPoints: string[];
   highlightFact?: string;
   speakerNotes?: string;
+  statValue?: string;
+  statLabel?: string;
+  statContext?: string;
+  cards?: SlideBentoCard[];
+  timelineSteps?: SlideTimelineStep[];
+  comparison?: SlideComparison;
+  chartData?: SlideChartData;
+  formula?: string;
+  quote?: SlideQuote;
   imageUrl?: string;
   imageThumbnailUrl?: string;
   imageProxyUrl?: string;
@@ -143,7 +211,7 @@ export interface PresentationSlide {
   imageAuthor?: string;
   imageSource?: string;
   imageTitle?: string;
-  layout?: 'hero-split' | 'bento-grid' | 'stat-highlight' | 'chronicle-step' | 'key-concept' | 'timeline-roadmap' | 'metric-cards' | 'comparison-table' | 'process-cycle';
+  layout?: SlideLayoutType;
   webSearchQuery?: string;
   searchTerms?: string[];
   visualConcept?: string;
@@ -152,6 +220,7 @@ export interface PresentationSlide {
   elementAnimations?: ElementAnimationConfig[];
   morphId?: string;
   imageMorphId?: string;
+  motionIntent?: string;
 }
 
 export interface GeneratedPresentation {
@@ -238,3 +307,214 @@ export interface ProblemSolution {
     answer: string;
   };
 }
+
+// --- Phase 2: Cognitive Engine & Human First Protocol ---
+export type CognitiveSkillId =
+  | 'logical_reasoning'
+  | 'analytical_thinking'
+  | 'critical_thinking'
+  | 'abstract_thinking'
+  | 'mathematical_reasoning'
+  | 'problem_solving'
+  | 'scientific_reasoning'
+  | 'creative_thinking'
+  | 'metacognition'
+  | 'systems_thinking';
+
+export type ErrorDnaCategory =
+  | 'arithmetic'
+  | 'algebraic'
+  | 'logic'
+  | 'condition_understanding'
+  | 'formula_application'
+  | 'argumentation'
+  | 'scientific_assumption';
+
+export interface CognitiveSkillEntry {
+  id: CognitiveSkillId;
+  name: string;
+  description: string;
+  level: number;
+  tasksCompleted: number;
+  history: Array<{ date: string; delta: number; level: number; source: string }>;
+  strengths: string[];
+  difficulties: string[];
+  recommendedExercises: string[];
+}
+
+export interface ErrorDnaRecord {
+  category: ErrorDnaCategory;
+  label: string;
+  count: number;
+  lastSeenAt: string | null;
+  examples: string[];
+  remediationTip: string;
+}
+
+export interface KnowledgeDecayTopic {
+  id: string;
+  subject: string;
+  topic: string;
+  masteryScore: number;
+  intervalDays: number;
+  repetitions: number;
+  lastReviewedAt: string;
+  nextReviewAt: string;
+}
+
+export interface CognitiveMirrorReport {
+  id: string;
+  createdAt: string;
+  subject: string;
+  problemText: string;
+  studentApproach: string;
+  methodsUsed: string[];
+  assumptionsMade: string[];
+  validTransitions: string[];
+  errorSpots: Array<{ category: ErrorDnaCategory; detail: string; fix: string }>;
+  alternativeSolutions: string[];
+  improvementPlan: string[];
+  skillsImpacted: Array<{ skill: CognitiveSkillId; delta: number }>;
+  usedAiHelp: boolean;
+}
+
+export interface HumanFirstMetrics {
+  selfSolvedCount: number;
+  assistedSolvedCount: number;
+  directAnswerRequests: number;
+  hintsUsedTotal: number;
+  reverseLearningSessions: number;
+  errorsFoundCount: number;
+  transferTasksSolved: number;
+  transferTasksAttempted: number;
+  argumentationScore: number;
+  explanationScore: number;
+  independenceRatio: number;
+}
+
+export interface LearnerPersonalProfile {
+  ageCategory: 'school_junior' | 'school_senior' | 'university' | 'researcher' | 'self_learner';
+  currentLevel: 'beginner' | 'intermediate' | 'advanced' | 'olympiad';
+  goals: string;
+  preferredMethod: 'socratic' | 'examples' | 'formal_proof' | 'practice';
+  learningPace: 'measured' | 'standard' | 'intensive';
+}
+
+export interface UserCognitiveProfile {
+  userId: string;
+  updatedAt: string;
+  personalProfile: LearnerPersonalProfile;
+  humanFirst: HumanFirstMetrics;
+  skills: Record<CognitiveSkillId, CognitiveSkillEntry>;
+  errorDna: Record<ErrorDnaCategory, ErrorDnaRecord>;
+  knowledgeDecay: KnowledgeDecayTopic[];
+  mirrorHistory: CognitiveMirrorReport[];
+}
+
+// --- Phases 3–5 Modular Scaling Architecture Contracts & Phase 3/4 Live Types ---
+export interface KnowledgeGraphNodeContract {
+  id: string;
+  subject: string;
+  title: string;
+  prerequisites: string[];
+  unlocks: string[];
+}
+
+export interface DiscoveryHypothesisContract {
+  id: string;
+  field: string;
+  problemStatement: string;
+  hypothesis: string;
+  status: 'proposed' | 'tested' | 'refuted' | 'preliminary';
+}
+
+export interface TransferChallenge {
+  title: string;
+  sourceConcept: string;
+  newContext: string;
+  problemText: string;
+  guidingHint: string;
+}
+
+export interface TransferEvaluationResult {
+  passed: boolean;
+  score: number;
+  correctPrincipleTransfer: string[];
+  missingLinks: string[];
+  nextChallengeHint: string;
+}
+
+export interface ReverseLearningEvaluation {
+  topic: string;
+  clarityScore: number;
+  strengths: string[];
+  gapsAndMisconceptions: string[];
+  boundaryConditionsMissed: string[];
+  followUpQuestion: string;
+}
+
+export interface ClaimVerificationReport {
+  claim: string;
+  classification:
+    | 'established_law'
+    | 'model_dependent'
+    | 'unverified_hypothesis'
+    | 'contains_error';
+  verifiedFacts: string[];
+  assumptionsAndBoundaries: string[];
+  logicalGaps: string[];
+  openQuestions: string[];
+  verificationExperiment: string;
+}
+
+export interface EcosystemModuleRoadmapStatus {
+  phase: 'phase_1_core' | 'phase_2_cognitive' | 'phase_3_knowledge' | 'phase_4_research' | 'phase_5_global';
+  title: string;
+  implemented: boolean;
+  plannedCapabilities: string[];
+}
+
+export type AgentDivisionId =
+  | 'featured'
+  | 'education'
+  | 'mathematics'
+  | 'science'
+  | 'research'
+  | 'ai_coding'
+  | 'cognitive'
+  | 'verification'
+  | 'engineering'
+  | 'orchestration';
+
+export interface AgentDivisionMeta {
+  id: AgentDivisionId;
+  code: string;
+  titleRu: string;
+  titleEn: string;
+  divisionName: string;
+  description: string;
+}
+
+export interface BilimoraAgent {
+  id: string;
+  name: string;
+  divisionId: AgentDivisionId;
+  purpose: string;
+  defaultMode: TeacherMode;
+  recommendedSubject: string;
+  systemDirective: string;
+  starterPrompt: string;
+  keywords: string[];
+  featured?: boolean;
+}
+
+export interface ActiveAgentMeta {
+  id: string;
+  name: string;
+  divisionId: AgentDivisionId;
+  divisionTitle: string;
+  routedBy: 'manual' | 'router';
+}
+
+
+

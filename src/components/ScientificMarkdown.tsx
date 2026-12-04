@@ -7,15 +7,6 @@ interface ScientificMarkdownProps {
   inlineOnly?: boolean;
 }
 
-/**
- * Robust, safe math formula renderer using KaTeX.
- * Supports:
- * - Block math: `$$...$$`, `\\[...\\]`
- * - Inline math: `$...$`, `\\(...\\)`
- * - Preserves currency: `$15`, `$5.99`, `$100` are never mistaken for LaTeX
- * - Safe fallback: Invalid LaTeX never crashes the app (throwOnError: false + try/catch)
- * - Full Markdown: Headings, bold, italic, code blocks, lists, blockquotes, tables
- */
 export const ScientificMarkdown: React.FC<ScientificMarkdownProps> = ({
   content,
   className = '',
@@ -26,12 +17,13 @@ export const ScientificMarkdown: React.FC<ScientificMarkdownProps> = ({
     return renderMarkdownWithMath(content, inlineOnly);
   }, [content, inlineOnly]);
 
+  if (inlineOnly) {
+    return <span className={`scientific-markdown ${className}`}>{renderedContent}</span>;
+  }
+
   return <div className={`scientific-markdown ${className}`}>{renderedContent}</div>;
 };
 
-/**
- * Helper component for rendering a single TeX string safely
- */
 export const KaTeXMath: React.FC<{ tex: string; displayMode?: boolean }> = ({ tex, displayMode = false }) => {
   const html = useMemo(() => {
     try {
@@ -47,7 +39,7 @@ export const KaTeXMath: React.FC<{ tex: string; displayMode?: boolean }> = ({ te
 
   if (!html) {
     return (
-      <span className="font-mono text-amber-400 bg-amber-950/40 px-1 py-0.5 rounded text-xs">
+      <span className="font-mono text-amber-700 dark:text-amber-300 bg-amber-100/70 dark:bg-amber-950/40 px-1.5 py-0.5 rounded text-xs">
         {displayMode ? `$$${tex}$$` : `$${tex}$`}
       </span>
     );
@@ -56,7 +48,7 @@ export const KaTeXMath: React.FC<{ tex: string; displayMode?: boolean }> = ({ te
   if (displayMode) {
     return (
       <span
-        className="block my-3 py-2 px-3 overflow-x-auto text-center rounded-xl bg-slate-950/60 border border-slate-800/80 shadow-inner"
+        className="block my-3 py-2.5 px-3 overflow-x-auto text-center rounded-lg bg-[#EAEFF5] dark:bg-[#101827] border border-[#D8E0EB] dark:border-[#283852] text-[#0F172A] dark:text-[#F1F5F9]"
         dangerouslySetInnerHTML={{ __html: html }}
       />
     );
@@ -64,25 +56,15 @@ export const KaTeXMath: React.FC<{ tex: string; displayMode?: boolean }> = ({ te
 
   return (
     <span
-      className="inline-block px-1 align-baseline text-indigo-200"
+      className="inline-block px-1 align-baseline text-[#1D4ED8] dark:text-[#93C5FD]"
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );
 };
 
-/**
- * Tokenizes text into plain text and LaTeX math blocks.
- * Preserves currency like `$15`, `$5.50`, `$100`.
- */
 function tokenizeMath(text: string): Array<{ type: 'text' | 'inline-math' | 'block-math'; content: string }> {
   const tokens: Array<{ type: 'text' | 'inline-math' | 'block-math'; content: string }> = [];
   let remaining = text;
-
-  // Patterns:
-  // 1. Block: `$$...$$` or `\[...\]`
-  // 2. Inline: `\(...\)`
-  // 3. Inline: `$math$` where opening $ is not followed by a digit or space, and closing $ is not preceded by space
-  // Regex to match the next occurrence of any math delimiter
   const mathRegex = /(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|(?<!\$|\w)\$(?!\s|\$|\d+(?:[.,]\d+)?\b)(?:\\\$|[^\$\n])+?(?<!\s|\$)\$)/;
 
   while (remaining.length > 0) {
@@ -95,7 +77,6 @@ function tokenizeMath(text: string): Array<{ type: 'text' | 'inline-math' | 'blo
     const matchIndex = match.index;
     const matchStr = match[0];
 
-    // Push preceding text if any
     if (matchIndex > 0) {
       tokens.push({ type: 'text', content: remaining.slice(0, matchIndex) });
     }
@@ -118,9 +99,6 @@ function tokenizeMath(text: string): Array<{ type: 'text' | 'inline-math' | 'blo
   return tokens;
 }
 
-/**
- * Renders inline text with math and inline formatting (bold, italic, code)
- */
 function renderInlineWithMath(text: string, keyPrefix: string = ''): React.ReactNode[] {
   const mathTokens = tokenizeMath(text);
   const elements: React.ReactNode[] = [];
@@ -132,7 +110,6 @@ function renderInlineWithMath(text: string, keyPrefix: string = ''): React.React
     } else if (token.type === 'inline-math') {
       elements.push(<KaTeXMath key={key} tex={token.content} displayMode={false} />);
     } else {
-      // Parse markdown inline features: bold, italic, code, links
       elements.push(...parseInlineMarkdown(token.content, key));
     }
   });
@@ -140,12 +117,8 @@ function renderInlineWithMath(text: string, keyPrefix: string = ''): React.React
   return elements;
 }
 
-/**
- * Parses inline markdown: bold (**text**), italic (*text*), code (`code`)
- */
 function parseInlineMarkdown(text: string, keyPrefix: string): React.ReactNode[] {
   const result: React.ReactNode[] = [];
-  // Tokenize bold, code, italic
   const inlineRegex = /(\*\*.*?\*\*|`.*?`|\*.*?\*|__.*?__|_.*?_)/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -165,7 +138,7 @@ function parseInlineMarkdown(text: string, keyPrefix: string): React.ReactNode[]
       result.push(
         <code
           key={`${keyPrefix}-code-${subIndex++}`}
-          className="font-mono text-xs px-1.5 py-0.5 rounded bg-slate-800 text-indigo-300 border border-slate-700/60"
+          className="font-mono text-xs px-1.5 py-0.5 rounded bg-[#EAEFF5] dark:bg-[#101827] text-[#3B6FD8] dark:text-[#93C5FD] border border-[#D8E0EB] dark:border-[#283852]"
         >
           {matched.slice(1, -1)}
         </code>
@@ -175,7 +148,7 @@ function parseInlineMarkdown(text: string, keyPrefix: string): React.ReactNode[]
       (matched.startsWith('__') && matched.endsWith('__'))
     ) {
       result.push(
-        <strong key={`${keyPrefix}-b-${subIndex++}`} className="font-bold text-white">
+        <strong key={`${keyPrefix}-b-${subIndex++}`} className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
           {matched.slice(2, -2)}
         </strong>
       );
@@ -184,7 +157,7 @@ function parseInlineMarkdown(text: string, keyPrefix: string): React.ReactNode[]
       (matched.startsWith('_') && matched.endsWith('_'))
     ) {
       result.push(
-        <em key={`${keyPrefix}-i-${subIndex++}`} className="italic text-slate-200">
+        <em key={`${keyPrefix}-i-${subIndex++}`} className="italic text-[#334155] dark:text-[#CBD5E1]">
           {matched.slice(1, -1)}
         </em>
       );
@@ -204,9 +177,6 @@ function parseInlineMarkdown(text: string, keyPrefix: string): React.ReactNode[]
   return result;
 }
 
-/**
- * Main parser: handles blocks (headings, lists, tables, blockquotes, code blocks, math blocks)
- */
 function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.ReactNode {
   if (inlineOnly) {
     return <>{renderInlineWithMath(content, 'inline')}</>;
@@ -220,13 +190,11 @@ function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.Rea
     const line = lines[i];
     const trimmed = line.trim();
 
-    // 1. Empty lines
     if (!trimmed) {
       i++;
       continue;
     }
 
-    // 2. Multiline code block
     if (trimmed.startsWith('```')) {
       const lang = trimmed.slice(3).trim();
       const codeLines: string[] = [];
@@ -235,15 +203,15 @@ function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.Rea
         codeLines.push(lines[i]);
         i++;
       }
-      i++; // skip closing ```
+      i++;
       elements.push(
-        <div key={`code-block-${i}`} className="my-3 rounded-2xl bg-slate-950 border border-slate-800 p-4 overflow-x-auto shadow-md">
+        <div key={`code-block-${i}`} className="my-3 rounded-lg bg-[#EAEFF5] dark:bg-[#101827] border border-[#D8E0EB] dark:border-[#283852] p-3.5 overflow-x-auto">
           {lang && (
-            <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500 mb-2 border-b border-slate-800 pb-1">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8] mb-2 border-b border-[#D8E0EB] dark:border-[#283852] pb-1">
               {lang}
             </div>
           )}
-          <pre className="font-mono text-xs text-indigo-300 leading-relaxed">
+          <pre className="font-mono text-xs text-[#0F172A] dark:text-[#CBD5E1] leading-relaxed">
             {codeLines.join('\n')}
           </pre>
         </div>
@@ -251,7 +219,6 @@ function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.Rea
       continue;
     }
 
-    // 3. Multiline display math block ($$...$$ or \[...\])
     if (trimmed === '$$' || trimmed === '\\[') {
       const closing = trimmed === '$$' ? '$$' : '\\]';
       const mathLines: string[] = [];
@@ -260,25 +227,23 @@ function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.Rea
         mathLines.push(lines[i]);
         i++;
       }
-      i++; // skip closing
+      i++;
       elements.push(
         <KaTeXMath key={`katex-multiline-${i}`} tex={mathLines.join('\n')} displayMode={true} />
       );
       continue;
     }
 
-    // Single-line block math ($$tex$$ or \[tex\])
     if (
       (trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.length > 4) ||
       (trimmed.startsWith('\\[') && trimmed.endsWith('\\]') && trimmed.length > 4)
     ) {
-      const tex = trimmed.startsWith('$$') ? trimmed.slice(2, -2) : trimmed.slice(2, -2);
+      const tex = trimmed.slice(2, -2);
       elements.push(<KaTeXMath key={`katex-block-${i}`} tex={tex} displayMode={true} />);
       i++;
       continue;
     }
 
-    // 4. Markdown Table (| header | header |)
     if (trimmed.startsWith('|') && trimmed.endsWith('|') && lines[i + 1]?.includes('---')) {
       const tableLines: string[] = [];
       while (i < lines.length && lines[i].trim().startsWith('|') && lines[i].trim().endsWith('|')) {
@@ -289,10 +254,9 @@ function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.Rea
       continue;
     }
 
-    // 5. Headings
     if (trimmed.startsWith('# ')) {
       elements.push(
-        <h1 key={`h1-${i}`} className="text-xl sm:text-2xl font-black text-white mt-4 mb-2 pb-1.5 border-b border-slate-800 flex items-center gap-2">
+        <h1 key={`h1-${i}`} className="text-lg sm:text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9] mt-4 mb-2 pb-1.5 border-b border-[#D8E0EB] dark:border-[#283852]">
           {renderInlineWithMath(trimmed.slice(2), `h1-${i}`)}
         </h1>
       );
@@ -301,7 +265,7 @@ function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.Rea
     }
     if (trimmed.startsWith('## ')) {
       elements.push(
-        <h2 key={`h2-${i}`} className="text-lg sm:text-xl font-extrabold text-white mt-3.5 mb-2 text-indigo-200">
+        <h2 key={`h2-${i}`} className="text-base sm:text-lg font-semibold text-[#0F172A] dark:text-[#F1F5F9] mt-3.5 mb-1.5">
           {renderInlineWithMath(trimmed.slice(3), `h2-${i}`)}
         </h2>
       );
@@ -310,7 +274,7 @@ function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.Rea
     }
     if (trimmed.startsWith('### ')) {
       elements.push(
-        <h3 key={`h3-${i}`} className="text-base font-bold text-white mt-3 mb-1.5 flex items-center gap-1.5 text-cyan-200">
+        <h3 key={`h3-${i}`} className="text-sm sm:text-base font-semibold text-[#3B6FD8] dark:text-[#5B8DEF] mt-3 mb-1">
           {renderInlineWithMath(trimmed.slice(4), `h3-${i}`)}
         </h3>
       );
@@ -318,7 +282,6 @@ function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.Rea
       continue;
     }
 
-    // 6. Blockquote
     if (trimmed.startsWith('> ')) {
       const quoteLines: string[] = [];
       while (i < lines.length && lines[i].trim().startsWith('>')) {
@@ -328,7 +291,7 @@ function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.Rea
       elements.push(
         <blockquote
           key={`quote-${i}`}
-          className="my-3 pl-4 border-l-2 border-indigo-500 bg-indigo-950/20 py-2 pr-3 rounded-r-xl text-xs sm:text-sm text-slate-300 italic"
+          className="my-3 px-4 py-2.5 rounded-lg border border-[#D8E0EB] dark:border-[#283852] bg-[#EAEFF5]/60 dark:bg-[#101827]/70 text-xs sm:text-sm text-[#334155] dark:text-[#CBD5E1] italic"
         >
           {renderInlineWithMath(quoteLines.join(' '), `quote-${i}`)}
         </blockquote>
@@ -336,7 +299,6 @@ function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.Rea
       continue;
     }
 
-    // 7. Bullet or Numbered Lists
     if (/^[-*•]\s+/.test(trimmed) || /^\d+\.\s+/.test(trimmed)) {
       const isNumbered = /^\d+\.\s+/.test(trimmed);
       const listItems: string[] = [];
@@ -353,7 +315,7 @@ function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.Rea
 
       if (isNumbered) {
         elements.push(
-          <ol key={`ol-${i}`} className="my-2 space-y-1.5 pl-5 list-decimal text-xs sm:text-sm text-slate-300">
+          <ol key={`ol-${i}`} className="my-2 space-y-1.5 pl-5 list-decimal text-xs sm:text-sm text-[#334155] dark:text-[#CBD5E1]">
             {listItems.map((item, idx) => (
               <li key={`ol-item-${idx}`} className="leading-relaxed">
                 {renderInlineWithMath(item, `ol-item-${i}-${idx}`)}
@@ -363,7 +325,7 @@ function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.Rea
         );
       } else {
         elements.push(
-          <ul key={`ul-${i}`} className="my-2 space-y-1.5 pl-4 list-disc text-xs sm:text-sm text-slate-300 marker:text-indigo-400">
+          <ul key={`ul-${i}`} className="my-2 space-y-1.5 pl-4 list-disc text-xs sm:text-sm text-[#334155] dark:text-[#CBD5E1] marker:text-[#5B8DEF]">
             {listItems.map((item, idx) => (
               <li key={`ul-item-${idx}`} className="leading-relaxed">
                 {renderInlineWithMath(item, `ul-item-${i}-${idx}`)}
@@ -375,7 +337,6 @@ function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.Rea
       continue;
     }
 
-    // 8. Normal paragraph
     const pLines: string[] = [];
     while (
       i < lines.length &&
@@ -393,7 +354,7 @@ function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.Rea
     }
 
     elements.push(
-      <p key={`p-${i}`} className="my-2 text-xs sm:text-sm text-slate-200 leading-relaxed">
+      <p key={`p-${i}`} className="my-2 text-xs sm:text-sm text-[#0F172A] dark:text-[#CBD5E1] leading-relaxed">
         {renderInlineWithMath(pLines.join(' '), `p-${i}`)}
       </p>
     );
@@ -402,9 +363,6 @@ function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.Rea
   return <>{elements}</>;
 }
 
-/**
- * Helper to render markdown tables
- */
 function renderTable(tableLines: string[], key: string): React.ReactNode {
   if (tableLines.length < 2) return null;
 
@@ -418,9 +376,9 @@ function renderTable(tableLines: string[], key: string): React.ReactNode {
   const rows = tableLines.slice(2).map(parseRow);
 
   return (
-    <div key={key} className="my-3 overflow-x-auto rounded-2xl border border-slate-800 bg-slate-950/70 shadow-md">
-      <table className="w-full text-left text-xs text-slate-300 divide-y divide-slate-800">
-        <thead className="bg-slate-900/90 text-white font-bold">
+    <div key={key} className="my-3 overflow-x-auto rounded-lg border border-[#D8E0EB] dark:border-[#283852] bg-[#FFFFFF] dark:bg-[#101827]">
+      <table className="w-full text-left text-xs text-[#334155] dark:text-[#CBD5E1] divide-y divide-[#D8E0EB] dark:divide-[#283852]">
+        <thead className="bg-[#EAEFF5] dark:bg-[#182438] text-[#0F172A] dark:text-[#F1F5F9] font-semibold">
           <tr>
             {headers.map((h, idx) => (
               <th key={`th-${idx}`} className="px-3.5 py-2.5">
@@ -429,9 +387,9 @@ function renderTable(tableLines: string[], key: string): React.ReactNode {
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-800/60">
+        <tbody className="divide-y divide-[#D8E0EB] dark:divide-[#283852]">
           {rows.map((row, rIdx) => (
-            <tr key={`tr-${rIdx}`} className="hover:bg-slate-900/40 transition-colors">
+            <tr key={`tr-${rIdx}`} className="hover:bg-[#F5F7FA] dark:hover:bg-[#1E2C45]/50 transition-colors">
               {row.map((cell, cIdx) => (
                 <td key={`td-${rIdx}-${cIdx}`} className="px-3.5 py-2">
                   {renderInlineWithMath(cell, `td-${rIdx}-${cIdx}`)}

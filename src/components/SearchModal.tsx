@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Search, X, Atom, BookOpen, ChevronRight } from 'lucide-react';
 import { DISCOVERIES, type Discovery } from '../data/discoveries.ts';
 import { SUBJECTS, type Subject } from '../data/subjects.ts';
@@ -20,10 +20,6 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault();
-        if (isOpen) onClose();
-      }
       if (e.key === 'Escape' && isOpen) {
         onClose();
       }
@@ -32,109 +28,119 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
-
   const q = query.toLowerCase().trim();
 
-  const matchedDiscoveries = q
-    ? DISCOVERIES.filter(
-        (d) =>
-          d.title.toLowerCase().includes(q) ||
-          d.category.toLowerCase().includes(q) ||
-          d.scientists.some((s) => s.toLowerCase().includes(q)) ||
-          d.tags.some((t) => t.toLowerCase().includes(q))
-      ).slice(0, 8)
-    : DISCOVERIES.slice(0, 5);
+  const matchedDiscoveries = useMemo(() => {
+    if (!q) return DISCOVERIES.slice(0, 6);
+    return DISCOVERIES.filter(
+      (d) =>
+        d.title.toLowerCase().includes(q) ||
+        d.category.toLowerCase().includes(q) ||
+        d.summary.toLowerCase().includes(q) ||
+        d.scientists.some((s) => s.toLowerCase().includes(q))
+    ).slice(0, 8);
+  }, [q]);
 
-  const matchedSubjects = q
-    ? SUBJECTS.filter(
-        (s) =>
-          s.name.toLowerCase().includes(q) ||
-          s.description.toLowerCase().includes(q)
-      ).slice(0, 4)
-    : SUBJECTS.slice(0, 3);
+  const matchedSubjects = useMemo(() => {
+    if (!q) return SUBJECTS.slice(0, 4);
+    return SUBJECTS.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        s.description.toLowerCase().includes(q)
+    ).slice(0, 5);
+  }, [q]);
+
+  if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn">
-      <div className="relative w-full max-w-2xl rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden">
-        {/* Search Input Bar */}
-        <div className="flex items-center px-4 border-b border-slate-800">
-          <Search className="w-5 h-5 text-slate-400 shrink-0" />
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-20 p-4 bg-black/75 backdrop-blur-sm animate-fadeIn"
+      onClick={onClose}
+    >
+      <div
+        className="relative w-full max-w-2xl rounded-2xl bg-[#F9F7F2] dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center px-4 border-b border-[#DED9CE] dark:border-[#262A33]">
+          <Search className="w-4 h-4 text-[#787268] dark:text-[#848077] shrink-0" />
           <input
             type="text"
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Поиск по 700+ открытиям, 18 предметам, учёным…"
-            className="w-full bg-transparent px-4 py-4 text-sm sm:text-base text-white placeholder-slate-500 focus:outline-none"
+            placeholder="Поиск по открытиям, учёным и 18 школьным предметам..."
+            className="w-full bg-transparent px-3 py-3.5 text-sm text-[#181715] dark:text-[#F4F1EA] placeholder-[#787268] dark:placeholder-[#848077] focus:outline-none"
           />
           <button
             onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-white"
+            className="p-1.5 rounded text-[#787268] hover:text-[#181715] dark:hover:text-[#F4F1EA] cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Results */}
-        <div className="max-h-[60vh] overflow-y-auto p-4 space-y-4">
-          {/* Discoveries */}
-          <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-2 mb-2 flex items-center gap-1.5">
-              <Atom className="w-3.5 h-3.5 text-indigo-400" /> Научные открытия
-            </div>
-            <div className="space-y-1">
-              {matchedDiscoveries.map((d) => (
-                <div
-                  key={d.id}
-                  onClick={() => {
-                    onSelectDiscovery(d);
-                    onClose();
-                  }}
-                  className="p-2.5 rounded-xl hover:bg-slate-800 flex items-center justify-between cursor-pointer transition-colors group"
-                >
-                  <div>
-                    <div className="text-xs sm:text-sm font-semibold text-white group-hover:text-indigo-300">
-                      {d.title}
+        <div className="max-h-[65vh] overflow-y-auto p-3.5 space-y-4">
+          {matchedDiscoveries.length > 0 && (
+            <div>
+              <div className="text-[10px] font-mono uppercase tracking-wider text-[#787268] dark:text-[#848077] px-2 mb-1.5 flex items-center gap-1.5">
+                <Atom className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
+                <span>Научные открытия</span>
+              </div>
+              <div className="space-y-1">
+                {matchedDiscoveries.map((d) => (
+                  <button
+                    key={d.id}
+                    onClick={() => {
+                      onSelectDiscovery(d);
+                      onClose();
+                    }}
+                    className="w-full text-left p-2.5 rounded-lg hover:bg-[#EFECE6] dark:hover:bg-[#1A1D23] flex items-center justify-between cursor-pointer transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-semibold text-[#181715] dark:text-[#F4F1EA] truncate">
+                        {d.title}
+                      </div>
+                      <div className="text-[11px] text-[#787268] dark:text-[#848077] truncate">
+                        {d.category} · {d.year} · {d.scientists.join(', ')}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-slate-400">
-                      {d.category} · {d.year} · {d.scientists.join(', ')}
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-slate-300" />
-                </div>
-              ))}
+                    <ChevronRight className="w-4 h-4 text-[#787268] shrink-0" />
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
-          {/* Subjects */}
-          <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-2 mb-2 flex items-center gap-1.5">
-              <BookOpen className="w-3.5 h-3.5 text-cyan-400" /> Предметы
-            </div>
-            <div className="space-y-1">
-              {matchedSubjects.map((s) => (
-                <div
-                  key={s.id}
-                  onClick={() => {
-                    onSelectSubject(s);
-                    onClose();
-                  }}
-                  className="p-2.5 rounded-xl hover:bg-slate-800 flex items-center justify-between cursor-pointer transition-colors group"
-                >
-                  <div>
-                    <div className="text-xs sm:text-sm font-semibold text-white group-hover:text-cyan-300">
-                      {s.name}
+          {matchedSubjects.length > 0 && (
+            <div>
+              <div className="text-[10px] font-mono uppercase tracking-wider text-[#787268] dark:text-[#848077] px-2 mb-1.5 flex items-center gap-1.5">
+                <BookOpen className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
+                <span>Предметы и уроки</span>
+              </div>
+              <div className="space-y-1">
+                {matchedSubjects.map((s) => (
+                  <button
+                    key={s.id}
+                    onClick={() => {
+                      onSelectSubject(s);
+                      onClose();
+                    }}
+                    className="w-full text-left p-2.5 rounded-lg hover:bg-[#EFECE6] dark:hover:bg-[#1A1D23] flex items-center justify-between cursor-pointer transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-semibold text-[#181715] dark:text-[#F4F1EA]">
+                        {s.name}
+                      </div>
+                      <div className="text-[11px] text-[#787268] dark:text-[#848077] truncate">
+                        {s.lessonCount} уроков · {s.description}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-slate-400">
-                      {s.lessonCount} уроков · {s.description}
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-slate-300" />
-                </div>
-              ))}
+                    <ChevronRight className="w-4 h-4 text-[#787268] shrink-0" />
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

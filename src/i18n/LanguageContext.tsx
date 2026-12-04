@@ -15,10 +15,6 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     try {
       const stored = localStorage.getItem('app_language');
       if (stored === 'mn' || stored === 'ru') return stored;
-      // Auto-detect Mongolian browser / system language if present
-      if (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('mn')) {
-        return 'mn';
-      }
     } catch {}
     return 'ru';
   });

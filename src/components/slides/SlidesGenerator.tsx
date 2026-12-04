@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { 
   Sparkles, Presentation, Layers, Globe, Users, Target, 
   CheckCircle2, RefreshCw, Zap, Crown, Lock, AlertCircle,
-  BookOpen, Search, ArrowRight, Eye, X, Filter, Check
+  BookOpen, Search, Eye, X, Type, Mic
 } from 'lucide-react';
-import type { TemplateId, UserPlan } from '../../types.ts';
+import type { PresentationFontFamily, TemplateId, UserPlan } from '../../types.ts';
+import { PRESENTATION_FONTS } from '../../data/presentationFonts.ts';
 import { 
   PRESENTATION_TEMPLATES_CATALOG, 
   PRESENTATION_TEMPLATE_CATEGORIES, 
@@ -19,6 +20,7 @@ interface SlidesGeneratorProps {
     goal: string;
     aspectRatio: '16:9' | '4:3';
     stylePreset: string;
+    fontFamily?: PresentationFontFamily;
   }) => Promise<void>;
   isGenerating: boolean;
   userPlan?: UserPlan;
@@ -44,6 +46,14 @@ const TEMPLATES: { id: TemplateId; name: string; desc: string; color: string }[]
   { id: 'theme-executive', name: '👑 Лидерский Аметист (Presenton)', desc: 'Королевский аметист для стратегических презентаций', color: 'bg-[#0f0a1c]' },
 ];
 
+const STYLE_PRESETS: { id: string; label: string; desc: string }[] = [
+  { id: 'Академический', label: 'Академический', desc: 'Доказательства, термины, формулы и источники' },
+  { id: 'TED-выступление', label: 'TED-выступление', desc: 'Живой нарратив, сильные метафоры и сторителлинг' },
+  { id: 'Стартап и Питч-дек', label: 'Стартап / Питч-дек', desc: 'Проблема, решение, цифры рынка и выводы' },
+  { id: 'Урок для школы', label: 'Школьный урок', desc: 'Понятные аналогии, наглядные этапы и вопросы' },
+  { id: 'Научный отчёт', label: 'Научный отчёт', desc: 'Методология, графики, сравнения и выводы' },
+];
+
 export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({ 
   onGenerate, 
   isGenerating,
@@ -64,6 +74,8 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
   const [topic, setTopic] = useState(initialTopic || 'Изобретения XIX века и промышленная революция');
   const [slidesCount, setSlidesCount] = useState<number>(() => (userPlan === 'free' ? (canUseTrialPro ? 8 : 6) : 8));
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateId>('theme-dark');
+  const [stylePreset, setStylePreset] = useState<string>('Академический');
+  const [fontFamily, setFontFamily] = useState<PresentationFontFamily>('montserrat');
   const [audience, setAudience] = useState('Студенты и исследователи');
   const [goal, setGoal] = useState('Образовательный обзор и анализ влияния');
   const [aspectRatio, setAspectRatio] = useState<'16:9' | '4:3'>('16:9');
@@ -76,26 +88,18 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
   // Modal for viewing template slide preview outline
   const [previewTemplate, setPreviewTemplate] = useState<PresentationTemplateExample | null>(null);
 
-  // Maximum allowed slides per plan
-  const maxSlidesForPlan = userPlan === 'ultra' ? 24 : userPlan === 'pro' ? 14 : (canUseTrialPro ? 10 : 6);
-  const isSlideCountLocked = slidesCount > maxSlidesForPlan;
+  // Maximum allowed slides per plan (30 slides fully unlocked for everyone)
+  const maxSlidesForPlan = 30;
+  const isSlideCountLocked = false;
 
   const handleSlidesCountChange = (val: number) => {
     setSlidesCount(val);
-    const freeMax = canUseTrialPro ? 10 : 6;
-    if (userPlan === 'free' && val > freeMax) {
-      setPlanWarning(`На тарифе Нормальный доступно до ${freeMax} слайдов. Для генерации ${val} слайдов перейдите на PRO (100 запросов/день) или ULTRA (1000 запросов/день).`);
-    } else if (userPlan === 'pro' && val > 14) {
-      setPlanWarning(`На тарифе PRO доступно до 14 слайдов. Для генерации ${val} слайдов выберите тариф ULTRA (1000 запросов/день).`);
-    } else {
-      setPlanWarning(null);
-    }
+    setPlanWarning(null);
   };
 
   // Select a pre-made template example and prepare form or generate
   const handleSelectTemplate = (item: PresentationTemplateExample, immediateGenerate: boolean = false) => {
-    const freeMax = canUseTrialPro ? 10 : 6;
-    const adjustedSlideCount = userPlan === 'free' ? Math.min(item.recommendedSlides, freeMax) : item.recommendedSlides;
+    const adjustedSlideCount = item.recommendedSlides;
     setTopic(item.prompt);
     setSlidesCount(adjustedSlideCount);
     setSelectedTemplate(item.templateStyle);
@@ -113,7 +117,8 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
         audience: item.audience,
         goal: item.goal,
         aspectRatio,
-        stylePreset: 'Академический',
+        stylePreset,
+        fontFamily,
       });
     } else {
       setActiveTab('custom');
@@ -142,7 +147,8 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
       audience,
       goal,
       aspectRatio,
-      stylePreset: 'Академический',
+      stylePreset,
+      fontFamily,
     });
   };
 
@@ -194,25 +200,11 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
           </div>
         </div>
 
-        {/* Upgrade / Limits Button */}
-        {onOpenPricing && (
-          <button
-            type="button"
-            onClick={onOpenPricing}
-            className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer shadow-md shrink-0 ${
-              userPlan === 'ultra'
-                ? 'bg-purple-600/30 hover:bg-purple-600/50 text-purple-200 border border-purple-500/50'
-                : userPlan === 'pro'
-                ? 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white'
-                : 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950'
-            }`}
-          >
-            <Zap className="w-3.5 h-3.5 fill-current" />
-            <span>
-              {userPlan === 'ultra' ? 'Управление тарифом' : userPlan === 'pro' ? '👑 Перейти на ULTRA (1000 зап.)' : '⭐ PRO (100 зап.) / ULTRA (1000 зап.)'}
-            </span>
-          </button>
-        )}
+        {/* Open Access & Quota Indicator */}
+        <div className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-zinc-900 border border-zinc-800 text-zinc-300 flex items-center gap-2 shrink-0">
+          <span className="w-2 h-2 rounded-full bg-white" />
+          <span>Запросы: {requestsRemaining} / {maxRequests}</span>
+        </div>
       </div>
 
       {/* Header and Title */}
@@ -469,13 +461,14 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
                   isSlideCountLocked ? 'border-amber-500/70 bg-amber-950/20 text-amber-200' : 'border-slate-800 focus:border-indigo-500'
                 }`}
               >
-                <option value={6}>6 слайдов (Базовый — все тарифы)</option>
-                <option value={8}>8 слайдов (⭐ PRO & ULTRA)</option>
-                <option value={10}>10 слайдов (⭐ PRO & ULTRA)</option>
-                <option value={12}>12 слайдов (⭐ PRO & ULTRA)</option>
-                <option value={14}>14 слайдов (⭐ PRO & ULTRA)</option>
-                <option value={18}>18 слайдов (👑 Только ULTRA — Полный курс)</option>
-                <option value={24}>24 слайда (👑 Только ULTRA — Академический)</option>
+                <option value={6}>6 слайдов (Краткий обзор)</option>
+                <option value={8}>8 слайдов (Стандартный)</option>
+                <option value={10}>10 слайдов (Развернутый)</option>
+                <option value={12}>12 слайдов (Тематический)</option>
+                <option value={14}>14 слайдов (Углубленный)</option>
+                <option value={18}>18 слайдов (Полный курс)</option>
+                <option value={24}>24 слайда (Академический)</option>
+                <option value={30}>30 слайдов (Максимальный)</option>
               </select>
             </div>
 
@@ -526,46 +519,73 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
             </div>
           </div>
 
-          {/* Warning notification for locked slide count */}
-          {isSlideCountLocked && (
-            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-950/60 to-slate-900 border border-amber-500/50 flex items-center justify-between gap-3 text-xs text-amber-200 animate-fadeIn">
-              <div className="flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>
-                  {planWarning || `Для генерации ${slidesCount} слайдов перейдите на тариф ${slidesCount > 14 ? 'ULTRA (до 24 слайдов, 1000 запросов)' : 'PRO (до 14 слайдов, 100 запросов)'}.`}
-                </span>
-              </div>
-              {onOpenPricing && (
-                <button
-                  type="button"
-                  onClick={onOpenPricing}
-                  className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shrink-0 cursor-pointer shadow"
-                >
-                  Разблокировать
-                </button>
-              )}
+          {requestsRemaining <= 0 && (
+            <div className="p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center gap-3 text-xs text-zinc-300 animate-fadeIn">
+              <AlertCircle className="w-4 h-4 text-zinc-400 shrink-0" />
+              <span>
+                Дневной лимит {maxRequests} запросов на сегодня исчерпан. Лимит автоматически обновится завтра в 00:00.
+              </span>
             </div>
           )}
 
-          {requestsRemaining <= 0 && (
-            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-rose-950/60 to-slate-900 border border-rose-500/50 flex items-center justify-between gap-3 text-xs text-rose-200 animate-fadeIn">
-              <div className="flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-                <span>
-                  Дневной лимит {maxRequests} запросов исчерпан. Перейдите на <strong>PRO (100 запросов/день)</strong> или <strong>ULTRA (1000 запросов/день)</strong> для продолжения генераций!
-                </span>
+          {/* Tone / Presentation Format & Typography Pairings */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="block text-xs font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+                <Mic className="w-3.5 h-3.5" />
+                <span>Подача и драматургия</span>
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {STYLE_PRESETS.map((preset) => {
+                  const isActive = stylePreset === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => setStylePreset(preset.id)}
+                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-indigo-950/80 border-indigo-400 text-white'
+                          : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">{preset.label}</div>
+                      <div className="text-[10px] text-slate-400 line-clamp-1 mt-0.5">{preset.desc}</div>
+                    </button>
+                  );
+                })}
               </div>
-              {onOpenPricing && (
-                <button
-                  type="button"
-                  onClick={onOpenPricing}
-                  className="px-3 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-black text-xs shrink-0 cursor-pointer shadow"
-                >
-                  Купить запросы
-                </button>
-              )}
             </div>
-          )}
+
+            <div className="space-y-2">
+              <label className="block text-xs font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+                <Type className="w-3.5 h-3.5" />
+                <span>Шрифтовая пара</span>
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {PRESENTATION_FONTS.map((f) => {
+                  const isActive = fontFamily === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setFontFamily(f.id)}
+                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-indigo-950/80 border-indigo-400 text-white'
+                          : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="text-xs font-bold" style={{ fontFamily: f.titleFont }}>
+                        {f.name}
+                      </div>
+                      <div className="text-[10px] text-slate-400 line-clamp-1 mt-0.5">{f.badge}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
 
           {/* Template Archetype Selector */}
           <div className="space-y-3">
@@ -610,20 +630,19 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
                     <span>Формируем логику, факты и верстаем {slidesCount} слайдов…</span>
                   </div>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-bold">
-                    {userPlan.toUpperCase()} • HD
+                    {stylePreset} · {aspectRatio}
                   </span>
                 </div>
 
-                <div className="w-full bg-slate-900 rounded-full h-2.5 overflow-hidden p-0.5 border border-slate-800">
-                  <div className="bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-400 h-full rounded-full animate-pulse transition-all duration-500 w-[85%]" />
+                <div className="w-full bg-slate-900 rounded-full h-2 overflow-hidden border border-slate-800">
+                  <div className="bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-400 h-full rounded-full transition-all duration-500 w-[85%]" />
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between text-[11px] text-slate-400 gap-1 pt-1">
-                  <span className="flex items-center gap-1.5 text-indigo-200">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                    Поиск реальных фотографий авторов и событий в открытых архивах…
+                  <span className="text-indigo-200">
+                    Подбираем достоверные данные, графики, сравнения и архивные иллюстрации…
                   </span>
-                  <span className="text-[10px] text-slate-500 font-medium">16:9 HD • Проверка вёрстки</span>
+                  <span className="text-[10px] text-slate-500 font-medium">Проверка структуры и макетов</span>
                 </div>
               </div>
             ) : (
@@ -632,21 +651,14 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
                 disabled={!topic.trim() || requestsRemaining <= 0}
                 className={`w-full py-4 rounded-2xl font-extrabold text-base shadow-xl transition-all flex items-center justify-center gap-2.5 cursor-pointer ${
                   requestsRemaining <= 0
-                    ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
-                    : isSlideCountLocked
-                    ? 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white shadow-amber-600/30'
-                    : 'bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-500 hover:from-indigo-500 hover:to-violet-500 text-white shadow-indigo-600/30'
+                    ? 'bg-zinc-900 text-zinc-500 cursor-not-allowed border border-zinc-800'
+                    : 'bg-white hover:bg-zinc-200 text-black shadow-zinc-900/30'
                 }`}
               >
-                {isSlideCountLocked ? (
+                {requestsRemaining <= 0 ? (
                   <>
-                    <Lock className="w-5 h-5 text-amber-200" />
-                    <span>Разблокировать тариф {slidesCount > 14 ? 'ULTRA' : 'PRO'} ({slidesCount} слайдов)</span>
-                  </>
-                ) : requestsRemaining <= 0 ? (
-                  <>
-                    <AlertCircle className="w-5 h-5 text-rose-400" />
-                    <span>Лимит запросов исчерпан • Повысить тариф</span>
+                    <AlertCircle className="w-5 h-5 text-zinc-400" />
+                    <span>Лимит запросов исчерпан (обновится завтра)</span>
                   </>
                 ) : (
                   <>

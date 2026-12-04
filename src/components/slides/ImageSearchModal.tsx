@@ -4,6 +4,7 @@ import { Search, X, RefreshCw, Check, Globe, Link, Image as ImageIcon, AlertCirc
 export interface ImageSearchResultItem {
   url: string;
   thumbnailUrl: string;
+  proxyUrl?: string;
   title: string;
   author?: string;
   source: 'Wikimedia Commons' | 'Wikipedia' | 'Unsplash' | 'Pexels' | 'Curated HD';

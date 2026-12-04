@@ -1,367 +1,108 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root {
+  --bg-canvas: #F9F7F2;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #EFECE6;
+  --border-hairline: #DED9CE;
+  --text-primary: #181715;
+  --text-secondary: #524E48;
+  --text-muted: #787268;
+  --accent-primary: #1D4ED8;
+  --accent-secondary: #48B89A;
+  --accent-research: #E5AE63;
+  --accent-soft: rgba(29, 78, 216, 0.10);
+}
+
+.dark {
+  --bg-canvas: #0B0C0E;
+  --bg-surface: #121418;
+  --bg-elevated: #1A1D23;
+  --border-hairline: #262A33;
+  --text-primary: #F4F1EA;
+  --text-secondary: #B8B3A8;
+  --text-muted: #848077;
+  --accent-primary: #3B82F6;
+  --accent-secondary: #48B89A;
+  --accent-research: #E5AE63;
+  --accent-soft: rgba(59, 130, 246, 0.14);
+}
 
 html {
   scroll-behavior: smooth;
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+  text-wrap: balance;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle Architectural Observatory Grid */
+.bg-observatory-grid {
+  background-size: 40px 40px;
+  background-image:
+    linear-gradient(to right, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.035) 1px, transparent 1px);
+}
+
+.dark .bg-observatory-grid {
+  background-image:
+    linear-gradient(to right, rgba(241, 245, 249, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(241, 245, 249, 0.035) 1px, transparent 1px);
 }
 
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: scale(0.98) translateY(4px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: translateY(0);
   }
-}
-
-@keyframes pulseGlow {
-  0%, 100% {
-    opacity: 0.4;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.8;
-    transform: scale(1.05);
-  }
-}
-
-@keyframes floatOrb {
-  0%, 100% {
-    transform: translateY(0px) rotate(0deg);
-  }
-  50% {
-    transform: translateY(-12px) rotate(3deg);
-  }
-}
-
-@keyframes mascotBob {
-  0%, 100% {
-    transform: translateY(0px) rotate(0deg);
-  }
-  50% {
-    transform: translateY(-8px) rotate(1.5deg);
-  }
-}
-
-@keyframes mascotWaveWing {
-  0%, 100% {
-    transform: rotate(0deg);
-  }
-  25% {
-    transform: rotate(-18deg);
-  }
-  75% {
-    transform: rotate(14deg);
-  }
-}
-
-@keyframes tasselSway {
-  0%, 100% {
-    transform: rotate(0deg);
-  }
-  50% {
-    transform: rotate(12deg);
-  }
-}
-
-@keyframes sparkleTwinkle {
-  0%, 100% {
-    opacity: 0.3;
-    transform: scale(0.8) rotate(0deg);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.2) rotate(180deg);
-  }
-}
-
-@keyframes idle-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
-@keyframes tilt-frown { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-10deg); } 75% { transform: rotate(10deg); } }
-@keyframes joyful-bounce { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-25px) scale(1.1); } }
-@keyframes sad-look { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(5px) rotate(-5deg); } }
-
-/* Advanced Smooth Mascot Keyframes */
-@keyframes owlSmoothBlink {
-  0%, 82%, 100% {
-    transform: scaleY(1);
-    opacity: 1;
-  }
-  84% {
-    transform: scaleY(0.25);
-    opacity: 0.9;
-  }
-  85.5% {
-    transform: scaleY(0.04);
-    opacity: 0.7;
-  }
-  87% {
-    transform: scaleY(0.65);
-    opacity: 0.9;
-  }
-  88% {
-    transform: scaleY(0.15);
-    opacity: 0.75;
-  }
-  89.5% {
-    transform: scaleY(0.85);
-    opacity: 0.95;
-  }
-  91% {
-    transform: scaleY(1);
-    opacity: 1;
-  }
-}
-
-@keyframes owlWelcomingWingWave {
-  0% {
-    transform: rotate(0deg) translate(0, 0);
-  }
-  12% {
-    transform: rotate(-38deg) translate(-2px, -4px) scale(1.08);
-  }
-  24% {
-    transform: rotate(-12deg) translate(-1px, -2px) scale(1.01);
-  }
-  38% {
-    transform: rotate(-42deg) translate(-3px, -5px) scale(1.1);
-  }
-  50% {
-    transform: rotate(-16deg) translate(-1px, -2px) scale(1.02);
-  }
-  64% {
-    transform: rotate(-36deg) translate(-2px, -3px) scale(1.07);
-  }
-  78% {
-    transform: rotate(-10deg) translate(0, -1px) scale(1);
-  }
-  90% {
-    transform: rotate(-20deg) translate(-1px, -2px);
-  }
-  100% {
-    transform: rotate(0deg) translate(0, 0);
-  }
-}
-
-@keyframes owlCuteWave {
-  0% { transform: rotate(0deg); }
-  14% { transform: rotate(-32deg) translateY(-3px) scale(1.05); }
-  28% { transform: rotate(-10deg) scale(0.98); }
-  44% { transform: rotate(-35deg) translateY(-4px) scale(1.06); }
-  60% { transform: rotate(-12deg) scale(0.98); }
-  76% { transform: rotate(-30deg) translateY(-2px) scale(1.04); }
-  90% { transform: rotate(-8deg); }
-  100% { transform: rotate(0deg); }
-}
-
-@keyframes owlCuteBreathing {
-  0%, 100% {
-    transform: translateY(0px) scale(1);
-  }
-  50% {
-    transform: translateY(-5px) scale(1.025);
-  }
-}
-
-@keyframes owlFloatBreath {
-  0%, 100% {
-    transform: translateY(0px) rotate(0deg) scale(1);
-  }
-  25% {
-    transform: translateY(-3px) rotate(-0.6deg) scale(1.012);
-  }
-  50% {
-    transform: translateY(-7px) rotate(0.8deg) scale(1.025);
-  }
-  75% {
-    transform: translateY(-3.5px) rotate(0.2deg) scale(1.015);
-  }
-}
-
-@keyframes owlCuriousHeadTilt {
-  0%, 100% {
-    transform: rotate(0deg) translateY(0);
-  }
-  30% {
-    transform: rotate(-7deg) translateY(-3px);
-  }
-  70% {
-    transform: rotate(6deg) translateY(-2px);
-  }
-}
-
-@keyframes owlWinkJoy {
-  0%, 75%, 100% {
-    transform: scaleY(1);
-    opacity: 1;
-  }
-  80% {
-    transform: scaleY(0.08);
-    opacity: 0.6;
-  }
-  88% {
-    transform: scaleY(0.08);
-    opacity: 0.6;
-  }
-  94% {
-    transform: scaleY(1);
-    opacity: 1;
-  }
-}
-
-@keyframes owlEarTuftWiggle {
-  0%, 100% { transform: rotate(0deg); }
-  20% { transform: rotate(-8deg) scale(1.05); }
-  40% { transform: rotate(9deg) scale(0.98); }
-  60% { transform: rotate(-6deg) scale(1.03); }
-  80% { transform: rotate(6deg); }
-}
-
-@keyframes owlHappyCheekGlow {
-  0%, 100% {
-    opacity: 0.45;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.95;
-    transform: scale(1.22);
-  }
-}
-
-@keyframes owlSparklePop {
-  0% {
-    opacity: 0;
-    transform: translateY(0px) scale(0.3);
-  }
-  40% {
-    opacity: 1;
-    transform: translateY(-14px) scale(1.15);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-28px) scale(0.7);
-  }
-}
-
-.animate-idle-bob { animation: idle-bob 2s ease-in-out infinite; }
-.animate-tilt-frown { animation: tilt-frown 1.5s ease-in-out infinite; }
-.animate-joyful-bounce { animation: joyful-bounce 0.8s ease-in-out infinite; }
-.animate-sad-look { animation: sad-look 2s ease-in-out infinite; }
-
-.animate-owl-blink {
-  animation: owlSmoothBlink 4s ease-in-out infinite;
-  transform-origin: 50% 74px;
-}
-
-.animate-owl-welcome-wave {
-  animation: owlWelcomingWingWave 1.35s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
-  transform-origin: 28px 78px;
-}
-
-.animate-owl-wave {
-  animation: owlCuteWave 1.4s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
-  transform-origin: 28px 78px;
-}
-
-.animate-owl-wave-right {
-  animation: owlWelcomingWingWave 1.35s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
-  transform-origin: 112px 78px;
-}
-
-.animate-owl-breathing {
-  animation: owlCuteBreathing 3s ease-in-out infinite;
-}
-
-.animate-owl-float-breath {
-  animation: owlFloatBreath 4.2s ease-in-out infinite;
-}
-
-.animate-owl-head-tilt {
-  animation: owlCuriousHeadTilt 3s ease-in-out infinite;
-  transform-origin: 70px 100px;
-}
-
-.animate-owl-wink-joy {
-  animation: owlWinkJoy 3.5s ease-in-out infinite;
-  transform-origin: 90px 74px;
-}
-
-.animate-owl-ear-left {
-  animation: owlEarTuftWiggle 3.5s ease-in-out infinite;
-  transform-origin: 38px 52px;
-}
-
-.animate-owl-ear-right {
-  animation: owlEarTuftWiggle 3.5s ease-in-out infinite reverse;
-  transform-origin: 102px 52px;
-}
-
-.animate-owl-blush {
-  animation: owlHappyCheekGlow 2s ease-in-out infinite;
-  transform-origin: center;
-}
-
-.animate-sparkle-pop {
-  animation: owlSparklePop 1.8s ease-out infinite;
 }
 
 .animate-fadeIn {
-  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.animate-pulseGlow {
-  animation: pulseGlow 4s ease-in-out infinite;
+/* Subtle owl animations (retained cleanly for optional Owl Quiz & Mascot toggle) */
+@keyframes owlSmoothBlink {
+  0%, 82%, 100% { transform: scaleY(1); opacity: 1; }
+  85% { transform: scaleY(0.06); opacity: 0.7; }
+  91% { transform: scaleY(1); opacity: 1; }
 }
+@keyframes idle-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes tilt-frown { 0%, 100% { transform: rotate(0deg); } 30% { transform: rotate(-4deg); } 70% { transform: rotate(4deg); } }
+@keyframes joyful-bounce { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-8px) scale(1.04); } }
+@keyframes sad-look { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px) rotate(-2deg); } }
 
-.animate-floatOrb {
-  animation: floatOrb 8s ease-in-out infinite;
-}
+.animate-idle-bob { animation: idle-bob 2.4s ease-in-out infinite; }
+.animate-tilt-frown { animation: tilt-frown 2s ease-in-out infinite; }
+.animate-joyful-bounce { animation: joyful-bounce 1s ease-in-out infinite; }
+.animate-sad-look { animation: sad-look 2.4s ease-in-out infinite; }
+.animate-owl-blink { animation: owlSmoothBlink 4.2s ease-in-out infinite; transform-origin: 50% 74px; }
 
-.animate-mascotBob {
-  animation: mascotBob 4s ease-in-out infinite;
-}
-
-.animate-mascotWaveWing {
-  animation: mascotWaveWing 1.2s ease-in-out infinite;
-  transform-origin: 20px 52px;
-}
-
-.animate-tasselSway {
-  animation: tasselSway 2.5s ease-in-out infinite;
-  transform-origin: 35px 12px;
-}
-
-.animate-sparkleTwinkle {
-  animation: sparkleTwinkle 2s ease-in-out infinite;
-}
-
-/* Background Grid Mesh */
-.bg-grid-mesh {
-  background-size: 32px 32px;
-  background-image: 
-    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
-}
-
-.bg-radial-aurora {
-  background: radial-gradient(circle at 50% 0%, rgba(99, 102, 241, 0.15) 0%, rgba(168, 85, 247, 0.08) 35%, transparent 70%);
-}
-
-/* Glass Card */
-.glass-card {
-  background: rgba(15, 23, 42, 0.7);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.glass-card:hover {
-  border-color: rgba(99, 102, 241, 0.4);
-  box-shadow: 0 10px 30px -10px rgba(99, 102, 241, 0.2);
-}
-
-/* Hide scrollbar */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -388,4 +129,3 @@ html {
     box-sizing: border-box !important;
   }
 }
-

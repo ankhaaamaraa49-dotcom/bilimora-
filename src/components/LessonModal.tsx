@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { Subject, Lesson } from '../data/subjects.ts';
-import { X, BookOpen, CheckCircle2, ChevronRight, Play, Sparkles, Award } from 'lucide-react';
+import { X, BookOpen, CheckCircle2, Play, Sparkles } from 'lucide-react';
 import { ScientificMarkdown, KaTeXMath } from './ScientificMarkdown.tsx';
 
 interface LessonModalProps {
@@ -53,19 +53,19 @@ export const LessonModal: React.FC<LessonModalProps> = ({
   const isCorrect = selectedOption === currentLesson.miniTest.correctIndex;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn">
-      <div className="relative w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl p-6 sm:p-8 space-y-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fadeIn">
+      <div className="relative w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl bg-zinc-950 border border-zinc-800 shadow-2xl p-6 sm:p-8 space-y-6">
         {/* Top Header */}
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-800">
+        <div className="flex items-start justify-between gap-4 pb-4 border-b border-zinc-800">
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-indigo-400 bg-indigo-500/10 px-2.5 py-0.5 rounded border border-indigo-500/20">
+              <span className="text-xs font-bold uppercase tracking-wider text-zinc-300 bg-zinc-900 px-2.5 py-0.5 rounded border border-zinc-800">
                 {subject.name}
               </span>
-              <span className="text-xs text-slate-400">
+              <span className="text-xs text-zinc-500 font-mono">
                 {subject.lessonCount} уроков в базе
               </span>
-              <span className="text-xs text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/20">
+              <span className="text-xs text-zinc-400 bg-zinc-900 px-2 py-0.5 rounded border border-zinc-800">
                 {currentLesson.gradeLevel} · ~{currentLesson.durationMinutes} мин
               </span>
             </div>
@@ -76,21 +76,21 @@ export const LessonModal: React.FC<LessonModalProps> = ({
 
           <button
             onClick={onClose}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer shrink-0"
+            className="p-2 rounded-xl bg-zinc-900 hover:bg-zinc-850 text-zinc-400 hover:text-white transition-colors cursor-pointer shrink-0 border border-zinc-800"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Modules curriculum overview */}
-        <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+        <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 space-y-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
             Учебные модули курса ({subject.modules.length}):
           </span>
           <div className="grid sm:grid-cols-2 gap-2">
             {subject.modules.map((mod, i) => (
-              <div key={i} className="text-xs text-slate-300 flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 shrink-0" />
+              <div key={i} className="text-xs text-zinc-300 flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-zinc-500 shrink-0" />
                 <span>{mod}</span>
               </div>
             ))}
@@ -99,10 +99,10 @@ export const LessonModal: React.FC<LessonModalProps> = ({
 
         {/* Lesson Theory */}
         <div className="space-y-3">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-2">
-            <BookOpen className="w-4 h-4" /> Теоретическая часть урока
+          <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-300 flex items-center gap-2">
+            <BookOpen className="w-4 h-4 text-zinc-400" /> Теоретическая часть урока
           </h3>
-          <div className="space-y-2 text-sm text-slate-200 leading-relaxed bg-slate-850/60 p-4 rounded-xl border border-slate-800">
+          <div className="space-y-2 text-sm text-zinc-200 leading-relaxed bg-zinc-900 p-4 rounded-xl border border-zinc-800">
             {currentLesson.theory.map((paragraph, idx) => (
               <div key={idx}>
                 <ScientificMarkdown content={paragraph} />
@@ -113,9 +113,9 @@ export const LessonModal: React.FC<LessonModalProps> = ({
 
         {/* Formula */}
         {currentLesson.keyFormula && (
-          <div className="p-4 rounded-xl bg-slate-950 border border-indigo-500/30 flex items-center justify-between gap-4">
+          <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-between gap-4">
             <div className="w-full">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-400">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                 Ключевая формула урока
               </div>
               <div className="text-lg font-bold text-white mt-0.5">
@@ -127,48 +127,48 @@ export const LessonModal: React.FC<LessonModalProps> = ({
 
         {/* Step by Step Example */}
         <div className="space-y-3">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-2">
-            <Play className="w-4 h-4 fill-current text-cyan-400" /> Разбор типовой задачи
+          <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-300 flex items-center gap-2">
+            <Play className="w-4 h-4 fill-current text-zinc-400" /> Разбор типовой задачи
           </h3>
-          <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3 text-sm">
+          <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 space-y-3 text-sm">
             <div className="font-semibold text-white">
               <ScientificMarkdown content={`Вопрос: ${currentLesson.exampleProblem.question}`} inlineOnly />
             </div>
-            <div className="space-y-1.5 text-slate-300 text-xs sm:text-sm pl-2 border-l-2 border-cyan-500">
+            <div className="space-y-1.5 text-zinc-300 text-xs sm:text-sm pl-3 border-l-2 border-zinc-700">
               {currentLesson.exampleProblem.stepByStepSolution.map((step, i) => (
                 <div key={i}>
                   <ScientificMarkdown content={step} />
                 </div>
               ))}
             </div>
-            <div className="pt-2 text-xs font-bold text-emerald-400">
+            <div className="pt-2 text-xs font-bold text-zinc-300">
               <ScientificMarkdown content={`Ответ: ${currentLesson.exampleProblem.answer}`} inlineOnly />
             </div>
           </div>
         </div>
 
         {/* Interactive Mini-Test */}
-        <div className="space-y-3 pt-2 border-t border-slate-800">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-amber-300 flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4" /> Закрепление материала: Мини-тест
+        <div className="space-y-3 pt-2 border-t border-zinc-800">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-300 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-zinc-400" /> Закрепление материала: Мини-тест
           </h3>
-          <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3 text-sm">
+          <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 space-y-3 text-sm">
             <div className="font-medium text-white">
               {currentLesson.miniTest.question}
             </div>
 
             <div className="grid sm:grid-cols-2 gap-2">
               {currentLesson.miniTest.options.map((option, idx) => {
-                let btnStyle = 'bg-slate-800 hover:bg-slate-750 text-slate-300 border-slate-700';
+                let btnStyle = 'bg-zinc-950 hover:bg-zinc-800 text-zinc-300 border-zinc-800';
 
                 if (testSubmitted) {
                   if (idx === currentLesson.miniTest.correctIndex) {
-                    btnStyle = 'bg-emerald-600/20 text-emerald-300 border-emerald-500/50';
+                    btnStyle = 'bg-zinc-800 text-white border-white font-bold';
                   } else if (selectedOption === idx) {
-                    btnStyle = 'bg-rose-600/20 text-rose-300 border-rose-500/50';
+                    btnStyle = 'bg-zinc-950 text-zinc-500 border-zinc-800';
                   }
                 } else if (selectedOption === idx) {
-                  btnStyle = 'bg-indigo-600/30 text-indigo-200 border-indigo-500';
+                  btnStyle = 'bg-zinc-800 text-white border-zinc-600 font-bold';
                 }
 
                 return (
@@ -189,11 +189,9 @@ export const LessonModal: React.FC<LessonModalProps> = ({
             </div>
 
             {testSubmitted && (
-              <div className={`mt-2 p-3 rounded-lg text-xs leading-relaxed ${
-                isCorrect ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/10 text-amber-300 border border-amber-500/30'
-              }`}>
-                <div className="font-bold mb-1">
-                  {isCorrect ? '🎉 Правильно! Отличный результат!' : '💡 Пояснение:'}
+              <div className="mt-2 p-3 rounded-lg text-xs leading-relaxed bg-zinc-950 text-zinc-300 border border-zinc-800">
+                <div className="font-bold mb-1 text-white">
+                  {isCorrect ? '✓ Правильно! Отличный результат!' : '💡 Пояснение:'}
                 </div>
                 {currentLesson.miniTest.explanation}
               </div>
@@ -202,8 +200,8 @@ export const LessonModal: React.FC<LessonModalProps> = ({
         </div>
 
         {/* Modal Footer Actions */}
-        <div className="pt-4 border-t border-slate-800 flex flex-col sm:flex-row gap-3 justify-between items-center">
-          <span className="text-xs text-slate-400">
+        <div className="pt-4 border-t border-zinc-800 flex flex-col sm:flex-row gap-3 justify-between items-center">
+          <span className="text-xs text-zinc-400">
             Урок завершен? Задайте вопрос ИИ-учителю для закрепления.
           </span>
           <button
@@ -211,9 +209,9 @@ export const LessonModal: React.FC<LessonModalProps> = ({
               onClose();
               onAskAi(`Объясни подробнее урок «${currentLesson.title}» по предмету ${subject.name}`);
             }}
-            className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-indigo-600/30"
+            className="px-5 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 cursor-pointer shadow-md"
           >
-            <Sparkles className="w-4 h-4" />
+            <Sparkles className="w-4 h-4 text-black" />
             <span>Разобрать с ИИ-учителем</span>
           </button>
         </div>

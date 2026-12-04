@@ -1,163 +1,81 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Navbar } from './components/Navbar.tsx';
 import { HeroSection } from './components/HeroSection.tsx';
 import { CategoriesSection } from './components/CategoriesSection.tsx';
+import { DiscoveriesSection } from './components/DiscoveriesSection.tsx';
 import { SubjectsSection } from './components/SubjectsSection.tsx';
 import { AiTeacherSection } from './components/AiTeacherSection.tsx';
+import { AgentsCatalogSection } from './components/AgentsCatalogSection.tsx';
+import { CognitiveEngineSection } from './components/CognitiveEngineSection.tsx';
+import { KnowledgeGraphSection } from './components/KnowledgeGraphSection.tsx';
+import { SimulationLabsSection, type SimulationLabId } from './components/SimulationLabsSection.tsx';
+import { ResearchLabSection } from './components/ResearchLabSection.tsx';
 import { MaterialGeneratorSection } from './components/MaterialGeneratorSection.tsx';
-import { DiscoveriesSection } from './components/DiscoveriesSection.tsx';
 import { FeaturesSection } from './components/FeaturesSection.tsx';
 import { Footer } from './components/Footer.tsx';
+
 import { DiscoveryDetailModal } from './components/DiscoveryDetailModal.tsx';
+import { BookmarksModal } from './components/BookmarksModal.tsx';
 import { LessonModal } from './components/LessonModal.tsx';
 import { CameraSolverModal } from './components/CameraSolverModal.tsx';
 import { SearchModal } from './components/SearchModal.tsx';
-import { BookmarksModal } from './components/BookmarksModal.tsx';
 import { AboutModal } from './components/AboutModal.tsx';
-import { Mascot } from './components/Mascot.tsx';
-import { StripeCheckoutModal } from './components/StripeCheckoutModal.tsx';
 import { GoogleAuthModal } from './components/GoogleAuthModal.tsx';
 import { OwlQuizModal } from './components/OwlQuizModal.tsx';
 import { SchoolPresentationsModal } from './components/SchoolPresentationsModal.tsx';
-import { ResearchLabSection } from './components/ResearchLabSection.tsx';
 
-import type { Discovery } from './data/discoveries.ts';
-import type { Subject, Lesson } from './data/subjects.ts';
-import type { UserPlan, UserAccount } from './types.ts';
+import type { BilimoraAgent, Discovery, Lesson, Subject, TeacherMode, UserAccount, UserPlan } from './types.ts';
 
 export default function App() {
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string | null>(null);
   const [selectedDiscovery, setSelectedDiscovery] = useState<Discovery | null>(null);
   const [selectedSubject, setSelectedSubject] = useState<Subject | null>(null);
   const [selectedLesson, setSelectedLesson] = useState<Lesson | null>(null);
-  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string | null>(null);
+
+  const [aiPresetPrompt, setAiPresetPrompt] = useState<string | undefined>(undefined);
+  const [selectedAgentId, setSelectedAgentId] = useState<string>('auto');
+  const [presetTeacherMode, setPresetTeacherMode] = useState<TeacherMode | undefined>(undefined);
+  const [presentationPresetTopic, setPresentationPresetTopic] = useState<string | null>(null);
+  const [cognitiveRefreshTrigger, setCognitiveRefreshTrigger] = useState<number>(0);
+  const [mirrorDraft, setMirrorDraft] = useState<{ problem: string; attempt: string } | null>(null);
+  const [activeSimulationLab, setActiveSimulationLab] = useState<SimulationLabId | null>(null);
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [isCameraSolverOpen, setIsCameraSolverOpen] = useState(false);
   const [isBookmarksOpen, setIsBookmarksOpen] = useState(false);
+  const [isCameraSolverOpen, setIsCameraSolverOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
-  const [isPricingOpen, setIsPricingOpen] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isOwlQuizOpen, setIsOwlQuizOpen] = useState(false);
   const [isSchoolPresentationsOpen, setIsSchoolPresentationsOpen] = useState(false);
 
-  const [isDarkMode, setIsDarkMode] = useState(true);
-  const [aiTeacherPreset, setAiTeacherPreset] = useState<string>('');
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('bilimora_theme');
+      return saved === 'light' ? false : true;
+    } catch {
+      return true;
+    }
+  });
 
-  // Current Google Account state
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => {
     try {
       const stored = localStorage.getItem('ai_current_user');
-      if (stored) return JSON.parse(stored);
-      return null;
+      return stored ? JSON.parse(stored) : null;
     } catch {
       return null;
     }
   });
 
-  const handleLogin = (account: UserAccount) => {
-    const isAdmin = account.email === 'ankhaaamaraa49@gmail.com' || account.role === 'admin';
-    const updatedAccount: UserAccount = {
-      ...account,
-      role: isAdmin ? 'admin' : 'user',
-      plan: isAdmin ? 'admin' : account.plan,
-    };
-    setCurrentUser(updatedAccount);
-    if (isAdmin) {
-      setUserPlan('ultra');
-    }
-    try {
-      localStorage.setItem('ai_current_user', JSON.stringify(updatedAccount));
-      if (isAdmin) {
-        localStorage.setItem('ai_user_plan', 'ultra');
-      }
-    } catch {}
-  };
+  const isAdmin =
+    currentUser?.role === 'admin' || currentUser?.email === 'ankhaaamaraa49@gmail.com';
+  const [userPlan, setUserPlan] = useState<UserPlan>(() => (isAdmin ? 'ultra' : 'free'));
 
-  const handleLogout = () => {
-    setCurrentUser(null);
-    setUserPlan('free');
-    try {
-      localStorage.removeItem('ai_current_user');
-      localStorage.setItem('ai_user_plan', 'free');
-    } catch {}
-    setIsAuthOpen(true);
-  };
-
-  const isAdmin = currentUser?.role === 'admin' || currentUser?.email === 'ankhaaamaraa49@gmail.com';
-
-  // User Plan: 'free' (15 req/day), 'pro' (100 req/day for $5), or 'ultra' (1000 req/day for $15)
-  const [userPlan, setUserPlan] = useState<UserPlan>(() => {
-    if (currentUser?.role === 'admin' || currentUser?.email === 'ankhaaamaraa49@gmail.com') return 'ultra';
-    try {
-      const stored = localStorage.getItem('ai_user_plan');
-      return (stored === 'ultra' || stored === 'pro' || stored === 'free') ? stored : 'free';
-    } catch {
-      return 'free';
-    }
-  });
-
-  // Daily request quota tracking
-  const [requestsToday, setRequestsToday] = useState<number>(() => {
-    try {
-      const todayStr = new Date().toISOString().slice(0, 10);
-      const savedDate = localStorage.getItem('ai_quota_date');
-      if (savedDate !== todayStr) {
-        localStorage.setItem('ai_quota_date', todayStr);
-        localStorage.setItem('ai_requests_today', '0');
-        return 0;
-      }
-      const storedCount = localStorage.getItem('ai_requests_today');
-      return storedCount ? parseInt(storedCount, 10) : 0;
-    } catch {
-      return 0;
-    }
-  });
-
-  const maxRequests = isAdmin ? 99999 : (userPlan === 'ultra' ? 1000 : (userPlan === 'pro' ? 100 : 15));
-  const requestsRemaining = isAdmin ? 99999 : Math.max(0, maxRequests - requestsToday);
-
-  const consumeRequest = (): boolean => {
-    if (!currentUser) {
-      setIsAuthOpen(true);
-      return false;
-    }
-    if (isAdmin) return true;
-    if (requestsRemaining <= 0) {
-      setIsPricingOpen(true);
-      return false;
-    }
-    setRequestsToday((prev) => {
-      const next = prev + 1;
-      try {
-        localStorage.setItem('ai_requests_today', next.toString());
-        localStorage.setItem('ai_quota_date', new Date().toISOString().slice(0, 10));
-      } catch {}
-      return next;
-    });
-    return true;
-  };
-
-  const handleUpgradeToPlan = (plan: UserPlan) => {
-    setUserPlan(plan);
-    if (currentUser) {
-      const updated = { ...currentUser, plan: plan as any };
-      setCurrentUser(updated);
-      try {
-        localStorage.setItem('ai_current_user', JSON.stringify(updated));
-      } catch {}
-    }
-    try {
-      localStorage.setItem('ai_user_plan', plan);
-    } catch {}
-  };
-
-  // Persistent bookmarks
   const [savedDiscoveryIds, setSavedDiscoveryIds] = useState<string[]>(() => {
     try {
       const stored = localStorage.getItem('saved_discoveries');
-      return stored ? JSON.parse(stored) : ['phys-relativity', 'bio-dna-double-helix'];
+      return stored ? JSON.parse(stored) : ['relativity-1905', 'dna-1953'];
     } catch {
-      return ['phys-relativity', 'bio-dna-double-helix'];
+      return ['relativity-1905', 'dna-1953'];
     }
   });
 
@@ -167,70 +85,98 @@ export default function App() {
     } catch {}
   }, [savedDiscoveryIds]);
 
-  const toggleSaveDiscovery = (id: string) => {
-    setSavedDiscoveryIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
-
-  const scrollToSection = (sectionId: string) => {
-    const el = document.getElementById(sectionId);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
-
-  const handleOpenAiTeacherWithPrompt = (prompt?: string) => {
-    if (!currentUser) {
-      setIsAuthOpen(true);
-      return;
-    }
-    if (prompt) {
-      setAiTeacherPreset(prompt);
-    }
-    scrollToSection('ai-teacher');
-  };
-
-  const handleSelectCategory = (categoryName: string) => {
-    setSelectedCategoryFilter(categoryName || null);
-    scrollToSection('discoveries');
-  };
-
-  const handleOpenLesson = (subject: Subject, lesson?: Lesson) => {
-    if (!currentUser) {
-      setIsAuthOpen(true);
-      return;
-    }
-    setSelectedSubject(subject);
-    setSelectedLesson(lesson || subject.sampleLessons[0] || null);
-  };
-
-  const toggleTheme = () => {
-    setIsDarkMode((prev) => !prev);
-  };
-
   useEffect(() => {
     if (isDarkMode) {
       document.documentElement.setAttribute('data-theme', 'dark');
       document.documentElement.classList.add('dark');
+      try {
+        localStorage.setItem('bilimora_theme', 'dark');
+      } catch {}
     } else {
       document.documentElement.setAttribute('data-theme', 'light');
       document.documentElement.classList.remove('dark');
+      try {
+        localStorage.setItem('bilimora_theme', 'light');
+      } catch {}
     }
   }, [isDarkMode]);
 
-  // If user is not logged in, force open Auth modal
   useEffect(() => {
-    if (!currentUser) {
-      setIsAuthOpen(true);
+    const handleGlobalKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKey);
+    return () => window.removeEventListener('keydown', handleGlobalKey);
+  }, []);
+
+  const scrollToSection = useCallback((sectionId: string) => {
+    const el = document.getElementById(sectionId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (sectionId === 'hero') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  }, [currentUser]);
+  }, []);
+
+  const handleSelectCategory = useCallback(
+    (categoryName: string) => {
+      setSelectedCategoryFilter(categoryName ? categoryName : null);
+      scrollToSection('discoveries');
+    },
+    [scrollToSection]
+  );
+
+  const handleOpenAiTeacher = useCallback(
+    (presetQuery?: string) => {
+      if (presetQuery) {
+        setAiPresetPrompt(presetQuery);
+      }
+      scrollToSection('ai-teacher');
+    },
+    [scrollToSection]
+  );
+
+  const handleOpenLesson = useCallback((subject: Subject, lesson?: Lesson) => {
+    setSelectedSubject(subject);
+    setSelectedLesson(lesson || subject.sampleLessons[0] || null);
+  }, []);
+
+  const toggleSaveDiscovery = useCallback((id: string) => {
+    setSavedDiscoveryIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }, []);
+
+  const handleLogin = (account: UserAccount) => {
+    const adminCheck =
+      account.email === 'ankhaaamaraa49@gmail.com' || account.role === 'admin';
+    const updatedAccount: UserAccount = {
+      ...account,
+      role: adminCheck ? 'admin' : 'user',
+      plan: adminCheck ? 'admin' : account.plan,
+    };
+    setCurrentUser(updatedAccount);
+    if (adminCheck) setUserPlan('ultra');
+    try {
+      localStorage.setItem('ai_current_user', JSON.stringify(updatedAccount));
+    } catch {}
+  };
+
+  const handleLogout = () => {
+    setCurrentUser(null);
+    setUserPlan('free');
+    try {
+      localStorage.removeItem('ai_current_user');
+    } catch {}
+  };
+
+  const maxRequests = isAdmin ? 99999 : 100000;
 
   return (
-    <div className={`min-h-screen transition-colors duration-200 font-sans ${
-      isDarkMode ? 'bg-slate-950 text-slate-100 selection:bg-indigo-500 selection:text-white' : 'bg-slate-50 text-slate-900 selection:bg-indigo-400 selection:text-white'
-    }`}>
-      {/* Top Navbar */}
+    <div className="min-h-screen flex flex-col bg-[#F9F7F2] dark:bg-[#0B0C0E] text-[#181715] dark:text-[#F4F1EA] transition-colors">
       <Navbar
         onNavigate={scrollToSection}
         onOpenSearch={() => setIsSearchOpen(true)}
@@ -239,63 +185,29 @@ export default function App() {
         bookmarksCount={savedDiscoveryIds.length}
         onOpenBookmarks={() => setIsBookmarksOpen(true)}
         onOpenAbout={() => setIsAboutOpen(true)}
-        onOpenPricing={() => setIsPricingOpen(true)}
-        userPlan={isAdmin ? 'ultra' : userPlan}
-        requestsRemaining={requestsRemaining}
-        maxRequests={maxRequests}
         isDarkMode={isDarkMode}
-        onToggleTheme={toggleTheme}
+        onToggleTheme={() => setIsDarkMode((prev) => !prev)}
+        onOpenPricing={() => setIsAboutOpen(true)}
+        userPlan={userPlan}
+        requestsRemaining={maxRequests}
+        maxRequests={maxRequests}
         currentUser={currentUser}
         onOpenAuth={() => setIsAuthOpen(true)}
       />
 
-      {/* Main Content */}
       <main className="flex-1">
-        {/* 1. Hero Section */}
         <HeroSection
           onStartLearning={() => scrollToSection('categories')}
-          onOpenAiTeacher={handleOpenAiTeacherWithPrompt}
+          onOpenAiTeacher={handleOpenAiTeacher}
           onSelectCategory={handleSelectCategory}
+          isDarkMode={isDarkMode}
         />
 
-        {/* 2. Categories Section */}
         <CategoriesSection
           selectedCategory={selectedCategoryFilter}
           onSelectCategory={handleSelectCategory}
         />
 
-        {/* 3. Subjects & Curriculum */}
-        <SubjectsSection
-          onOpenLesson={handleOpenLesson}
-        />
-
-        {/* 4. AI Teacher & 24/7 Assistant */}
-        <AiTeacherSection
-          initialPrompt={aiTeacherPreset}
-          userPlan={isAdmin ? 'ultra' : userPlan}
-          requestsRemaining={requestsRemaining}
-          maxRequests={maxRequests}
-          onConsumeRequest={consumeRequest}
-          onOpenPricing={() => setIsPricingOpen(true)}
-        />
-
-        {/* 4.5. Research Laboratory for Scientific Competitions */}
-        <ResearchLabSection
-          currentUser={currentUser}
-          onOpenAiTeacher={handleOpenAiTeacherWithPrompt}
-        />
-
-        {/* 5. Generator of Study Materials */}
-        <MaterialGeneratorSection
-          onOpenSchoolPresentations={() => setIsSchoolPresentationsOpen(true)}
-          userPlan={isAdmin ? 'ultra' : userPlan}
-          requestsRemaining={requestsRemaining}
-          maxRequests={maxRequests}
-          onConsumeRequest={consumeRequest}
-          onOpenPricing={() => setIsPricingOpen(true)}
-        />
-
-        {/* 6. Discoveries Collection */}
         <DiscoveriesSection
           onSelectDiscovery={(d) => setSelectedDiscovery(d)}
           savedDiscoveryIds={savedDiscoveryIds}
@@ -304,22 +216,115 @@ export default function App() {
           onClearCategoryFilter={() => setSelectedCategoryFilter(null)}
         />
 
-        {/* 7. Platform Features */}
+        <SubjectsSection onOpenLesson={handleOpenLesson} />
+
+        <AiTeacherSection
+          initialPrompt={aiPresetPrompt}
+          selectedAgentId={selectedAgentId}
+          onSelectAgentId={setSelectedAgentId}
+          selectedModeOverride={presetTeacherMode}
+          userPlan={userPlan}
+          requestsRemaining={maxRequests}
+          maxRequests={maxRequests}
+          onOpenPricing={() => setIsAboutOpen(true)}
+          onCognitiveUpdated={() => setCognitiveRefreshTrigger((n) => n + 1)}
+          onSendToMirror={(problem, attempt) => {
+            setMirrorDraft({ problem, attempt });
+            scrollToSection('cognitive-engine');
+          }}
+        />
+
+        <AgentsCatalogSection
+          selectedAgentId={selectedAgentId}
+          onActivateAgent={(agent: BilimoraAgent) => {
+            setSelectedAgentId(agent.id);
+            setPresetTeacherMode(agent.defaultMode);
+            setAiPresetPrompt(agent.starterPrompt);
+            scrollToSection('ai-teacher');
+          }}
+          onResetAutoRouter={() => setSelectedAgentId('auto')}
+        />
+
+        <CognitiveEngineSection
+          currentUser={currentUser}
+          refreshTrigger={cognitiveRefreshTrigger}
+          mirrorDraft={mirrorDraft}
+          onOpenAiTeacher={handleOpenAiTeacher}
+        />
+
+        <KnowledgeGraphSection
+          onOpenAiTeacher={handleOpenAiTeacher}
+          onOpenLab={(labId) => {
+            setActiveSimulationLab(labId);
+            scrollToSection('simulation-labs');
+          }}
+          onAddDecayTopic={(subject, topic) => {
+            const token = localStorage.getItem('ai_session_token') || '';
+            const email = currentUser?.email || localStorage.getItem('ai_user_email') || '';
+            fetch('/api/cognitive/decay/review', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-auth-token': token,
+                'x-user-email': email,
+              },
+              body: JSON.stringify({
+                userId: email || undefined,
+                topicOrId: topic,
+                subject,
+                qualityScore: 70,
+              }),
+            })
+              .then(() => setCognitiveRefreshTrigger((n) => n + 1))
+              .catch(() => {});
+          }}
+        />
+
+        <SimulationLabsSection
+          activeLabOverride={activeSimulationLab}
+          onOpenAiTeacher={handleOpenAiTeacher}
+          onRecordSelfAttempt={(subject, topic) => {
+            const token = localStorage.getItem('ai_session_token') || '';
+            const email = currentUser?.email || localStorage.getItem('ai_user_email') || '';
+            fetch('/api/cognitive/record-event', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-auth-token': token,
+                'x-user-email': email,
+              },
+              body: JSON.stringify({
+                userId: email || undefined,
+                eventType: 'self_attempt',
+                subject,
+                topic,
+                hasStudentAttempt: true,
+              }),
+            })
+              .then(() => setCognitiveRefreshTrigger((n) => n + 1))
+              .catch(() => {});
+          }}
+        />
+
+        <ResearchLabSection
+          currentUser={currentUser}
+          onOpenAiTeacher={handleOpenAiTeacher}
+          onCognitiveUpdated={() => setCognitiveRefreshTrigger((n) => n + 1)}
+        />
+
+        <MaterialGeneratorSection
+          onOpenSchoolPresentations={() => setIsSchoolPresentationsOpen(true)}
+          userPlan={userPlan}
+          requestsRemaining={maxRequests}
+          maxRequests={maxRequests}
+          onOpenPricing={() => setIsAboutOpen(true)}
+          presetTopic={presentationPresetTopic}
+        />
+
         <FeaturesSection />
       </main>
 
-      {/* Footer */}
-      <Footer />
-
-      {/* Interactive Mascot Floating Assistant (Архи) with Quiz launcher */}
-      <Mascot
-        userPlan={isAdmin ? 'ultra' : userPlan}
-        requestsLeft={requestsRemaining}
-        maxRequests={maxRequests}
-        onAskMascot={handleOpenAiTeacherWithPrompt}
-        onOpenPricing={() => setIsPricingOpen(true)}
-        onOpenQuiz={() => setIsOwlQuizOpen(true)}
-      />
+      <Footer onNavigate={scrollToSection} onOpenAbout={() => setIsAboutOpen(true)} />
 
       {/* Modals */}
       <DiscoveryDetailModal
@@ -327,30 +332,10 @@ export default function App() {
         onClose={() => setSelectedDiscovery(null)}
         isSaved={selectedDiscovery ? savedDiscoveryIds.includes(selectedDiscovery.id) : false}
         onToggleSave={toggleSaveDiscovery}
-        onAskAi={(topic) => handleOpenAiTeacherWithPrompt(`Расскажи подробнее про открытие: «${topic}»`)}
-      />
-
-      <LessonModal
-        subject={selectedSubject}
-        lesson={selectedLesson}
-        onClose={() => {
-          setSelectedSubject(null);
-          setSelectedLesson(null);
+        onAskAi={(title) => {
+          setSelectedDiscovery(null);
+          handleOpenAiTeacher(`Объясни подробно научное открытие «${title}» от Первых Принципов.`);
         }}
-        onAskAi={(query) => handleOpenAiTeacherWithPrompt(query)}
-      />
-
-      <CameraSolverModal
-        isOpen={isCameraSolverOpen}
-        onClose={() => setIsCameraSolverOpen(false)}
-        onAskAiTutor={handleOpenAiTeacherWithPrompt}
-      />
-
-      <SearchModal
-        isOpen={isSearchOpen}
-        onClose={() => setIsSearchOpen(false)}
-        onSelectDiscovery={(d) => setSelectedDiscovery(d)}
-        onSelectSubject={(s) => handleOpenLesson(s)}
       />
 
       <BookmarksModal
@@ -361,13 +346,42 @@ export default function App() {
         onToggleSave={toggleSaveDiscovery}
       />
 
+      <LessonModal
+        subject={selectedSubject}
+        lesson={selectedLesson}
+        onClose={() => {
+          setSelectedSubject(null);
+          setSelectedLesson(null);
+        }}
+        onAskAi={(query) => {
+          setSelectedSubject(null);
+          setSelectedLesson(null);
+          handleOpenAiTeacher(query);
+        }}
+      />
+
+      <CameraSolverModal
+        isOpen={isCameraSolverOpen}
+        onClose={() => setIsCameraSolverOpen(false)}
+        onAskAiTutor={(problem) => {
+          setIsCameraSolverOpen(false);
+          handleOpenAiTeacher(problem);
+        }}
+      />
+
+      <SearchModal
+        isOpen={isSearchOpen}
+        onClose={() => setIsSearchOpen(false)}
+        onSelectDiscovery={(d) => setSelectedDiscovery(d)}
+        onSelectSubject={(s) => handleOpenLesson(s)}
+      />
+
       <AboutModal
         isOpen={isAboutOpen}
         onClose={() => setIsAboutOpen(false)}
-        onOpenPricing={() => setIsPricingOpen(true)}
+        onOpenPricing={() => setIsAboutOpen(false)}
       />
 
-      {/* Google Auth Modal */}
       <GoogleAuthModal
         isOpen={isAuthOpen}
         onClose={() => setIsAuthOpen(false)}
@@ -376,34 +390,20 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      {/* Stripe Payment & Pro / Ultra Upgrade Modal */}
-      <StripeCheckoutModal
-        isOpen={isPricingOpen}
-        onClose={() => setIsPricingOpen(false)}
-        currentPlan={userPlan}
-        onUpgradeToPlan={handleUpgradeToPlan}
-      />
+      <OwlQuizModal isOpen={isOwlQuizOpen} onClose={() => setIsOwlQuizOpen(false)} />
 
-      {/* Owl Quiz Mini-Game Modal */}
-      <OwlQuizModal
-        isOpen={isOwlQuizOpen}
-        onClose={() => setIsOwlQuizOpen(false)}
-      />
-
-      {/* School Presentations Modal */}
       <SchoolPresentationsModal
         isOpen={isSchoolPresentationsOpen}
         onClose={() => setIsSchoolPresentationsOpen(false)}
-        onSelectTopic={(topicItem) => {
-          // Scroll to generator and set topic
-          const el = document.getElementById('generator');
-          if (el) el.scrollIntoView({ behavior: 'smooth' });
-          // We can dispatch or set a custom event or let MaterialGeneratorSection handle topic input
-          const inputEl = document.querySelector('input[type="text"]') as HTMLInputElement;
-          if (inputEl) {
-            inputEl.value = topicItem.prompt;
-            inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+        onSelectTopic={(topicItem, stylePreset) => {
+          if (stylePreset) {
+            try {
+              localStorage.setItem('ai_preferred_slide_template', stylePreset);
+            } catch {}
           }
+          setPresentationPresetTopic(topicItem.prompt);
+          setIsSchoolPresentationsOpen(false);
+          scrollToSection('generator');
         }}
       />
     </div>

@@ -51,8 +51,12 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
     cachedAccessToken = credential.accessToken;
     return { user: result.user, accessToken: cachedAccessToken };
   } catch (error: any) {
-    console.error('Google Sign-in error:', error);
-    throw error;
+    console.warn('Google Sign-in popup blocked or error:', error);
+    throw new Error(
+      error.code === 'auth/popup-blocked' || error.message?.includes('popup') || error.message?.includes('closed')
+        ? 'Всплывающие окна Google заблокированы браузером в защищенном фрейме. Пожалуйста, используйте вход по Email или отправку 6-значного кода ниже — это быстро и надежно!'
+        : (error.message || 'Ошибка входа через Google')
+    );
   } finally {
     isSigningIn = false;
   }

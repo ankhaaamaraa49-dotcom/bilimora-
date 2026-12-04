@@ -57,8 +57,8 @@ export const CameraSolverModal: React.FC<CameraSolverModalProps> = ({
             stepByStepSolution: [
               {
                 stepNumber: 1,
-                title: 'Квота Gemini API временно исчерпана',
-                explanation: errJson?.message || 'Доступная квота запросов к Gemini API исчерпана. Пожалуйста, подождите немного.',
+                title: 'Квота ИИ временно исчерпана',
+                explanation: errJson?.message || 'Доступная квота запросов к ИИ исчерпана. Пожалуйста, подождите немного.',
               },
             ],
             finalAnswer: 'Лимит временно исчерпан.',
@@ -166,8 +166,8 @@ export const CameraSolverModal: React.FC<CameraSolverModalProps> = ({
             )}
           </button>
 
-          <label className="p-5 rounded-2xl bg-gradient-to-br from-slate-900 to-indigo-950/30 hover:bg-slate-850 border border-slate-800 hover:border-indigo-500/40 text-slate-300 flex flex-col items-center justify-center gap-2.5 transition-all cursor-pointer group shadow-lg">
-            <Upload className="w-7 h-7 text-indigo-400 group-hover:scale-110 transition-transform" />
+          <label className="p-5 rounded-2xl bg-zinc-950 hover:bg-zinc-900 border border-zinc-800 hover:border-zinc-700 text-zinc-300 flex flex-col items-center justify-center gap-2.5 transition-all cursor-pointer group shadow-lg">
+            <Upload className="w-7 h-7 text-white group-hover:scale-110 transition-transform" />
             <span className="text-xs font-bold">Загрузить фото / скриншот</span>
             <input
               type="file"
@@ -237,7 +237,7 @@ export const CameraSolverModal: React.FC<CameraSolverModalProps> = ({
             {/* Steps */}
             <div className="space-y-3.5">
               {solution.stepByStepSolution.map((step) => (
-                <div key={step.stepNumber} className="space-y-1.5 pl-3.5 border-l-2 border-cyan-500">
+                <div key={step.stepNumber} className="space-y-1.5 p-3.5 rounded-xl border border-slate-800 bg-slate-900/50">
                   <div className="text-xs font-bold text-white flex items-center gap-2">
                     <span className="w-5 h-5 rounded-full bg-cyan-600 text-white text-[10px] flex items-center justify-center font-bold shadow-xs">
                       {step.stepNumber}
@@ -284,8 +284,8 @@ export const CameraSolverModal: React.FC<CameraSolverModalProps> = ({
             {/* Self-check question */}
             {solution.selfCheckQuestion && (
               <div className="pt-2 border-t border-slate-800 text-xs space-y-1">
-                <span className="font-bold text-indigo-400 flex items-center gap-1.5">
-                  <HelpCircle className="w-4 h-4" /> Вопрос на самопроверку:
+                <span className="font-bold text-zinc-300 flex items-center gap-1.5">
+                  <HelpCircle className="w-4 h-4 text-white" /> Вопрос на самопроверку:
                 </span>
                 <div className="text-slate-200">
                   <ScientificMarkdown content={solution.selfCheckQuestion.question} inlineOnly />

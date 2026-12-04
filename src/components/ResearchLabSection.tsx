@@ -12,11 +12,13 @@ import type { UserAccount } from '../types.ts';
 interface ResearchLabProps {
   currentUser?: UserAccount | null;
   onOpenAiTeacher?: (prompt?: string) => void;
+  onCognitiveUpdated?: () => void;
 }
 
 export const ResearchLabSection: React.FC<ResearchLabProps> = ({
   currentUser,
   onOpenAiTeacher,
+  onCognitiveUpdated,
 }) => {
   const [activeTab, setActiveTab] = useState<'experiment' | 'comparison' | 'analytics' | 'report' | 'pregen'>('pregen');
   
@@ -263,6 +265,30 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(sessionPayload),
       });
+      await fetch('/api/cognitive/record-event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: currentUser?.email || undefined,
+          eventType: hintsUsedCount > 0 ? 'hint_used' : 'self_attempt',
+          subject: currentBattery.topicTitle,
+          topic: currentBattery.topicTitle,
+          hintsUsed: hintsUsedCount,
+          hasStudentAttempt: true,
+        }),
+      });
+      await fetch('/api/cognitive/record-event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: currentUser?.email || undefined,
+          eventType: 'transfer_attempt',
+          subject: currentBattery.topicTitle,
+          topic: currentBattery.topicTitle,
+          transferSolved: isTransferCorrect,
+        }),
+      });
+      onCognitiveUpdated?.();
       loadSessions();
     } catch (err) {
       console.warn('Failed to save session to backend:', err);
@@ -369,45 +395,45 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
   const displayedSessions = storedSessions.length > 0 ? storedSessions : (showDemoSample ? DEMO_SESSIONS : []);
 
   return (
-    <section id="research-lab" className="py-20 relative bg-slate-950 border-t border-slate-900 overflow-hidden">
+    <section id="research-lab" className="py-20 relative bg-black border-t border-zinc-800 overflow-hidden">
       {/* Background Glows */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-indigo-600/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-cyan-600/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-white/[0.02] rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-white/[0.02] rounded-full blur-3xl pointer-events-none" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         {/* Section Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs font-semibold tracking-wide uppercase mb-3">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-300 text-xs font-semibold tracking-wide uppercase mb-3">
               <FlaskConical className="w-3.5 h-3.5" />
               <span>Научно-исследовательская лаборатория</span>
             </div>
             <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
               Лаборатория мышления Bilimora
             </h2>
-            <p className="mt-2 text-base text-slate-400 max-w-2xl">
+            <p className="mt-2 text-base text-zinc-400 max-w-2xl">
               Экспериментальная методика развития самостоятельного научного мышления для конкурсов уровня «Шаг в будущее».
             </p>
           </div>
 
           {/* Tab Selector */}
-          <div className="flex flex-wrap items-center gap-2 p-1.5 bg-slate-900/90 border border-slate-800 rounded-xl">
+          <div className="flex flex-wrap items-center gap-2 p-1.5 bg-zinc-900 border border-zinc-800 rounded-xl">
             <button
               onClick={() => setActiveTab('pregen')}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
                 activeTab === 'pregen'
-                  ? 'bg-cyan-600 text-white shadow-lg shadow-cyan-600/30 font-bold'
-                  : 'text-cyan-400 hover:text-white hover:bg-slate-800/60'
+                  ? 'bg-white text-black font-bold shadow-md'
+                  : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
               }`}
             >
-              <Zap className="w-4 h-4 text-cyan-300" />
+              <Zap className="w-4 h-4 text-zinc-400" />
               <span>⚡ Пре-генерация токенов</span>
             </button>
             <button
               onClick={() => setActiveTab('experiment')}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
                 activeTab === 'experiment'
-                  ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
+                  ? 'bg-white text-black font-bold shadow-md'
                   : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
               }`}
             >
@@ -418,7 +444,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
               onClick={() => setActiveTab('comparison')}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
                 activeTab === 'comparison'
-                  ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
+                  ? 'bg-white text-black font-bold shadow-md'
                   : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
               }`}
             >
@@ -429,7 +455,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
               onClick={() => setActiveTab('analytics')}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
                 activeTab === 'analytics'
-                  ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
+                  ? 'bg-white text-black font-bold shadow-md'
                   : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
               }`}
             >
@@ -440,7 +466,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
               onClick={() => setActiveTab('report')}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
                 activeTab === 'report'
-                  ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
+                  ? 'bg-white text-black font-bold shadow-md'
                   : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
               }`}
             >
@@ -501,22 +527,22 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                         onClick={() => setSelectedBatteryId(b.topicId)}
                         className={`p-4 rounded-xl text-left border transition-all ${
                           selectedBatteryId === b.topicId
-                            ? 'bg-indigo-600/20 border-indigo-500 text-white shadow-md shadow-indigo-500/10'
-                            : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-700'
+                            ? 'bg-zinc-800 border-white text-white shadow-sm'
+                            : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:border-zinc-700'
                         }`}
                       >
-                        <span className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300 mb-2 inline-block">
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 mb-2 inline-block">
                           {b.subject}
                         </span>
                         <h4 className="font-bold text-white text-sm">{b.topicTitle}</h4>
-                        <p className="text-xs text-slate-400 mt-1">3 калиброванных вопроса + перенос знаний</p>
+                        <p className="text-xs text-zinc-400 mt-1">3 калиброванных вопроса + перенос знаний</p>
                       </button>
                     ))}
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-2">
+                  <label className="block text-sm font-medium text-zinc-300 mb-2">
                     Выберите образовательную методику для исследования:
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -524,15 +550,15 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                       onClick={() => setLearningMethod('socratic_bilimora')}
                       className={`p-5 rounded-xl border text-left transition-all ${
                         learningMethod === 'socratic_bilimora'
-                          ? 'bg-cyan-500/15 border-cyan-500 text-white shadow-lg shadow-cyan-500/10'
-                          : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-700'
+                          ? 'bg-zinc-800 border-white text-white shadow-sm'
+                          : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:border-zinc-700'
                       }`}
                     >
                       <div className="flex items-center gap-2 mb-2">
-                        <BrainCircuit className="w-5 h-5 text-cyan-400" />
+                        <BrainCircuit className="w-5 h-5 text-white" />
                         <span className="font-bold text-white text-base">Сократовский метод Bilimora</span>
                       </div>
-                      <p className="text-xs text-slate-300 leading-relaxed">
+                      <p className="text-xs text-zinc-300 leading-relaxed">
                         ИИ не выдает решение сразу. Ученик думает сам, задаются наводящие вопросы, ступенчатые подсказки и оценивается индекс самостоятельности.
                       </p>
                     </button>
@@ -541,15 +567,15 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                       onClick={() => setLearningMethod('direct_explanation')}
                       className={`p-5 rounded-xl border text-left transition-all ${
                         learningMethod === 'direct_explanation'
-                          ? 'bg-amber-500/15 border-amber-500 text-white shadow-lg shadow-amber-500/10'
-                          : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-700'
+                          ? 'bg-zinc-900 border-zinc-600 text-white shadow-sm'
+                          : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:border-zinc-700'
                       }`}
                     >
                       <div className="flex items-center gap-2 mb-2">
-                        <Sparkles className="w-5 h-5 text-amber-400" />
+                        <Sparkles className="w-5 h-5 text-zinc-300" />
                         <span className="font-bold text-white text-base">Контрольный метод (Обычный ИИ)</span>
                       </div>
-                      <p className="text-xs text-slate-300 leading-relaxed">
+                      <p className="text-xs text-zinc-400 leading-relaxed">
                         Мгновенная выдача полного готового решения. Ученик пассивно читает материал без необходимости формулировать гипотезы.
                       </p>
                     </button>
@@ -559,7 +585,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                 <div className="pt-4">
                   <button
                     onClick={handleStartPreTest}
-                    className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-500 text-white font-bold text-sm shadow-xl shadow-indigo-500/25 hover:shadow-indigo-500/40 hover:scale-[1.01] transition-all flex items-center justify-center gap-2"
+                    className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-white hover:bg-zinc-200 text-black font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-2"
                   >
                     <span>Приступить к входному срезу (Pre-test)</span>
                     <ArrowRight className="w-4 h-4" />
@@ -571,19 +597,19 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
             {/* STEP: PRE-TEST */}
             {experimentStep === 'pre_test' && currentBattery && (
               <div className="space-y-6 max-w-3xl">
-                <div className="p-4 rounded-xl bg-indigo-950/40 border border-indigo-800/40 text-xs text-indigo-300 flex items-center gap-2">
+                <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-300 flex items-center gap-2">
                   <Clock className="w-4 h-4 flex-shrink-0" />
                   <span>Идёт диагностический замер исходных знаний. Отвечайте честно без подсказок!</span>
                 </div>
 
                 <div className="space-y-6">
                   {currentBattery.preTest.map((q: any, idx: number) => (
-                    <div key={q.id} className="p-5 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-                      <div className="flex items-center justify-between text-xs text-slate-400">
+                    <div key={q.id} className="p-5 rounded-xl bg-zinc-950 border border-zinc-800 space-y-3">
+                      <div className="flex items-center justify-between text-xs text-zinc-400">
                         <span>Вопрос {idx + 1} из {currentBattery.preTest.length}</span>
-                        <span className="text-slate-500">{q.conceptTested}</span>
+                        <span className="text-zinc-500">{q.conceptTested}</span>
                       </div>
-                      <p className="font-semibold text-slate-100 text-sm">{q.question}</p>
+                      <p className="font-semibold text-zinc-100 text-sm">{q.question}</p>
                       <div className="space-y-2 pt-2">
                         {q.options.map((opt: string, optIdx: number) => (
                           <button
@@ -591,12 +617,12 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                             onClick={() => setPreAnswers((prev) => ({ ...prev, [q.id]: optIdx }))}
                             className={`w-full text-left p-3 rounded-lg text-xs font-medium border transition-all flex items-center justify-between ${
                               preAnswers[q.id] === optIdx
-                                ? 'bg-indigo-600/25 border-indigo-500 text-white'
-                                : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:bg-slate-800/50'
+                                ? 'bg-zinc-800 border-white text-white'
+                                : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:bg-zinc-850'
                             }`}
                           >
                             <span>{opt}</span>
-                            {preAnswers[q.id] === optIdx && <CheckCircle2 className="w-4 h-4 text-indigo-400" />}
+                            {preAnswers[q.id] === optIdx && <CheckCircle2 className="w-4 h-4 text-white" />}
                           </button>
                         ))}
                       </div>
@@ -608,7 +634,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                   <button
                     disabled={Object.keys(preAnswers).length < currentBattery.preTest.length}
                     onClick={handleSubmitPreTest}
-                    className="w-full sm:w-auto px-6 py-3 rounded-xl bg-indigo-600 text-white font-bold text-sm hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20"
+                    className="w-full sm:w-auto px-6 py-3 rounded-xl bg-white text-black font-bold text-sm hover:bg-zinc-200 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-sm"
                   >
                     <span>Завершить Pre-test и перейти к обучению</span>
                     <ArrowRight className="w-4 h-4" />
@@ -637,8 +663,8 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                 </div>
 
                 {/* Target Learning Task */}
-                <div className="p-6 rounded-2xl bg-gradient-to-br from-indigo-950/40 via-slate-950 to-slate-950 border border-indigo-900/50">
-                  <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider block mb-2">
+                <div className="p-6 rounded-2xl bg-zinc-950 border border-zinc-800">
+                  <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider block mb-2">
                     🎯 Учебная задача этапа:
                   </span>
                   <p className="text-base font-semibold text-white leading-relaxed">
@@ -649,22 +675,22 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                 {/* Mode A: Direct Explanation */}
                 {learningMethod === 'direct_explanation' ? (
                   <div className="space-y-4">
-                    <div className="p-5 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-                      <span className="text-xs font-bold text-amber-400 uppercase tracking-wider block">
+                    <div className="p-5 rounded-xl bg-zinc-950 border border-zinc-800 space-y-3">
+                      <span className="text-xs font-bold text-white uppercase tracking-wider block">
                         Готовое решение задачи (Прямой ответ ИИ):
                       </span>
-                      <div className="text-sm text-slate-200 whitespace-pre-line leading-relaxed">
+                      <div className="text-sm text-zinc-300 whitespace-pre-line leading-relaxed">
                         {currentBattery.learningTask.hint3Full}
                       </div>
                     </div>
 
-                    <div className="p-4 rounded-xl bg-amber-950/30 border border-amber-800/40 text-xs text-amber-300">
+                    <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-300">
                       ⚠️ В контрольном методе вы просто прочитали готовый вывод. Теперь проверим, сформировалось ли глубокое понимание, способное выдержать проверку на новых задачах.
                     </div>
 
                     <button
                       onClick={handleStartPostTest}
-                      className="px-6 py-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-sm transition-all flex items-center gap-2"
+                      className="px-6 py-3 rounded-xl bg-white hover:bg-zinc-200 text-black font-bold text-sm transition-all flex items-center gap-2"
                     >
                       <span>Перейти к контрольному срезу (Post-test)</span>
                       <ArrowRight className="w-4 h-4" />
@@ -674,25 +700,25 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                   /* Mode B: Socratic Interactive Scaffolding */
                   <div className="space-y-6">
                     {/* Socratic Dialogue Stream */}
-                    <div className="space-y-3 max-h-96 overflow-y-auto p-4 rounded-xl bg-slate-950 border border-slate-800">
+                    <div className="space-y-3 max-h-96 overflow-y-auto p-4 rounded-xl bg-zinc-950 border border-zinc-800">
                       {socraticHistory.map((msg, i) => (
                         <div
                           key={i}
                           className={`p-3.5 rounded-xl text-sm leading-relaxed ${
                             msg.role === 'ai'
-                              ? 'bg-slate-900 border border-cyan-500/30 text-cyan-100 ml-0 mr-8'
-                              : 'bg-indigo-600/30 border border-indigo-500/40 text-white ml-8 mr-0'
+                              ? 'bg-zinc-900 border border-zinc-800 text-zinc-200 ml-0 mr-8'
+                              : 'bg-zinc-800 border border-zinc-700 text-white ml-8 mr-0'
                           }`}
                         >
-                          <div className="text-[10px] font-bold text-slate-400 mb-1">
+                          <div className="text-[10px] font-bold text-zinc-400 mb-1">
                             {msg.role === 'ai' ? '🦉 Сократовский ИИ-наставник' : '👤 Твоё рассуждение'}
                           </div>
                           <ScientificMarkdown content={msg.text} />
                         </div>
                       ))}
                       {socraticLoading && (
-                        <div className="text-xs text-slate-400 flex items-center gap-2 py-2">
-                          <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
+                        <div className="text-xs text-zinc-400 flex items-center gap-2 py-2">
+                          <span className="w-2 h-2 rounded-full bg-white animate-ping" />
                           <span>Архи анализирует ход мысли...</span>
                         </div>
                       )}
@@ -706,12 +732,12 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                         onChange={(e) => setStudentThought(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && handleSocraticAction('check_step')}
                         placeholder="Напиши своё предположение, формулу или следующий шаг..."
-                        className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500 transition-colors"
+                        className="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-white transition-colors"
                       />
                       <button
                         onClick={() => handleSocraticAction('check_step')}
                         disabled={!studentThought.trim() || socraticLoading}
-                        className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold disabled:opacity-50 transition-colors"
+                        className="px-4 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs font-bold disabled:opacity-50 transition-colors cursor-pointer"
                       >
                         Проверить мысль
                       </button>
@@ -719,14 +745,14 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
 
                     {/* Scaffolding Hint Buttons */}
                     <div className="flex flex-wrap items-center gap-2 pt-2">
-                      <span className="text-xs text-slate-400 font-semibold mr-1">Адаптивная помощь:</span>
+                      <span className="text-xs text-zinc-400 font-semibold mr-1">Адаптивная помощь:</span>
                       <button
                         onClick={() => handleSocraticAction('hint_1')}
                         disabled={hintsUsedCount >= 1}
                         className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors flex items-center gap-1.5 ${
                           hintsUsedCount >= 1
-                            ? 'bg-slate-900 border-slate-800 text-slate-500 cursor-not-allowed'
-                            : 'bg-slate-900 border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/10'
+                            ? 'bg-zinc-950 border-zinc-800 text-zinc-600 cursor-not-allowed'
+                            : 'bg-zinc-900 border-zinc-700 text-zinc-300 hover:bg-zinc-800'
                         }`}
                       >
                         <Lightbulb className="w-3.5 h-3.5" />
@@ -737,8 +763,8 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                         disabled={hintsUsedCount >= 2}
                         className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors flex items-center gap-1.5 ${
                           hintsUsedCount >= 2
-                            ? 'bg-slate-900 border-slate-800 text-slate-500 cursor-not-allowed'
-                            : 'bg-slate-900 border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/10'
+                            ? 'bg-zinc-950 border-zinc-800 text-zinc-600 cursor-not-allowed'
+                            : 'bg-zinc-900 border-zinc-700 text-zinc-300 hover:bg-zinc-800'
                         }`}
                       >
                         <TrendingUp className="w-3.5 h-3.5" />
@@ -749,8 +775,8 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                         disabled={hintsUsedCount >= 3}
                         className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors flex items-center gap-1.5 ${
                           hintsUsedCount >= 3
-                            ? 'bg-slate-900 border-slate-800 text-slate-500 cursor-not-allowed'
-                            : 'bg-slate-900 border-amber-500/40 text-amber-300 hover:bg-amber-500/10'
+                            ? 'bg-zinc-950 border-zinc-800 text-zinc-600 cursor-not-allowed'
+                            : 'bg-zinc-900 border-zinc-700 text-zinc-300 hover:bg-zinc-800'
                         }`}
                       >
                         <BookOpen className="w-3.5 h-3.5" />
@@ -811,17 +837,17 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                   ))}
 
                   {/* Knowledge Transfer Problem */}
-                  <div className="p-6 rounded-2xl bg-gradient-to-br from-indigo-950/50 via-slate-950 to-slate-950 border-2 border-indigo-500/40 space-y-3 shadow-xl">
+                  <div className="p-6 rounded-2xl bg-zinc-950 border border-zinc-700 space-y-3 shadow-xl">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-black text-indigo-400 uppercase tracking-wider flex items-center gap-1.5">
-                        <Award className="w-4 h-4" />
+                      <span className="text-xs font-bold text-zinc-300 uppercase tracking-wider flex items-center gap-1.5">
+                        <Award className="w-4 h-4 text-zinc-400" />
                         <span>Ключевая научная метрика: Задача на перенос знаний (Transfer Task)</span>
                       </span>
                     </div>
                     <p className="font-bold text-white text-sm leading-relaxed">
                       {currentBattery.transferTask.question}
                     </p>
-                    <p className="text-xs text-slate-400 italic">
+                    <p className="text-xs text-zinc-400 italic">
                       {currentBattery.transferTask.isomorphismReason}
                     </p>
                     <div className="space-y-2 pt-2">
@@ -831,12 +857,12 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                           onClick={() => setTransferTaskSelected(optIdx)}
                           className={`w-full text-left p-3 rounded-lg text-xs font-medium border transition-all flex items-center justify-between ${
                             transferTaskSelected === optIdx
-                              ? 'bg-indigo-600/30 border-indigo-400 text-white'
-                              : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:bg-slate-800'
+                              ? 'bg-zinc-800 border-white text-white'
+                              : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:bg-zinc-850'
                           }`}
                         >
                           <span>{opt}</span>
-                          {transferTaskSelected === optIdx && <CheckCircle2 className="w-4 h-4 text-indigo-400" />}
+                          {transferTaskSelected === optIdx && <CheckCircle2 className="w-4 h-4 text-white" />}
                         </button>
                       ))}
                     </div>
@@ -847,7 +873,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                   <button
                     disabled={Object.keys(postAnswers).length < currentBattery.postTest.length || transferTaskSelected === null}
                     onClick={handleSubmitPostTest}
-                    className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 text-white font-bold text-sm hover:scale-[1.01] disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-lg shadow-cyan-600/25"
+                    className="w-full sm:w-auto px-6 py-3 rounded-xl bg-white text-black font-bold text-sm hover:bg-zinc-200 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-sm"
                   >
                     <span>Зафиксировать результаты исследования</span>
                     <ArrowRight className="w-4 h-4" />
@@ -908,21 +934,21 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                 <div className="flex flex-wrap gap-3 pt-2">
                   <button
                     onClick={() => setActiveTab('analytics')}
-                    className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition-colors flex items-center gap-2"
+                    className="px-5 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-black font-bold text-xs transition-colors flex items-center gap-2 cursor-pointer shadow-sm"
                   >
-                    <BarChart3 className="w-4 h-4" />
+                    <BarChart3 className="w-4 h-4 text-black" />
                     <span>Посмотреть на графиках</span>
                   </button>
                   <button
                     onClick={() => setActiveTab('report')}
-                    className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition-colors flex items-center gap-2"
+                    className="px-5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-850 text-white font-bold text-xs transition-colors flex items-center gap-2 cursor-pointer border border-zinc-800"
                   >
                     <FileText className="w-4 h-4" />
                     <span>Сформировать научный отчёт</span>
                   </button>
                   <button
                     onClick={() => setExperimentStep('intro')}
-                    className="px-5 py-2.5 rounded-xl border border-slate-800 hover:bg-slate-900 text-slate-300 font-medium text-xs transition-colors"
+                    className="px-5 py-2.5 rounded-xl border border-zinc-800 hover:bg-zinc-900 text-zinc-300 font-medium text-xs transition-colors cursor-pointer"
                   >
                     Пройти другую тему
                   </button>
@@ -934,10 +960,10 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
 
         {/* TAB 2: SIDE-BY-SIDE AI COMPARISON ARENA */}
         {activeTab === 'comparison' && (
-          <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 lg:p-8 backdrop-blur-md space-y-6">
+          <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-6 lg:p-8 space-y-6">
             <div>
               <h3 className="text-xl font-bold text-white mb-1">Сравнительный полигон образовательных подходов</h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-zinc-400">
                 Прямое сравнение традиционного генеративного ответа ИИ с сократовской системой сопровождения Bilimora на одной и той же задаче.
               </p>
             </div>
@@ -945,33 +971,33 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
             {/* Test prompt input */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-1">Дисциплина / Тема:</label>
+                <label className="block text-xs font-semibold text-zinc-400 mb-1">Дисциплина / Тема:</label>
                 <input
                   type="text"
                   value={compareTopic}
                   onChange={(e) => setCompareTopic(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-white"
                 />
               </div>
               <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-slate-400 mb-1">Учебная задача для тестирования:</label>
+                <label className="block text-xs font-semibold text-zinc-400 mb-1">Учебная задача для тестирования:</label>
                 <div className="flex gap-2">
                   <input
                     type="text"
                     value={compareProblem}
                     onChange={(e) => setCompareProblem(e.target.value)}
-                    className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                    className="flex-1 bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-white"
                   />
                   <button
                     onClick={handleRunComparison}
                     disabled={isComparing}
-                    className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs disabled:opacity-50 transition-colors flex items-center gap-1.5 flex-shrink-0"
+                    className="px-5 py-2 rounded-xl bg-white hover:bg-zinc-200 text-black font-bold text-xs disabled:opacity-50 transition-colors flex items-center gap-1.5 flex-shrink-0 cursor-pointer shadow-sm"
                   >
                     {isComparing ? (
                       <span>Анализ...</span>
                     ) : (
                       <>
-                        <Sparkles className="w-3.5 h-3.5" />
+                        <Sparkles className="w-3.5 h-3.5 text-black" />
                         <span>Сравнить</span>
                       </>
                     )}
@@ -1128,13 +1154,13 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                 <div className="flex justify-center gap-3">
                   <button
                     onClick={() => setActiveTab('experiment')}
-                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors"
+                    className="px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs font-bold transition-colors cursor-pointer"
                   >
                     Пройти первое тестирование
                   </button>
                   <button
                     onClick={() => setShowDemoSample(true)}
-                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-colors"
+                    className="px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs font-semibold transition-colors cursor-pointer border border-zinc-800"
                   >
                     Посмотреть образец структуры
                   </button>
@@ -1145,62 +1171,62 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                 {/* SVG Charts Grid */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                   {/* Chart 1: Pre-Test vs Post-Test delta */}
-                  <div className="p-5 rounded-2xl bg-slate-950 border border-slate-800 space-y-4">
+                  <div className="p-5 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-4">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-white">Динамика точности (Pre-test vs Post-test)</span>
-                      <span className="text-[10px] text-slate-400">N = {displayedSessions.length} сессий</span>
+                      <span className="text-[10px] text-zinc-400">N = {displayedSessions.length} сессий</span>
                     </div>
 
-                    <div className="h-48 flex items-end justify-around gap-2 pt-6 pb-2 border-b border-slate-800">
+                    <div className="h-48 flex items-end justify-around gap-2 pt-6 pb-2 border-b border-zinc-800">
                       {displayedSessions.map((s, idx) => (
                         <div key={idx} className="flex flex-col items-center gap-1.5 h-full justify-end flex-1 max-w-[60px]">
                           <div className="flex items-end gap-1 h-36">
                             {/* Pre bar */}
                             <div
                               style={{ height: `${Math.max(8, s.preTestResult.scorePercent)}%` }}
-                              className="w-4 rounded-t bg-slate-700 hover:bg-slate-600 transition-all relative group"
+                              className="w-4 rounded-t bg-zinc-700 hover:bg-zinc-600 transition-all relative group"
                             >
-                              <span className="absolute -top-6 left-1/2 -translate-x-1/2 text-[10px] text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+                              <span className="absolute -top-6 left-1/2 -translate-x-1/2 text-[10px] text-zinc-400 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
                                 Pre: {s.preTestResult.scorePercent}%
                               </span>
                             </div>
                             {/* Post bar */}
                             <div
                               style={{ height: `${Math.max(8, s.postTestResult.scorePercent)}%` }}
-                              className="w-4 rounded-t bg-cyan-500 hover:bg-cyan-400 transition-all relative group shadow-sm shadow-cyan-500/30"
+                              className="w-4 rounded-t bg-white hover:bg-zinc-200 transition-all relative group shadow-sm shadow-white/10"
                             >
-                              <span className="absolute -top-6 left-1/2 -translate-x-1/2 text-[10px] text-cyan-300 font-bold opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+                              <span className="absolute -top-6 left-1/2 -translate-x-1/2 text-[10px] text-black font-bold opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap bg-white px-1 rounded">
                                 Post: {s.postTestResult.scorePercent}%
                               </span>
                             </div>
                           </div>
-                          <span className="text-[9px] text-slate-500 truncate w-full text-center">
+                          <span className="text-[9px] text-zinc-500 truncate w-full text-center">
                             #{idx + 1}
                           </span>
                         </div>
                       ))}
                     </div>
 
-                    <div className="flex items-center justify-center gap-6 text-[11px] text-slate-400 pt-1">
+                    <div className="flex items-center justify-center gap-6 text-[11px] text-zinc-400 pt-1">
                       <div className="flex items-center gap-2">
-                        <span className="w-3 h-3 rounded bg-slate-700" />
+                        <span className="w-3 h-3 rounded bg-zinc-700" />
                         <span>Pre-test (Входной)</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="w-3 h-3 rounded bg-cyan-500" />
+                        <span className="w-3 h-3 rounded bg-white" />
                         <span>Post-test (Итоговый)</span>
                       </div>
                     </div>
                   </div>
 
                   {/* Chart 2: Independence Score Index */}
-                  <div className="p-5 rounded-2xl bg-slate-950 border border-slate-800 space-y-4">
+                  <div className="p-5 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-4">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-white">Индекс самостоятельности мышления ($I$)</span>
-                      <span className="text-[10px] text-slate-400">Шкала 0 - 100%</span>
+                      <span className="text-[10px] text-zinc-400">Шкала 0 - 100%</span>
                     </div>
 
-                    <div className="h-48 flex items-end justify-around gap-2 pt-6 pb-2 border-b border-slate-800">
+                    <div className="h-48 flex items-end justify-around gap-2 pt-6 pb-2 border-b border-zinc-800">
                       {displayedSessions.map((s, idx) => {
                         const indep = s.learningPhase.independenceScore;
                         return (
@@ -1209,17 +1235,17 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                               style={{ height: `${Math.max(10, indep)}%` }}
                               className={`w-7 rounded-t transition-all relative group ${
                                 indep >= 75
-                                  ? 'bg-emerald-500 shadow-sm shadow-emerald-500/25'
+                                  ? 'bg-white shadow-sm'
                                   : indep >= 45
-                                  ? 'bg-indigo-500 shadow-sm shadow-indigo-500/25'
-                                  : 'bg-amber-500 shadow-sm shadow-amber-500/25'
+                                  ? 'bg-zinc-400'
+                                  : 'bg-zinc-600'
                               }`}
                             >
                               <span className="absolute -top-6 left-1/2 -translate-x-1/2 text-[10px] text-white font-bold opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
                                 {indep}%
                               </span>
                             </div>
-                            <span className="text-[9px] text-slate-500 truncate w-full text-center">
+                            <span className="text-[9px] text-zinc-500 truncate w-full text-center">
                               #{idx + 1}
                             </span>
                           </div>
@@ -1227,17 +1253,17 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                       })}
                     </div>
 
-                    <div className="flex items-center justify-center gap-4 text-[11px] text-slate-400 pt-1">
+                    <div className="flex items-center justify-center gap-4 text-[11px] text-zinc-400 pt-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded bg-emerald-500" />
+                        <span className="w-2.5 h-2.5 rounded bg-white" />
                         <span>Высокая (75-100%)</span>
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded bg-indigo-500" />
+                        <span className="w-2.5 h-2.5 rounded bg-zinc-400" />
                         <span>Средняя (45%)</span>
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded bg-amber-500" />
+                        <span className="w-2.5 h-2.5 rounded bg-zinc-600" />
                         <span>Полная помощь (10%)</span>
                       </div>
                     </div>
@@ -1245,11 +1271,11 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                 </div>
 
                 {/* Session Log Table */}
-                <div className="p-5 rounded-2xl bg-slate-950 border border-slate-800 overflow-x-auto">
+                <div className="p-5 rounded-2xl bg-zinc-950 border border-zinc-800 overflow-x-auto">
                   <h4 className="text-sm font-bold text-white mb-3">Журнал протоколов испытаний</h4>
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-slate-800 text-slate-400">
+                      <tr className="border-b border-zinc-800 text-zinc-400">
                         <th className="pb-2">Сессия</th>
                         <th className="pb-2">Тема</th>
                         <th className="pb-2">Метод</th>
@@ -1260,23 +1286,19 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                         <th className="pb-2 text-center">Перенос</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800/60 text-slate-300">
+                    <tbody className="divide-y divide-zinc-800/60 text-zinc-300">
                       {displayedSessions.map((s, i) => (
-                        <tr key={i} className="hover:bg-slate-900/40">
-                          <td className="py-2.5 text-slate-500">#{i + 1}</td>
+                        <tr key={i} className="hover:bg-zinc-900/40">
+                          <td className="py-2.5 text-zinc-500">#{i + 1}</td>
                           <td className="py-2.5 font-semibold text-white">{s.topicTitle}</td>
                           <td className="py-2.5">
-                            <span className={`text-[10px] px-2 py-0.5 rounded font-semibold ${
-                              s.method === 'socratic_bilimora'
-                                ? 'bg-cyan-500/10 text-cyan-300 border border-cyan-500/20'
-                                : 'bg-amber-500/10 text-amber-300 border border-amber-500/20'
-                            }`}>
+                            <span className="text-[10px] px-2 py-0.5 rounded font-semibold bg-zinc-900 text-zinc-300 border border-zinc-800">
                               {s.method === 'socratic_bilimora' ? 'Сократ' : 'Обычный'}
                             </span>
                           </td>
-                          <td className="py-2.5 text-center text-slate-400">{s.preTestResult.scorePercent}%</td>
-                          <td className="py-2.5 text-center font-bold text-cyan-400">{s.postTestResult.scorePercent}%</td>
-                          <td className="py-2.5 text-center font-bold text-emerald-400">+{s.deltaScorePercent}%</td>
+                          <td className="py-2.5 text-center text-zinc-400">{s.preTestResult.scorePercent}%</td>
+                          <td className="py-2.5 text-center font-bold text-white">{s.postTestResult.scorePercent}%</td>
+                          <td className="py-2.5 text-center font-bold text-zinc-200">+{s.deltaScorePercent}%</td>
                           <td className="py-2.5 text-center">{s.learningPhase.hintsUsedCount} шт.</td>
                           <td className="py-2.5 text-center">
                             {s.postTestResult.transferTaskSolved ? '✅ Решён' : '❌ Нет'}
@@ -1293,11 +1315,11 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
 
         {/* TAB 4: SCIENTIFIC RESEARCH REPORT FOR COMPETITION */}
         {activeTab === 'report' && (
-          <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 lg:p-8 backdrop-blur-md space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+          <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-6 lg:p-8 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-800">
               <div>
                 <h3 className="text-xl font-bold text-white">Научный паспорт и отчёт исследования</h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-zinc-400">
                   Сформирован в соответствии с регламентом Всероссийского форума «Шаг в будущее».
                 </p>
               </div>
@@ -1305,23 +1327,23 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={handleCopyReport}
-                  className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-zinc-800"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>{copiedReport ? 'Скопировано!' : 'Копировать'}</span>
                 </button>
                 <button
                   onClick={handleDownloadReport}
-                  className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-zinc-800"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Скачать .md</span>
                 </button>
                 <button
                   onClick={handlePrintReport}
-                  className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 transition-colors shadow-lg shadow-indigo-600/20"
+                  className="px-3.5 py-2 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs font-bold flex items-center gap-1.5 transition-colors shadow-sm cursor-pointer"
                 >
-                  <Printer className="w-3.5 h-3.5" />
+                  <Printer className="w-3.5 h-3.5 text-black" />
                   <span>Печать / PDF</span>
                 </button>
               </div>

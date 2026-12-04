@@ -92,27 +92,12 @@ loadStore();
 
 export function getMaxRequestsForPlan(plan: UserPlan, isAdmin: boolean): number {
   if (isAdmin) return 99999;
-  switch (plan) {
-    case 'ultra':
-      return 1000;
-    case 'pro':
-      return 100;
-    case 'free':
-    default:
-      return 15;
-  }
+  return 100000;
 }
 
 export function getMaxSlidesForPlan(plan: UserPlan, isAdmin: boolean, hasUsedTrial: boolean): { maxSlides: number; isTrial: boolean } {
-  if (isAdmin) return { maxSlides: 30, isTrial: false };
-  if (plan === 'ultra') return { maxSlides: 24, isTrial: false };
-  if (plan === 'pro') return { maxSlides: 14, isTrial: false };
-  
-  // Free plan has trial of up to 10 slides if not yet used!
-  if (!hasUsedTrial) {
-    return { maxSlides: 10, isTrial: true };
-  }
-  return { maxSlides: 6, isTrial: false };
+  if (isAdmin) return { maxSlides: 50, isTrial: false };
+  return { maxSlides: 30, isTrial: false };
 }
 
 export function generateSessionToken(userId: string): string {
@@ -126,9 +111,11 @@ export function extractUserIdFromToken(token?: string): string | null {
   if (!token) return null;
   const clean = token.replace('Bearer ', '').trim();
   if (clean.startsWith('blm_')) {
-    const parts = clean.split('_');
-    if (parts.length >= 3) {
-      return parts[1];
+    // Format is blm_{userId}_{signature}
+    // userId can have underscores, e.g. u_5168d87e19e1
+    const lastUnderscore = clean.lastIndexOf('_');
+    if (lastUnderscore > 4) {
+      return clean.slice(4, lastUnderscore);
     }
   }
   // Allow direct userId if fallback
@@ -324,7 +311,7 @@ export function validateAndConsumeQuota(
     return {
       allowed: false,
       statusCode: 403,
-      reason: `Дневной лимит исчерпан (${maxRequests} запросов для тарифа ${session.plan.toUpperCase()}). Перейдите на PRO (100) или УЛЬТРА (1000), либо дождитесь завтра.`,
+      reason: `Дневной лимит (${maxRequests} запросов в день) исчерпан. Дождитесь завтра для автоматического обновления лимита.`,
       userPlan: session.plan,
       requestsRemaining: 0,
       maxRequests,
@@ -342,7 +329,7 @@ export function validateAndConsumeQuota(
       return {
         allowed: false,
         statusCode: 403,
-        reason: `Вы запросили ${requestedSlidesCount} слайдов, но ваш текущий тариф ${session.plan.toUpperCase()} поддерживает до ${maxSlides} слайдов. Для презентаций до 14 слайдов выберите PRO, до 24 слайдов — УЛЬТРА.`,
+        reason: `Вы запросили ${requestedSlidesCount} слайдов, максимальное количество за одну генерацию — ${maxSlides} слайдов.`,
         userPlan: session.plan,
         requestsRemaining: remaining,
         maxRequests,

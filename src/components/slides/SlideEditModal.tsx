@@ -1,45 +1,81 @@
-import React, { useState } from 'react';
-import { X, Check, Plus, Trash2, Edit3, Sparkles } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Check, Plus, Trash2, Edit3, Sparkles, Wand2, RefreshCw } from 'lucide-react';
+import type { PresentationSlide, SlideLayoutType } from '../../types.ts';
 import { ScientificMarkdown } from '../ScientificMarkdown.tsx';
-
-interface SlideData {
-  slideNumber: number;
-  layout: string;
-  title: string;
-  subtitle?: string;
-  bulletPoints: string[];
-  highlightFact?: string;
-  speakerNotes?: string;
-  imageUrl?: string;
-  imageAuthor?: string;
-  imageSource?: string;
-  imageTitle?: string;
-}
 
 interface SlideEditModalProps {
   isOpen: boolean;
   onClose: () => void;
-  slide: SlideData;
-  onSave: (updatedSlide: SlideData) => void;
+  slide: PresentationSlide;
+  onSave: (updatedSlide: PresentationSlide) => void;
+  topic?: string;
+  totalSlides?: number;
+  stylePreset?: string;
 }
+
+const LAYOUT_OPTIONS: { id: SlideLayoutType; label: string; desc: string }[] = [
+  { id: 'hero-split', label: 'Главный фокус', desc: 'Текст и крупное фото' },
+  { id: 'bento-grid', label: 'Bento-сетка', desc: 'Модульные карточки' },
+  { id: 'stat-highlight', label: 'Ключевая метрика', desc: 'Крупная цифра + тезисы' },
+  { id: 'data-chart', label: 'График данных', desc: 'Столбчатый / линейный' },
+  { id: 'timeline-roadmap', label: 'Хронология', desc: 'Дорожная карта этапов' },
+  { id: 'comparison-table', label: 'Сравнение', desc: 'Две колонки «До / После»' },
+  { id: 'key-concept', label: 'Ключевой принцип', desc: 'Формула / цитата' },
+];
+
+const AI_REFINE_PRESETS = [
+  { label: 'Короче и ярче', instruction: 'Сделай заголовок и тезисы более лаконичными, ёмкими и выразительными без потери фактов.' },
+  { label: 'Больше цифр и фактов', instruction: 'Добавь конкретные проверяемые числа, даты или статистику, выдели главную метрику (statValue и statLabel).' },
+  { label: 'Сделать сравнением', instruction: 'Перестрой слайд в макет comparison-table с двумя четкими колонками сравнения.' },
+  { label: 'Добавить график данных', instruction: 'Преврати данные слайда в макет data-chart с достоверным числовым графиком chartData.' },
+];
 
 export const SlideEditModal: React.FC<SlideEditModalProps> = ({
   isOpen,
   onClose,
   slide,
   onSave,
+  topic = '',
+  totalSlides = 8,
+  stylePreset = 'Академический',
 }) => {
+  const [draftSlide, setDraftSlide] = useState<PresentationSlide>(slide);
+  const [kicker, setKicker] = useState(slide.kicker || '');
   const [title, setTitle] = useState(slide.title);
   const [subtitle, setSubtitle] = useState(slide.subtitle || '');
-  const [layout, setLayout] = useState(slide.layout || 'hero-split');
-  const [bulletPoints, setBulletPoints] = useState<string[]>([...slide.bulletPoints]);
+  const [layout, setLayout] = useState<SlideLayoutType>(slide.layout || 'hero-split');
+  const [bulletPoints, setBulletPoints] = useState<string[]>([...(slide.bulletPoints || [])]);
   const [highlightFact, setHighlightFact] = useState(slide.highlightFact || '');
+  const [statValue, setStatValue] = useState(slide.statValue || '');
+  const [statLabel, setStatLabel] = useState(slide.statLabel || '');
+  const [formula, setFormula] = useState(slide.formula || '');
   const [speakerNotes, setSpeakerNotes] = useState(slide.speakerNotes || '');
+
+  const [aiInstruction, setAiInstruction] = useState('');
+  const [isRefining, setIsRefining] = useState(false);
+  const [refineError, setRefineError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen && slide) {
+      setDraftSlide(slide);
+      setKicker(slide.kicker || '');
+      setTitle(slide.title || '');
+      setSubtitle(slide.subtitle || '');
+      setLayout(slide.layout || 'hero-split');
+      setBulletPoints([...(slide.bulletPoints || [])]);
+      setHighlightFact(slide.highlightFact || '');
+      setStatValue(slide.statValue || '');
+      setStatLabel(slide.statLabel || '');
+      setFormula(slide.formula || '');
+      setSpeakerNotes(slide.speakerNotes || '');
+      setRefineError(null);
+    }
+  }, [isOpen, slide]);
 
   if (!isOpen) return null;
 
   const handleAddBullet = () => {
-    if (bulletPoints.length < 6) {
+    if (bulletPoints.length < 5) {
       setBulletPoints([...bulletPoints, '']);
     }
   };
@@ -54,24 +90,83 @@ export const SlideEditModal: React.FC<SlideEditModalProps> = ({
     setBulletPoints(bulletPoints.filter((_, i) => i !== index));
   };
 
+  const buildCurrentSlidePayload = (): PresentationSlide => ({
+    ...draftSlide,
+    kicker: kicker.trim() || undefined,
+    title: title.trim(),
+    subtitle: subtitle.trim() || undefined,
+    layout,
+    bulletPoints: bulletPoints.map((b) => b.trim()).filter(Boolean),
+    highlightFact: highlightFact.trim() || undefined,
+    statValue: statValue.trim() || undefined,
+    statLabel: statLabel.trim() || undefined,
+    formula: formula.trim() || undefined,
+    speakerNotes: speakerNotes.trim() || undefined,
+  });
+
+  const handleRefineWithAI = async (customPrompt?: string) => {
+    const instruction = (customPrompt ?? aiInstruction).trim();
+    if (!instruction || isRefining) return;
+
+    setIsRefining(true);
+    setRefineError(null);
+
+    try {
+      const currentPayload = buildCurrentSlidePayload();
+      const res = await fetch('/api/refine-slide', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          topic: topic || currentPayload.title,
+          slide: currentPayload,
+          instruction,
+          totalSlides,
+          stylePreset,
+        }),
+      });
+
+      if (!res.ok) {
+        let errJson: any = null;
+        try { errJson = await res.json(); } catch {}
+        throw new Error(errJson?.message || 'Не удалось улучшить слайд');
+      }
+
+      const data = await res.json();
+      if (data.slide) {
+        const refined: PresentationSlide = data.slide;
+        setDraftSlide(refined);
+        setKicker(refined.kicker || '');
+        setTitle(refined.title || '');
+        setSubtitle(refined.subtitle || '');
+        setLayout(refined.layout || 'hero-split');
+        setBulletPoints([...(refined.bulletPoints || [])]);
+        setHighlightFact(refined.highlightFact || '');
+        setStatValue(refined.statValue || '');
+        setStatLabel(refined.statLabel || '');
+        setFormula(refined.formula || '');
+        setSpeakerNotes(refined.speakerNotes || '');
+        if (!customPrompt) setAiInstruction('');
+      }
+    } catch (err: any) {
+      setRefineError(err?.message || 'Ошибка при доработке слайда с ИИ');
+    } finally {
+      setIsRefining(false);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave({
-      ...slide,
-      title: title.trim(),
-      subtitle: subtitle.trim(),
-      layout,
-      bulletPoints: bulletPoints.map((b) => b.trim()).filter(Boolean),
-      highlightFact: highlightFact.trim(),
-      speakerNotes: speakerNotes.trim(),
-    });
+    onSave(buildCurrentSlidePayload());
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn">
-      <div 
-        className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden"
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -85,12 +180,13 @@ export const SlideEditModal: React.FC<SlideEditModalProps> = ({
                 Редактирование слайда #{slide.slideNumber}
               </h3>
               <p className="text-xs text-slate-400">
-                Изменение текстов, тезисов, акцентов и структуры макета
+                Ручная правка или точечная доработка слайда через ИИ
               </p>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={onClose}
             className="w-9 h-9 rounded-xl bg-slate-800/60 hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
           >
@@ -99,22 +195,75 @@ export const SlideEditModal: React.FC<SlideEditModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
+          {/* AI Refine Section */}
+          <div className="p-4 rounded-2xl bg-indigo-950/35 border border-indigo-500/30 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+                <Wand2 className="w-4 h-4 text-indigo-400" />
+                <span>Улучшить этот слайд с ИИ</span>
+              </span>
+              {isRefining && (
+                <span className="text-[11px] text-indigo-200 flex items-center gap-1.5">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  Перерабатываем слайд…
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {AI_REFINE_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  disabled={isRefining}
+                  onClick={() => handleRefineWithAI(preset.instruction)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-indigo-600/30 border border-slate-700 hover:border-indigo-400 text-[11px] font-semibold text-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={aiInstruction}
+                onChange={(e) => setAiInstruction(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleRefineWithAI();
+                  }
+                }}
+                placeholder="Своя инструкция ИИ (например: добавь реальный пример применения в России)..."
+                className="flex-1 px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+              />
+              <button
+                type="button"
+                disabled={isRefining || !aiInstruction.trim()}
+                onClick={() => handleRefineWithAI()}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Применить ИИ</span>
+              </button>
+            </div>
+
+            {refineError && (
+              <div className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2">
+                {refineError}
+              </div>
+            )}
+          </div>
+
           {/* Layout selector */}
           <div className="space-y-1.5">
             <label className="block text-xs font-bold uppercase tracking-wider text-indigo-300">
               Тип композиции
             </label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-              {[
-                { id: 'hero-split', label: '🖼️ Hero-Split', desc: 'Текст + Большое фото' },
-                { id: 'bento-grid', label: '🍱 Bento-Сетка', desc: 'Модульные карточки' },
-                { id: 'stat-highlight', label: '📊 Главный Факт', desc: 'Ключевая цифра / метрика' },
-                { id: 'timeline-roadmap', label: '🛣️ Таймлайн & Шаги', desc: 'Дорожная карта этапов' },
-                { id: 'comparison-table', label: '⚖️ Сравнение', desc: 'Сравнительная матрица' },
-                { id: 'key-concept', label: '💡 Ключевой принцип', desc: 'Акцентная цитата / теорема' },
-                { id: 'metric-cards', label: '📈 Карточки метрик', desc: 'Сетка показателей' },
-              ].map((lt) => (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {LAYOUT_OPTIONS.map((lt) => (
                 <button
                   key={lt.id}
                   type="button"
@@ -125,25 +274,40 @@ export const SlideEditModal: React.FC<SlideEditModalProps> = ({
                       : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
                   }`}
                 >
-                  <div className="text-xs">{lt.label}</div>
+                  <div className="text-xs font-bold">{lt.label}</div>
                   <div className="text-[10px] text-slate-400 mt-0.5">{lt.desc}</div>
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Title */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-300">
-              Заголовок слайда
-            </label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500"
-              required
-            />
+          {/* Kicker & Title */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-300">
+                Надзаголовок (Kicker)
+              </label>
+              <input
+                type="text"
+                value={kicker}
+                onChange={(e) => setKicker(e.target.value)}
+                placeholder="Например: Проблема · Масштаб"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+
+            <div className="sm:col-span-2 space-y-1.5">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-300">
+                Заголовок слайда (Assertion)
+              </label>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500"
+                required
+              />
+            </div>
           </div>
 
           {/* Subtitle */}
@@ -157,6 +321,46 @@ export const SlideEditModal: React.FC<SlideEditModalProps> = ({
               onChange={(e) => setSubtitle(e.target.value)}
               className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500"
             />
+          </div>
+
+          {/* Stat Value & Formula row */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-300">
+                Ключевая цифра
+              </label>
+              <input
+                type="text"
+                value={statValue}
+                onChange={(e) => setStatValue(e.target.value)}
+                placeholder="Например: +42% или 1879"
+                className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-300">
+                Подпись метрики
+              </label>
+              <input
+                type="text"
+                value={statLabel}
+                onChange={(e) => setStatLabel(e.target.value)}
+                placeholder="Рост эффективности"
+                className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-300">
+                Формула (LaTeX)
+              </label>
+              <input
+                type="text"
+                value={formula}
+                onChange={(e) => setFormula(e.target.value)}
+                placeholder="E = mc^2"
+                className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
+              />
+            </div>
           </div>
 
           {/* Bullet points */}
@@ -193,7 +397,7 @@ export const SlideEditModal: React.FC<SlideEditModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleRemoveBullet(idx)}
-                      className="p-2 rounded-lg bg-slate-850 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition-colors cursor-pointer"
+                      className="p-2 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -207,13 +411,13 @@ export const SlideEditModal: React.FC<SlideEditModalProps> = ({
           <div className="space-y-1.5">
             <label className="block text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              <span>Главный факт или ключевая цифра</span>
+              <span>Главный инсайт или вывод</span>
             </label>
             <input
               type="text"
               value={highlightFact}
               onChange={(e) => setHighlightFact(e.target.value)}
-              placeholder="Например: 1879 год — создание первой практичной лампы накаливания"
+              placeholder="Ключевой вывод, который зритель должен запомнить..."
               className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-amber-500/30 text-sm text-white focus:outline-none focus:border-amber-500"
             />
           </div>
@@ -233,13 +437,19 @@ export const SlideEditModal: React.FC<SlideEditModalProps> = ({
           </div>
 
           {/* Live Preview for formulas & formatting */}
-          {(title.includes('$') || title.includes('\\') || bulletPoints.some(b => b.includes('$') || b.includes('\\')) || highlightFact.includes('$')) && (
+          {(title.includes('$') || formula || bulletPoints.some((b) => b.includes('$')) || highlightFact.includes('$')) && (
             <div className="p-3.5 rounded-2xl bg-slate-950/90 border border-indigo-500/30 space-y-1.5">
               <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400">
                 Предпросмотр формул KaTeX:
               </span>
               <div className="text-xs text-white">
-                <ScientificMarkdown content={`**${title}**\n\n` + bulletPoints.filter(Boolean).map(b => `- ${b}`).join('\n')} />
+                <ScientificMarkdown
+                  content={
+                    `**${title}**\n\n` +
+                    (formula ? `$$${formula.replace(/^\$\$|\$\$$/g, '').trim()}$$\n\n` : '') +
+                    bulletPoints.filter(Boolean).map((b) => `- ${b}`).join('\n')
+                  }
+                />
               </div>
             </div>
           )}
@@ -249,7 +459,7 @@ export const SlideEditModal: React.FC<SlideEditModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-white text-xs font-bold cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold cursor-pointer"
             >
               Отмена
             </button>
