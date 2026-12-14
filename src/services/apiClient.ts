@@ -96,7 +96,11 @@ export async function apiFetch<T = any>(
     if (err?.name === 'AbortError') {
       throw new ApiClientError(408, 'Превышено время ожидания ответа от сервера.', 'TIMEOUT');
     }
-    throw new ApiClientError(0, err?.message || 'Ошибка сетевого соединения', 'NETWORK_ERROR');
+    throw new ApiClientError(
+      0,
+      'Нет соединения с сервером. Проверьте подключение и попробуйте снова.',
+      'NETWORK_ERROR'
+    );
   } finally {
     window.clearTimeout(timer);
     if (signal) {
@@ -104,3 +108,6 @@ export async function apiFetch<T = any>(
     }
   }
 }
+
+export const AUTH_REQUEST_TIMEOUT_MS = 15000;
+

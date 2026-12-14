@@ -79,7 +79,6 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
   const [audience, setAudience] = useState('Студенты и исследователи');
   const [goal, setGoal] = useState('Образовательный обзор и анализ влияния');
   const [aspectRatio, setAspectRatio] = useState<'16:9' | '4:3'>('16:9');
-  const [planWarning, setPlanWarning] = useState<string | null>(null);
 
   // Template catalog filter & search
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -94,7 +93,6 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
 
   const handleSlidesCountChange = (val: number) => {
     setSlidesCount(val);
-    setPlanWarning(null);
   };
 
   // Select a pre-made template example and prepare form or generate
@@ -163,37 +161,37 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
   });
 
   return (
-    <div className="max-w-4xl mx-auto p-6 sm:p-8 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-2xl backdrop-blur-xl relative">
+    <div className="max-w-4xl mx-auto p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-lg relative">
       {/* Top Banner: Limits and Plan Status */}
-      <div className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950/60 border border-indigo-500/30 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-lg">
+      <div className="mb-6 p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-lg shadow-md shrink-0 ${
+          <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-lg shadow-xs shrink-0 ${
             userPlan === 'ultra'
-              ? 'bg-gradient-to-tr from-purple-600 to-indigo-600 text-white shadow-purple-600/30'
+              ? 'bg-blue-600 text-white'
               : userPlan === 'pro'
-              ? 'bg-gradient-to-tr from-amber-500 to-orange-500 text-slate-950 shadow-amber-500/30'
-              : 'bg-slate-800 text-slate-200 border border-slate-700'
+              ? 'bg-amber-400 text-slate-950'
+              : 'bg-white text-slate-700 border border-slate-200'
           }`}>
-            {userPlan === 'ultra' ? <Crown className="w-5 h-5 text-amber-300" /> : userPlan === 'pro' ? <Zap className="w-5 h-5 text-slate-950 fill-current" /> : '🆓'}
+            {userPlan === 'ultra' ? <Crown className="w-5 h-5 text-amber-200" /> : userPlan === 'pro' ? <Zap className="w-5 h-5 text-slate-950 fill-current" /> : '🆓'}
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-black uppercase tracking-wider text-white">
+              <span className="text-xs font-black uppercase tracking-wider text-slate-900">
                 Тариф: {userPlan === 'ultra' ? '👑 ULTRA (1000 зап./день)' : userPlan === 'pro' ? '⭐ PRO (100 зап./день)' : 'Нормальный (15 зап./день)'}
               </span>
               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                 userPlan === 'ultra'
-                  ? 'bg-purple-500/30 text-purple-200 border border-purple-500/40'
+                  ? 'bg-blue-50 text-blue-700 border border-blue-200'
                   : userPlan === 'pro'
-                  ? 'bg-amber-500/30 text-amber-200 border border-amber-500/40'
-                  : 'bg-slate-800 text-slate-400'
+                  ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                  : 'bg-white text-slate-600 border border-slate-200'
               }`}>
                 Лимит: до {maxSlidesForPlan} слайдов
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5">
+            <p className="text-[11px] text-slate-500 flex items-center gap-1.5 mt-0.5">
               <span>Осталось генераций сегодня:</span>
-              <strong className={requestsRemaining > 0 ? 'text-emerald-400 font-extrabold' : 'text-rose-400 font-extrabold'}>
+              <strong className={requestsRemaining > 0 ? 'text-emerald-700 font-extrabold' : 'text-rose-600 font-extrabold'}>
                 {requestsRemaining} из {maxRequests}
               </strong>
             </p>
@@ -201,40 +199,40 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
         </div>
 
         {/* Open Access & Quota Indicator */}
-        <div className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-zinc-900 border border-zinc-800 text-zinc-300 flex items-center gap-2 shrink-0">
-          <span className="w-2 h-2 rounded-full bg-white" />
+        <div className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 flex items-center gap-2 shrink-0">
+          <span className="w-2 h-2 rounded-full bg-emerald-500" />
           <span>Запросы: {requestsRemaining} / {maxRequests}</span>
         </div>
       </div>
 
       {/* Header and Title */}
-      <div className="flex items-center justify-between gap-3 mb-6 pb-4 border-b border-slate-800 flex-wrap">
+      <div className="flex items-center justify-between gap-3 mb-6 pb-4 border-b border-slate-200 flex-wrap">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-600/30 shrink-0">
+          <div className="w-12 h-12 rounded-2xl bg-blue-600 flex items-center justify-center shadow-sm shrink-0">
             <Presentation className="w-6 h-6 text-white" />
           </div>
           <div>
-            <h2 className="text-xl font-black text-white flex items-center gap-2">
+            <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
               Генератор Презентаций
-              <span className="text-[10px] uppercase font-extrabold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+              <span className="text-[10px] uppercase font-extrabold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
                 Студия
               </span>
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500">
               Готовые примеры шаблонов или создание презентации по вашей произвольной теме
             </p>
           </div>
         </div>
 
         {/* Segmented Mode Tabs: Templates Catalog vs Custom Topic */}
-        <div className="flex items-center bg-slate-950/90 p-1.5 rounded-2xl border border-slate-800 shadow-inner">
+        <div className="flex items-center bg-slate-100 p-1.5 rounded-2xl border border-slate-200">
           <button
             type="button"
             onClick={() => setActiveTab('templates')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'templates'
-                ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
@@ -245,8 +243,8 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
             onClick={() => setActiveTab('custom')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'custom'
-                ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
@@ -261,9 +259,9 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
           {/* Subheader and Search */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-extrabold text-white flex items-center gap-1.5">
+              <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
                 <span>Выберите готовый шаблон презентации</span>
-                <span className="text-[11px] font-normal text-slate-400">
+                <span className="text-[11px] font-normal text-slate-500">
                   (с продуманной структурой, фактами и оформлением)
                 </span>
               </h3>
@@ -275,13 +273,13 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Поиск по теме, автору..."
-                className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-800"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -298,8 +296,8 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
                 onClick={() => setSelectedCategory(cat.id)}
                 className={`whitespace-nowrap px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
                   selectedCategory === cat.id
-                    ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200 shadow'
-                    : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:bg-slate-900 hover:text-slate-300'
+                    ? 'bg-blue-50 border-blue-500 text-blue-700'
+                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-white hover:text-slate-900'
                 }`}
               >
                 <span>{cat.icon}</span>
@@ -313,49 +311,49 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
             {filteredTemplates.map((item) => (
               <div
                 key={item.id}
-                className="group relative rounded-2xl bg-slate-950/70 border border-slate-800/90 hover:border-indigo-500/50 p-4 transition-all duration-300 hover:shadow-xl hover:shadow-indigo-500/10 flex flex-col justify-between"
+                className="group relative rounded-2xl bg-slate-50 border border-slate-200 hover:border-blue-300 hover:bg-white p-4 transition-all duration-200 hover:shadow-md flex flex-col justify-between"
               >
                 <div>
                   {/* Card Header & Badge */}
                   <div className="flex items-center justify-between gap-2 mb-2.5">
-                    <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-[10px] font-bold">
+                    <span className="px-2.5 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-bold">
                       {item.categoryLabel}
                     </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300">
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800">
                       {item.badge}
                     </span>
                   </div>
 
                   {/* Title & Subtitle */}
-                  <h4 className="text-sm font-extrabold text-white group-hover:text-indigo-300 transition-colors line-clamp-1 mb-1">
+                  <h4 className="text-sm font-extrabold text-slate-900 group-hover:text-blue-700 transition-colors line-clamp-1 mb-1">
                     {item.title}
                   </h4>
-                  <p className="text-xs text-slate-400 line-clamp-2 mb-3">
+                  <p className="text-xs text-slate-600 line-clamp-2 mb-3">
                     {item.subtitle}
                   </p>
 
                   {/* Tags */}
                   <div className="flex flex-wrap gap-1.5 mb-3">
                     {item.tags.slice(0, 3).map((tag, tIdx) => (
-                      <span key={tIdx} className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-slate-900 text-slate-400 border border-slate-800">
+                      <span key={tIdx} className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-white text-slate-600 border border-slate-200">
                         #{tag}
                       </span>
                     ))}
-                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-slate-900 text-indigo-300 border border-slate-800">
+                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200">
                       {item.templateStyleName}
                     </span>
                   </div>
 
                   {/* Slides Count Indicator */}
-                  <div className="flex items-center justify-between text-xs text-slate-400 bg-slate-900/60 p-2.5 rounded-xl border border-slate-800/80 mb-3">
+                  <div className="flex items-center justify-between text-xs text-slate-600 bg-white p-2.5 rounded-xl border border-slate-200 mb-3">
                     <span className="flex items-center gap-1.5">
-                      <Layers className="w-3.5 h-3.5 text-indigo-400" />
+                      <Layers className="w-3.5 h-3.5 text-blue-600" />
                       <span>Структура: <strong>{item.recommendedSlides} слайдов</strong></span>
                     </span>
                     <button
                       type="button"
                       onClick={() => setPreviewTemplate(item)}
-                      className="text-indigo-400 hover:text-indigo-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                      className="text-blue-600 hover:text-blue-700 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
                     >
                       <Eye className="w-3 h-3" />
                       <span>Смотреть структуру</span>
@@ -364,11 +362,11 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
                 </div>
 
                 {/* Card Action Buttons */}
-                <div className="pt-2 border-t border-slate-900/80 flex items-center gap-2">
+                <div className="pt-2 border-t border-slate-200 flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => handleSelectTemplate(item, false)}
-                    className="flex-1 py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-bold transition-colors border border-slate-800 hover:border-slate-700 flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="flex-1 py-2 px-3 rounded-xl bg-white hover:bg-slate-100 text-slate-800 text-xs font-bold transition-colors border border-slate-200 hover:border-slate-300 flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <span>Настроить</span>
                   </button>
@@ -376,7 +374,7 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
                     type="button"
                     onClick={() => handleSelectTemplate(item, true)}
                     disabled={isGenerating || requestsRemaining <= 0}
-                    className="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/20 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="flex-1 py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>Быстрый запуск</span>
@@ -387,12 +385,12 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
           </div>
 
           {filteredTemplates.length === 0 && (
-            <div className="p-8 text-center bg-slate-950/40 rounded-2xl border border-slate-800">
-              <p className="text-sm text-slate-400 mb-2">Шаблонов по запросу «{searchQuery}» не найдено.</p>
+            <div className="p-8 text-center bg-slate-50 rounded-2xl border border-slate-200">
+              <p className="text-sm text-slate-600 mb-2">Шаблонов по запросу «{searchQuery}» не найдено.</p>
               <button
                 type="button"
                 onClick={() => { setSearchQuery(''); setSelectedCategory('all'); }}
-                className="text-xs text-indigo-400 font-bold hover:underline"
+                className="text-xs text-blue-600 font-bold hover:underline"
               >
                 Сбросить фильтры
               </button>
@@ -406,7 +404,7 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
         <form onSubmit={handleSubmit} className="space-y-6 animate-fadeIn">
           {/* Quick Preset Chips */}
           <div className="space-y-1.5">
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-400">
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
               Быстрые темы из каталога:
             </label>
             <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-thin">
@@ -415,7 +413,7 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => handleSelectTemplate(item, false)}
-                  className="whitespace-nowrap px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 hover:border-indigo-500/50 text-[11px] text-slate-300 hover:text-white transition-all cursor-pointer flex items-center gap-1"
+                  className="whitespace-nowrap px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 hover:border-blue-400 text-[11px] text-slate-700 hover:text-blue-700 transition-all cursor-pointer flex items-center gap-1"
                 >
                   <span>{item.category === 'space' ? '🚀' : item.category === 'ai' ? '💻' : item.category === 'science' ? '🔬' : item.category === 'biology' ? '🌿' : item.category === 'history' ? '📜' : '💼'}</span>
                   <span>{item.title.split(':')[0]}</span>
@@ -426,7 +424,7 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
 
           {/* Topic Input */}
           <div className="space-y-2">
-            <label className="block text-xs font-bold uppercase tracking-wider text-indigo-300">
+            <label className="block text-xs font-bold uppercase tracking-wider text-blue-700">
               Тема или описание презентации *
             </label>
             <textarea
@@ -434,7 +432,7 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
               onChange={(e) => setTopic(e.target.value)}
               rows={3}
               placeholder="Например: История освоения космоса от запуска первого спутника до миссий на Марс..."
-              className="w-full rounded-2xl bg-slate-950/80 border border-slate-800 p-4 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors"
+              className="w-full rounded-2xl bg-slate-50 border border-slate-200 p-4 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 transition-colors"
               required
             />
           </div>
@@ -443,13 +441,13 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Slides count with plan limits indicator */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300 flex items-center justify-between">
+              <label className="block text-xs font-bold text-slate-700 flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
-                  <Layers className="w-4 h-4 text-indigo-400" />
+                  <Layers className="w-4 h-4 text-blue-600" />
                   <span>Количество слайдов</span>
                 </span>
                 {isSlideCountLocked && (
-                  <span className="text-[10px] text-amber-400 font-extrabold flex items-center gap-1">
+                  <span className="text-[10px] text-amber-700 font-extrabold flex items-center gap-1">
                     <Lock className="w-3 h-3" /> Нужен {slidesCount > 14 ? 'ULTRA' : 'PRO'}
                   </span>
                 )}
@@ -457,8 +455,8 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
               <select
                 value={slidesCount}
                 onChange={(e) => handleSlidesCountChange(Number(e.target.value))}
-                className={`w-full rounded-xl bg-slate-950/80 border p-3 text-sm text-white focus:outline-none transition-colors ${
-                  isSlideCountLocked ? 'border-amber-500/70 bg-amber-950/20 text-amber-200' : 'border-slate-800 focus:border-indigo-500'
+                className={`w-full rounded-xl bg-slate-50 border p-3 text-sm text-slate-900 focus:outline-none transition-colors ${
+                  isSlideCountLocked ? 'border-amber-400 bg-amber-50 text-amber-900' : 'border-slate-200 focus:border-blue-500'
                 }`}
               >
                 <option value={6}>6 слайдов (Краткий обзор)</option>
@@ -474,14 +472,14 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
 
             {/* Aspect Ratio */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                <Globe className="w-4 h-4 text-cyan-400" />
+              <label className="block text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <Globe className="w-4 h-4 text-blue-600" />
                 <span>Формат экрана</span>
               </label>
               <select
                 value={aspectRatio}
                 onChange={(e) => setAspectRatio(e.target.value as '16:9' | '4:3')}
-                className="w-full rounded-xl bg-slate-950/80 border border-slate-800 p-3 text-sm text-white focus:outline-none focus:border-indigo-500"
+                className="w-full rounded-xl bg-slate-50 border border-slate-200 p-3 text-sm text-slate-900 focus:outline-none focus:border-blue-500"
               >
                 <option value="16:9">16:9 (Широкоформатный)</option>
                 <option value="4:3">4:3 (Классический)</option>
@@ -490,8 +488,8 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
 
             {/* Target Audience */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-violet-400" />
+              <label className="block text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <Users className="w-4 h-4 text-blue-600" />
                 <span>Аудитория</span>
               </label>
               <input
@@ -499,14 +497,14 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
                 value={audience}
                 onChange={(e) => setAudience(e.target.value)}
                 placeholder="Школьники, студенты, жюри..."
-                className="w-full rounded-xl bg-slate-950/80 border border-slate-800 p-3 text-sm text-white focus:outline-none focus:border-indigo-500"
+                className="w-full rounded-xl bg-slate-50 border border-slate-200 p-3 text-sm text-slate-900 focus:outline-none focus:border-blue-500"
               />
             </div>
 
             {/* Goal */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                <Target className="w-4 h-4 text-amber-400" />
+              <label className="block text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <Target className="w-4 h-4 text-amber-600" />
                 <span>Цель презентации</span>
               </label>
               <input
@@ -514,14 +512,14 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
                 value={goal}
                 onChange={(e) => setGoal(e.target.value)}
                 placeholder="Защита проекта, урок, доклад..."
-                className="w-full rounded-xl bg-slate-950/80 border border-slate-800 p-3 text-sm text-white focus:outline-none focus:border-indigo-500"
+                className="w-full rounded-xl bg-slate-50 border border-slate-200 p-3 text-sm text-slate-900 focus:outline-none focus:border-blue-500"
               />
             </div>
           </div>
 
           {requestsRemaining <= 0 && (
-            <div className="p-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center gap-3 text-xs text-zinc-300 animate-fadeIn">
-              <AlertCircle className="w-4 h-4 text-zinc-400 shrink-0" />
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center gap-3 text-xs text-slate-700 animate-fadeIn">
+              <AlertCircle className="w-4 h-4 text-slate-500 shrink-0" />
               <span>
                 Дневной лимит {maxRequests} запросов на сегодня исчерпан. Лимит автоматически обновится завтра в 00:00.
               </span>
@@ -531,7 +529,7 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
           {/* Tone / Presentation Format & Typography Pairings */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <label className="block text-xs font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+              <label className="block text-xs font-bold uppercase tracking-wider text-blue-700 flex items-center gap-1.5">
                 <Mic className="w-3.5 h-3.5" />
                 <span>Подача и драматургия</span>
               </label>
@@ -545,12 +543,12 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
                       onClick={() => setStylePreset(preset.id)}
                       className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                         isActive
-                          ? 'bg-indigo-950/80 border-indigo-400 text-white'
-                          : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                          ? 'bg-blue-50 border-blue-500 text-blue-900'
+                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300'
                       }`}
                     >
                       <div className="text-xs font-bold">{preset.label}</div>
-                      <div className="text-[10px] text-slate-400 line-clamp-1 mt-0.5">{preset.desc}</div>
+                      <div className="text-[10px] text-slate-500 line-clamp-1 mt-0.5">{preset.desc}</div>
                     </button>
                   );
                 })}
@@ -558,7 +556,7 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
             </div>
 
             <div className="space-y-2">
-              <label className="block text-xs font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+              <label className="block text-xs font-bold uppercase tracking-wider text-blue-700 flex items-center gap-1.5">
                 <Type className="w-3.5 h-3.5" />
                 <span>Шрифтовая пара</span>
               </label>
@@ -572,14 +570,14 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
                       onClick={() => setFontFamily(f.id)}
                       className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                         isActive
-                          ? 'bg-indigo-950/80 border-indigo-400 text-white'
-                          : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                          ? 'bg-blue-50 border-blue-500 text-blue-900'
+                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300'
                       }`}
                     >
                       <div className="text-xs font-bold" style={{ fontFamily: f.titleFont }}>
                         {f.name}
                       </div>
-                      <div className="text-[10px] text-slate-400 line-clamp-1 mt-0.5">{f.badge}</div>
+                      <div className="text-[10px] text-slate-500 line-clamp-1 mt-0.5">{f.badge}</div>
                     </button>
                   );
                 })}
@@ -589,7 +587,7 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
 
           {/* Template Archetype Selector */}
           <div className="space-y-3">
-            <label className="block text-xs font-bold uppercase tracking-wider text-indigo-300">
+            <label className="block text-xs font-bold uppercase tracking-wider text-blue-700">
               Выберите стиль оформления (Archetype)
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -602,17 +600,17 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
                     onClick={() => setSelectedTemplate(tpl.id)}
                     className={`p-3.5 rounded-2xl text-left transition-all border flex flex-col justify-between cursor-pointer relative ${
                       isSelected
-                        ? 'bg-indigo-950/90 border-indigo-400 shadow-lg shadow-indigo-950/80 ring-2 ring-indigo-500/50'
-                        : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 hover:bg-slate-900'
+                        ? 'bg-blue-50/70 border-blue-500 shadow-xs ring-2 ring-blue-500/20'
+                        : 'bg-slate-50 border-slate-200 hover:border-slate-300 hover:bg-white'
                     }`}
                   >
                     <div className="flex items-center justify-between mb-2">
-                      <span className={`w-4 h-4 rounded-full border border-slate-700 ${tpl.color}`} />
-                      {isSelected && <CheckCircle2 className="w-4 h-4 text-emerald-400" />}
+                      <span className={`w-4 h-4 rounded-full border border-slate-300 ${tpl.color}`} />
+                      {isSelected && <CheckCircle2 className="w-4 h-4 text-blue-600" />}
                     </div>
                     <div>
-                      <h4 className="text-xs font-extrabold text-white mb-0.5">{tpl.name}</h4>
-                      <p className="text-[10px] text-slate-400 line-clamp-2">{tpl.desc}</p>
+                      <h4 className="text-xs font-extrabold text-slate-900 mb-0.5">{tpl.name}</h4>
+                      <p className="text-[10px] text-slate-500 line-clamp-2">{tpl.desc}</p>
                     </div>
                   </button>
                 );
@@ -623,23 +621,23 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
           {/* Submit Button & Progress Indicator */}
           <div className="pt-2">
             {isGenerating ? (
-              <div className="p-5 rounded-2xl bg-slate-950/90 border border-indigo-500/40 shadow-2xl space-y-3 animate-fadeIn">
+              <div className="p-5 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-3 animate-fadeIn">
                 <div className="flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2 text-indigo-300 font-bold">
-                    <RefreshCw className="w-4 h-4 animate-spin text-indigo-400" />
+                  <div className="flex items-center gap-2 text-blue-700 font-bold">
+                    <RefreshCw className="w-4 h-4 animate-spin text-blue-600" />
                     <span>Формируем логику, факты и верстаем {slidesCount} слайдов…</span>
                   </div>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-bold">
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white text-blue-700 border border-blue-200 font-bold">
                     {stylePreset} · {aspectRatio}
                   </span>
                 </div>
 
-                <div className="w-full bg-slate-900 rounded-full h-2 overflow-hidden border border-slate-800">
-                  <div className="bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-400 h-full rounded-full transition-all duration-500 w-[85%]" />
+                <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                  <div className="bg-blue-600 h-full rounded-full transition-all duration-500 w-[85%]" />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between text-[11px] text-slate-400 gap-1 pt-1">
-                  <span className="text-indigo-200">
+                <div className="flex flex-wrap items-center justify-between text-[11px] text-slate-600 gap-1 pt-1">
+                  <span className="text-blue-800">
                     Подбираем достоверные данные, графики, сравнения и архивные иллюстрации…
                   </span>
                   <span className="text-[10px] text-slate-500 font-medium">Проверка структуры и макетов</span>
@@ -649,15 +647,15 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
               <button
                 type="submit"
                 disabled={!topic.trim() || requestsRemaining <= 0}
-                className={`w-full py-4 rounded-2xl font-extrabold text-base shadow-xl transition-all flex items-center justify-center gap-2.5 cursor-pointer ${
+                className={`w-full py-4 rounded-2xl font-extrabold text-base shadow-sm transition-all flex items-center justify-center gap-2.5 cursor-pointer ${
                   requestsRemaining <= 0
-                    ? 'bg-zinc-900 text-zinc-500 cursor-not-allowed border border-zinc-800'
-                    : 'bg-white hover:bg-zinc-200 text-black shadow-zinc-900/30'
+                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
+                    : 'bg-blue-600 hover:bg-blue-700 text-white'
                 }`}
               >
                 {requestsRemaining <= 0 ? (
                   <>
-                    <AlertCircle className="w-5 h-5 text-zinc-400" />
+                    <AlertCircle className="w-5 h-5 text-slate-400" />
                     <span>Лимит запросов исчерпан (обновится завтра)</span>
                   </>
                 ) : (
@@ -674,33 +672,33 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
 
       {/* POPUP: Template Slide Outline Preview Modal */}
       {previewTemplate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn">
-          <div className="relative w-full max-w-2xl max-h-[85vh] flex flex-col rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl p-6 overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-sm animate-fadeIn">
+          <div className="relative w-full max-w-2xl max-h-[85vh] flex flex-col rounded-3xl bg-white border border-slate-200 shadow-2xl p-6 overflow-hidden">
             {/* Modal Header */}
-            <div className="flex items-start justify-between pb-4 border-b border-slate-800 gap-3">
+            <div className="flex items-start justify-between pb-4 border-b border-slate-200 gap-3">
               <div>
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-[10px] font-bold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-bold">
                     {previewTemplate.categoryLabel}
                   </span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800">
                     {previewTemplate.badge}
                   </span>
-                  <span className="text-[10px] text-slate-400">
+                  <span className="text-[10px] text-slate-500">
                     {previewTemplate.recommendedSlides} слайдов
                   </span>
                 </div>
-                <h3 className="text-base font-extrabold text-white">
+                <h3 className="text-base font-extrabold text-slate-900">
                   {previewTemplate.title}
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-slate-500 mt-0.5">
                   {previewTemplate.subtitle}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setPreviewTemplate(null)}
-                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -708,27 +706,27 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
 
             {/* Modal Slides Outline List */}
             <div className="flex-1 overflow-y-auto py-4 space-y-2.5 pr-1">
-              <div className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
                 План и структура слайдов:
               </div>
               {previewTemplate.previewOutline.map((slide) => (
                 <div
                   key={slide.slideNumber}
-                  className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 flex items-start gap-3"
+                  className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-start gap-3"
                 >
-                  <div className="w-6 h-6 rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-bold text-xs flex items-center justify-center shrink-0">
+                  <div className="w-6 h-6 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 font-bold text-xs flex items-center justify-center shrink-0">
                     {slide.slideNumber}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
-                      <h5 className="text-xs font-bold text-white truncate">
+                      <h5 className="text-xs font-bold text-slate-900 truncate">
                         {slide.title}
                       </h5>
-                      <span className="text-[10px] font-mono text-slate-500 uppercase px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 shrink-0">
+                      <span className="text-[10px] font-mono text-slate-500 uppercase px-1.5 py-0.5 rounded bg-white border border-slate-200 shrink-0">
                         {slide.layout}
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
+                    <p className="text-[11px] text-slate-600 mt-0.5">
                       {slide.description}
                     </p>
                   </div>
@@ -737,11 +735,11 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
             </div>
 
             {/* Modal Footer Actions */}
-            <div className="pt-4 border-t border-slate-800 flex items-center justify-between gap-3">
+            <div className="pt-4 border-t border-slate-200 flex items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={() => setPreviewTemplate(null)}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
               >
                 Назад
               </button>
@@ -753,7 +751,7 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
                     setPreviewTemplate(null);
                     handleSelectTemplate(tpl, false);
                   }}
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition-colors border border-slate-700 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-800 text-xs font-bold transition-colors border border-slate-200 cursor-pointer"
                 >
                   Настроить форму
                 </button>
@@ -765,7 +763,7 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
                     handleSelectTemplate(tpl, true);
                   }}
                   disabled={isGenerating || requestsRemaining <= 0}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-bold transition-all shadow-md flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>Сгенерировать сейчас</span>

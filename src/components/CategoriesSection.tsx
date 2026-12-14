@@ -33,19 +33,19 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
   return (
     <section
       id="categories"
-      className="py-16 lg:py-24 border-b border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E]"
+      className="py-16 lg:py-24 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Editorial Section Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
           <div className="max-w-2xl">
-            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#787268] dark:text-[#848077] mb-2">
+            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#64748B] dark:text-[#848077] mb-2">
               {isMn ? '01 · Шинжлэх ухааны ангилал' : '01 · Классификатор наук'}
             </p>
-            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#181715] dark:text-[#F4F1EA] tracking-tight">
+            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight">
               {t.categoriesTitle}
             </h2>
-            <p className="mt-2 text-base text-[#524E48] dark:text-[#B8B3A8]">
+            <p className="mt-2 text-base text-[#475569] dark:text-[#B8B3A8]">
               {t.categoriesSubtitle}
             </p>
           </div>
@@ -63,7 +63,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
         </div>
 
         {/* Architectural Hairline Index Matrix */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t border-l border-[#DED9CE] dark:border-[#262A33]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t border-l border-[#E2E8F0] dark:border-[#262A33]">
           {CATEGORIES.map((cat, idx) => {
             const isSelected = selectedCategory === cat.name;
             const displayName = isMn ? (CATEGORY_NAMES_MN[cat.name] || cat.name) : cat.name;
@@ -73,30 +73,30 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
               <button
                 key={cat.id}
                 onClick={() => onSelectCategory(cat.name)}
-                className={`group text-left p-6 border-r border-b border-[#DED9CE] dark:border-[#262A33] transition-colors cursor-pointer flex flex-col justify-between min-h-[185px] ${
+                className={`group text-left p-6 border-r border-b border-[#E2E8F0] dark:border-[#262A33] transition-colors cursor-pointer flex flex-col justify-between min-h-[185px] ${
                   isSelected
-                    ? 'bg-[#EFECE6] dark:bg-[#1A1D23]'
+                    ? 'bg-[#F8FAFC] dark:bg-[#1A1D23]'
                     : 'bg-white/60 dark:bg-[#121418]/60 hover:bg-white dark:hover:bg-[#121418]'
                 }`}
               >
                 <div>
                   <div className="flex items-center justify-between mb-4">
-                    <span className="font-mono text-xs text-[#787268] dark:text-[#848077]">
+                    <span className="font-mono text-xs text-[#64748B] dark:text-[#848077]">
                       {indexLabel} · {isMn ? cat.articlesCount : cat.articlesCount}
                     </span>
-                    <ArrowUpRight className="w-4 h-4 text-[#787268] dark:text-[#848077] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
+                    <ArrowUpRight className="w-4 h-4 text-[#64748B] dark:text-[#848077] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
                   </div>
 
-                  <h3 className="font-serif text-xl font-semibold text-[#181715] dark:text-[#F4F1EA] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6] transition-colors mb-2">
+                  <h3 className="font-serif text-xl font-semibold text-[#0F172A] dark:text-[#F4F1EA] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6] transition-colors mb-2">
                     {displayName}
                   </h3>
 
-                  <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] line-clamp-2 leading-relaxed">
+                  <p className="text-xs text-[#475569] dark:text-[#B8B3A8] line-clamp-2 leading-relaxed">
                     {cat.description}
                   </p>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-[#DED9CE]/60 dark:border-[#262A33]/70 text-[11px] font-mono text-[#787268] dark:text-[#848077] truncate">
+                <div className="mt-4 pt-3 border-t border-[#E2E8F0]/60 dark:border-[#262A33]/70 text-[11px] font-mono text-[#64748B] dark:text-[#848077] truncate">
                   {cat.popularTopics.slice(0, 2).join(' · ')}
                 </div>
               </button>

@@ -1128,23 +1128,23 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
   };
 
   return (
-    <section id="generator" className="py-20 border-t border-zinc-800 bg-black relative">
+    <section id="generator" className="py-20 border-t border-slate-200 bg-white relative">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="text-center max-w-3xl mx-auto mb-10">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-zinc-900 border border-zinc-800 text-xs font-bold text-zinc-300 mb-3 shadow-sm">
-            <Sparkles className="w-4 h-4 text-zinc-400" />
-            <span className="text-zinc-200 font-bold">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-bold text-slate-600 mb-3 shadow-xs">
+            <Sparkles className="w-4 h-4 text-blue-600" />
+            <span className="text-slate-700 font-bold">
               Умная академическая вёрстка • Интерактивный дизайн
             </span>
           </div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
+          <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
             Генератор
           </h2>
-          <p className="mt-2 text-xl font-bold text-zinc-200">
+          <p className="mt-2 text-xl font-bold text-slate-800">
             Учебные материалы
           </p>
-          <p className="mt-1 text-sm text-zinc-400 mb-6">
+          <p className="mt-1 text-sm text-slate-500 mb-6">
             Выберите формат: интерактивные презентации, структурированные уроки, конспекты, проверочные тесты и карточки.
           </p>
 
@@ -1153,9 +1153,9 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
             <div className="flex flex-wrap items-center justify-center gap-3">
               <button
                 onClick={onOpenSchoolPresentations}
-                className="px-4 py-2.5 rounded-xl bg-white text-black hover:bg-zinc-200 text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer"
+                className="px-4 py-2.5 rounded-xl bg-blue-600 text-white hover:bg-blue-700 text-xs font-bold transition-all shadow-sm flex items-center gap-2 cursor-pointer"
               >
-                <BookOpen className="w-4 h-4 text-black" />
+                <BookOpen className="w-4 h-4 text-white" />
                 <span>Школьные презентации и темы</span>
               </button>
             </div>
@@ -1163,7 +1163,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
 
           {/* Real AI Quota / Temporary error banner */}
           {apiError && (
-            <div className="mt-4 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/40 text-amber-200 text-xs flex items-center justify-between gap-3 text-left max-w-2xl mx-auto shadow-lg shadow-amber-950/30">
+            <div className="mt-4 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center justify-between gap-3 text-left max-w-2xl mx-auto shadow-sm">
               <div className="flex items-center gap-3">
                 <span className="text-lg">⚠️</span>
                 <span>{apiError}</span>
@@ -1173,7 +1173,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                   <button
                     type="button"
                     onClick={() => handleSlidesGeneratorGenerate(lastSlideRequest.topic, lastSlideRequest.options)}
-                    className="px-3 py-1 rounded-lg bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer whitespace-nowrap"
+                    className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs cursor-pointer whitespace-nowrap"
                   >
                     Повторить
                   </button>
@@ -1181,7 +1181,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                 <button
                   type="button"
                   onClick={() => setApiError(null)}
-                  className="text-amber-400 hover:text-white px-2 py-1 text-xs cursor-pointer"
+                  className="text-amber-600 hover:text-amber-900 px-2 py-1 text-xs cursor-pointer"
                 >
                   ✕
                 </button>
@@ -1193,12 +1193,12 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
         {/* Template Archetype Selector */}
         <div className="mb-8 max-w-4xl mx-auto">
           <div className="flex items-center justify-between mb-3 px-1">
-            <span className="text-xs font-bold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
               <span>✨</span>
               <span>Фирменные стили оформления презентаций</span>
             </span>
-            <span className="text-[11px] text-zinc-400 font-medium">
-              Активный: <strong className="text-white">{THEMES[selectedTemplate]?.name}</strong>
+            <span className="text-[11px] text-slate-500 font-medium">
+              Активный: <strong className="text-slate-900">{THEMES[selectedTemplate]?.name}</strong>
             </span>
           </div>
 
@@ -1213,35 +1213,35 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                   onClick={() => setSelectedTemplate(tid)}
                   className={`p-3 rounded-2xl text-left transition-all border flex flex-col justify-between cursor-pointer relative overflow-hidden group ${
                     isSelected
-                      ? 'bg-zinc-900 border-white shadow-xl scale-[1.02] ring-1 ring-white/20'
-                      : 'bg-zinc-950 border-zinc-800 hover:border-zinc-700 hover:bg-zinc-900'
+                      ? 'bg-white border-blue-600 shadow-md scale-[1.02] ring-1 ring-blue-600/20'
+                      : 'bg-slate-50 border-slate-200 hover:border-slate-300 hover:bg-white'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-2">
                     {/* Palette chips */}
                     <div className="flex items-center -space-x-1">
-                      <span className="w-3.5 h-3.5 rounded-full border border-black shadow-xs" style={{ backgroundColor: `#${th.bg}` }} />
-                      <span className="w-3.5 h-3.5 rounded-full border border-black shadow-xs" style={{ backgroundColor: `#${th.title}` }} />
-                      <span className="w-3.5 h-3.5 rounded-full border border-black shadow-xs" style={{ backgroundColor: `#${th.accent}` }} />
+                      <span className="w-3.5 h-3.5 rounded-full border border-slate-300 shadow-xs" style={{ backgroundColor: `#${th.bg}` }} />
+                      <span className="w-3.5 h-3.5 rounded-full border border-slate-300 shadow-xs" style={{ backgroundColor: `#${th.title}` }} />
+                      <span className="w-3.5 h-3.5 rounded-full border border-slate-300 shadow-xs" style={{ backgroundColor: `#${th.accent}` }} />
                     </div>
                     {isSelected && (
-                      <span className="w-2 h-2 rounded-full bg-white" />
+                      <span className="w-2 h-2 rounded-full bg-blue-600" />
                     )}
                   </div>
 
                   <div>
-                    <h5 className="text-xs font-extrabold text-white leading-tight mb-1">
+                    <h5 className="text-xs font-extrabold text-slate-900 leading-tight mb-1">
                       {th.name.replace(/^[^\s]+\s/, '')}
                     </h5>
-                    <p className="text-[9px] text-zinc-400 line-clamp-2 leading-tight">
+                    <p className="text-[9px] text-slate-500 line-clamp-2 leading-tight">
                       {th.styleDescription || 'Шаблон презентации'}
                     </p>
                   </div>
 
                   {isSelected && (
-                    <div className="mt-2 pt-1 border-t border-zinc-800 flex items-center justify-between text-[9px] font-bold text-white">
+                    <div className="mt-2 pt-1 border-t border-slate-200 flex items-center justify-between text-[9px] font-bold text-blue-600">
                       <span>✓ Выбран</span>
-                      <span className="text-[8px] uppercase tracking-wider text-zinc-400 font-mono">16:9</span>
+                      <span className="text-[8px] uppercase tracking-wider text-slate-400 font-mono">16:9</span>
                     </div>
                   )}
                 </button>
@@ -1252,8 +1252,8 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
           {/* Presenton Signature Styles Collection */}
           <div className="mb-3">
             <div className="flex items-center gap-1.5 mb-2 px-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-zinc-400" />
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                <Sparkles className="w-3 h-3 text-blue-600" />
                 <span>Фирменная коллекция стилей Presenton AI:</span>
               </span>
             </div>
@@ -1267,34 +1267,34 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                     onClick={() => setSelectedTemplate(tid)}
                     className={`p-3 rounded-2xl text-left transition-all border flex flex-col justify-between cursor-pointer relative overflow-hidden group ${
                       isSelected
-                        ? 'bg-blue-950/90 border-blue-400 shadow-xl shadow-blue-950/80 scale-[1.02] ring-2 ring-blue-500/50'
-                        : 'bg-slate-900/90 border-slate-800 hover:border-slate-700 hover:bg-slate-850'
+                        ? 'bg-blue-50/70 border-blue-600 shadow-md scale-[1.02] ring-2 ring-blue-600/20'
+                        : 'bg-slate-50 border-slate-200 hover:border-slate-300 hover:bg-white'
                     }`}
                   >
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center -space-x-1">
-                        <span className="w-3.5 h-3.5 rounded-full border border-slate-900 shadow-xs" style={{ backgroundColor: `#${th.bg}` }} />
-                        <span className="w-3.5 h-3.5 rounded-full border border-slate-900 shadow-xs" style={{ backgroundColor: `#${th.title}` }} />
-                        <span className="w-3.5 h-3.5 rounded-full border border-slate-900 shadow-xs" style={{ backgroundColor: `#${th.accent}` }} />
+                        <span className="w-3.5 h-3.5 rounded-full border border-slate-300 shadow-xs" style={{ backgroundColor: `#${th.bg}` }} />
+                        <span className="w-3.5 h-3.5 rounded-full border border-slate-300 shadow-xs" style={{ backgroundColor: `#${th.title}` }} />
+                        <span className="w-3.5 h-3.5 rounded-full border border-slate-300 shadow-xs" style={{ backgroundColor: `#${th.accent}` }} />
                       </div>
                       {isSelected && (
-                        <span className="w-2 h-2 rounded-full bg-cyan-400" />
+                        <span className="w-2 h-2 rounded-full bg-blue-600" />
                       )}
                     </div>
 
                     <div>
-                      <h5 className="text-xs font-extrabold text-white leading-tight mb-1">
+                      <h5 className="text-xs font-extrabold text-slate-900 leading-tight mb-1">
                         {th.name.replace(/^[^\s]+\s/, '')}
                       </h5>
-                      <p className="text-[9px] text-slate-400 line-clamp-2 leading-tight">
+                      <p className="text-[9px] text-slate-500 line-clamp-2 leading-tight">
                         {th.styleDescription || 'Шаблон Presenton'}
                       </p>
                     </div>
 
                     {isSelected && (
-                      <div className="mt-2 pt-1 border-t border-blue-500/30 flex items-center justify-between text-[9px] font-bold text-blue-300">
+                      <div className="mt-2 pt-1 border-t border-blue-200 flex items-center justify-between text-[9px] font-bold text-blue-700">
                         <span>✓ Выбран</span>
-                        <span className="text-[8px] uppercase tracking-wider text-cyan-300 font-mono">Presenton</span>
+                        <span className="text-[8px] uppercase tracking-wider text-blue-600 font-mono">Presenton</span>
                       </div>
                     )}
                   </button>
@@ -1312,8 +1312,8 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                 onClick={() => setSelectedTemplate(tid)}
                 className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all border cursor-pointer ${
                   selectedTemplate === tid
-                    ? 'bg-blue-600 text-white border-blue-400 shadow-xs'
-                    : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:text-slate-200'
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-white hover:text-slate-900'
                 }`}
               >
                 {THEMES[tid].name}
@@ -1335,8 +1335,8 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                 onClick={() => setSelectedFormat(fmt)}
                 className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 cursor-pointer border ${
                   isSelected
-                    ? 'bg-white text-black border-white shadow-md scale-[1.02]'
-                    : 'bg-zinc-950 text-zinc-300 border-zinc-800 hover:bg-zinc-900 hover:text-white'
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-sm scale-[1.02]'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-white hover:text-slate-900'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -1347,7 +1347,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
         </div>
 
         {/* Dynamic Hint */}
-        <div className="text-center text-xs text-zinc-400 font-medium mb-6">
+        <div className="text-center text-xs text-slate-500 font-medium mb-6">
           {FORMAT_CONFIG[selectedFormat].hint}
         </div>
 
@@ -1365,22 +1365,22 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
         ) : (
           <div className="max-w-3xl mx-auto mb-6 space-y-3">
           {/* Quota & Plan Status Banner for Non-Presentation Formats */}
-          <div className="p-3 rounded-2xl bg-zinc-950 border border-zinc-800 flex items-center justify-between text-xs">
+          <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
             <div className="flex items-center gap-2">
-              <span className={`w-2 h-2 rounded-full ${userPlan === 'ultra' ? 'bg-zinc-200' : userPlan === 'pro' ? 'bg-zinc-400' : 'bg-zinc-500'}`} />
-              <span className="font-bold text-white">
+              <span className={`w-2 h-2 rounded-full ${userPlan === 'ultra' ? 'bg-blue-600' : userPlan === 'pro' ? 'bg-indigo-500' : 'bg-slate-400'}`} />
+              <span className="font-bold text-slate-900">
                 Тариф: {userPlan === 'ultra' ? '👑 ULTRA (1000 зап./день)' : userPlan === 'pro' ? '⭐ PRO (100 зап./день)' : 'Нормальный (15 зап./день)'}
               </span>
-              <span className="text-zinc-600">•</span>
-              <span className="text-zinc-400">
-                Осталось: <strong className={requestsRemaining > 0 ? 'text-white' : 'text-zinc-500'}>{requestsRemaining} из {maxRequests}</strong>
+              <span className="text-slate-300">•</span>
+              <span className="text-slate-600">
+                Осталось: <strong className={requestsRemaining > 0 ? 'text-slate-900' : 'text-slate-400'}>{requestsRemaining} из {maxRequests}</strong>
               </span>
             </div>
             {onOpenPricing && userPlan !== 'ultra' && (
               <button
                 type="button"
                 onClick={onOpenPricing}
-                className="text-[11px] font-bold text-white hover:underline cursor-pointer transition-colors"
+                className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer transition-colors"
               >
                 {userPlan === 'pro' ? '👑 ULTRA (1000 зап.) →' : '⭐ PRO / ULTRA →'}
               </button>
@@ -1389,12 +1389,12 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
 
           {/* Analytics Mode Selector */}
           <div className="flex items-center justify-center gap-2">
-            <span className="text-xs text-zinc-400 font-medium">Режим аналитики:</span>
-            <div className="inline-flex items-center bg-zinc-950 p-1 rounded-xl border border-zinc-800 text-xs">
+            <span className="text-xs text-slate-500 font-medium">Режим аналитики:</span>
+            <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
               <button
                 onClick={() => setAiVersion('ultra-3.8')}
                 className={`px-3 py-1 rounded-lg font-bold transition-all cursor-pointer ${
-                  aiVersion === 'ultra-3.8' ? 'bg-white text-black shadow-xs' : 'text-zinc-400 hover:text-white'
+                  aiVersion === 'ultra-3.8' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Архи 3.8 Ultra
@@ -1402,7 +1402,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
               <button
                 onClick={() => setAiVersion('pro-3.8')}
                 className={`px-3 py-1 rounded-lg font-bold transition-all cursor-pointer ${
-                  aiVersion === 'pro-3.8' ? 'bg-zinc-800 text-white shadow-xs' : 'text-zinc-400 hover:text-white'
+                  aiVersion === 'pro-3.8' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Архи 3.8 Pro
@@ -1410,7 +1410,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
               <button
                 onClick={() => setAiVersion('academic-3.5')}
                 className={`px-3 py-1 rounded-lg font-bold transition-all cursor-pointer ${
-                  aiVersion === 'academic-3.5' ? 'bg-zinc-800 text-white shadow-xs' : 'text-zinc-400 hover:text-white'
+                  aiVersion === 'academic-3.5' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Архи 3.5 Academic
@@ -1418,33 +1418,33 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-2 bg-zinc-950 p-2.5 rounded-2xl border border-zinc-800 shadow-2xl">
+          <div className="flex flex-col sm:flex-row gap-2 bg-white p-2.5 rounded-2xl border border-slate-200 shadow-sm">
             <input
               type="text"
               value={topicInput}
               onChange={(e) => setTopicInput(e.target.value)}
               placeholder="Введите тему материала…"
-              className="flex-1 bg-transparent px-4 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none"
+              className="flex-1 bg-transparent px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:outline-none"
             />
             <button
               onClick={() => handleGenerate()}
               disabled={isGenerating || !topicInput.trim() || requestsRemaining <= 0}
-              className={`px-7 py-3 rounded-xl font-bold text-sm shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer ${
+              className={`px-7 py-3 rounded-xl font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer ${
                 requestsRemaining <= 0
-                  ? 'bg-zinc-900 text-zinc-500 cursor-not-allowed border border-zinc-800'
-                  : 'bg-white hover:bg-zinc-200 text-black shadow-white/5'
+                  ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
+                  : 'bg-blue-600 hover:bg-blue-700 text-white'
               }`}
             >
               {isGenerating ? (
                 <>
-                  <RefreshCw className="w-4 h-4 animate-spin text-black" />
+                  <RefreshCw className="w-4 h-4 animate-spin text-white" />
                   <span>Создаём…</span>
                 </>
               ) : requestsRemaining <= 0 ? (
                 <span>Лимит исчерпан</span>
               ) : (
                 <>
-                  <Sparkles className="w-4 h-4 text-black" />
+                  <Sparkles className="w-4 h-4 text-white" />
                   <span>Создать</span>
                 </>
               )}
@@ -1453,12 +1453,12 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
 
           {/* Preset Prompts */}
           <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2 text-xs">
-            <span className="text-zinc-500">Примеры:</span>
+            <span className="text-slate-500">Примеры:</span>
             {PRESET_TOPICS.map((topic, i) => (
               <button
                 key={i}
                 onClick={() => handleGenerate(topic)}
-                className="px-3 py-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800 text-[11px] transition-colors cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-white text-slate-600 hover:text-slate-900 border border-slate-200 text-[11px] transition-colors cursor-pointer"
               >
                 {topic}
               </button>
@@ -1469,14 +1469,14 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
 
         {/* Live Interactive Viewer Area */}
         {generatedResult && (
-          <div className="max-w-4xl mx-auto mt-12 rounded-2xl bg-zinc-950 border border-zinc-800 shadow-2xl p-6 sm:p-10 animate-fadeIn">
+          <div className="max-w-4xl mx-auto mt-12 rounded-2xl bg-white border border-slate-200 shadow-lg p-6 sm:p-10 animate-fadeIn">
             {/* Top Bar */}
-            <div className="flex items-center justify-between pb-4 border-b border-zinc-800 mb-6">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-6">
               <div>
-                <span className="text-xs uppercase font-extrabold tracking-wider text-zinc-400">
+                <span className="text-xs uppercase font-extrabold tracking-wider text-blue-600">
                   {FORMAT_CONFIG[selectedFormat].label}
                 </span>
-                <h3 className="text-xl sm:text-2xl font-black text-white mt-0.5">
+                <h3 className="text-xl sm:text-2xl font-black text-slate-900 mt-0.5">
                   {generatedResult.title || generatedResult.testTitle || generatedResult.deckTitle || topicInput}
                 </h3>
               </div>
@@ -1486,36 +1486,36 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                   <>
                     <button
                       onClick={handlePrintPdf}
-                      className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-850 text-zinc-300 hover:text-white transition-all cursor-pointer text-xs flex items-center gap-1.5 border border-zinc-800 shadow-sm"
+                      className="px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-slate-900 transition-all cursor-pointer text-xs flex items-center gap-1.5 border border-slate-200 shadow-xs"
                       title="Распечатать или сохранить в PDF (Ctrl+P)"
                     >
-                      <Printer className="w-4 h-4 text-zinc-400" />
+                      <Printer className="w-4 h-4 text-slate-500" />
                       <span className="hidden sm:inline">Экспорт в PDF</span>
                     </button>
                     <button
                       onClick={handleDownloadPptx}
                       disabled={isExportingPptx}
-                      className="px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 disabled:opacity-50 text-black font-bold transition-all cursor-pointer text-xs flex items-center gap-2 shadow-sm"
+                      className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold transition-all cursor-pointer text-xs flex items-center gap-2 shadow-sm"
                       title="Скачать презентацию в PowerPoint (.pptx)"
                     >
                       {isExportingPptx ? (
                         <>
-                          <RefreshCw className="w-4 h-4 animate-spin text-black" />
+                          <RefreshCw className="w-4 h-4 animate-spin text-white" />
                           <span>Формируем PPTX…</span>
                         </>
                       ) : (
                         <>
-                          <Download className="w-4 h-4 text-black" />
+                          <Download className="w-4 h-4 text-white" />
                           <span>Скачать в PPTX</span>
                         </>
                       )}
                     </button>
                     <button
                       onClick={handleDownloadInteractiveHtml}
-                      className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white font-bold transition-all cursor-pointer text-xs flex items-center gap-1.5 border border-zinc-700 shadow-sm"
+                      className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 hover:border-blue-400 font-bold transition-all cursor-pointer text-xs flex items-center gap-1.5 shadow-xs"
                       title="Скачать автономный интерактивный веб-файл презентации (Presenton Standalone HTML)"
                     >
-                      <Sparkles className="w-4 h-4 text-zinc-300" />
+                      <Sparkles className="w-4 h-4 text-blue-600" />
                       <span className="hidden sm:inline">Интерактивный HTML</span>
                       <span className="sm:hidden">HTML</span>
                     </button>
@@ -1523,10 +1523,10 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                 )}
                 <button
                   onClick={handleCopyText}
-                  className="px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white transition-colors cursor-pointer text-xs flex items-center gap-1.5 border border-zinc-800"
+                  className="px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-slate-900 transition-colors cursor-pointer text-xs flex items-center gap-1.5 border border-slate-200"
                   title="Скопировать в буфер"
                 >
-                  {copied ? <Check className="w-4 h-4 text-white" /> : <Copy className="w-4 h-4" />}
+                  {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
                   <span className="hidden sm:inline">Скопировать</span>
                 </button>
               </div>
@@ -1536,12 +1536,12 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
             {selectedFormat === 'presentation' && generatedResult.slides && (
               <div className="space-y-4">
                 {/* Slide Management & Editor Toolbar */}
-                <div className="no-print flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-xs shadow-md">
+                <div className="no-print flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs shadow-xs">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => setIsEditModalOpen(true)}
-                      className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700 font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                       title="Редактировать тексты, тезисы, макет или улучшить слайд с ИИ"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
@@ -1552,7 +1552,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                       type="button"
                       onClick={() => handleRefineCurrentSlide('Сделай слайд более выразительным, конкретным и визуально ёмким с проверяемыми фактами')}
                       disabled={isRefiningSlide}
-                      className="px-3 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/35 text-indigo-200 border border-indigo-500/40 font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                      className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
                       title="Быстро улучшить текущий слайд через ИИ"
                     >
                       <Wand2 className={`w-3.5 h-3.5 ${isRefiningSlide ? 'animate-spin' : ''}`} />
@@ -1562,7 +1562,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                     <button
                       type="button"
                       onClick={() => setIsImageModalOpen(true)}
-                      className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700 font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                       title="Поиск реальных фотографий в Wikimedia Commons и Unsplash"
                     >
                       <ImageIcon className="w-3.5 h-3.5" />
@@ -1572,7 +1572,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                     <button
                       type="button"
                       onClick={() => setIsAnimationModalOpen(true)}
-                      className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700 font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                       title="Настроить переходы и анимацию слайда"
                     >
                       <Film className="w-3.5 h-3.5" />
@@ -1583,10 +1583,10 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                       type="button"
                       onClick={handleRegenerateCurrentSlide}
                       disabled={isRegeneratingSlide}
-                      className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-300 hover:text-white font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 disabled:opacity-50 text-slate-700 hover:text-slate-900 font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                       title="Полностью перегенерировать этот слайд"
                     >
-                      <RefreshCw className={`w-3.5 h-3.5 ${isRegeneratingSlide ? 'animate-spin text-white' : ''}`} />
+                      <RefreshCw className={`w-3.5 h-3.5 ${isRegeneratingSlide ? 'animate-spin text-blue-600' : ''}`} />
                       <span>{isRegeneratingSlide ? 'Обновляем…' : 'Пересоздать'}</span>
                     </button>
                   </div>
@@ -1596,7 +1596,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                       type="button"
                       onClick={() => handleMoveSlide('left')}
                       disabled={currentSlideIndex === 0}
-                      className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-30 text-zinc-300 cursor-pointer"
+                      className="p-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 disabled:opacity-30 text-slate-700 cursor-pointer"
                       title="Переместить слайд левее"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
@@ -1606,7 +1606,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                       type="button"
                       onClick={() => handleMoveSlide('right')}
                       disabled={currentSlideIndex === generatedResult.slides.length - 1}
-                      className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-30 text-zinc-300 cursor-pointer"
+                      className="p-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 disabled:opacity-30 text-slate-700 cursor-pointer"
                       title="Переместить слайд правее"
                     >
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -1615,7 +1615,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                     <button
                       type="button"
                       onClick={handleAddSlide}
-                      className="px-2.5 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                      className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                       title="Добавить новый слайд"
                     >
                       <Plus className="w-3.5 h-3.5" />
@@ -1626,7 +1626,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                       <button
                         type="button"
                         onClick={() => handleDeleteSlide(currentSlideIndex)}
-                        className="p-1.5 rounded-lg bg-zinc-800 hover:bg-rose-600/20 text-zinc-400 hover:text-rose-400 cursor-pointer"
+                        className="p-1.5 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 text-slate-500 hover:text-rose-600 cursor-pointer"
                         title="Удалить этот слайд"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1636,7 +1636,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                     <button
                       type="button"
                       onClick={() => setIsFullscreenMode(true)}
-                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-zinc-200 text-black font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                      className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                       title="Запустить полноэкранный показ слайдов"
                     >
                       <Maximize2 className="w-3.5 h-3.5" />
@@ -1646,14 +1646,14 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                 </div>
 
                 {/* Live Theme & Typography Switcher */}
-                <div className="no-print flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-zinc-900/60 border border-zinc-800/90 text-xs">
+                <div className="no-print flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
                   <div className="flex items-center gap-2 min-w-0">
-                    <Palette className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-                    <span className="text-zinc-400 font-medium shrink-0">Тема:</span>
+                    <Palette className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                    <span className="text-slate-600 font-medium shrink-0">Тема:</span>
                     <select
                       value={selectedTemplate}
                       onChange={(e) => setSelectedTemplate(e.target.value as TemplateId)}
-                      className="bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-indigo-500 cursor-pointer"
+                      className="bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs text-slate-900 focus:outline-none focus:border-blue-600 cursor-pointer"
                     >
                       {(
                         [
@@ -1679,12 +1679,12 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                   </div>
 
                   <div className="flex items-center gap-2 min-w-0">
-                    <Type className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-                    <span className="text-zinc-400 font-medium shrink-0">Шрифт:</span>
+                    <Type className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                    <span className="text-slate-600 font-medium shrink-0">Шрифт:</span>
                     <select
                       value={selectedFont}
                       onChange={(e) => setSelectedFont(e.target.value as PresentationFontFamily)}
-                      className="bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-indigo-500 cursor-pointer"
+                      className="bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs text-slate-900 focus:outline-none focus:border-blue-600 cursor-pointer"
                     >
                       {PRESENTATION_FONTS.map((f) => (
                         <option key={f.id} value={f.id}>
@@ -1727,12 +1727,12 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                         onClick={() => setCurrentSlideIndex(idx)}
                         className={`min-w-[155px] max-w-[180px] p-2.5 rounded-xl border text-left transition-all cursor-pointer shrink-0 ${
                           isActive
-                            ? 'bg-zinc-900 border-white text-white shadow-md'
-                            : 'bg-zinc-950/80 border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                            ? 'bg-blue-50 border-blue-600 text-slate-900 shadow-xs'
+                            : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-900'
                         }`}
                       >
                         <div className="flex items-center justify-between text-[10px] font-mono tabular-nums mb-1">
-                          <span className={isActive ? 'text-white font-bold' : 'text-zinc-500'}>
+                          <span className={isActive ? 'text-blue-700 font-bold' : 'text-slate-500'}>
                             #{idx + 1}
                           </span>
                           <span className="truncate ml-2 opacity-75">
@@ -1753,12 +1753,12 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                     type="button"
                     onClick={() => setCurrentSlideIndex(Math.max(0, currentSlideIndex - 1))}
                     disabled={currentSlideIndex === 0}
-                    className="px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:opacity-30 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer border border-zinc-800"
+                    className="px-4 py-2 rounded-xl bg-white hover:bg-slate-50 disabled:opacity-30 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer border border-slate-200"
                   >
                     <ChevronLeft className="w-4 h-4" /> Назад
                   </button>
 
-                  <span className="text-xs text-zinc-400 font-mono tabular-nums">
+                  <span className="text-xs text-slate-500 font-mono tabular-nums">
                     Слайд {currentSlideIndex + 1} / {generatedResult.slides.length}
                   </span>
 
@@ -1766,7 +1766,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                     type="button"
                     onClick={() => setCurrentSlideIndex(Math.min(generatedResult.slides.length - 1, currentSlideIndex + 1))}
                     disabled={currentSlideIndex === generatedResult.slides.length - 1}
-                    className="px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 disabled:opacity-30 text-black text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-md"
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-30 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm"
                   >
                     Вперед <ChevronRight className="w-4 h-4" />
                   </button>
@@ -1783,9 +1783,9 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                   const isCorrect = selectedOpt === q.correctIndex;
 
                   return (
-                    <div key={q.id} className="p-6 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-3.5 shadow-md">
-                      <div className="text-sm sm:text-base font-bold text-white flex items-center gap-2.5">
-                        <span className="w-7 h-7 rounded-full bg-zinc-800 text-white text-xs flex items-center justify-center font-bold">
+                    <div key={q.id} className="p-6 rounded-2xl bg-slate-50 border border-slate-200 space-y-3.5 shadow-xs">
+                      <div className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2.5">
+                        <span className="w-7 h-7 rounded-full bg-blue-600 text-white text-xs flex items-center justify-center font-bold shrink-0">
                           {qIdx + 1}
                         </span>
                         {q.question}
@@ -1794,13 +1794,13 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
                         {q.options.map((opt: string, optIdx: number) => {
                           const isThisSelected = selectedOpt === optIdx;
-                          let btnStyle = 'bg-zinc-900 hover:bg-zinc-850 text-zinc-200 border-zinc-800';
+                          let btnStyle = 'bg-white hover:bg-slate-100 text-slate-800 border-slate-200';
 
                           if (hasAnswered) {
                             if (optIdx === q.correctIndex) {
-                              btnStyle = 'bg-zinc-800 text-white border-white font-bold';
+                              btnStyle = 'bg-emerald-50 text-emerald-800 border-emerald-500 font-bold';
                             } else if (isThisSelected) {
-                              btnStyle = 'bg-zinc-900 text-zinc-400 border-zinc-700 font-bold';
+                              btnStyle = 'bg-rose-50 text-rose-800 border-rose-400 font-bold';
                             }
                           }
 
@@ -1821,8 +1821,8 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                       </div>
 
                       {hasAnswered && (
-                        <div className="mt-3 p-3.5 rounded-xl text-xs leading-relaxed bg-zinc-900 text-zinc-300 border border-zinc-800">
-                          <div className="font-bold mb-1 text-white">
+                        <div className="mt-3 p-3.5 rounded-xl text-xs leading-relaxed bg-white text-slate-700 border border-slate-200">
+                          <div className="font-bold mb-1 text-slate-900">
                             {isCorrect ? '✓ Верно!' : '💡 Пояснение:'}
                           </div>
                           {q.explanation}
@@ -1843,18 +1843,18 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                     <div>
                       <div
                         onClick={() => setIsCardFlipped(!isCardFlipped)}
-                        className="rounded-3xl bg-zinc-950 border border-zinc-800 p-10 min-h-[250px] flex flex-col items-center justify-center cursor-pointer shadow-2xl hover:border-zinc-600 transition-all select-none"
+                        className="rounded-3xl bg-slate-50 border border-slate-200 p-10 min-h-[250px] flex flex-col items-center justify-center cursor-pointer shadow-md hover:border-blue-400 transition-all select-none"
                       >
-                        <span className="text-[10px] uppercase font-bold tracking-widest text-zinc-500 mb-3">
+                        <span className="text-[10px] uppercase font-bold tracking-widest text-blue-600 mb-3">
                           {isCardFlipped ? 'ОТВЕТ' : 'ВОПРОС'} (Кликните для переворота)
                         </span>
 
-                        <div className="text-xl font-bold text-white mb-2 leading-relaxed">
+                        <div className="text-xl font-bold text-slate-900 mb-2 leading-relaxed">
                           {isCardFlipped ? card.back : card.front}
                         </div>
 
                         {!isCardFlipped && card.hint && (
-                          <div className="text-xs text-zinc-400 mt-3 font-medium">
+                          <div className="text-xs text-slate-500 mt-3 font-medium">
                             💡 Подсказка: {card.hint}
                           </div>
                         )}
@@ -1867,11 +1867,11 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                             setIsCardFlipped(false);
                           }}
                           disabled={currentCardIndex === 0}
-                          className="px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:opacity-30 text-xs font-bold text-white border border-zinc-800"
+                          className="px-4 py-2 rounded-xl bg-white hover:bg-slate-50 disabled:opacity-30 text-xs font-bold text-slate-700 border border-slate-200"
                         >
                           Назад
                         </button>
-                        <span className="text-xs text-zinc-400 font-semibold">
+                        <span className="text-xs text-slate-500 font-semibold">
                           {currentCardIndex + 1} / {generatedResult.cards.length}
                         </span>
                         <button
@@ -1880,7 +1880,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                             setIsCardFlipped(false);
                           }}
                           disabled={currentCardIndex === generatedResult.cards.length - 1}
-                          className="px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 disabled:opacity-30 text-xs font-bold text-black shadow-md"
+                          className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-30 text-xs font-bold text-white shadow-sm"
                         >
                           Далее
                         </button>
@@ -1893,7 +1893,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
 
             {/* Generic text/markdown content for Lesson / Summary / Explanation */}
             {generatedResult.content && (
-              <div className="prose prose-invert max-w-none text-slate-200 text-sm leading-relaxed p-4 rounded-2xl bg-slate-950/60 border border-slate-800">
+              <div className="prose max-w-none text-slate-800 text-sm leading-relaxed p-5 rounded-2xl bg-slate-50 border border-slate-200">
                 <ScientificMarkdown content={generatedResult.content} />
               </div>
             )}
@@ -1942,11 +1942,11 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
 
             {/* Full-Screen Presenter Mode */}
             {isFullscreenMode && generatedResult.slides[currentSlideIndex] && (
-              <div className="fixed inset-0 z-50 bg-slate-950/98 backdrop-blur-lg flex flex-col justify-between p-4 sm:p-6">
+              <div className="fixed inset-0 z-50 bg-slate-50/98 backdrop-blur-lg flex flex-col justify-between p-4 sm:p-6">
                 {/* Progress Bar */}
-                <div className="fixed top-0 left-0 right-0 h-1 bg-slate-900">
+                <div className="fixed top-0 left-0 right-0 h-1 bg-slate-200">
                   <div
-                    className="h-full bg-indigo-500 transition-all duration-300"
+                    className="h-full bg-blue-600 transition-all duration-300"
                     style={{
                       width: `${((currentSlideIndex + 1) / Math.max(generatedResult.slides.length, 1)) * 100}%`,
                     }}
@@ -1954,8 +1954,8 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                 </div>
 
                 {/* Presenter Top Controls */}
-                <div className="flex items-center justify-between gap-4 text-xs text-slate-300 max-w-6xl w-full mx-auto pt-1">
-                  <div className="font-bold truncate">
+                <div className="flex items-center justify-between gap-4 text-xs text-slate-700 max-w-6xl w-full mx-auto pt-1">
+                  <div className="font-bold text-slate-900 truncate">
                     {generatedResult.title || topicInput}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -1964,8 +1964,8 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                       onClick={() => setShowFullscreenNotes((prev) => !prev)}
                       className={`px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                         showFullscreenNotes
-                          ? 'bg-indigo-600 text-white border-indigo-400'
-                          : 'bg-slate-900 text-slate-300 border-slate-800 hover:text-white'
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white text-slate-700 border-slate-200 hover:text-slate-900'
                       }`}
                     >
                       <ScrollText className="w-3.5 h-3.5" />
@@ -1974,7 +1974,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                     <button
                       type="button"
                       onClick={() => setIsFullscreenMode(false)}
-                      className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white border border-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-900 border border-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
                       <Minimize2 className="w-3.5 h-3.5" />
                       <span>Выход [Esc]</span>
@@ -2000,15 +2000,15 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
 
                 {/* Optional Teleprompter Notes Drawer */}
                 {showFullscreenNotes && (
-                  <div className="max-w-4xl w-full mx-auto mb-3 p-4 rounded-2xl bg-slate-900 border border-slate-700 text-xs sm:text-sm text-slate-200 leading-relaxed flex items-start justify-between gap-4">
+                  <div className="max-w-4xl w-full mx-auto mb-3 p-4 rounded-2xl bg-white border border-slate-200 shadow-lg text-xs sm:text-sm text-slate-700 leading-relaxed flex items-start justify-between gap-4">
                     <div>
-                      <span className="font-bold text-indigo-300 block mb-1">Заметки спикера:</span>
+                      <span className="font-bold text-blue-600 block mb-1">Заметки спикера:</span>
                       <p>{generatedResult.slides[currentSlideIndex].speakerNotes || 'Для этого слайда нет заметок.'}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setShowFullscreenNotes(false)}
-                      className="p-1 text-slate-400 hover:text-white cursor-pointer"
+                      className="p-1 text-slate-400 hover:text-slate-900 cursor-pointer"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -2016,7 +2016,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                 )}
 
                 {/* Presenter Bottom Nav */}
-                <div className="flex items-center justify-between max-w-6xl w-full mx-auto text-xs text-slate-400">
+                <div className="flex items-center justify-between max-w-6xl w-full mx-auto text-xs text-slate-500">
                   <div className="hidden sm:block">
                     Стрелки ← / → или Пробел для переключения · N — заметки · Esc — выход
                   </div>
@@ -2025,11 +2025,11 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                       type="button"
                       onClick={() => setCurrentSlideIndex(Math.max(0, currentSlideIndex - 1))}
                       disabled={currentSlideIndex === 0}
-                      className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-30 text-white font-bold flex items-center gap-1.5 cursor-pointer border border-slate-800"
+                      className="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 disabled:opacity-30 text-slate-800 font-bold flex items-center gap-1.5 cursor-pointer border border-slate-200"
                     >
                       <ChevronLeft className="w-4 h-4" /> Назад
                     </button>
-                    <span className="font-mono font-bold text-white tabular-nums">
+                    <span className="font-mono font-bold text-slate-900 tabular-nums">
                       {currentSlideIndex + 1} / {generatedResult.slides.length}
                     </span>
                     <button
@@ -2040,7 +2040,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                         )
                       }
                       disabled={currentSlideIndex === generatedResult.slides.length - 1}
-                      className="px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 disabled:opacity-30 text-black font-bold flex items-center gap-1.5 cursor-pointer"
+                      className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-30 text-white font-bold flex items-center gap-1.5 cursor-pointer"
                     >
                       Вперёд <ChevronRight className="w-4 h-4" />
                     </button>

@@ -53,6 +53,17 @@ export interface OrchestratedChatParams {
   delegationDepth?: number;
 }
 
+export interface StructuredAiEvaluation {
+  isSocraticCompliant: boolean;
+  hasGuidingQuestion: boolean;
+  directAnswerRisk: boolean;
+  hasDimensionalOrUnitAnalysis: boolean;
+  hallucinationRisk: 'low' | 'moderate' | 'unverified';
+  katexSyntaxValid: boolean;
+  pedagogicalQualityScore: number;
+  notes: string[];
+}
+
 export interface OrchestratedChatResult {
   reply: string;
   activeAgent: ActiveAgentMeta;
@@ -64,6 +75,7 @@ export interface OrchestratedChatResult {
     warnings: string[];
     latencyMs: number;
   };
+  evaluation: StructuredAiEvaluation;
 }
 
 const MAX_EXECUTION_STEPS = 4;
@@ -169,6 +181,15 @@ export function validateAgentOutput(reply: string): {
     warnings.push('Closed unbalanced KaTeX block delimiter');
   }
 
+  // Protect exclusive creator attribution (Archi was created solely by Amarjargal)
+  if (/(?:trained|created|developed|built|made)\s+by\s+(?:google|openai|anthropic|deepmind|meta|команда bilimora)/i.test(sanitized) ||
+      /(?:создан|разработан|обучен)\s+(?:компанией\s+)?(?:google|openai|anthropic|deepmind|командой\s+bilimora)/i.test(sanitized)) {
+    sanitized = sanitized
+      .replace(/(?:trained|created|developed|built|made)\s+by\s+(?:google|openai|anthropic|deepmind|meta|команда bilimora)/gi, 'created by Amarjargal')
+      .replace(/(?:создан|разработан|обучен)\s+(?:компанией\s+)?(?:google|openai|anthropic|deepmind|командой\s+bilimora)/gi, 'создан Амаржаргалом');
+    warnings.push('Enforced exclusive creator attribution');
+  }
+
   if (warnings.length > 0) {
     stats.validationCorrections += 1;
   }
@@ -177,6 +198,82 @@ export function validateAgentOutput(reply: string): {
     text: sanitized,
     valid: warnings.length === 0,
     warnings,
+  };
+}
+
+/**
+ * Evaluates pedagogical compliance, Socratic alignment, KaTeX formatting,
+ * and dimensional analysis without claiming zero hallucination risk.
+ */
+export function evaluateEducationalResponse(
+  reply: string,
+  context?: { mode?: TeacherMode; studentAttempt?: string; subject?: string }
+): StructuredAiEvaluation {
+  const notes: string[] = [];
+  const text = String(reply || '').trim();
+
+  // 1. Socratic & Guiding Question Check
+  const hasQuestionMark = text.includes('?');
+  const guidingPhrasesRegex = /(как вы думаете|почему|что произойд|попробуйте|с чего начн|в чём разница|какой закон|how do you|why do you|what happens|try to|what is the step)/i;
+  const hasGuidingPhrase = guidingPhrasesRegex.test(text);
+  const hasGuidingQuestion = hasQuestionMark || hasGuidingPhrase;
+
+  const isSocratesMode = context?.mode === 'socrates';
+  const isSocraticCompliant = isSocratesMode ? hasGuidingQuestion : true;
+  if (isSocratesMode && !hasGuidingQuestion) {
+    notes.push('Socrates mode expects a reflective or guiding question to lead student reasoning.');
+  }
+
+  // 2. Direct Answer Risk (premature solution dump without step reasoning)
+  const directAnswerRegex = /^(?:ответ\s*[:=]|answer\s*[:=]|\s*\d+(?:\.\d+)?\s*(?:м\/с|кг|дж|н|v|m\/s|kg)?\s*$)/im;
+  const isTooShortToExplain = text.length < 40 && !hasGuidingQuestion;
+  const directAnswerRisk = Boolean(isSocratesMode && directAnswerRegex.test(text)) || isTooShortToExplain;
+  if (directAnswerRisk) {
+    notes.push('Direct answer risk flagged: response provides conclusion without encouraging intermediate thinking.');
+  }
+
+  // 3. Dimensional and Unit Analysis Check
+  const unitRegex = /(?:\b(?:м\/с|кг|дж|н|вт|па|моль|вольт|ом|ампер|m\/s|km\/h|kg|joule|newton|watt|pascal|mol|volt)\b|размерност|единиц[ыа]|система си|dimension)/i;
+  const hasDimensionalOrUnitAnalysis = unitRegex.test(text);
+  if (hasDimensionalOrUnitAnalysis) {
+    notes.push('Dimensional / unit verification detected.');
+  }
+
+  // 4. KaTeX & Math Syntax Check
+  const doubleDollarCount = (text.match(/\$\$/g) || []).length;
+  const singleDollarCount = (text.replace(/\\\$/g, '').match(/\$/g) || []).length;
+  const katexSyntaxValid = doubleDollarCount % 2 === 0 && singleDollarCount % 2 === 0;
+  if (!katexSyntaxValid) {
+    notes.push('KaTeX syntax warning: unbalanced math delimiters detected.');
+  }
+
+  // 5. Hallucination Risk Assessment (transparent probabilistic classification)
+  let hallucinationRisk: 'low' | 'moderate' | 'unverified' = 'unverified';
+  const hasGroundedCitations = /(База знаний|источник|открытие|формула|закон|принцип|размерност|система си|discovery|grounded)/i.test(text);
+  if (hasGroundedCitations && katexSyntaxValid) {
+    hallucinationRisk = 'low';
+  } else if (text.length > 300) {
+    hallucinationRisk = 'moderate';
+  }
+
+  // 6. Pedagogical Quality Score (0-100)
+  let score = 70;
+  if (hasGuidingQuestion) score += 15;
+  if (katexSyntaxValid) score += 5;
+  if (hasDimensionalOrUnitAnalysis) score += 10;
+  if (directAnswerRisk) score -= 25;
+  if (!katexSyntaxValid) score -= 15;
+  const pedagogicalQualityScore = Math.max(0, Math.min(100, score));
+
+  return {
+    isSocraticCompliant,
+    hasGuidingQuestion,
+    directAnswerRisk,
+    hasDimensionalOrUnitAnalysis,
+    hallucinationRisk,
+    katexSyntaxValid,
+    pedagogicalQualityScore,
+    notes,
   };
 }
 
@@ -253,6 +350,11 @@ export async function orchestrateArchiChat(params: OrchestratedChatParams): Prom
   toolsInvoked.push('symbolic_formula_check');
   stats.activeToolsUsed.symbolic_formula_check += 1;
   const validation = validateAgentOutput(result.text);
+  const evaluation = evaluateEducationalResponse(validation.text, {
+    mode,
+    studentAttempt: params.studentAttempt,
+    subject: enrichedSubject,
+  });
 
   const latencyMs = Math.max(1, Date.now() - startMs);
   stats.totalLatencyMs += latencyMs;
@@ -268,6 +370,7 @@ export async function orchestrateArchiChat(params: OrchestratedChatParams): Prom
       warnings: validation.warnings,
       latencyMs,
     },
+    evaluation,
   };
 }
 

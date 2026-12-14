@@ -54,26 +54,26 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-20 p-4 bg-black/75 backdrop-blur-sm animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-20 p-4 bg-slate-900/45 backdrop-blur-sm animate-fadeIn"
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-2xl rounded-2xl bg-[#F9F7F2] dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] shadow-2xl overflow-hidden"
+        className="relative w-full max-w-2xl rounded-2xl bg-[#FFFFFF] dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center px-4 border-b border-[#DED9CE] dark:border-[#262A33]">
-          <Search className="w-4 h-4 text-[#787268] dark:text-[#848077] shrink-0" />
+        <div className="flex items-center px-4 border-b border-[#E2E8F0] dark:border-[#262A33]">
+          <Search className="w-4 h-4 text-[#64748B] dark:text-[#848077] shrink-0" />
           <input
             type="text"
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Поиск по открытиям, учёным и 18 школьным предметам..."
-            className="w-full bg-transparent px-3 py-3.5 text-sm text-[#181715] dark:text-[#F4F1EA] placeholder-[#787268] dark:placeholder-[#848077] focus:outline-none"
+            className="w-full bg-transparent px-3 py-3.5 text-sm text-[#0F172A] dark:text-[#F4F1EA] placeholder-[#64748B] dark:placeholder-[#848077] focus:outline-none"
           />
           <button
             onClick={onClose}
-            className="p-1.5 rounded text-[#787268] hover:text-[#181715] dark:hover:text-[#F4F1EA] cursor-pointer"
+            className="p-1.5 rounded text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -82,7 +82,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         <div className="max-h-[65vh] overflow-y-auto p-3.5 space-y-4">
           {matchedDiscoveries.length > 0 && (
             <div>
-              <div className="text-[10px] font-mono uppercase tracking-wider text-[#787268] dark:text-[#848077] px-2 mb-1.5 flex items-center gap-1.5">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#848077] px-2 mb-1.5 flex items-center gap-1.5">
                 <Atom className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
                 <span>Научные открытия</span>
               </div>
@@ -94,17 +94,17 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                       onSelectDiscovery(d);
                       onClose();
                     }}
-                    className="w-full text-left p-2.5 rounded-lg hover:bg-[#EFECE6] dark:hover:bg-[#1A1D23] flex items-center justify-between cursor-pointer transition-colors"
+                    className="w-full text-left p-2.5 rounded-lg hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] flex items-center justify-between cursor-pointer transition-colors"
                   >
                     <div className="min-w-0">
-                      <div className="text-xs sm:text-sm font-semibold text-[#181715] dark:text-[#F4F1EA] truncate">
+                      <div className="text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-[#F4F1EA] truncate">
                         {d.title}
                       </div>
-                      <div className="text-[11px] text-[#787268] dark:text-[#848077] truncate">
+                      <div className="text-[11px] text-[#64748B] dark:text-[#848077] truncate">
                         {d.category} · {d.year} · {d.scientists.join(', ')}
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-[#787268] shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-[#64748B] shrink-0" />
                   </button>
                 ))}
               </div>
@@ -113,7 +113,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
           {matchedSubjects.length > 0 && (
             <div>
-              <div className="text-[10px] font-mono uppercase tracking-wider text-[#787268] dark:text-[#848077] px-2 mb-1.5 flex items-center gap-1.5">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#848077] px-2 mb-1.5 flex items-center gap-1.5">
                 <BookOpen className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
                 <span>Предметы и уроки</span>
               </div>
@@ -125,17 +125,17 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                       onSelectSubject(s);
                       onClose();
                     }}
-                    className="w-full text-left p-2.5 rounded-lg hover:bg-[#EFECE6] dark:hover:bg-[#1A1D23] flex items-center justify-between cursor-pointer transition-colors"
+                    className="w-full text-left p-2.5 rounded-lg hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] flex items-center justify-between cursor-pointer transition-colors"
                   >
                     <div className="min-w-0">
-                      <div className="text-xs sm:text-sm font-semibold text-[#181715] dark:text-[#F4F1EA]">
+                      <div className="text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
                         {s.name}
                       </div>
-                      <div className="text-[11px] text-[#787268] dark:text-[#848077] truncate">
+                      <div className="text-[11px] text-[#64748B] dark:text-[#848077] truncate">
                         {s.lessonCount} уроков · {s.description}
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-[#787268] shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-[#64748B] shrink-0" />
                   </button>
                 ))}
               </div>

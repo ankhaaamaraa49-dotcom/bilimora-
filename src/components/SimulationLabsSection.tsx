@@ -323,7 +323,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
           const bg = isDarkCanvas ? '#121418' : '#FFFFFF';
           const gridC = isDarkCanvas ? '#222630' : '#EAE6DD';
           const axisC = isDarkCanvas ? '#6E7687' : '#8A8377';
-          const ink = isDarkCanvas ? '#F4F1EA' : '#181715';
+          const ink = isDarkCanvas ? '#F4F1EA' : '#0F172A';
           const accentBlue = isDarkCanvas ? '#3B82F6' : '#1D4ED8';
           const accentEmerald = '#10B981';
           const accentAmber = '#D97706';
@@ -779,26 +779,26 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
   return (
     <section
       id="simulation-labs"
-      className="py-16 lg:py-24 border-b border-[#DED9CE] dark:border-[#262A33] bg-[#EFECE6]/45 dark:bg-[#0B0C0E]"
+      className="py-16 lg:py-24 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC]/45 dark:bg-[#0B0C0E]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         {/* Header */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-2xl">
-            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#787268] dark:text-[#848077] mb-2">
+            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#64748B] dark:text-[#848077] mb-2">
               07 · Phase 4 Interactive Labs · Предметные симуляции
             </p>
-            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#181715] dark:text-[#F4F1EA] tracking-tight font-editorial">
+            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight font-editorial">
               Интерактивные научные лаборатории в реальном времени
             </h2>
-            <p className="mt-2 text-base text-[#524E48] dark:text-[#B8B3A8]">
+            <p className="mt-2 text-base text-[#475569] dark:text-[#B8B3A8]">
               Управляйте физическими, математическими, биохимическими и ML-моделями через уравнения: меняйте параметры, формулируйте гипотезу и наблюдайте фазовые переходы наглядно.
             </p>
           </div>
         </div>
 
         {/* Lab Selector Tabs */}
-        <div className="border-b border-[#DED9CE] dark:border-[#262A33] flex items-center gap-5 overflow-x-auto no-scrollbar">
+        <div className="border-b border-[#E2E8F0] dark:border-[#262A33] flex items-center gap-5 overflow-x-auto no-scrollbar">
           {(
             [
               { id: 'pendulum', label: '01. Физика · Фазовый портрет' },
@@ -815,8 +815,8 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                 onClick={() => setActiveLab(tab.id)}
                 className={`py-3 text-xs sm:text-sm font-semibold border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   isActive
-                    ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#181715] dark:text-[#F4F1EA]'
-                    : 'border-transparent text-[#787268] dark:text-[#848077] hover:text-[#181715] dark:hover:text-[#F4F1EA]'
+                    ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#0F172A] dark:text-[#F4F1EA]'
+                    : 'border-transparent text-[#64748B] dark:text-[#848077] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
                 }`}
               >
                 {tab.label}
@@ -828,8 +828,8 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
         {/* Two-Zone Sandbox Layout (references/6_education_simulations.md) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
           {/* Left Zone: Interactive Stage (60%+) */}
-          <div className="lg:col-span-7 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] p-4 flex flex-col justify-between space-y-4">
-            <div className="relative w-full h-[380px] sm:h-[430px] rounded-lg overflow-hidden border border-[#DED9CE] dark:border-[#262A33]">
+          <div className="lg:col-span-7 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] p-4 flex flex-col justify-between space-y-4">
+            <div className="relative w-full h-[380px] sm:h-[430px] rounded-lg overflow-hidden border border-[#E2E8F0] dark:border-[#262A33]">
               <canvas
                 ref={canvasRef}
                 onMouseDown={(e) => {
@@ -860,7 +860,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
             </div>
 
             {/* Playback & Live Telemetry Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#DED9CE] dark:border-[#262A33]">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E2E8F0] dark:border-[#262A33]">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -878,7 +878,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                       if (activeLab === 'pendulum') stepPendulum(0.03);
                       if (activeLab === 'gradient') stepGradient();
                     }}
-                    className="px-3 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] text-xs font-medium text-[#181715] dark:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
+                    className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
                   >
                     <StepForward className="w-3.5 h-3.5" />
                     <span>Шаг</span>
@@ -901,7 +901,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                       setBloodTemp(37.0);
                     }
                   }}
-                  className="px-3 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] text-xs font-medium text-[#524E48] dark:text-[#B8B3A8] flex items-center gap-1 cursor-pointer"
+                  className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] flex items-center gap-1 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Сброс</span>
@@ -909,7 +909,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
               </div>
 
               {/* Tabular Telemetry */}
-              <div className="font-mono text-xs text-[#181715] dark:text-[#F4F1EA] tabular-nums">
+              <div className="font-mono text-xs text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
                 {activeLab === 'pendulum' && (
                   <span>
                     θ={pendTelemetry.theta.toFixed(2)} рад · ω={pendTelemetry.omega.toFixed(2)} рад/с · E={pendTelemetry.energy.toFixed(2)} Дж/кг
@@ -939,10 +939,10 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
 
           {/* Right Zone: Parameter Controls + Equation + Human-First Hypothesis Check */}
           <div className="lg:col-span-5 space-y-4 flex flex-col justify-between">
-            <div className="p-6 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4">
+            <div className="p-6 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4">
               {/* Formula Card */}
-              <div className="p-3.5 rounded-lg bg-[#EFECE6] dark:bg-[#1A1D23] text-xs text-[#181715] dark:text-[#F4F1EA] overflow-x-auto">
-                <div className="text-[10px] font-mono uppercase tracking-wider text-[#787268] dark:text-[#848077] mb-1">
+              <div className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] text-xs text-[#0F172A] dark:text-[#F4F1EA] overflow-x-auto">
+                <div className="text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#848077] mb-1">
                   Уравнение модели
                 </div>
                 {activeLab === 'pendulum' && (
@@ -1047,7 +1047,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium cursor-pointer ${
                           surfKind === s.id
                             ? 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white border-transparent'
-                            : 'border-[#DED9CE] dark:border-[#262A33] text-[#524E48] dark:text-[#B8B3A8]'
+                            : 'border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8]'
                         }`}
                       >
                         {s.label}
@@ -1149,7 +1149,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                       className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium cursor-pointer ${
                         gdLandscape === 'valley'
                           ? 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white border-transparent'
-                          : 'border-[#DED9CE] dark:border-[#262A33] text-[#524E48] dark:text-[#B8B3A8]'
+                          : 'border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8]'
                       }`}
                     >
                       Узкий овраг
@@ -1163,7 +1163,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                       className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium cursor-pointer ${
                         gdLandscape === 'multimodal'
                           ? 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white border-transparent'
-                          : 'border-[#DED9CE] dark:border-[#262A33] text-[#524E48] dark:text-[#B8B3A8]'
+                          : 'border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8]'
                       }`}
                     >
                       Два минимума
@@ -1244,9 +1244,9 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
             </div>
 
             {/* Human-First Hypothesis Challenge Box */}
-            <div className="p-5 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-3 text-xs">
+            <div className="p-5 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-3 text-xs">
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-[#181715] dark:text-[#F4F1EA] flex items-center gap-1.5">
+                <span className="font-semibold text-[#0F172A] dark:text-[#F4F1EA] flex items-center gap-1.5">
                   <FlaskConical className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
                   <span>Проверка гипотезы (Human First)</span>
                 </span>
@@ -1264,7 +1264,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                 </button>
               </div>
 
-              <p className="text-[#524E48] dark:text-[#B8B3A8] leading-relaxed">
+              <p className="text-[#475569] dark:text-[#B8B3A8] leading-relaxed">
                 {activeChallenge.question}
               </p>
 
@@ -1283,13 +1283,13 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                       className={`w-full text-left px-3 py-2 rounded-lg border text-xs transition-colors cursor-pointer ${
                         challengeChecked
                           ? isCorrect
-                            ? 'border-[#059669] bg-[#059669]/10 text-[#181715] dark:text-[#F4F1EA]'
+                            ? 'border-[#059669] bg-[#059669]/10 text-[#0F172A] dark:text-[#F4F1EA]'
                             : chosen
-                            ? 'border-red-500 bg-red-500/10 text-[#181715] dark:text-[#F4F1EA]'
-                            : 'border-[#DED9CE] dark:border-[#262A33] text-[#787268]'
+                            ? 'border-red-500 bg-red-500/10 text-[#0F172A] dark:text-[#F4F1EA]'
+                            : 'border-[#E2E8F0] dark:border-[#262A33] text-[#64748B]'
                           : chosen
-                          ? 'border-[#1D4ED8] bg-[#1D4ED8]/10 text-[#181715] dark:text-[#F4F1EA]'
-                          : 'border-[#DED9CE] dark:border-[#262A33] text-[#524E48] dark:text-[#B8B3A8] hover:border-[#1D4ED8]/50'
+                          ? 'border-[#1D4ED8] bg-[#1D4ED8]/10 text-[#0F172A] dark:text-[#F4F1EA]'
+                          : 'border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8]/50'
                       }`}
                     >
                       {opt}
@@ -1308,7 +1308,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   Проверить гипотезу
                 </button>
               ) : (
-                <div className="p-3 rounded-lg bg-[#EFECE6] dark:bg-[#1A1D23] text-[#181715] dark:text-[#F4F1EA] flex items-start gap-2">
+                <div className="p-3 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] text-[#0F172A] dark:text-[#F4F1EA] flex items-start gap-2">
                   {challengeSelected === activeChallenge.correctIndex ? (
                     <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0 mt-0.5" />
                   ) : (

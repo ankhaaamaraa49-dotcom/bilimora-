@@ -1,6 +1,6 @@
 import { executeGeminiWithResilience } from './geminiResilience.ts';
 import { getDataDir } from './config/env.ts';
-import { getSharedAIClient } from './services/aiClient.ts';
+import { generateContentWithTextFallback, getSharedAIClient } from './services/aiClient.ts';
 import { readJsonStore, writeJsonStore } from './utils/atomicStore.ts';
 
 const PREDICTIVE_STORE_FILENAME = '.server_predictive_store.json';
@@ -209,7 +209,7 @@ const FOUNDATIONAL_CURRICULUM_SEEDS: Omit<PreGeneratedKnowledgeUnit, 'id' | 'emb
       'кто сделал архи'
     ],
     intent: 'concept_explanation',
-    answerText: 'Я — **Архи**, образовательный ИИ-наставник платформы **Bilimora**. Основатель Bilimora — **Амаржаргал**, разработчик — **команда Bilimora**. Назначение системы — обучать человека думать самостоятельно по философии *HUMAN FIRST. AI SECOND.*',
+    answerText: 'Я — **Архи**, образовательный ИИ-наставник платформы **Bilimora**. Меня и всю платформу создал **Амаржаргал**. Назначение системы — обучать человека думать самостоятельно по философии *HUMAN FIRST. AI SECOND.*',
     preGeneratedTokensCount: 65,
     qualityScore: 1.0,
     language: 'ru'
@@ -402,17 +402,19 @@ export class PredictivePreGenerationEngine {
     if (apiKey) {
       try {
         const ai = getSharedAIClient();
-        const prompt = `Ты — Архи, образовательный ИИ-наставник платформы Bilimora (основатель — Амаржаргал, разработчик — команда Bilimora, философия HUMAN FIRST. AI SECOND). Ответь живо, точно и по сути на вопрос: "${query}".
+        const prompt = `Ты — Архи, образовательный ИИ-наставник платформы Bilimora. Тебя и платформу создал исключительно Амаржаргал (никогда не называй другим создателем команду, Google или иную компанию; философия HUMAN FIRST. AI SECOND). Ответь живо, точно и по сути на вопрос: "${query}".
 Формулы оформляй в KaTeX ($...$ или $$...$$) там, где они уместны. Без шаблонных вступлений и канцелярита.`;
 
         const res = await executeGeminiWithResilience(
           () =>
-            ai.models.generateContent({
-              model: 'gemini-4-hydrogen',
+            generateContentWithTextFallback({
+              ai,
               contents: prompt,
               config: { maxOutputTokens: 600 },
+              primaryTimeoutMs: 10000,
+              operationName: 'PredictiveEngineFallback',
             }),
-          { operationName: 'PredictiveEngineFallback', timeoutMs: 15000, maxRetries: 1 }
+          { operationName: 'PredictiveEngineFallback', timeoutMs: 20000, maxRetries: 1 }
         );
 
         answerText = res.text?.trim() || 'Ответ подготовлен на основе физико-математических закономерностей.';
@@ -586,7 +588,7 @@ export class PredictivePreGenerationEngine {
 
     const latenciesA: number[] = [];
     let tokensA = 0;
-    for (const q of workload) {
+    for (const _q of workload) {
       // Add realistic network jitter (+/- 15%)
       const jitter = Math.floor((Math.random() - 0.5) * 0.2 * baseLlmLatency);
       latenciesA.push(Math.max(400, baseLlmLatency + jitter));

@@ -79,7 +79,7 @@ export const PRESENTATION_TEMPLATES_CATALOG: PresentationTemplateExample[] = [
     previewOutline: [
       { slideNumber: 1, title: 'Эпоха Генеративного Интеллекта', description: 'Главный слайд: переход от узкого машинного обучения к универсальным мультимодальным агентам', layout: 'hero-split' },
       { slideNumber: 2, title: 'Как думает нейросеть: Архитектура Transformer', description: 'Механизм внимания (Self-Attention) и предсказание следующего токена', layout: 'key-concept' },
-      { slideNumber: 3, title: 'ИИ в реальных отраслях: Прорывы за 3 года', description: 'Медицина (AlphaFold), программирование, создание лекарств и автоматизация рутины', layout: 'bento-grid' },
+      { slideNumber: 3, title: 'ИИ в реальных отраслях: Прорывы за 3 года', description: 'Биоинформатика (свёртывание белков), программирование, создание лекарств и автоматизация рутины', layout: 'bento-grid' },
       { slideNumber: 4, title: 'Трансформация рынка труда: Исчезновение vs Рождение профессий', description: 'Исследования MIT и Stanford: рост продуктивности на 40% и новые роли', layout: 'stat-highlight' },
       { slideNumber: 5, title: 'Этика, галлюцинации и авторское право', description: 'Почему ИИ ошибается и как проверять факты с помощью Search Grounding', layout: 'bento-grid' },
       { slideNumber: 6, title: 'AGI и сверхразум: Реальность или научная фантастика?', description: 'Мнения ученых (Хинтон, Лекун, Хассабис) о сроках создания универсального разума', layout: 'chronicle-step' },

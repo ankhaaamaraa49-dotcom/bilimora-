@@ -86,13 +86,13 @@ export const CuteOwlMascot: React.FC<CuteOwlMascotProps> = ({
       {/* Floating Sparkles & Hearts for Happy / Waving / Thinking */}
       {(emotion === 'happy' || activeWaving) && (
         <>
-          <div className="absolute -top-3 -right-2 text-zinc-200 text-lg animate-bounce pointer-events-none drop-shadow-md">
+          <div className="absolute -top-3 -right-2 text-amber-500 text-lg animate-bounce pointer-events-none drop-shadow-sm">
             ✨
           </div>
-          <div className="absolute top-2 -left-3 text-zinc-300 text-base animate-pulse pointer-events-none" style={{ animationDelay: '0.3s' }}>
+          <div className="absolute top-2 -left-3 text-amber-500 text-base animate-pulse pointer-events-none" style={{ animationDelay: '0.3s' }}>
             💡
           </div>
-          <div className="absolute -bottom-1 -right-2 text-zinc-300 text-sm animate-ping pointer-events-none">
+          <div className="absolute -bottom-1 -right-2 text-amber-500 text-sm animate-ping pointer-events-none">
             ⭐
           </div>
         </>
@@ -100,8 +100,8 @@ export const CuteOwlMascot: React.FC<CuteOwlMascotProps> = ({
 
       {emotion === 'thinking' && (
         <div className="absolute -top-5 -right-2 flex items-center gap-1 animate-pulse pointer-events-none">
-          <span className="text-zinc-200 text-xl font-bold drop-shadow">💡</span>
-          <span className="text-xs text-white font-extrabold bg-zinc-900/95 px-2 py-0.5 rounded-full border border-zinc-700 shadow-md">
+          <span className="text-amber-500 text-xl font-bold drop-shadow-xs">💡</span>
+          <span className="text-xs text-slate-900 font-extrabold bg-white/95 px-2 py-0.5 rounded-full border border-slate-200 shadow-sm">
             ?
           </span>
         </div>

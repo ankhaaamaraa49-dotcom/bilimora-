@@ -104,19 +104,19 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
   return (
     <section
       id="discoveries"
-      className="py-16 lg:py-24 border-b border-[#DED9CE] dark:border-[#262A33] bg-[#EFECE6]/45 dark:bg-[#0B0C0E]"
+      className="py-16 lg:py-24 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC]/45 dark:bg-[#0B0C0E]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Editorial Header */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
           <div className="max-w-2xl">
-            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#787268] dark:text-[#848077] mb-2">
+            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#64748B] dark:text-[#848077] mb-2">
               {isMn ? '02 · Шинжлэх ухааны архив' : '02 · Архив открытий'}
             </p>
-            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#181715] dark:text-[#F4F1EA] tracking-tight">
+            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight">
               {t.discoveriesTitle}
             </h2>
-            <p className="mt-2 text-base text-[#524E48] dark:text-[#B8B3A8]">
+            <p className="mt-2 text-base text-[#475569] dark:text-[#B8B3A8]">
               {t.discoveriesSubtitle}
             </p>
           </div>
@@ -124,23 +124,23 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
           {/* Search & View Controls */}
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-64">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#787268] dark:text-[#848077]" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B] dark:text-[#848077]" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t.discoveriesSearchPlaceholder}
-                className="w-full bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] rounded-lg pl-9 pr-3 py-2 text-xs text-[#181715] dark:text-[#F4F1EA] placeholder-[#787268] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6]"
+                className="w-full bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] rounded-lg pl-9 pr-3 py-2 text-xs text-[#0F172A] dark:text-[#F4F1EA] placeholder-[#64748B] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6]"
               />
             </div>
 
-            <div className="flex items-center border border-[#DED9CE] dark:border-[#262A33] rounded-lg bg-white dark:bg-[#121418] p-0.5">
+            <div className="flex items-center border border-[#E2E8F0] dark:border-[#262A33] rounded-lg bg-white dark:bg-[#121418] p-0.5">
               <button
                 onClick={() => setViewMode('grid')}
                 className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors ${
                   viewMode === 'grid'
-                    ? 'bg-[#181715] dark:bg-[#F4F1EA] text-[#F9F7F2] dark:text-[#0B0C0E]'
-                    : 'text-[#524E48] dark:text-[#B8B3A8]'
+                    ? 'bg-[#0F172A] dark:bg-[#F4F1EA] text-[#FFFFFF] dark:text-[#0B0C0E]'
+                    : 'text-[#475569] dark:text-[#B8B3A8]'
                 }`}
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
@@ -150,8 +150,8 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                 onClick={() => setViewMode('table')}
                 className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors ${
                   viewMode === 'table'
-                    ? 'bg-[#181715] dark:bg-[#F4F1EA] text-[#F9F7F2] dark:text-[#0B0C0E]'
-                    : 'text-[#524E48] dark:text-[#B8B3A8]'
+                    ? 'bg-[#0F172A] dark:bg-[#F4F1EA] text-[#FFFFFF] dark:text-[#0B0C0E]'
+                    : 'text-[#475569] dark:text-[#B8B3A8]'
                 }`}
               >
                 <TableIcon className="w-3.5 h-3.5" />
@@ -165,7 +165,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                 else if (sortOrder === 'asc') setSortOrder('desc');
                 else setSortOrder('default');
               }}
-              className="px-3 py-2 rounded-lg bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] text-xs font-medium text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-2 rounded-lg bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowUpDown className="w-3.5 h-3.5" />
               <span className="font-mono">
@@ -175,7 +175,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
 
             <button
               onClick={handleExportData}
-              className="px-3 py-2 rounded-lg bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] text-xs font-medium text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-2 rounded-lg bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
               title="JSON"
             >
               {downloaded ? <Check className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" /> : <Download className="w-3.5 h-3.5" />}
@@ -185,7 +185,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
         </div>
 
         {/* Category Filter Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-4 no-scrollbar mb-6 border-b border-[#DED9CE] dark:border-[#262A33]">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-4 no-scrollbar mb-6 border-b border-[#E2E8F0] dark:border-[#262A33]">
           {CATEGORY_TABS.map((tab) => {
             const isSelected =
               (effectiveCategory === null && tab === 'Все') ||
@@ -201,7 +201,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                 className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white'
-                    : 'text-[#524E48] dark:text-[#B8B3A8] hover:bg-white dark:hover:bg-[#121418]'
+                    : 'text-[#475569] dark:text-[#B8B3A8] hover:bg-white dark:hover:bg-[#121418]'
                 }`}
               >
                 {tab}
@@ -211,10 +211,10 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
         </div>
 
         {/* Accession Count */}
-        <div className="flex items-center justify-between text-xs font-mono text-[#787268] dark:text-[#848077] mb-6">
+        <div className="flex items-center justify-between text-xs font-mono text-[#64748B] dark:text-[#848077] mb-6">
           <span>
             {isMn ? 'Нийт олдсон:' : 'Записей в выборке:'}{' '}
-            <strong className="text-[#181715] dark:text-[#F4F1EA] tabular-nums">
+            <strong className="text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
               {filteredDiscoveries.length}
             </strong>
           </span>
@@ -230,9 +230,9 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
 
         {/* Chronological Register Table View */}
         {viewMode === 'table' ? (
-          <div className="overflow-x-auto rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418]">
+          <div className="overflow-x-auto rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418]">
             <table className="w-full text-left text-xs sm:text-sm">
-              <thead className="bg-[#EFECE6]/70 dark:bg-[#1A1D23] text-[#787268] dark:text-[#848077] font-mono text-[11px] uppercase tracking-wider border-b border-[#DED9CE] dark:border-[#262A33]">
+              <thead className="bg-[#F8FAFC]/70 dark:bg-[#1A1D23] text-[#64748B] dark:text-[#848077] font-mono text-[11px] uppercase tracking-wider border-b border-[#E2E8F0] dark:border-[#262A33]">
                 <tr>
                   <th className="py-3 px-4 font-semibold">Открытие</th>
                   <th className="py-3 px-4 font-semibold">Автор</th>
@@ -241,29 +241,29 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                   <th className="py-3 px-4 font-semibold text-right">Действие</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#DED9CE] dark:divide-[#262A33]">
+              <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#262A33]">
                 {filteredDiscoveries.map((discovery) => (
                   <tr
                     key={discovery.id}
                     onClick={() => onSelectDiscovery(discovery)}
-                    className="hover:bg-[#EFECE6]/50 dark:hover:bg-[#1A1D23]/60 cursor-pointer transition-colors group"
+                    className="hover:bg-[#F8FAFC]/50 dark:hover:bg-[#1A1D23]/60 cursor-pointer transition-colors group"
                   >
-                    <td className="py-3.5 px-4 font-semibold text-[#181715] dark:text-[#F4F1EA] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6]">
+                    <td className="py-3.5 px-4 font-semibold text-[#0F172A] dark:text-[#F4F1EA] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6]">
                       <div>{discovery.title}</div>
-                      <div className="text-[11px] font-mono text-[#787268] dark:text-[#848077] md:hidden mt-0.5">
+                      <div className="text-[11px] font-mono text-[#64748B] dark:text-[#848077] md:hidden mt-0.5">
                         {discovery.category}
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 text-[#524E48] dark:text-[#B8B3A8]">
+                    <td className="py-3.5 px-4 text-[#475569] dark:text-[#B8B3A8]">
                       {discovery.scientists.join(', ')}
                     </td>
                     <td className="py-3.5 px-4 font-mono tabular-nums text-[#1D4ED8] dark:text-[#3B82F6] whitespace-nowrap">
                       {discovery.year}
                     </td>
-                    <td className="py-3.5 px-4 text-[#524E48] dark:text-[#B8B3A8] hidden md:table-cell max-w-md truncate">
+                    <td className="py-3.5 px-4 text-[#475569] dark:text-[#B8B3A8] hidden md:table-cell max-w-md truncate">
                       {discovery.summary}
                     </td>
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap font-mono text-xs text-[#787268] dark:text-[#848077] group-hover:text-[#181715] dark:group-hover:text-[#F4F1EA]">
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap font-mono text-xs text-[#64748B] dark:text-[#848077] group-hover:text-[#0F172A] dark:group-hover:text-[#F4F1EA]">
                       Открыть →
                     </td>
                   </tr>
@@ -281,12 +281,12 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                 <article
                   key={discovery.id}
                   onClick={() => onSelectDiscovery(discovery)}
-                  className="group rounded-xl p-6 bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] transition-colors cursor-pointer flex flex-col justify-between"
+                  className="group rounded-xl p-6 bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] transition-colors cursor-pointer flex flex-col justify-between"
                 >
                   <div>
                     {/* Unboxed Metadata Line */}
                     <div className="flex items-center justify-between gap-2 mb-3">
-                      <span className="text-[11px] font-mono uppercase tracking-wider text-[#787268] dark:text-[#848077]">
+                      <span className="text-[11px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#848077]">
                         {discovery.category} · <span className="tabular-nums text-[#1D4ED8] dark:text-[#3B82F6]">{discovery.year}</span>
                       </span>
                       <button
@@ -294,7 +294,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                           e.stopPropagation();
                           onToggleSave(discovery.id);
                         }}
-                        className="p-1 text-[#787268] dark:text-[#848077] hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] transition-colors cursor-pointer"
+                        className="p-1 text-[#64748B] dark:text-[#848077] hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] transition-colors cursor-pointer"
                         title={isSaved ? 'Удалить из закладок' : 'Сохранить'}
                       >
                         {isSaved ? (
@@ -305,20 +305,20 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                       </button>
                     </div>
 
-                    <h3 className="font-serif text-lg font-semibold text-[#181715] dark:text-[#F4F1EA] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6] transition-colors mb-2 leading-snug">
+                    <h3 className="font-serif text-lg font-semibold text-[#0F172A] dark:text-[#F4F1EA] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6] transition-colors mb-2 leading-snug">
                       {discovery.title}
                     </h3>
 
-                    <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] line-clamp-3 leading-relaxed mb-4">
+                    <p className="text-xs text-[#475569] dark:text-[#B8B3A8] line-clamp-3 leading-relaxed mb-4">
                       {discovery.summary}
                     </p>
                   </div>
 
-                  <div className="pt-3 border-t border-[#DED9CE]/70 dark:border-[#262A33] flex items-center justify-between text-xs">
-                    <span className="text-[#787268] dark:text-[#848077] truncate">
+                  <div className="pt-3 border-t border-[#E2E8F0]/70 dark:border-[#262A33] flex items-center justify-between text-xs">
+                    <span className="text-[#64748B] dark:text-[#848077] truncate">
                       {discovery.scientists.join(', ')}
                     </span>
-                    <span className="font-medium text-[#181715] dark:text-[#F4F1EA] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6] flex items-center gap-1 shrink-0 ml-2">
+                    <span className="font-medium text-[#0F172A] dark:text-[#F4F1EA] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6] flex items-center gap-1 shrink-0 ml-2">
                       Подробнее <ArrowRight className="w-3.5 h-3.5" />
                     </span>
                   </div>
@@ -329,7 +329,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
         )}
 
         {filteredDiscoveries.length === 0 && (
-          <div className="text-center py-16 text-[#787268] dark:text-[#848077] space-y-3">
+          <div className="text-center py-16 text-[#64748B] dark:text-[#848077] space-y-3">
             <p className="text-base">По вашему запросу ничего не найдено.</p>
             <button
               onClick={() => {

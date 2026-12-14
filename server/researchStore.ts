@@ -255,8 +255,26 @@ export function recordExperimentSession(session: Omit<ExperimentSession, 'sessio
   return newSession;
 }
 
+export function getResearchSessionsForUser(userKeys: string[]): ExperimentSession[] {
+  const keySet = new Set(userKeys.map((k) => k.trim().toLowerCase()).filter(Boolean));
+  if (keySet.size === 0) return [];
+  return loadSessionsFromDisk().filter((s) => keySet.has(s.userId.toLowerCase()));
+}
+
+export function deleteResearchSessionsForUser(userKeys: string[]): number {
+  const keySet = new Set(userKeys.map((k) => k.trim().toLowerCase()).filter(Boolean));
+  if (keySet.size === 0) return 0;
+  const sessions = loadSessionsFromDisk();
+  const remaining = sessions.filter((s) => !keySet.has(s.userId.toLowerCase()));
+  const removed = sessions.length - remaining.length;
+  if (removed > 0) {
+    saveSessionsToDisk(remaining);
+  }
+  return removed;
+}
+
 // Generate an Academic Competition Report for "Шаг в будущее"
-export function generateScientificResearchReport(userId?: string): {
+export function generateScientificResearchReport(userFilter?: string | string[]): {
   markdownReport: string;
   hasRealData: boolean;
   realSessionsCount: number;
@@ -270,8 +288,21 @@ export function generateScientificResearchReport(userId?: string): {
   };
 } {
   const allSessions = loadSessionsFromDisk();
-  // Filter for real data (not demo samples)
-  const realSessions = allSessions.filter((s) => !s.isDemonstrationSample && (!userId || s.userId === userId));
+  const keySet = Array.isArray(userFilter)
+    ? new Set(userFilter.map((k) => k.trim().toLowerCase()).filter(Boolean))
+    : typeof userFilter === 'string' && userFilter.trim().length > 0
+    ? new Set([userFilter.trim().toLowerCase()])
+    : null;
+
+  // When an array filter is passed with 0 keys (e.g. anonymous caller without session), match nothing.
+  const emptyNonAdmin = Array.isArray(userFilter) && (!keySet || keySet.size === 0);
+
+  // Filter for real data (not demo samples), scoped strictly to allowed user keys when non-admin
+  const realSessions = emptyNonAdmin
+    ? []
+    : allSessions.filter(
+        (s) => !s.isDemonstrationSample && (!keySet || keySet.has(s.userId.toLowerCase()))
+      );
 
   const hasRealData = realSessions.length > 0;
 
@@ -309,7 +340,7 @@ export function generateScientificResearchReport(userId?: string): {
 ---
 
 ## 1. Проблема исследования и актуальность
-Современные генеративные языковые модели (ChatGPT, Claude и др.) при решении учебных задач по умолчанию предоставляют готовый ответ с развернутым выводом. В когнитивной психологии и дидактике это порождает устойчивый деструктивный эффект — **«иллюзию понимания» (Illusion of Explanatory Depth)**: ученик, ознакомившись с гладким готовым решением, уверен, что освоил материал, однако при малейшей модификации начальных условий оказывается неспособен воспроизвести ход рассуждения.
+Традиционные шаблонные решатели при работе с учебными задачами по умолчанию предоставляют готовый ответ с развернутым выводом. В когнитивной психологии и дидактике это порождает устойчивый деструктивный эффект — **«иллюзию понимания» (Illusion of Explanatory Depth)**: ученик, ознакомившись с гладким готовым решением, уверен, что освоил материал, однако при малейшей модификации начальных условий оказывается неспособен воспроизвести ход рассуждения.
 
 **Актуальность работы** заключается в создании архитектуры образовательного ИИ, которая блокирует пассивное списывание и организует управляемый исследовательский поиск через сократовские наводящие вопросы и уровневые подсказки.
 
@@ -363,7 +394,7 @@ ${realSessions
   .slice(0, 10)
   .map(
     (s, idx) =>
-      `${idx + 1}. **${s.topicTitle}** (${new Date(s.createdAt).toLocaleDateString('ru-RU')}) — Метод: *${s.method === 'socratic_bilimora' ? 'Сократовский Bilimora' : 'Обычный ИИ'}*; Pre: ${s.preTestResult.scorePercent}%, Post: ${s.postTestResult.scorePercent}%, $\\Delta$: +${s.deltaScorePercent}%, Подсказок: ${s.learningPhase.hintsUsedCount}, Перенос: ${s.postTestResult.transferTaskSolved ? '✅ Решён' : '❌ Не решён'}`
+      `${idx + 1}. **${s.topicTitle}** (${new Date(s.createdAt).toLocaleDateString('ru-RU')}) — Метод: *${s.method === 'socratic_bilimora' ? 'Сократовский Bilimora' : 'Прямой ответ'}*; Pre: ${s.preTestResult.scorePercent}%, Post: ${s.postTestResult.scorePercent}%, $\\Delta$: +${s.deltaScorePercent}%, Подсказок: ${s.learningPhase.hintsUsedCount}, Перенос: ${s.postTestResult.transferTaskSolved ? '✅ Решён' : '❌ Не решён'}`
   )
   .join('\n')}`
     : `*На данный момент в системе ещё нет сохранённых реальных сессий тестирования. Как только ученик пройдёт хотя бы один полный цикл «Pre-test -> Обучение -> Post-test», сюда автоматически подставятся строгие математические расчёты без выдуманных цифр.*`

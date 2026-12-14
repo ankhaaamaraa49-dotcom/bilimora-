@@ -19,8 +19,19 @@ import type {
   TransferChallenge,
   TransferEvaluationResult,
   ReverseLearningEvaluation,
+  ThinkingModalityId,
+  ThinkingModalityScore,
+  CognitiveCapabilityMetric,
+  MentalSimulationScenario,
+  ProgramTrack,
+  DevelopmentProgramState,
+  AmarLaboratorySpec,
 } from '../types.ts';
 import { ScientificMarkdown } from './ScientificMarkdown.tsx';
+import { UniversalThinkingTab } from './cognitive/UniversalThinkingTab.tsx';
+import { MentalSimulationTab } from './cognitive/MentalSimulationTab.tsx';
+import { DevelopmentProgramsTab } from './cognitive/DevelopmentProgramsTab.tsx';
+import { AmarLaboratoryTab } from './cognitive/AmarLaboratoryTab.tsx';
 
 interface CognitiveEngineSectionProps {
   currentUser: UserAccount | null;
@@ -60,16 +71,33 @@ const ROADMAP_MODULES: EcosystemModuleRoadmapStatus[] = [
 ];
 
 export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
-  currentUser,
+  currentUser: _currentUser,
   refreshTrigger,
   mirrorDraft,
   onOpenAiTeacher,
 }) => {
-  const [activeTab, setActiveTab] = useState<'protocol' | 'map' | 'mirror' | 'error_dna' | 'decay'>('protocol');
+  const [activeTab, setActiveTab] = useState<
+    'thinking' | 'simulation' | 'programs' | 'amar_lab' | 'protocol' | 'map' | 'mirror' | 'error_dna' | 'decay'
+  >('thinking');
   const [profile, setProfile] = useState<UserCognitiveProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  // Universal Thinking Engine state
+  const [modalities, setModalities] = useState<Record<ThinkingModalityId, ThinkingModalityScore> | null>(null);
+  const [capabilities, setCapabilities] = useState<Record<string, CognitiveCapabilityMetric> | null>(null);
+  const [challenges, setChallenges] = useState<any[]>([]);
+
+  // Mental Simulation Engine state
+  const [scenarios, setScenarios] = useState<MentalSimulationScenario[]>([]);
+
+  // Development Programs state
+  const [activeTrack, setActiveTrack] = useState<ProgramTrack>('30_days');
+  const [programState, setProgramState] = useState<DevelopmentProgramState | null>(null);
+
+  // Amar Laboratory state
+  const [amarSpec, setAmarSpec] = useState<AmarLaboratorySpec | null>(null);
 
   // Cognitive Mirror form
   const [mirrorSubject, setMirrorSubject] = useState('Физика / Математика');
@@ -92,7 +120,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
   // Knowledge decay new topic
   const [newTopicSubject, setNewTopicSubject] = useState('Математика');
   const [newTopicName, setNewTopicName] = useState('');
-  const [newTopicScore, setNewTopicScore] = useState(70);
+  const [newTopicScore] = useState(70);
 
   // Personal Profile edit
   const [personalForm, setPersonalForm] = useState<LearnerPersonalProfile | null>(null);
@@ -140,13 +168,82 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [currentUser?.email]);
+  }, []);
+
+  const fetchThinkingAndPrograms = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const [modRes, capRes, chalRes, scenRes, progRes, specRes] = await Promise.allSettled([
+        apiFetch<{ modalities: Record<ThinkingModalityId, ThinkingModalityScore> }>('/api/thinking/modalities', { signal }),
+        apiFetch<{ capabilities: Record<string, CognitiveCapabilityMetric> }>('/api/thinking/capabilities', { signal }),
+        apiFetch<{ challenges: any[] }>('/api/thinking/challenges', { signal }),
+        apiFetch<{ scenarios: MentalSimulationScenario[] }>('/api/simulation/scenarios', { signal }),
+        apiFetch<{ programState: DevelopmentProgramState }>(`/api/programs/${activeTrack}`, { signal }),
+        apiFetch<{ spec: AmarLaboratorySpec }>('/api/amar-laboratory/spec', { signal }),
+      ]);
+
+      if (modRes.status === 'fulfilled' && modRes.value.modalities) {
+        setModalities(modRes.value.modalities);
+      }
+      if (capRes.status === 'fulfilled' && capRes.value.capabilities) {
+        setCapabilities(capRes.value.capabilities);
+      }
+      if (chalRes.status === 'fulfilled' && chalRes.value.challenges) {
+        setChallenges(chalRes.value.challenges);
+      }
+      if (scenRes.status === 'fulfilled' && scenRes.value.scenarios) {
+        setScenarios(scenRes.value.scenarios);
+      }
+      if (progRes.status === 'fulfilled' && progRes.value.programState) {
+        setProgramState(progRes.value.programState);
+      }
+      if (specRes.status === 'fulfilled') {
+        const specPayload = (specRes.value as { spec?: AmarLaboratorySpec } & Partial<AmarLaboratorySpec>);
+        const resolvedSpec = specPayload?.spec ?? (specPayload?.workstationCluster ? (specPayload as AmarLaboratorySpec) : null);
+        if (resolvedSpec) setAmarSpec(resolvedSpec);
+      }
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        console.warn('Non-blocking thinking load warning:', err);
+      }
+    }
+  }, [activeTrack]);
 
   useEffect(() => {
     const controller = new AbortController();
     fetchProfile(controller.signal);
+    fetchThinkingAndPrograms(controller.signal);
     return () => controller.abort();
-  }, [fetchProfile, refreshTrigger]);
+  }, [fetchProfile, fetchThinkingAndPrograms, refreshTrigger]);
+
+  const handleCompleteProgramDay = async (day: number, reflection: string, timeMinutes: number): Promise<boolean> => {
+    setErrorMsg(null);
+    try {
+      const data = await apiFetch<{
+        success: boolean;
+        programState?: DevelopmentProgramState;
+        profile?: UserCognitiveProfile;
+        error?: string;
+      }>(`/api/programs/${activeTrack}/complete-day`, {
+        method: 'POST',
+        body: { day, reflection, timeSpentMinutes: timeMinutes },
+      });
+      if (data.programState) {
+        setProgramState(data.programState);
+      }
+      if (data.profile) {
+        setProfile(data.profile);
+      }
+      // Re-fetch modalities to reflect checkpoint updates
+      const modRes = await apiFetch<{ modalities: Record<ThinkingModalityId, ThinkingModalityScore> }>('/api/thinking/modalities');
+      if (modRes.modalities) {
+        setModalities(modRes.modalities);
+      }
+      return true;
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Не удалось сохранить выполнение миссии дня');
+      return false;
+    }
+  };
 
   useEffect(() => {
     if (mirrorDraft && (mirrorDraft.problem || mirrorDraft.attempt)) {
@@ -364,19 +461,19 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
   return (
     <section
       id="cognitive-engine"
-      className="py-16 lg:py-24 border-b border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E]"
+      className="py-16 lg:py-24 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E]"
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         {/* Section Header */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div>
-            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#787268] dark:text-[#848077] mb-2">
+            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#64748B] dark:text-[#848077] mb-2">
               05 · Human First. AI Second · Cognitive Engine
             </p>
-            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#181715] dark:text-[#F4F1EA] tracking-tight">
+            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight">
               Когнитивный профиль и самостоятельность мышления
             </h2>
-            <p className="mt-2 text-base text-[#524E48] dark:text-[#B8B3A8] max-w-2xl">
+            <p className="mt-2 text-base text-[#475569] dark:text-[#B8B3A8] max-w-2xl">
               Измеримые образовательные показатели на основе выполненных задач, разбора ошибок и интервального повторения — без псевдонаучных баллов IQ.
             </p>
           </div>
@@ -385,7 +482,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
             type="button"
             onClick={() => fetchProfile()}
             disabled={loading}
-            className="self-start lg:self-auto px-3.5 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] text-xs font-medium text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="self-start lg:self-auto px-3.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Обновить данные</span>
@@ -393,9 +490,13 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
         </div>
 
         {/* Navigation Tabs */}
-        <div className="border-b border-[#DED9CE] dark:border-[#262A33] flex items-center gap-5 overflow-x-auto no-scrollbar">
+        <div className="border-b border-[#E2E8F0] dark:border-[#262A33] flex items-center gap-5 overflow-x-auto no-scrollbar">
           {(
             [
+              { id: 'thinking', label: 'Universal Thinking (5 модальностей)' },
+              { id: 'simulation', label: 'Mental Simulation Lab' },
+              { id: 'programs', label: 'Программы развития (30 / 90)' },
+              { id: 'amar_lab', label: 'AMAR LABORATORY' },
               { id: 'protocol', label: 'Human First & Зависимость' },
               { id: 'map', label: 'Cognitive Map (10 навыков)' },
               { id: 'mirror', label: 'Cognitive Mirror' },
@@ -411,8 +512,8 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                 onClick={() => setActiveTab(tab.id)}
                 className={`py-3 text-xs sm:text-sm font-semibold border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   isActive
-                    ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#181715] dark:text-[#F4F1EA]'
-                    : 'border-transparent text-[#787268] dark:text-[#848077] hover:text-[#181715] dark:hover:text-[#F4F1EA]'
+                    ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#0F172A] dark:text-[#F4F1EA]'
+                    : 'border-transparent text-[#64748B] dark:text-[#848077] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
                 }`}
               >
                 {tab.label}
@@ -428,46 +529,85 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
           </div>
         )}
 
+        {/* TAB 0A: UNIVERSAL THINKING ENGINE (5 MODALITIES & METRIC DYNAMICS) */}
+        {activeTab === 'thinking' && (
+          <UniversalThinkingTab
+            modalities={modalities}
+            capabilities={capabilities}
+            challenges={challenges}
+            onRefresh={() => fetchThinkingAndPrograms()}
+            onOpenAiTeacher={onOpenAiTeacher}
+          />
+        )}
+
+        {/* TAB 0B: MENTAL SIMULATION ENGINE & HYPOTHESIS FORMULATION */}
+        {activeTab === 'simulation' && (
+          <MentalSimulationTab
+            scenarios={scenarios}
+            onOpenAiTeacher={onOpenAiTeacher}
+            onEvaluationComplete={() => fetchThinkingAndPrograms()}
+          />
+        )}
+
+        {/* TAB 0C: 30 & 90 DAY DEVELOPMENT PROGRAMS */}
+        {activeTab === 'programs' && (
+          <DevelopmentProgramsTab
+            activeTrack={activeTrack}
+            programState={programState}
+            onTrackChange={(track) => setActiveTrack(track)}
+            onCompleteDay={handleCompleteProgramDay}
+            onOpenAiTeacher={onOpenAiTeacher}
+          />
+        )}
+
+        {/* TAB 0D: AMAR LABORATORY FUTURE INFRASTRUCTURE & 6-DOF ROBOTICS */}
+        {activeTab === 'amar_lab' && (
+          <AmarLaboratoryTab
+            spec={amarSpec}
+            onOpenAiTeacher={onOpenAiTeacher}
+          />
+        )}
+
         {/* TAB 1: HUMAN FIRST PROTOCOL & AI DEPENDENCY MONITOR */}
         {activeTab === 'protocol' && hf && (
           <div className="space-y-8 animate-fadeIn">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="p-5 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418]">
-                <div className="text-xs text-[#787268] dark:text-[#848077]">Индекс самостоятельности</div>
+              <div className="p-5 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418]">
+                <div className="text-xs text-[#64748B] dark:text-[#848077]">Индекс самостоятельности</div>
                 <div className="mt-2 font-mono text-2xl font-bold text-[#1D4ED8] dark:text-[#3B82F6] tabular-nums">
                   {hf.independenceRatio}%
                 </div>
-                <div className="mt-1 text-[11px] text-[#787268] dark:text-[#848077]">
+                <div className="mt-1 text-[11px] text-[#64748B] dark:text-[#848077]">
                   На основе {totalInteractions} сессий
                 </div>
               </div>
 
-              <div className="p-5 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418]">
-                <div className="text-xs text-[#787268] dark:text-[#848077]">Решено со своей попыткой</div>
-                <div className="mt-2 font-mono text-2xl font-bold text-[#181715] dark:text-[#F4F1EA] tabular-nums">
+              <div className="p-5 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418]">
+                <div className="text-xs text-[#64748B] dark:text-[#848077]">Решено со своей попыткой</div>
+                <div className="mt-2 font-mono text-2xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
                   {hf.selfSolvedCount}
                 </div>
-                <div className="mt-1 text-[11px] text-[#787268] dark:text-[#848077]">
+                <div className="mt-1 text-[11px] text-[#64748B] dark:text-[#848077]">
                   Прямых ответов без попытки: {hf.directAnswerRequests}
                 </div>
               </div>
 
-              <div className="p-5 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418]">
-                <div className="text-xs text-[#787268] dark:text-[#848077]">Обратное обучение</div>
-                <div className="mt-2 font-mono text-2xl font-bold text-[#181715] dark:text-[#F4F1EA] tabular-nums">
+              <div className="p-5 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418]">
+                <div className="text-xs text-[#64748B] dark:text-[#848077]">Обратное обучение</div>
+                <div className="mt-2 font-mono text-2xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
                   {hf.reverseLearningSessions}
                 </div>
-                <div className="mt-1 text-[11px] text-[#787268] dark:text-[#848077]">
+                <div className="mt-1 text-[11px] text-[#64748B] dark:text-[#848077]">
                   Качество объяснения: {hf.explanationScore > 0 ? `${hf.explanationScore}%` : 'нет данных'}
                 </div>
               </div>
 
-              <div className="p-5 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418]">
-                <div className="text-xs text-[#787268] dark:text-[#848077]">Аргументация и ошибки</div>
-                <div className="mt-2 font-mono text-2xl font-bold text-[#181715] dark:text-[#F4F1EA] tabular-nums">
+              <div className="p-5 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418]">
+                <div className="text-xs text-[#64748B] dark:text-[#848077]">Аргументация и ошибки</div>
+                <div className="mt-2 font-mono text-2xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
                   {hf.argumentationScore > 0 ? `${hf.argumentationScore}%` : '—'}
                 </div>
-                <div className="mt-1 text-[11px] text-[#787268] dark:text-[#848077]">
+                <div className="mt-1 text-[11px] text-[#64748B] dark:text-[#848077]">
                   Разобрано ошибок: {hf.errorsFoundCount} · Подсказок: {hf.hintsUsedTotal}
                 </div>
               </div>
@@ -475,32 +615,32 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* AI Dependency Monitor */}
-              <div className="p-6 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4">
-                <h3 className="font-serif text-lg font-bold text-[#181715] dark:text-[#F4F1EA]">
+              <div className="p-6 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4">
+                <h3 className="font-serif text-lg font-bold text-[#0F172A] dark:text-[#F4F1EA]">
                   AI Dependency Monitor
                 </h3>
-                <p className="text-xs leading-relaxed text-[#524E48] dark:text-[#B8B3A8]">
+                <p className="text-xs leading-relaxed text-[#475569] dark:text-[#B8B3A8]">
                   Показатель показывает не «уровень интеллекта», а учебную привычку: как часто вы формулируете собственную гипотезу до обращения к ИИ, сколько подсказок используете и проверяете ли себя через перенос знаний.
                 </p>
 
-                <div className="space-y-3 pt-2 border-t border-[#DED9CE] dark:border-[#262A33] text-xs">
+                <div className="space-y-3 pt-2 border-t border-[#E2E8F0] dark:border-[#262A33] text-xs">
                   <div className="flex justify-between">
-                    <span className="text-[#524E48] dark:text-[#B8B3A8]">Доля прямых запросов без попытки:</span>
-                    <span className="font-mono font-semibold text-[#181715] dark:text-[#F4F1EA] tabular-nums">
+                    <span className="text-[#475569] dark:text-[#B8B3A8]">Доля прямых запросов без попытки:</span>
+                    <span className="font-mono font-semibold text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
                       {totalInteractions > 0
                         ? `${Math.round((hf.directAnswerRequests / totalInteractions) * 100)}%`
                         : '0%'}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-[#524E48] dark:text-[#B8B3A8]">Решено с пошаговыми наводками:</span>
-                    <span className="font-mono font-semibold text-[#181715] dark:text-[#F4F1EA] tabular-nums">
+                    <span className="text-[#475569] dark:text-[#B8B3A8]">Решено с пошаговыми наводками:</span>
+                    <span className="font-mono font-semibold text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
                       {hf.assistedSolvedCount}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-[#524E48] dark:text-[#B8B3A8]">Задачи на перенос знаний:</span>
-                    <span className="font-mono font-semibold text-[#181715] dark:text-[#F4F1EA] tabular-nums">
+                    <span className="text-[#475569] dark:text-[#B8B3A8]">Задачи на перенос знаний:</span>
+                    <span className="font-mono font-semibold text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
                       {hf.transferTasksSolved} / {hf.transferTasksAttempted}
                     </span>
                   </div>
@@ -517,7 +657,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveTab('mirror')}
-                    className="px-3.5 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] text-xs font-semibold text-[#181715] dark:text-[#F4F1EA] hover:bg-[#EFECE6] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer"
+                    className="px-3.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-semibold text-[#0F172A] dark:text-[#F4F1EA] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer"
                   >
                     Проверить своё решение в Mirror
                   </button>
@@ -525,30 +665,30 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
               </div>
 
               {/* Honest Ecosystem Implementation Roadmap (Section 14 honesty requirement) */}
-              <div className="p-6 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4">
-                <h3 className="font-serif text-lg font-bold text-[#181715] dark:text-[#F4F1EA]">
+              <div className="p-6 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4">
+                <h3 className="font-serif text-lg font-bold text-[#0F172A] dark:text-[#F4F1EA]">
                   Модули экосистемы Bilimora (Phases 1–5)
                 </h3>
-                <p className="text-xs leading-relaxed text-[#524E48] dark:text-[#B8B3A8]">
+                <p className="text-xs leading-relaxed text-[#475569] dark:text-[#B8B3A8]">
                   Phase 1 (Core: Архи в 12 режимах), Phase 2 (Cognitive Engine), Phase 3 (Knowledge Graph и проверка утверждений) и Phase 4 (Предметные лаборатории) активны. Phase 5 подготовлена как контракт для следующего этапа:
                 </p>
 
                 <div className="space-y-3 pt-1">
                   {ROADMAP_MODULES.map((mod) => (
-                    <div key={mod.phase} className="pt-2.5 border-t border-[#DED9CE] dark:border-[#262A33]">
-                      <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#181715] dark:text-[#F4F1EA]">
+                    <div key={mod.phase} className="pt-2.5 border-t border-[#E2E8F0] dark:border-[#262A33]">
+                      <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
                         <span>{mod.title}</span>
                         <span
                           className={`font-mono text-[11px] ${
                             mod.implemented
                               ? 'text-[#059669] dark:text-[#34D399]'
-                              : 'text-[#787268] dark:text-[#848077]'
+                              : 'text-[#64748B] dark:text-[#848077]'
                           }`}
                         >
                           {mod.implemented ? 'Активно' : 'В архитектуре'}
                         </span>
                       </div>
-                      <ul className="mt-1 space-y-0.5 text-[11px] text-[#524E48] dark:text-[#B8B3A8]">
+                      <ul className="mt-1 space-y-0.5 text-[11px] text-[#475569] dark:text-[#B8B3A8]">
                         {mod.plannedCapabilities.map((cap, i) => (
                           <li key={i}>· {cap}</li>
                         ))}
@@ -562,12 +702,12 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
             {/* Interactive Transfer Task Studio + Reverse Learning Studio */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Transfer Task Studio */}
-              <div className="p-6 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4 text-xs">
+              <div className="p-6 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4 text-xs">
                 <div>
-                  <h3 className="font-serif text-lg font-bold text-[#181715] dark:text-[#F4F1EA]">
+                  <h3 className="font-serif text-lg font-bold text-[#0F172A] dark:text-[#F4F1EA]">
                     Тренажёр переноса знаний (Transfer Learning)
                   </h3>
-                  <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] mt-1">
+                  <p className="text-xs text-[#475569] dark:text-[#B8B3A8] mt-1">
                     Проверка способности применить знакомый принцип в незнакомой научной области.
                   </p>
                 </div>
@@ -578,7 +718,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                     value={transferTopicInput}
                     onChange={(e) => setTransferTopicInput(e.target.value)}
                     placeholder="Принцип (например: Закон сохранения импульса)"
-                    className="flex-1 px-3 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E] text-xs"
+                    className="flex-1 px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] text-xs"
                   />
                   <button
                     type="button"
@@ -592,17 +732,17 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                 </div>
 
                 {transferChallenge && (
-                  <form onSubmit={handleEvaluateTransfer} className="space-y-3 pt-3 border-t border-[#DED9CE] dark:border-[#262A33]">
+                  <form onSubmit={handleEvaluateTransfer} className="space-y-3 pt-3 border-t border-[#E2E8F0] dark:border-[#262A33]">
                     <div>
-                      <div className="text-[11px] font-mono text-[#787268] dark:text-[#848077]">
+                      <div className="text-[11px] font-mono text-[#64748B] dark:text-[#848077]">
                         Новый контекст: {transferChallenge.newContext}
                       </div>
-                      <h4 className="font-serif text-sm font-bold text-[#181715] dark:text-[#F4F1EA] mt-0.5">
+                      <h4 className="font-serif text-sm font-bold text-[#0F172A] dark:text-[#F4F1EA] mt-0.5">
                         {transferChallenge.title}
                       </h4>
                     </div>
 
-                    <div className="p-3 rounded-lg bg-[#EFECE6] dark:bg-[#1A1D23] text-[#181715] dark:text-[#F4F1EA]">
+                    <div className="p-3 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] text-[#0F172A] dark:text-[#F4F1EA]">
                       <ScientificMarkdown content={transferChallenge.problemText} />
                     </div>
 
@@ -615,7 +755,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                     </button>
 
                     {showTransferHint && (
-                      <div className="p-2.5 rounded-lg border border-[#DED9CE] dark:border-[#262A33] text-[#524E48] dark:text-[#B8B3A8]">
+                      <div className="p-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8]">
                         <ScientificMarkdown content={transferChallenge.guidingHint} inlineOnly />
                       </div>
                     )}
@@ -626,13 +766,13 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                       value={transferSolution}
                       onChange={(e) => setTransferSolution(e.target.value)}
                       placeholder="Напишите, какой фундаментальный закон переносится и ваше решение..."
-                      className="w-full px-3 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E] text-xs"
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] text-xs"
                     />
 
                     <button
                       type="submit"
                       disabled={transferEvaluating || !transferSolution.trim()}
-                      className="w-full py-2 rounded-lg bg-[#181715] dark:bg-[#F4F1EA] text-[#F9F7F2] dark:text-[#0B0C0E] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
+                      className="w-full py-2 rounded-lg bg-[#0F172A] dark:bg-[#F4F1EA] text-[#FFFFFF] dark:text-[#0B0C0E] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
                     >
                       {transferEvaluating && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
                       <span>Проверить перенос знаний</span>
@@ -641,7 +781,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                 )}
 
                 {transferResult && (
-                  <div className="p-3.5 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-[#EFECE6]/60 dark:bg-[#1A1D23] space-y-2">
+                  <div className="p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC]/60 dark:bg-[#1A1D23] space-y-2">
                     <div className="flex items-center justify-between font-semibold">
                       <span className={transferResult.passed ? 'text-[#059669] dark:text-[#34D399]' : 'text-[#D97706]'}>
                         {transferResult.passed ? 'Перенос принципа подтверждён' : 'Требуется доработка логики переноса'}
@@ -649,12 +789,12 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                       <span className="font-mono tabular-nums">{transferResult.score}%</span>
                     </div>
                     {transferResult.correctPrincipleTransfer.length > 0 && (
-                      <div className="text-[#524E48] dark:text-[#B8B3A8]">
+                      <div className="text-[#475569] dark:text-[#B8B3A8]">
                         <strong>Верно:</strong> {transferResult.correctPrincipleTransfer.join('; ')}
                       </div>
                     )}
                     {transferResult.missingLinks.length > 0 && (
-                      <div className="text-[#524E48] dark:text-[#B8B3A8]">
+                      <div className="text-[#475569] dark:text-[#B8B3A8]">
                         <strong>Недостающие звенья:</strong> {transferResult.missingLinks.join('; ')}
                       </div>
                     )}
@@ -663,12 +803,12 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
               </div>
 
               {/* Reverse Learning Studio */}
-              <div className="p-6 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4 text-xs">
+              <div className="p-6 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4 text-xs">
                 <div>
-                  <h3 className="font-serif text-lg font-bold text-[#181715] dark:text-[#F4F1EA]">
+                  <h3 className="font-serif text-lg font-bold text-[#0F172A] dark:text-[#F4F1EA]">
                     Обратное обучение · Объясни тему Архи
                   </h3>
-                  <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] mt-1">
+                  <p className="text-xs text-[#475569] dark:text-[#B8B3A8] mt-1">
                     Лучший тест на понимание — объяснить концепцию своими словами. Архи найдёт пробелы и упущенные границы модели.
                   </p>
                 </div>
@@ -680,7 +820,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                     value={reverseTopic}
                     onChange={(e) => setReverseTopic(e.target.value)}
                     placeholder="Тема (например: Эффект Бора или Теорема Нётер)"
-                    className="w-full px-3 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E] text-xs"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] text-xs"
                   />
                   <textarea
                     rows={4}
@@ -688,7 +828,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                     value={reverseExplanation}
                     onChange={(e) => setReverseExplanation(e.target.value)}
                     placeholder="Объясните принцип простым и точным языком, указав, при каких условиях он работает..."
-                    className="w-full px-3 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E] text-xs"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] text-xs"
                   />
                   <button
                     type="submit"
@@ -701,29 +841,29 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                 </form>
 
                 {reverseResult && (
-                  <div className="p-3.5 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-[#EFECE6]/60 dark:bg-[#1A1D23] space-y-2">
+                  <div className="p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC]/60 dark:bg-[#1A1D23] space-y-2">
                     <div className="flex items-center justify-between font-semibold">
-                      <span className="text-[#181715] dark:text-[#F4F1EA]">Точность и ясность объяснения</span>
+                      <span className="text-[#0F172A] dark:text-[#F4F1EA]">Точность и ясность объяснения</span>
                       <span className="font-mono text-[#1D4ED8] dark:text-[#3B82F6] tabular-nums">
                         {reverseResult.clarityScore}%
                       </span>
                     </div>
                     {reverseResult.strengths.length > 0 && (
-                      <div className="text-[#524E48] dark:text-[#B8B3A8]">
+                      <div className="text-[#475569] dark:text-[#B8B3A8]">
                         <strong>Сильные стороны:</strong> {reverseResult.strengths.join('; ')}
                       </div>
                     )}
                     {reverseResult.gapsAndMisconceptions.length > 0 && (
-                      <div className="text-[#524E48] dark:text-[#B8B3A8]">
+                      <div className="text-[#475569] dark:text-[#B8B3A8]">
                         <strong>Пробелы:</strong> {reverseResult.gapsAndMisconceptions.join('; ')}
                       </div>
                     )}
                     {reverseResult.boundaryConditionsMissed.length > 0 && (
-                      <div className="text-[#524E48] dark:text-[#B8B3A8]">
+                      <div className="text-[#475569] dark:text-[#B8B3A8]">
                         <strong>Упущенные ограничения:</strong> {reverseResult.boundaryConditionsMissed.join('; ')}
                       </div>
                     )}
-                    <div className="pt-2 border-t border-[#DED9CE] dark:border-[#262A33] text-[#181715] dark:text-[#F4F1EA]">
+                    <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#262A33] text-[#0F172A] dark:text-[#F4F1EA]">
                       <strong>Контрольный вопрос Архи:</strong>{' '}
                       <ScientificMarkdown content={reverseResult.followUpQuestion} inlineOnly />
                     </div>
@@ -761,7 +901,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
               );
 
               return (
-                <div className="p-6 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                <div className="p-6 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
                   <div className="lg:col-span-6 flex justify-center">
                     <svg viewBox={`0 0 ${size} ${size}`} className="w-full max-w-[380px] h-auto select-none">
                       {levels.map((lv) => {
@@ -774,7 +914,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                             points={ringPts}
                             fill="none"
                             stroke="currentColor"
-                            className="text-[#DED9CE] dark:text-[#262A33]"
+                            className="text-[#E2E8F0] dark:text-[#262A33]"
                             strokeWidth={1}
                           />
                         );
@@ -800,7 +940,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                               x2={ox}
                               y2={oy}
                               stroke="currentColor"
-                              className="text-[#DED9CE] dark:text-[#262A33]"
+                              className="text-[#E2E8F0] dark:text-[#262A33]"
                               strokeWidth={1}
                             />
                             <circle
@@ -817,7 +957,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                               className={`text-[9px] font-mono ${
                                 isFocused
                                   ? 'fill-[#1D4ED8] dark:fill-[#3B82F6] font-bold'
-                                  : 'fill-[#524E48] dark:fill-[#B8B3A8]'
+                                  : 'fill-[#475569] dark:fill-[#B8B3A8]'
                               }`}
                             >
                               {sk.name.split(' ')[0]}
@@ -836,24 +976,24 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
 
                   <div className="lg:col-span-6 space-y-4">
                     <div>
-                      <div className="text-xs font-mono text-[#787268] dark:text-[#848077]">
+                      <div className="text-xs font-mono text-[#64748B] dark:text-[#848077]">
                         Профиль 10 когнитивных навыков · Нажмите на вершину для фокуса
                       </div>
-                      <h3 className="font-serif text-2xl font-bold text-[#181715] dark:text-[#F4F1EA] mt-1">
+                      <h3 className="font-serif text-2xl font-bold text-[#0F172A] dark:text-[#F4F1EA] mt-1">
                         Радар интеллектуальной самостоятельности
                       </h3>
                     </div>
 
-                    <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] leading-relaxed">
+                    <p className="text-xs text-[#475569] dark:text-[#B8B3A8] leading-relaxed">
                       Средний уровень по 10 направлениям: <strong className="font-mono tabular-nums text-[#1D4ED8] dark:text-[#3B82F6]">{avgLevel}%</strong>. Значения растут только после реального решения задач, лабораторных гипотез, проверок Cognitive Mirror и сессий обратного обучения.
                     </p>
 
                     {focusedSkillId && profile.skills[focusedSkillId as keyof typeof profile.skills] && (
-                      <div className="p-3.5 rounded-lg bg-[#EFECE6] dark:bg-[#1A1D23] text-xs space-y-1">
-                        <div className="font-semibold text-[#181715] dark:text-[#F4F1EA]">
+                      <div className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] text-xs space-y-1">
+                        <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
                           Выбранный навык: {profile.skills[focusedSkillId as keyof typeof profile.skills].name} ({profile.skills[focusedSkillId as keyof typeof profile.skills].level}%)
                         </div>
-                        <div className="text-[#524E48] dark:text-[#B8B3A8]">
+                        <div className="text-[#475569] dark:text-[#B8B3A8]">
                           Рекомендация: {profile.skills[focusedSkillId as keyof typeof profile.skills].recommendedExercises[0]}
                         </div>
                       </div>
@@ -873,15 +1013,15 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                   className={`p-5 rounded-xl border bg-white dark:bg-[#121418] space-y-3 transition-colors cursor-pointer ${
                     isFocused
                       ? 'border-[#1D4ED8] dark:border-[#3B82F6]'
-                      : 'border-[#DED9CE] dark:border-[#262A33]'
+                      : 'border-[#E2E8F0] dark:border-[#262A33]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <h4 className="font-serif text-base font-bold text-[#181715] dark:text-[#F4F1EA]">
+                      <h4 className="font-serif text-base font-bold text-[#0F172A] dark:text-[#F4F1EA]">
                         {skill.name}
                       </h4>
-                      <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] mt-0.5">
+                      <p className="text-xs text-[#475569] dark:text-[#B8B3A8] mt-0.5">
                         {skill.description}
                       </p>
                     </div>
@@ -889,41 +1029,41 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                       <div className="font-mono text-lg font-bold text-[#1D4ED8] dark:text-[#3B82F6] tabular-nums">
                         {skill.level}%
                       </div>
-                      <div className="text-[11px] font-mono text-[#787268] dark:text-[#848077] tabular-nums">
+                      <div className="text-[11px] font-mono text-[#64748B] dark:text-[#848077] tabular-nums">
                         задач: {skill.tasksCompleted}
                       </div>
                     </div>
                   </div>
 
                   {/* Progress Track */}
-                  <div className="w-full h-1.5 rounded-full bg-[#EFECE6] dark:bg-[#1A1D23] overflow-hidden">
+                  <div className="w-full h-1.5 rounded-full bg-[#F8FAFC] dark:bg-[#1A1D23] overflow-hidden">
                     <div
                       className="h-full bg-[#1D4ED8] dark:bg-[#3B82F6] transition-all duration-300"
                       style={{ width: `${skill.level}%` }}
                     />
                   </div>
 
-                  <div className="text-[11px] text-[#524E48] dark:text-[#B8B3A8] space-y-1">
+                  <div className="text-[11px] text-[#475569] dark:text-[#B8B3A8] space-y-1">
                     {skill.strengths.length > 0 && (
                       <div>
-                        <strong className="text-[#181715] dark:text-[#F4F1EA]">Сильные стороны:</strong>{' '}
+                        <strong className="text-[#0F172A] dark:text-[#F4F1EA]">Сильные стороны:</strong>{' '}
                         {skill.strengths.join('; ')}
                       </div>
                     )}
                     {skill.difficulties.length > 0 && (
                       <div>
-                        <strong className="text-[#181715] dark:text-[#F4F1EA]">Трудности:</strong>{' '}
+                        <strong className="text-[#0F172A] dark:text-[#F4F1EA]">Трудности:</strong>{' '}
                         {skill.difficulties.join('; ')}
                       </div>
                     )}
                     <div>
-                      <strong className="text-[#181715] dark:text-[#F4F1EA]">Упражнение:</strong>{' '}
+                      <strong className="text-[#0F172A] dark:text-[#F4F1EA]">Упражнение:</strong>{' '}
                       {skill.recommendedExercises[0]}
                     </div>
                   </div>
 
-                  <div className="pt-2 border-t border-[#DED9CE] dark:border-[#262A33] flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-mono text-[#787268] dark:text-[#848077]">
+                  <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#262A33] flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-mono text-[#64748B] dark:text-[#848077]">
                       {skill.history.length > 0
                         ? `Последнее: ${skill.history[skill.history.length - 1].delta >= 0 ? '+' : ''}${
                             skill.history[skill.history.length - 1].delta
@@ -956,41 +1096,41 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-fadeIn">
             <form
               onSubmit={handleRunMirror}
-              className="lg:col-span-5 p-6 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4 self-start"
+              className="lg:col-span-5 p-6 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4 self-start"
             >
               <div>
-                <h3 className="font-serif text-lg font-bold text-[#181715] dark:text-[#F4F1EA]">
+                <h3 className="font-serif text-lg font-bold text-[#0F172A] dark:text-[#F4F1EA]">
                   Разбор хода мышления
                 </h3>
-                <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] mt-1">
+                <p className="text-xs text-[#475569] dark:text-[#B8B3A8] mt-1">
                   Опишите условие задачи и свой собственный ход решения. Архи разберёт ваши предположения, верные переходы, точные ошибки и обновит Cognitive Map.
                 </p>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#181715] dark:text-[#F4F1EA]">Предмет</label>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-[#F4F1EA]">Предмет</label>
                 <input
                   type="text"
                   value={mirrorSubject}
                   onChange={(e) => setMirrorSubject(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E] text-xs text-[#181715] dark:text-[#F4F1EA]"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] text-xs text-[#0F172A] dark:text-[#F4F1EA]"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#181715] dark:text-[#F4F1EA]">Условие задачи *</label>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-[#F4F1EA]">Условие задачи *</label>
                 <textarea
                   rows={3}
                   required
                   value={mirrorProblem}
                   onChange={(e) => setMirrorProblem(e.target.value)}
                   placeholder="Например: Решить уравнение x² - 5x + 6 = 0 или описать движение тела..."
-                  className="w-full px-3 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E] text-xs text-[#181715] dark:text-[#F4F1EA]"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] text-xs text-[#0F172A] dark:text-[#F4F1EA]"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#181715] dark:text-[#F4F1EA]">
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
                   Ваш ход решения и рассуждения *
                 </label>
                 <textarea
@@ -999,11 +1139,11 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                   value={mirrorAttempt}
                   onChange={(e) => setMirrorAttempt(e.target.value)}
                   placeholder="Запишите шаги, формулы и допущения, которые вы сделали..."
-                  className="w-full px-3 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E] text-xs text-[#181715] dark:text-[#F4F1EA]"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] text-xs text-[#0F172A] dark:text-[#F4F1EA]"
                 />
               </div>
 
-              <label className="flex items-center gap-2 text-xs text-[#524E48] dark:text-[#B8B3A8] cursor-pointer">
+              <label className="flex items-center gap-2 text-xs text-[#475569] dark:text-[#B8B3A8] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={mirrorUsedAi}
@@ -1024,27 +1164,27 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
 
             <div className="lg:col-span-7 space-y-4">
               {latestMirror ? (
-                <div className="p-6 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4 text-xs leading-relaxed">
-                  <div className="flex items-center justify-between border-b border-[#DED9CE] dark:border-[#262A33] pb-3">
+                <div className="p-6 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4 text-xs leading-relaxed">
+                  <div className="flex items-center justify-between border-b border-[#E2E8F0] dark:border-[#262A33] pb-3">
                     <div>
-                      <span className="font-mono text-[11px] text-[#787268] dark:text-[#848077]">
+                      <span className="font-mono text-[11px] text-[#64748B] dark:text-[#848077]">
                         {latestMirror.subject} · {new Date(latestMirror.createdAt).toLocaleString('ru-RU')}
                       </span>
-                      <h4 className="font-serif text-base font-bold text-[#181715] dark:text-[#F4F1EA] mt-0.5">
+                      <h4 className="font-serif text-base font-bold text-[#0F172A] dark:text-[#F4F1EA] mt-0.5">
                         Отчёт Cognitive Mirror
                       </h4>
                     </div>
                   </div>
 
                   <div>
-                    <div className="font-semibold text-[#181715] dark:text-[#F4F1EA] mb-1">1. Подход ученика</div>
+                    <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA] mb-1">1. Подход ученика</div>
                     <ScientificMarkdown content={latestMirror.studentApproach} />
                   </div>
 
                   {latestMirror.methodsUsed.length > 0 && (
                     <div>
-                      <div className="font-semibold text-[#181715] dark:text-[#F4F1EA] mb-1">2. Использованные методы</div>
-                      <ul className="list-disc pl-4 space-y-0.5 text-[#524E48] dark:text-[#B8B3A8]">
+                      <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA] mb-1">2. Использованные методы</div>
+                      <ul className="list-disc pl-4 space-y-0.5 text-[#475569] dark:text-[#B8B3A8]">
                         {latestMirror.methodsUsed.map((m, i) => (
                           <li key={i}><ScientificMarkdown content={m} inlineOnly /></li>
                         ))}
@@ -1054,8 +1194,8 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
 
                   {latestMirror.validTransitions.length > 0 && (
                     <div>
-                      <div className="font-semibold text-[#181715] dark:text-[#F4F1EA] mb-1">3. Верные логические переходы</div>
-                      <ul className="list-disc pl-4 space-y-0.5 text-[#524E48] dark:text-[#B8B3A8]">
+                      <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA] mb-1">3. Верные логические переходы</div>
+                      <ul className="list-disc pl-4 space-y-0.5 text-[#475569] dark:text-[#B8B3A8]">
                         {latestMirror.validTransitions.map((v, i) => (
                           <li key={i}><ScientificMarkdown content={v} inlineOnly /></li>
                         ))}
@@ -1064,18 +1204,18 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                   )}
 
                   <div>
-                    <div className="font-semibold text-[#181715] dark:text-[#F4F1EA] mb-1">4. Выявленные ошибки (Error DNA)</div>
+                    <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA] mb-1">4. Выявленные ошибки (Error DNA)</div>
                     {latestMirror.errorSpots.length === 0 ? (
-                      <p className="text-[#524E48] dark:text-[#B8B3A8]">Критических ошибок в шагах не обнаружено.</p>
+                      <p className="text-[#475569] dark:text-[#B8B3A8]">Критических ошибок в шагах не обнаружено.</p>
                     ) : (
                       <ul className="space-y-2">
                         {latestMirror.errorSpots.map((err, i) => (
-                          <li key={i} className="p-2.5 rounded-lg bg-[#EFECE6] dark:bg-[#1A1D23] text-[#181715] dark:text-[#F4F1EA]">
+                          <li key={i} className="p-2.5 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] text-[#0F172A] dark:text-[#F4F1EA]">
                             <span className="font-mono text-[10px] uppercase text-[#1D4ED8] dark:text-[#3B82F6] block mb-0.5">
                               {err.category}
                             </span>
                             <div><ScientificMarkdown content={err.detail} inlineOnly /></div>
-                            <div className="text-[#524E48] dark:text-[#B8B3A8] mt-1">
+                            <div className="text-[#475569] dark:text-[#B8B3A8] mt-1">
                               Исправление: <ScientificMarkdown content={err.fix} inlineOnly />
                             </div>
                           </li>
@@ -1086,8 +1226,8 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
 
                   {latestMirror.alternativeSolutions.length > 0 && (
                     <div>
-                      <div className="font-semibold text-[#181715] dark:text-[#F4F1EA] mb-1">5. Альтернативные способы</div>
-                      <ul className="list-disc pl-4 space-y-0.5 text-[#524E48] dark:text-[#B8B3A8]">
+                      <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA] mb-1">5. Альтернативные способы</div>
+                      <ul className="list-disc pl-4 space-y-0.5 text-[#475569] dark:text-[#B8B3A8]">
                         {latestMirror.alternativeSolutions.map((alt, i) => (
                           <li key={i}><ScientificMarkdown content={alt} inlineOnly /></li>
                         ))}
@@ -1097,8 +1237,8 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
 
                   {latestMirror.improvementPlan.length > 0 && (
                     <div>
-                      <div className="font-semibold text-[#181715] dark:text-[#F4F1EA] mb-1">6. Как улучшить процесс решения</div>
-                      <ul className="list-disc pl-4 space-y-0.5 text-[#524E48] dark:text-[#B8B3A8]">
+                      <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA] mb-1">6. Как улучшить процесс решения</div>
+                      <ul className="list-disc pl-4 space-y-0.5 text-[#475569] dark:text-[#B8B3A8]">
                         {latestMirror.improvementPlan.map((step, i) => (
                           <li key={i}><ScientificMarkdown content={step} inlineOnly /></li>
                         ))}
@@ -1107,7 +1247,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                   )}
                 </div>
               ) : (
-                <div className="p-8 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] text-center text-xs text-[#787268] dark:text-[#848077]">
+                <div className="p-8 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-center text-xs text-[#64748B] dark:text-[#848077]">
                   Заполните условие и свой ход решения слева, чтобы получить подробный анализ Cognitive Mirror.
                 </div>
               )}
@@ -1122,22 +1262,22 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
               {Object.values(profile.errorDna).map((rec) => (
                 <div
                   key={rec.category}
-                  className="p-5 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] flex flex-col justify-between space-y-3"
+                  className="p-5 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] flex flex-col justify-between space-y-3"
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <h4 className="font-serif text-sm font-bold text-[#181715] dark:text-[#F4F1EA]">
+                      <h4 className="font-serif text-sm font-bold text-[#0F172A] dark:text-[#F4F1EA]">
                         {rec.label}
                       </h4>
                       <span className="font-mono text-sm font-bold text-[#1D4ED8] dark:text-[#3B82F6] tabular-nums">
                         {rec.count}
                       </span>
                     </div>
-                    <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] leading-relaxed">
+                    <p className="text-xs text-[#475569] dark:text-[#B8B3A8] leading-relaxed">
                       {rec.remediationTip}
                     </p>
                     {rec.examples.length > 0 && (
-                      <div className="pt-2 border-t border-[#DED9CE] dark:border-[#262A33] text-[11px] text-[#787268] dark:text-[#848077]">
+                      <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#262A33] text-[11px] text-[#64748B] dark:text-[#848077]">
                         Последний пример: {rec.examples[0]}
                       </div>
                     )}
@@ -1147,7 +1287,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                     type="button"
                     disabled={drillLoadingCat === rec.category}
                     onClick={() => handleGenerateDrill(rec.category)}
-                    className="w-full py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] text-xs font-semibold text-[#181715] dark:text-[#F4F1EA] transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                    className="w-full py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] text-xs font-semibold text-[#0F172A] dark:text-[#F4F1EA] transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                   >
                     {drillLoadingCat === rec.category && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
                     <span>Персональное упражнение</span>
@@ -1159,7 +1299,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
             {activeDrill && (
               <div className="p-6 rounded-xl border border-[#1D4ED8]/40 dark:border-[#3B82F6]/40 bg-white dark:bg-[#121418] space-y-3 text-xs">
                 <div className="flex items-center justify-between">
-                  <h4 className="font-serif text-base font-bold text-[#181715] dark:text-[#F4F1EA]">
+                  <h4 className="font-serif text-base font-bold text-[#0F172A] dark:text-[#F4F1EA]">
                     {activeDrill.title}
                   </h4>
                   <button
@@ -1174,13 +1314,13 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                     Решить и проверить с Архи →
                   </button>
                 </div>
-                <div className="text-sm text-[#181715] dark:text-[#F4F1EA]">
+                <div className="text-sm text-[#0F172A] dark:text-[#F4F1EA]">
                   <ScientificMarkdown content={activeDrill.problemText} />
                 </div>
-                <div className="p-3 rounded-lg bg-[#EFECE6] dark:bg-[#1A1D23] text-[#524E48] dark:text-[#B8B3A8]">
+                <div className="p-3 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] text-[#475569] dark:text-[#B8B3A8]">
                   <strong>Ловушка для контроля:</strong> <ScientificMarkdown content={activeDrill.trapWarning} inlineOnly />
                 </div>
-                <div className="text-[#787268] dark:text-[#848077]">
+                <div className="text-[#64748B] dark:text-[#848077]">
                   <strong>Контрольный вопрос:</strong> <ScientificMarkdown content={activeDrill.checkQuestion} inlineOnly />
                 </div>
               </div>
@@ -1192,12 +1332,12 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
         {activeTab === 'decay' && profile && personalForm && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-fadeIn">
             {/* Spaced Repetition Queue */}
-            <div className="lg:col-span-7 p-6 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4">
+            <div className="lg:col-span-7 p-6 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4">
               <div>
-                <h3 className="font-serif text-lg font-bold text-[#181715] dark:text-[#F4F1EA]">
+                <h3 className="font-serif text-lg font-bold text-[#0F172A] dark:text-[#F4F1EA]">
                   Knowledge Decay · Интервальное повторение
                 </h3>
-                <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] mt-1">
+                <p className="text-xs text-[#475569] dark:text-[#B8B3A8] mt-1">
                   Темы автоматически добавляются из чата с Архи и Cognitive Mirror. Интервал пересчитывается по результатам повторения.
                 </p>
               </div>
@@ -1208,14 +1348,14 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                   value={newTopicSubject}
                   onChange={(e) => setNewTopicSubject(e.target.value)}
                   placeholder="Предмет"
-                  className="px-3 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E] text-xs"
+                  className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] text-xs"
                 />
                 <input
                   type="text"
                   value={newTopicName}
                   onChange={(e) => setNewTopicName(e.target.value)}
                   placeholder="Новая тема для контроля..."
-                  className="sm:col-span-2 px-3 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E] text-xs"
+                  className="sm:col-span-2 px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] text-xs"
                 />
                 <button
                   type="submit"
@@ -1226,21 +1366,21 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
               </form>
 
               {profile.knowledgeDecay.length === 0 ? (
-                <div className="py-8 text-center text-xs text-[#787268] dark:text-[#848077] border-t border-[#DED9CE] dark:border-[#262A33]">
+                <div className="py-8 text-center text-xs text-[#64748B] dark:text-[#848077] border-t border-[#E2E8F0] dark:border-[#262A33]">
                   <BookOpen className="w-5 h-5 mx-auto mb-2 opacity-60" />
                   Тем в графике повторения пока нет — задайте вопрос Архи или добавьте тему вручную.
                 </div>
               ) : (
-                <div className="divide-y divide-[#DED9CE] dark:divide-[#262A33] border-t border-[#DED9CE] dark:border-[#262A33]">
+                <div className="divide-y divide-[#E2E8F0] dark:divide-[#262A33] border-t border-[#E2E8F0] dark:border-[#262A33]">
                   {profile.knowledgeDecay.map((item) => {
                     const isDue = new Date(item.nextReviewAt).getTime() <= nowMs;
                     return (
                       <div key={item.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                         <div>
-                          <div className="font-semibold text-[#181715] dark:text-[#F4F1EA]">
+                          <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
                             {item.topic}
                           </div>
-                          <div className="font-mono text-[11px] text-[#787268] dark:text-[#848077] tabular-nums">
+                          <div className="font-mono text-[11px] text-[#64748B] dark:text-[#848077] tabular-nums">
                             {item.subject} · Освоение: {item.masteryScore}% · Интервал: {item.intervalDays} дн. ·{' '}
                             {isDue ? 'Пора повторить' : `След. повтор: ${new Date(item.nextReviewAt).toLocaleDateString('ru-RU')}`}
                           </div>
@@ -1249,14 +1389,14 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                           <button
                             type="button"
                             onClick={() => handleReviewTopic(item.id, item.subject, 90)}
-                            className="px-2.5 py-1 rounded border border-[#DED9CE] dark:border-[#262A33] hover:border-[#1D4ED8] text-[11px] font-medium cursor-pointer"
+                            className="px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] hover:border-[#1D4ED8] text-[11px] font-medium cursor-pointer"
                           >
                             Повторено
                           </button>
                           <button
                             type="button"
                             onClick={() => handleReviewTopic(item.id, item.subject, 45)}
-                            className="px-2.5 py-1 rounded border border-[#DED9CE] dark:border-[#262A33] text-[11px] text-[#787268] dark:text-[#848077] cursor-pointer"
+                            className="px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] text-[11px] text-[#64748B] dark:text-[#848077] cursor-pointer"
                           >
                             Трудно
                           </button>
@@ -1269,14 +1409,14 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
             </div>
 
             {/* Personalization & Data Controls (Section 12) */}
-            <div className="lg:col-span-5 p-6 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4">
-              <h3 className="font-serif text-lg font-bold text-[#181715] dark:text-[#F4F1EA]">
+            <div className="lg:col-span-5 p-6 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4">
+              <h3 className="font-serif text-lg font-bold text-[#0F172A] dark:text-[#F4F1EA]">
                 Персонализация и управление данными
               </h3>
 
               <form onSubmit={handleSavePersonalProfile} className="space-y-3 text-xs">
                 <div className="space-y-1">
-                  <label className="font-semibold text-[#524E48] dark:text-[#B8B3A8]">Возрастная категория</label>
+                  <label className="font-semibold text-[#475569] dark:text-[#B8B3A8]">Возрастная категория</label>
                   <select
                     value={personalForm.ageCategory}
                     onChange={(e) =>
@@ -1285,7 +1425,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                         ageCategory: e.target.value as LearnerPersonalProfile['ageCategory'],
                       })
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E]"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E]"
                   >
                     <option value="school_junior">Школа (5–8 класс)</option>
                     <option value="school_senior">Старшая школа (9–11 класс)</option>
@@ -1297,7 +1437,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <label className="font-semibold text-[#524E48] dark:text-[#B8B3A8]">Уровень</label>
+                    <label className="font-semibold text-[#475569] dark:text-[#B8B3A8]">Уровень</label>
                     <select
                       value={personalForm.currentLevel}
                       onChange={(e) =>
@@ -1306,7 +1446,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                           currentLevel: e.target.value as LearnerPersonalProfile['currentLevel'],
                         })
                       }
-                      className="w-full px-3 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E]"
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E]"
                     >
                       <option value="beginner">Базовый</option>
                       <option value="intermediate">Средний</option>
@@ -1315,7 +1455,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="font-semibold text-[#524E48] dark:text-[#B8B3A8]">Метод обучения</label>
+                    <label className="font-semibold text-[#475569] dark:text-[#B8B3A8]">Метод обучения</label>
                     <select
                       value={personalForm.preferredMethod}
                       onChange={(e) =>
@@ -1324,7 +1464,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                           preferredMethod: e.target.value as LearnerPersonalProfile['preferredMethod'],
                         })
                       }
-                      className="w-full px-3 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E]"
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E]"
                     >
                       <option value="socratic">Сократовские вопросы</option>
                       <option value="examples">Через примеры</option>
@@ -1335,12 +1475,12 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="font-semibold text-[#524E48] dark:text-[#B8B3A8]">Образовательные цели</label>
+                  <label className="font-semibold text-[#475569] dark:text-[#B8B3A8]">Образовательные цели</label>
                   <textarea
                     rows={2}
                     value={personalForm.goals}
                     onChange={(e) => setPersonalForm({ ...personalForm, goals: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E]"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E]"
                   />
                 </div>
 
@@ -1353,11 +1493,11 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                 </button>
               </form>
 
-              <div className="pt-3 border-t border-[#DED9CE] dark:border-[#262A33] flex flex-wrap gap-2">
+              <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#262A33] flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={handleExportProfile}
-                  className="flex-1 py-2 px-3 rounded-lg border border-[#DED9CE] dark:border-[#262A33] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 py-2 px-3 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Экспорт JSON</span>

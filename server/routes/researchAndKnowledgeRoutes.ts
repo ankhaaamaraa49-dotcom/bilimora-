@@ -155,10 +155,26 @@ export function createResearchAndKnowledgeRouter(): Router {
   });
 
   router.get('/api/research/report', (req: Request, res: Response) => {
-    const requested = typeof req.query.userId === 'string' ? req.query.userId : undefined;
-    const isAdmin = req.auth?.authenticated && req.auth.role === 'admin';
-    const userFilter = isAdmin ? requested : req.auth?.email || req.auth?.userId || undefined;
-    const reportData = generateScientificResearchReport(userFilter);
+    const requested = typeof req.query.userId === 'string' ? req.query.userId.trim() : undefined;
+    const isAdmin = Boolean(req.auth?.authenticated && req.auth.role === 'admin');
+
+    if (isAdmin) {
+      const reportData = generateScientificResearchReport(requested || undefined);
+      res.json(reportData);
+      return;
+    }
+
+    const ownKeys = Array.from(
+      new Set([req.auth?.userId?.toLowerCase(), req.auth?.email?.toLowerCase()].filter(Boolean) as string[])
+    );
+    if (requested && !ownKeys.includes(requested.toLowerCase())) {
+      res.status(req.auth?.authenticated ? 403 : 401).json({
+        error: 'Доступ к научному отчёту другого пользователя запрещён.',
+      });
+      return;
+    }
+
+    const reportData = generateScientificResearchReport(ownKeys);
     res.json(reportData);
   });
 

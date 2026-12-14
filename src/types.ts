@@ -27,6 +27,9 @@ export interface ChatMessage {
   mode?: TeacherMode;
   studentAttempt?: string;
   activeAgent?: ActiveAgentMeta;
+  imageUrl?: string;
+  imageMimeType?: string;
+  imagePrompt?: string;
 }
 
 export type MaterialFormat = 'presentation' | 'lesson' | 'summary' | 'test' | 'flashcards' | 'explanation';
@@ -515,6 +518,174 @@ export interface ActiveAgentMeta {
   divisionTitle: string;
   routedBy: 'manual' | 'router';
 }
+
+// ============================================================================
+// 1. Universal Thinking Engine Modalities
+// ============================================================================
+export type ThinkingModalityId =
+  | 'abstract'
+  | 'critical'
+  | 'logical'
+  | 'spatial'
+  | 'systems';
+
+export interface ThinkingModalityScore {
+  id: ThinkingModalityId;
+  nameRu: string;
+  nameEn: string;
+  level: number; // 0..100
+  tasksAttempted: number;
+  tasksMastered: number;
+  lastPracticedAt: string | null;
+  keyStrategies: string[];
+}
+
+// ============================================================================
+// 2. Cognitive Capabilities (Task Dynamics, non-IQ)
+// ============================================================================
+export type CognitiveCapabilityId =
+  | 'memory'
+  | 'attention'
+  | 'concentration'
+  | 'logic'
+  | 'abstract_thinking'
+  | 'spatial_thinking'
+  | 'critical_thinking';
+
+export interface CognitiveCapabilityMetric {
+  id: CognitiveCapabilityId;
+  nameRu: string;
+  nameEn: string;
+  score: number; // 0..100
+  trend: 'rising' | 'stable' | 'needs_practice';
+  history: Array<{ date: string; score: number; taskType: string }>;
+  scientificNote: string;
+}
+
+// ============================================================================
+// 3. Mental Simulation Engine: Pattern Discovery & Formula Derivation
+// ============================================================================
+export interface SimulationDataPoint {
+  inputs: Record<string, number | string>;
+  outputs: Record<string, number | string>;
+}
+
+export interface MentalSimulationScenario {
+  id: string;
+  title: string;
+  domain: 'physics' | 'mathematics' | 'algorithms' | 'systems' | 'chemistry';
+  description: string;
+  coreQuestion: string;
+  parameters: Array<{
+    name: string;
+    label: string;
+    unit?: string;
+    min: number;
+    max: number;
+    step: number;
+    defaultValue: number;
+  }>;
+  sampleObservations: SimulationDataPoint[];
+  targetPatternHint: string;
+  canonicalFormula: string;
+  boundaryConditions: string[];
+}
+
+export interface MentalSimulationHypothesis {
+  scenarioId: string;
+  studentHypothesis: string;
+  derivedFormulaCandidate?: string;
+  testedScenarios?: SimulationDataPoint[];
+  reasoningTrace: string;
+}
+
+export interface MentalSimulationEvaluation {
+  scenarioId: string;
+  hypothesisSoundnessScore: number; // 0..100
+  patternRecognitionPassed: boolean;
+  formulaDerivationQuality: 'exact' | 'proportional_correct' | 'heuristic' | 'needs_revision';
+  boundaryChecksPassed: boolean;
+  feedback: string[];
+  socraticNextPrompt: string;
+  modalityImpact: { modality: ThinkingModalityId; delta: number };
+}
+
+// ============================================================================
+// 4. Metacognitive Reflection & Bias Detection
+// ============================================================================
+export interface MetacognitiveReflection {
+  reasoningTrace: string;
+  identifiedBias?: string;
+  chosenStrategy: string;
+  alternativeConsidered?: string;
+  confidenceScore: number; // 0..100
+  reflectionNotes: string;
+}
+
+// ============================================================================
+// 5. Development Programs: 30 DAYS & 90 DAYS
+// ============================================================================
+export type ProgramTrack = '30_days' | '90_days';
+
+export interface ProgramDayMission {
+  day: number;
+  title: string;
+  focusModality: ThinkingModalityId;
+  goal: string;
+  taskType:
+    | 'mental_simulation'
+    | 'socratic_inquiry'
+    | 'counterexample_hunt'
+    | 'algorithm_trace'
+    | 'metacognitive_reflection';
+  targetScenarioId?: string;
+  completed: boolean;
+  score?: number;
+  completedAt?: string;
+  reflection?: string;
+  timeSpentMinutes?: number;
+}
+
+export interface ProgramCheckpoint {
+  checkpointDay: number;
+  title: string;
+  baselineComparison: Record<string, { baseline: number; current: number; delta: number }>;
+  summary: string;
+  recommendations: string[];
+}
+
+export interface DevelopmentProgramState {
+  track: ProgramTrack;
+  enrolled: boolean;
+  startDate: string | null;
+  currentDay: number;
+  completedDaysCount: number;
+  baselineScore: number;
+  currentScore: number;
+  missions: ProgramDayMission[];
+  checkpoints: ProgramCheckpoint[];
+}
+
+// ============================================================================
+// 6. AMAR LABORATORY — Future Infrastructure Architecture Hooks
+// ============================================================================
+export interface AmarLaboratorySpec {
+  workstationCluster: {
+    nodeId: string;
+    status: 'ready' | 'planned';
+    inferenceEndpoint: string;
+    localModels: string[];
+  };
+  vrChemistryLab: {
+    enabled: boolean;
+    features: string[];
+  };
+  roboticsInterface: {
+    protocolVersion: string;
+    supportedKinematics: string[];
+  };
+}
+
 
 
 

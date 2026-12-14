@@ -1,6 +1,11 @@
 import type { NextFunction, Request, Response } from 'express';
-import { getConfiguredCorsOrigins, isProductionEnv } from '../config/env.ts';
+import {
+  getConfiguredCorsOrigins,
+  isAllowCloudRunPreviewEnabled,
+  isProductionEnv,
+} from '../config/env.ts';
 import { sanitizeLogMessage } from '../geminiResilience.ts';
+import { structuredLog, trackErrorEvent } from '../utils/observability.ts';
 
 export const SESSION_COOKIE_NAME = 'bilimora_session';
 
@@ -103,20 +108,26 @@ export function isOriginAllowed(origin: string | undefined, hostHeader?: string)
     return true;
   }
 
-  // Explicit configured allowlist
-  const configured = getConfiguredCorsOrigins();
+  // Explicit configured allowlist (never trusts wildcard '*')
+  const configured = getConfiguredCorsOrigins().filter((o) => o !== '*');
   if (configured.includes(origin) || configured.includes(parsed.origin)) {
     return true;
   }
 
-  // Local dev hosts
   const hostname = parsed.hostname.toLowerCase();
-  if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '0.0.0.0') {
+  const inProd = isProductionEnv();
+
+  // Local dev hosts are only allowed outside production unless explicitly listed in CORS_ORIGIN
+  if (!inProd && (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '0.0.0.0')) {
     return true;
   }
 
-  // Cloud Run preview domains used by this applet
-  if (parsed.protocol === 'https:' && hostname.endsWith('.run.app')) {
+  // Cloud Run preview wildcard is disabled in production unless explicitly opted in
+  if (
+    (!inProd || isAllowCloudRunPreviewEnabled()) &&
+    parsed.protocol === 'https:' &&
+    hostname.endsWith('.run.app')
+  ) {
     return true;
   }
 
@@ -128,9 +139,12 @@ export function securityHeadersMiddleware(req: Request, res: Response, next: Nex
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-XSS-Protection', '0');
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
+  const scriptSrc = isProductionEnv()
+    ? "script-src 'self' 'unsafe-inline' https:"
+    : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https:";
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self' https: wss:; frame-ancestors *;"
+    `default-src 'self' https: data: blob:; ${scriptSrc}; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; media-src 'self' data: blob:; frame-src 'self' data: blob:; font-src 'self' data: https:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'self'; frame-ancestors *;`
   );
   // Intentionally avoid X-Frame-Options: DENY so AI Studio preview iFrame renders cleanly.
   if (isRequestHttps(req)) {
@@ -204,6 +218,8 @@ interface RateBucket {
   timestamps: number[];
 }
 
+const MAX_RATE_LIMIT_BUCKETS = 10000;
+
 export function createRateLimiter(options: {
   windowMs: number;
   max: number;
@@ -212,23 +228,40 @@ export function createRateLimiter(options: {
 }) {
   const buckets = new Map<string, RateBucket>();
 
-  const cleanup = setInterval(() => {
-    const cutoff = Date.now() - options.windowMs;
+  const pruneBuckets = (now: number) => {
+    const cutoff = now - options.windowMs;
     for (const [key, bucket] of buckets.entries()) {
       bucket.timestamps = bucket.timestamps.filter((t) => t > cutoff);
       if (bucket.timestamps.length === 0) {
         buckets.delete(key);
       }
     }
+    if (buckets.size >= MAX_RATE_LIMIT_BUCKETS) {
+      const toRemove = buckets.size - Math.floor(MAX_RATE_LIMIT_BUCKETS * 0.8);
+      let removed = 0;
+      for (const key of buckets.keys()) {
+        buckets.delete(key);
+        removed += 1;
+        if (removed >= toRemove) break;
+      }
+    }
+  };
+
+  const cleanup = setInterval(() => {
+    pruneBuckets(Date.now());
   }, Math.max(options.windowMs, 60_000));
   cleanup.unref();
 
   return (req: Request, res: Response, next: NextFunction): void => {
     const key = options.keyGenerator
       ? options.keyGenerator(req)
-      : req.ip || String(req.headers['x-forwarded-for'] || 'unknown');
+      : req.ip || req.socket?.remoteAddress || 'unknown';
     const now = Date.now();
     const cutoff = now - options.windowMs;
+
+    if (!buckets.has(key) && buckets.size >= MAX_RATE_LIMIT_BUCKETS) {
+      pruneBuckets(now);
+    }
 
     const bucket = buckets.get(key) || { timestamps: [] };
     bucket.timestamps = bucket.timestamps.filter((t) => t > cutoff);
@@ -247,6 +280,8 @@ export function createRateLimiter(options: {
     }
 
     bucket.timestamps.push(now);
+    // Refresh insertion order for FIFO/LRU approximation
+    buckets.delete(key);
     buckets.set(key, bucket);
     res.setHeader('X-RateLimit-Remaining', String(Math.max(0, options.max - bucket.timestamps.length)));
     next();
@@ -268,7 +303,7 @@ export class HttpError extends Error {
 
 export function globalErrorHandler(
   err: unknown,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction
 ): void {
@@ -280,9 +315,6 @@ export function globalErrorHandler(
     });
     return;
   }
-
-  const rawMsg = err instanceof Error ? err.message : String(err || 'Internal Server Error');
-  console.error('[API Error]', sanitizeLogMessage(rawMsg));
 
   if ((err as any)?.type === 'entity.too.large') {
     res.status(413).json({
@@ -299,6 +331,20 @@ export function globalErrorHandler(
     });
     return;
   }
+
+  const rawMsg = err instanceof Error ? err.message : String(err || 'Internal Server Error');
+  const safeMsg = sanitizeLogMessage(rawMsg);
+  trackErrorEvent({
+    source: 'express',
+    error: safeMsg,
+    statusCode: 500,
+    path: req.path,
+  });
+  structuredLog('error', 'api.unhandled_error', {
+    method: req.method,
+    path: req.path,
+    error: safeMsg,
+  });
 
   res.status(500).json({
     error: 'Внутренняя ошибка сервера. Попробуйте ещё раз позже.',

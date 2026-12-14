@@ -6,6 +6,17 @@ export interface SignedSessionPayload {
   iss: 'bilimora';
   uid: string;
   role: 'admin' | 'user';
+  tv?: number;
+  iat: number;
+  exp: number;
+}
+
+export interface SignedActionPayload {
+  v: 1;
+  iss: 'bilimora-action';
+  purpose: 'verify' | 'reset';
+  email: string;
+  nonce: string;
   iat: number;
   exp: number;
 }
@@ -34,11 +45,11 @@ function timingSafeEqualStr(a: string, b: string): boolean {
 }
 
 /**
- * Hashes a user password with a random 16-byte salt using scrypt.
+ * Hashes a user password with a random 16-byte salt using scrypt (N=16384, r=8, p=1).
  */
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 }).toString('hex');
   return `scrypt$${salt}$${derived}`;
 }
 
@@ -53,7 +64,7 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   if (!salt || !expectedHex) return false;
 
   try {
-    const derived = crypto.scryptSync(password, salt, 64);
+    const derived = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 });
     const expected = Buffer.from(expectedHex, 'hex');
     if (derived.length !== expected.length) return false;
     return crypto.timingSafeEqual(derived, expected);
@@ -80,6 +91,7 @@ export function verifyAdminEnvSecret(candidate: string): boolean {
 export function signSessionToken(params: {
   uid: string;
   role: 'admin' | 'user';
+  tokenVersion?: number;
   ttlMs?: number;
 }): string {
   const now = Date.now();
@@ -88,6 +100,7 @@ export function signSessionToken(params: {
     iss: 'bilimora',
     uid: params.uid,
     role: params.role,
+    tv: params.tokenVersion ?? 1,
     iat: now,
     exp: now + (params.ttlMs ?? DEFAULT_SESSION_TTL_MS),
   };
@@ -145,14 +158,90 @@ export function generateOtpCode(): string {
   return String(crypto.randomInt(100000, 1000000));
 }
 
-export function hashOtpCode(email: string, code: string): string {
+export function hashActionSecret(
+  purpose: 'otp' | 'verify' | 'reset',
+  email: string,
+  secretValue: string
+): string {
   return crypto
     .createHmac('sha256', getServerSecret())
-    .update(`otp:${email.trim().toLowerCase()}:${code.trim()}`)
+    .update(`${purpose}:${email.trim().toLowerCase()}:${secretValue.trim()}`)
     .digest('hex');
 }
 
-export function verifyOtpDigest(email: string, code: string, expectedDigest: string): boolean {
-  const actual = hashOtpCode(email, code);
+export function verifyActionDigest(
+  purpose: 'otp' | 'verify' | 'reset',
+  email: string,
+  secretValue: string,
+  expectedDigest: string
+): boolean {
+  const actual = hashActionSecret(purpose, email, secretValue);
   return timingSafeEqualStr(actual, expectedDigest);
+}
+
+export function hashOtpCode(email: string, code: string): string {
+  return hashActionSecret('otp', email, code);
+}
+
+export function verifyOtpDigest(email: string, code: string, expectedDigest: string): boolean {
+  return verifyActionDigest('otp', email, code, expectedDigest);
+}
+
+export function signOneTimeActionToken(params: {
+  purpose: 'verify' | 'reset';
+  email: string;
+  nonce: string;
+  ttlMs: number;
+}): string {
+  const now = Date.now();
+  const payload: SignedActionPayload = {
+    v: 1,
+    iss: 'bilimora-action',
+    purpose: params.purpose,
+    email: params.email.trim().toLowerCase(),
+    nonce: params.nonce,
+    iat: now,
+    exp: now + params.ttlMs,
+  };
+  const encodedPayload = base64UrlEncode(JSON.stringify(payload));
+  const sig = crypto
+    .createHmac('sha256', getServerSecret())
+    .update(`blma.${encodedPayload}`)
+    .digest();
+  return `blma.${encodedPayload}.${base64UrlEncode(sig)}`;
+}
+
+export function verifyOneTimeActionToken(
+  token: string,
+  expectedPurpose: 'verify' | 'reset'
+): SignedActionPayload | null {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.trim().split('.');
+  if (parts.length !== 3 || parts[0] !== 'blma') return null;
+
+  const [, encodedPayload, providedSig] = parts;
+  if (!encodedPayload || !providedSig) return null;
+
+  const expectedSig = base64UrlEncode(
+    crypto.createHmac('sha256', getServerSecret()).update(`blma.${encodedPayload}`).digest()
+  );
+  if (!timingSafeEqualStr(providedSig, expectedSig)) return null;
+
+  try {
+    const parsed = JSON.parse(base64UrlDecode(encodedPayload)) as SignedActionPayload;
+    if (
+      parsed.v !== 1 ||
+      parsed.iss !== 'bilimora-action' ||
+      parsed.purpose !== expectedPurpose ||
+      typeof parsed.email !== 'string' ||
+      typeof parsed.nonce !== 'string' ||
+      typeof parsed.exp !== 'number' ||
+      parsed.exp <= Date.now()
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
 }

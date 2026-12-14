@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { getAdminEmail, getDataDir } from './config/env.ts';
-import { readJsonStore, writeJsonStore } from './utils/atomicStore.ts';
+import { readJsonStore, scheduleJsonStoreWrite, writeJsonStore } from './utils/atomicStore.ts';
 import {
   hashPassword,
   signSessionToken,
@@ -11,6 +11,8 @@ import {
 
 export type UserPlan = 'free' | 'pro' | 'ultra';
 
+export type AuthProviderType = 'password' | 'google' | 'otp';
+
 export interface UserSessionData {
   userId: string;
   email: string;
@@ -18,6 +20,10 @@ export interface UserSessionData {
   role: 'admin' | 'user';
   plan: UserPlan;
   passwordHash?: string;
+  tokenVersion: number;
+  emailVerified: boolean;
+  authProviders: AuthProviderType[];
+  googleSub?: string;
   subscriptionExpiresAt: number | null; // epoch ms
   requestsToday: number;
   lastDateStr: string; // YYYY-MM-DD
@@ -45,6 +51,29 @@ const STORE_FILENAME = '.server_user_store.json';
 
 // Keyed by dataDir so tests switching BILIMORA_DATA_DIR stay strictly isolated from live data
 const dirSessions = new Map<string, Map<string, UserSessionData>>();
+const MAX_GUEST_SESSIONS = 5000;
+const GUEST_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
+
+function pruneGuestSessions(map: Map<string, UserSessionData>, now: number): void {
+  let guestCount = 0;
+  for (const [id, session] of map.entries()) {
+    if (!id.startsWith('g_')) continue;
+    if (now - session.lastActiveAt > GUEST_SESSION_TTL_MS) {
+      map.delete(id);
+    } else {
+      guestCount += 1;
+    }
+  }
+  if (guestCount >= MAX_GUEST_SESSIONS) {
+    // Evict oldest guest sessions until below cap
+    for (const [id] of map.entries()) {
+      if (!id.startsWith('g_')) continue;
+      map.delete(id);
+      guestCount -= 1;
+      if (guestCount < Math.floor(MAX_GUEST_SESSIONS * 0.85)) break;
+    }
+  }
+}
 
 function getTodayStr(): string {
   return new Date().toISOString().slice(0, 10);
@@ -68,6 +97,20 @@ function getSessionMap(): Map<string, UserSessionData> {
           role: record.role === 'admin' ? 'admin' : 'user',
           plan: record.plan === 'pro' || record.plan === 'ultra' ? record.plan : 'free',
           passwordHash: typeof record.passwordHash === 'string' ? record.passwordHash : undefined,
+          tokenVersion:
+            typeof record.tokenVersion === 'number' && record.tokenVersion >= 1
+              ? record.tokenVersion
+              : 1,
+          emailVerified:
+            typeof record.emailVerified === 'boolean' ? record.emailVerified : true,
+          authProviders: Array.isArray(record.authProviders)
+            ? record.authProviders.filter(
+                (p): p is AuthProviderType => p === 'password' || p === 'google' || p === 'otp'
+              )
+            : typeof record.passwordHash === 'string'
+            ? ['password']
+            : [],
+          googleSub: typeof record.googleSub === 'string' ? record.googleSub : undefined,
           subscriptionExpiresAt:
             typeof record.subscriptionExpiresAt === 'number' ? record.subscriptionExpiresAt : null,
           requestsToday: Number(record.requestsToday) || 0,
@@ -84,23 +127,33 @@ function getSessionMap(): Map<string, UserSessionData> {
   return map;
 }
 
-function persistStore(): void {
+function persistStore(coalesce: boolean = false): void {
   const map = getSessionMap();
-  const list = Array.from(map.values()).map((s) => ({
-    userId: s.userId,
-    email: s.email,
-    name: s.name,
-    role: s.role,
-    plan: s.plan,
-    ...(s.passwordHash ? { passwordHash: s.passwordHash } : {}),
-    subscriptionExpiresAt: s.subscriptionExpiresAt,
-    requestsToday: s.requestsToday,
-    lastDateStr: s.lastDateStr,
-    hasUsedTrial: s.hasUsedTrial,
-    createdAt: s.createdAt,
-    lastActiveAt: s.lastActiveAt,
-  }));
-  writeJsonStore(STORE_FILENAME, list);
+  const list = Array.from(map.values())
+    .filter((s) => !s.userId.startsWith('g_'))
+    .map((s) => ({
+      userId: s.userId,
+      email: s.email,
+      name: s.name,
+      role: s.role,
+      plan: s.plan,
+      ...(s.passwordHash ? { passwordHash: s.passwordHash } : {}),
+      tokenVersion: s.tokenVersion ?? 1,
+      emailVerified: s.emailVerified ?? true,
+      authProviders: s.authProviders ?? [],
+      ...(s.googleSub ? { googleSub: s.googleSub } : {}),
+      subscriptionExpiresAt: s.subscriptionExpiresAt,
+      requestsToday: s.requestsToday,
+      lastDateStr: s.lastDateStr,
+      hasUsedTrial: s.hasUsedTrial,
+      createdAt: s.createdAt,
+      lastActiveAt: s.lastActiveAt,
+    }));
+  if (coalesce) {
+    scheduleJsonStoreWrite(STORE_FILENAME, list, { throttleBackupMs: 15_000, compact: true }, 50);
+  } else {
+    writeJsonStore(STORE_FILENAME, list, { throttleBackupMs: 10_000, compact: true });
+  }
 }
 
 export function resetQuotaMemoryCache(): void {
@@ -121,8 +174,12 @@ export function getMaxSlidesForPlan(
   return { maxSlides: 30, isTrial: false };
 }
 
-export function generateSessionToken(userId: string, role: 'admin' | 'user' = 'user'): string {
-  return signSessionToken({ uid: userId, role });
+export function generateSessionToken(
+  userId: string,
+  role: 'admin' | 'user' = 'user',
+  tokenVersion: number = 1
+): string {
+  return signSessionToken({ uid: userId, role, tokenVersion });
 }
 
 /**
@@ -156,6 +213,8 @@ export function sanitizePublicUser(s: UserSessionData) {
     role: s.role,
     plan: s.plan,
     hasPassword: Boolean(s.passwordHash),
+    emailVerified: s.emailVerified !== false,
+    authProviders: s.authProviders || [],
   };
 }
 
@@ -187,16 +246,21 @@ export function getOrCreateSession(token?: string): UserSessionData {
   if (verified) {
     const existing = map.get(verified.uid);
     if (existing) {
-      return refreshSessionWindow(existing);
-    }
-    // Ephemeral guest session tied strictly to signed token uid
-    if (verified.uid.startsWith('g_')) {
+      if ((verified.tv ?? 1) === (existing.tokenVersion ?? 1)) {
+        return refreshSessionWindow(existing);
+      }
+      // Revoked session token falls back to stateless guest
+    } else if (verified.uid.startsWith('g_')) {
+      pruneGuestSessions(map, now);
       const guestSession: UserSessionData = {
         userId: verified.uid,
         email: `guest_${verified.uid.slice(2, 8)}@bilimora.local`,
         name: 'Гость',
         role: 'user',
         plan: 'free',
+        tokenVersion: 1,
+        emailVerified: true,
+        authProviders: [],
         subscriptionExpiresAt: null,
         requestsToday: 0,
         lastDateStr: todayStr,
@@ -210,14 +274,16 @@ export function getOrCreateSession(token?: string): UserSessionData {
     }
   }
 
-  // Ephemeral non-persistent anonymous bucket (never touches real user accounts or admin privileges)
-  const guestId = `g_${crypto.randomBytes(8).toString('hex')}`;
-  const anonymousSession: UserSessionData = {
-    userId: guestId,
-    email: `guest_${guestId.slice(2, 8)}@bilimora.local`,
+  // Stateless anonymous read/probe bucket: do NOT insert into map to prevent memory exhaustion on unauthenticated probes.
+  return {
+    userId: 'g_ephemeral',
+    email: 'guest_ephemeral@bilimora.local',
     name: 'Гость',
     role: 'user',
     plan: 'free',
+    tokenVersion: 1,
+    emailVerified: true,
+    authProviders: [],
     subscriptionExpiresAt: null,
     requestsToday: 0,
     lastDateStr: todayStr,
@@ -226,19 +292,22 @@ export function getOrCreateSession(token?: string): UserSessionData {
     lastActiveAt: now,
     recentRequestTimes: [],
   };
-  map.set(guestId, anonymousSession);
-  return anonymousSession;
 }
 
 export function createGuestSessionWithToken(): { session: UserSessionData; token: string } {
-  const guestId = `g_${crypto.randomBytes(8).toString('hex')}`;
+  const map = getSessionMap();
   const now = Date.now();
+  pruneGuestSessions(map, now);
+  const guestId = `g_${crypto.randomBytes(8).toString('hex')}`;
   const guestSession: UserSessionData = {
     userId: guestId,
     email: `guest_${guestId.slice(2, 8)}@bilimora.local`,
     name: 'Гость',
     role: 'user',
     plan: 'free',
+    tokenVersion: 1,
+    emailVerified: true,
+    authProviders: [],
     subscriptionExpiresAt: null,
     requestsToday: 0,
     lastDateStr: getTodayStr(),
@@ -247,8 +316,8 @@ export function createGuestSessionWithToken(): { session: UserSessionData; token
     lastActiveAt: now,
     recentRequestTimes: [],
   };
-  getSessionMap().set(guestId, guestSession);
-  const token = generateSessionToken(guestId, 'user');
+  map.set(guestId, guestSession);
+  const token = generateSessionToken(guestId, 'user', 1);
   return { session: guestSession, token };
 }
 
@@ -261,6 +330,15 @@ export function verifyAdminPassword(password: string): boolean {
   return verifyAdminEnvSecret(password);
 }
 
+function ensureProviderLinked(session: UserSessionData, provider: AuthProviderType): void {
+  if (!Array.isArray(session.authProviders)) {
+    session.authProviders = session.passwordHash ? ['password'] : [];
+  }
+  if (!session.authProviders.includes(provider)) {
+    session.authProviders.push(provider);
+  }
+}
+
 /**
  * Authenticates or registers a user ONLY after password or cryptographic external proof verification.
  * Never accepts unverified boolean claims (e.g. req.body.isGoogleAuth without server verification).
@@ -271,9 +349,13 @@ export function handleLogin(params: {
   name?: string;
   mode?: 'login' | 'register';
   verifiedExternally?: boolean;
+  provider?: AuthProviderType;
+  googleSub?: string;
+  markEmailVerified?: boolean;
 }): {
   success: boolean;
   statusCode?: number;
+  errorCode?: string;
   token: string;
   session: UserSessionData | null;
   error?: string;
@@ -287,6 +369,7 @@ export function handleLogin(params: {
   if (params.verifiedExternally) {
     // External identity verified by Google/Firebase API or OTP hash check
     const now = Date.now();
+    const provider: AuthProviderType = params.provider || 'google';
     let target = existing;
     if (!target) {
       const newId = 'u_' + crypto.randomBytes(8).toString('hex');
@@ -296,6 +379,10 @@ export function handleLogin(params: {
         name: params.name?.trim() || (isAdminTarget ? 'Администратор' : normalized.split('@')[0]),
         role: isAdminTarget ? 'admin' : 'user',
         plan: isAdminTarget ? 'ultra' : 'free',
+        tokenVersion: 1,
+        emailVerified: true,
+        authProviders: [provider],
+        googleSub: params.googleSub,
         subscriptionExpiresAt: null,
         requestsToday: 0,
         lastDateStr: getTodayStr(),
@@ -306,15 +393,28 @@ export function handleLogin(params: {
       };
       map.set(newId, target);
     } else {
+      if (target.emailVerified === false) {
+        // Guard against pre-hijacking: wipe unverified attacker-seeded password before linking verified OAuth/OTP
+        delete target.passwordHash;
+        target.authProviders = (target.authProviders || []).filter((p) => p !== 'password');
+        target.tokenVersion = (target.tokenVersion ?? 1) + 1;
+      }
       if (isAdminTarget) {
         target.role = 'admin';
         target.plan = 'ultra';
       }
-      if (params.name?.trim()) target.name = params.name.trim();
+      if (params.name?.trim() && (!target.name || target.name === normalized.split('@')[0])) {
+        target.name = params.name.trim();
+      }
+      target.emailVerified = true;
+      ensureProviderLinked(target, provider);
+      if (params.googleSub && !target.googleSub) {
+        target.googleSub = params.googleSub;
+      }
       refreshSessionWindow(target);
     }
     persistStore();
-    const token = generateSessionToken(target.userId, target.role);
+    const token = generateSessionToken(target.userId, target.role, target.tokenVersion ?? 1);
     return { success: true, token, session: target };
   }
 
@@ -324,6 +424,7 @@ export function handleLogin(params: {
     return {
       success: false,
       statusCode: 400,
+      errorCode: 'WEAK_PASSWORD',
       token: '',
       session: null,
       error: 'Пароль должен содержать минимум 6 символов',
@@ -335,6 +436,7 @@ export function handleLogin(params: {
       return {
         success: false,
         statusCode: 403,
+        errorCode: 'ADMIN_REGISTRATION_RESTRICTED',
         token: '',
         session: null,
         error: 'Регистрация администраторского email требует входа через Google или подтверждённого секрета среды',
@@ -344,6 +446,7 @@ export function handleLogin(params: {
       return {
         success: false,
         statusCode: 409,
+        errorCode: existing.emailVerified === false ? 'ACCOUNT_EXISTS_UNVERIFIED' : 'ACCOUNT_EXISTS',
         token: '',
         session: null,
         error: 'Аккаунт с этим email уже существует. Выполните вход.',
@@ -358,6 +461,9 @@ export function handleLogin(params: {
       role: 'user',
       plan: 'free',
       passwordHash: hashPassword(password),
+      tokenVersion: 1,
+      emailVerified: params.markEmailVerified ?? true,
+      authProviders: ['password'],
       subscriptionExpiresAt: null,
       requestsToday: 0,
       lastDateStr: getTodayStr(),
@@ -368,7 +474,7 @@ export function handleLogin(params: {
     };
     map.set(newId, created);
     persistStore();
-    const token = generateSessionToken(created.userId, created.role);
+    const token = generateSessionToken(created.userId, created.role, created.tokenVersion);
     return { success: true, token, session: created };
   }
 
@@ -378,6 +484,7 @@ export function handleLogin(params: {
       return {
         success: false,
         statusCode: 401,
+        errorCode: 'INVALID_CREDENTIALS',
         token: '',
         session: null,
         error: 'Неверные учётные данные администратора. Для первого входа используйте Google OAuth или ADMIN_SECRET.',
@@ -388,6 +495,7 @@ export function handleLogin(params: {
       return {
         success: false,
         statusCode: 401,
+        errorCode: 'INVALID_CREDENTIALS',
         token: '',
         session: null,
         error: 'Неверный email или пароль',
@@ -397,18 +505,30 @@ export function handleLogin(params: {
       return {
         success: false,
         statusCode: 401,
+        errorCode: 'PASSWORD_NOT_SET',
         token: '',
         session: null,
-        error: 'Для этого аккаунта пароль ещё не задан. Войдите через Google и установите пароль в профиле.',
+        error: 'Для этого аккаунта пароль ещё не задан. Войдите через Google, по коду на Email или воспользуйтесь восстановлением («Забыли?»).',
       };
     }
     if (!verifyPassword(password, existing.passwordHash)) {
       return {
         success: false,
         statusCode: 401,
+        errorCode: 'INVALID_CREDENTIALS',
         token: '',
         session: null,
         error: 'Неверный email или пароль',
+      };
+    }
+    if (existing.emailVerified === false) {
+      return {
+        success: false,
+        statusCode: 403,
+        errorCode: 'EMAIL_NOT_VERIFIED',
+        token: '',
+        session: null,
+        error: 'Подтвердите ваш email адрес перед входом. Проверьте почту или отправьте письмо повторно.',
       };
     }
   }
@@ -424,6 +544,9 @@ export function handleLogin(params: {
       role: 'admin',
       plan: 'ultra',
       passwordHash: hashPassword(password),
+      tokenVersion: 1,
+      emailVerified: true,
+      authProviders: ['password'],
       subscriptionExpiresAt: null,
       requestsToday: 0,
       lastDateStr: getTodayStr(),
@@ -437,7 +560,9 @@ export function handleLogin(params: {
     if (isAdminTarget) {
       target.role = 'admin';
       target.plan = 'ultra';
+      target.emailVerified = true;
     }
+    ensureProviderLinked(target, 'password');
     refreshSessionWindow(target);
   }
 
@@ -445,6 +570,7 @@ export function handleLogin(params: {
     return {
       success: false,
       statusCode: 401,
+      errorCode: 'AUTH_FAILED',
       token: '',
       session: null,
       error: 'Ошибка входа',
@@ -452,16 +578,137 @@ export function handleLogin(params: {
   }
 
   persistStore();
-  const token = generateSessionToken(target.userId, target.role);
+  const token = generateSessionToken(target.userId, target.role, target.tokenVersion ?? 1);
   return { success: true, token, session: target };
 }
 
-export function setPasswordForVerifiedUser(userId: string, newPassword: string): boolean {
-  const session = findSessionByUserId(userId);
-  if (!session) return false;
-  session.passwordHash = hashPassword(newPassword);
+export function createAccountRegistration(params: {
+  email: string;
+  password: string;
+  name?: string;
+  requireVerification: boolean;
+}): {
+  success: boolean;
+  statusCode?: number;
+  errorCode?: string;
+  requiresVerification?: boolean;
+  token?: string;
+  session?: UserSessionData;
+  error?: string;
+} {
+  const normalized = params.email.trim().toLowerCase();
+  const adminEmail = getAdminEmail();
+  if (normalized === adminEmail && !verifyAdminEnvSecret(params.password)) {
+    return {
+      success: false,
+      statusCode: 403,
+      errorCode: 'ADMIN_REGISTRATION_RESTRICTED',
+      error: 'Регистрация администраторского email требует входа через Google или подтверждённого секрета среды',
+    };
+  }
+
+  const existing = findSessionByEmail(normalized);
+  if (existing) {
+    return {
+      success: false,
+      statusCode: 409,
+      errorCode: existing.emailVerified === false ? 'ACCOUNT_EXISTS_UNVERIFIED' : 'ACCOUNT_EXISTS',
+      error:
+        existing.emailVerified === false
+          ? 'Аккаунт с этим email уже зарегистрирован, но email ещё не подтверждён. Запросите повторную отправку кода.'
+          : 'Аккаунт с таким email уже существует. Выполните вход.',
+    };
+  }
+
+  const map = getSessionMap();
+  const newId = 'u_' + crypto.randomBytes(8).toString('hex');
+  const now = Date.now();
+  const created: UserSessionData = {
+    userId: newId,
+    email: normalized,
+    name: params.name?.trim() || normalized.split('@')[0],
+    role: 'user',
+    plan: 'free',
+    passwordHash: hashPassword(params.password),
+    tokenVersion: 1,
+    emailVerified: !params.requireVerification,
+    authProviders: ['password'],
+    subscriptionExpiresAt: null,
+    requestsToday: 0,
+    lastDateStr: getTodayStr(),
+    hasUsedTrial: false,
+    createdAt: now,
+    lastActiveAt: now,
+    recentRequestTimes: [],
+  };
+  map.set(newId, created);
   persistStore();
-  return true;
+
+  if (params.requireVerification) {
+    return {
+      success: true,
+      requiresVerification: true,
+      session: created,
+    };
+  }
+
+  const token = generateSessionToken(created.userId, created.role, created.tokenVersion);
+  return {
+    success: true,
+    requiresVerification: false,
+    token,
+    session: created,
+  };
+}
+
+export function activateUserByEmail(email: string): {
+  session: UserSessionData;
+  token: string;
+} | null {
+  const session = findSessionByEmail(email);
+  if (!session) return null;
+  session.emailVerified = true;
+  refreshSessionWindow(session);
+  persistStore();
+  const token = generateSessionToken(session.userId, session.role, session.tokenVersion ?? 1);
+  return { session, token };
+}
+
+export function resetUserPasswordByEmail(
+  email: string,
+  newPassword: string
+): {
+  session: UserSessionData;
+  token: string;
+} | null {
+  const session = findSessionByEmail(email);
+  if (!session) return null;
+  session.passwordHash = hashPassword(newPassword);
+  session.tokenVersion = (session.tokenVersion ?? 1) + 1;
+  session.emailVerified = true;
+  ensureProviderLinked(session, 'password');
+  refreshSessionWindow(session);
+  persistStore();
+  const token = generateSessionToken(session.userId, session.role, session.tokenVersion);
+  return { session, token };
+}
+
+export function setPasswordAndRotateSession(
+  userId: string,
+  newPassword: string
+): { success: boolean; token?: string; session?: UserSessionData } {
+  const session = findSessionByUserId(userId);
+  if (!session) return { success: false };
+  session.passwordHash = hashPassword(newPassword);
+  session.tokenVersion = (session.tokenVersion ?? 1) + 1;
+  ensureProviderLinked(session, 'password');
+  persistStore();
+  const token = generateSessionToken(session.userId, session.role, session.tokenVersion);
+  return { success: true, token, session };
+}
+
+export function setPasswordForVerifiedUser(userId: string, newPassword: string): boolean {
+  return setPasswordAndRotateSession(userId, newPassword).success;
 }
 
 export function handleUpgradeSubscription(
@@ -496,7 +743,7 @@ export function exportUserAccountData(userId: string): Omit<UserSessionData, 'pa
 
 export function validateAndConsumeQuota(
   token?: string,
-  operation: 'chat' | 'presentation' | 'material' | 'solve' | 'quiz' | 'regenerate-slide' = 'chat',
+  operation: 'chat' | 'presentation' | 'material' | 'solve' | 'quiz' | 'regenerate-slide' | 'draw' | 'tts' = 'chat',
   requestedSlidesCount?: number
 ): QuotaStatus {
   const session = getOrCreateSession(token);
@@ -524,7 +771,7 @@ export function validateAndConsumeQuota(
   const maxRequests = getMaxRequestsForPlan(session.plan, isAdmin);
   const remaining = isAdmin ? 99999 : Math.max(0, maxRequests - session.requestsToday);
 
-  if (!isAdmin && remaining <= 0) {
+  if (!isAdmin && operation !== 'tts' && remaining <= 0) {
     return {
       allowed: false,
       statusCode: 403,
@@ -561,11 +808,11 @@ export function validateAndConsumeQuota(
     }
   }
 
-  if (!isAdmin) {
+  if (!isAdmin && operation !== 'tts') {
     session.requestsToday += 1;
-    // Persist registered users to disk; ephemeral guests remain in memory
+    // Coalesce registered user counter persistence; ephemeral guests remain in memory
     if (!session.userId.startsWith('g_')) {
-      persistStore();
+      persistStore(true);
     }
   }
 

@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Sparkles, Compass, RotateCw, ArrowRight } from 'lucide-react';
+import {
+  detectSoftwareWebGL,
+  disposeObjectTree,
+  scheduleNextLoopFrame,
+} from './shiva/three/shiva3dShared.ts';
 
 interface ConstellationStar {
   id: string;
@@ -90,6 +95,10 @@ const CELESTIAL_STARS: ConstellationStar[] = [
   },
 ];
 
+const _originVec = new THREE.Vector3(0, 0, 0);
+const _starRayMouse = new THREE.Vector2();
+const _starRaycaster = new THREE.Raycaster();
+
 interface CelestialMap3DProps {
   onSelectCategory?: (category: string) => void;
   onExploreKnowledge?: () => void;
@@ -118,6 +127,7 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
     const container = containerRef.current;
     if (!container) return;
 
+    const isSoftwareGl = detectSoftwareWebGL();
     const width = container.clientWidth || 440;
     const height = container.clientHeight || 390;
 
@@ -127,12 +137,12 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !isSoftwareGl,
       alpha: true,
       powerPreference: 'high-performance',
     });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(renderer.domElement);
 
@@ -146,8 +156,11 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 1.0);
     scene.add(ambientLight);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.4);
+    keyLight.position.set(3, 4, 5);
+    scene.add(keyLight);
 
     const celestialGroup = new THREE.Group();
     scene.add(celestialGroup);
@@ -158,10 +171,10 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
     const starPositions = new Float32Array(starCount * 3);
     const starColors = new Float32Array(starCount * 3);
     const colorPalette = [
-      new THREE.Color(0xf4f1ea),
-      new THREE.Color(0x38bdf8),
-      new THREE.Color(0x93c5fd),
-      new THREE.Color(0xfef08a),
+      new THREE.Color(0x0f172a),
+      new THREE.Color(0x2563eb),
+      new THREE.Color(0x0284c7),
+      new THREE.Color(0xd97706),
     ];
 
     for (let i = 0; i < starCount; i++) {
@@ -188,73 +201,98 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
       size: 0.036,
       vertexColors: true,
       transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.72,
+      blending: THREE.NormalBlending,
     });
     celestialGroup.add(new THREE.Points(starGeometry, starMaterial));
 
-    // Orbital Astrolabe Rings
+    // Armillary Torus Rings
+    const armillaryRings: THREE.Mesh[] = [];
     [1.48, 1.78, 2.08].forEach((rad, idx) => {
-      const ringGeo = new THREE.RingGeometry(rad - 0.004, rad + 0.004, 72);
+      const ringGeo = new THREE.TorusGeometry(rad, 0.008, 8, 84);
       const ringMat = new THREE.MeshBasicMaterial({
-        color: idx === 0 ? 0x3b82f6 : 0x64748b,
-        side: THREE.DoubleSide,
+        color: idx === 0 ? 0x2563eb : 0x64748b,
         transparent: true,
-        opacity: 0.28 - idx * 0.06,
+        opacity: 0.34 - idx * 0.06,
       });
       const ringMesh = new THREE.Mesh(ringGeo, ringMat);
       ringMesh.rotation.x = Math.PI / 2 + idx * 0.35;
       ringMesh.rotation.y = idx * 0.45;
       celestialGroup.add(ringMesh);
+      armillaryRings.push(ringMesh);
     });
 
-    // Constellation Lines
-    const lineMat = new THREE.LineBasicMaterial({
-      color: 0x60a5fa,
+    // Smooth Constellation Spline Tube
+    const splinePoints = CELESTIAL_STARS.map((s) => new THREE.Vector3(s.x, s.y, s.z));
+    const constellationCurve = new THREE.CatmullRomCurve3(splinePoints, true);
+    const tubeGeo = new THREE.TubeGeometry(constellationCurve, 72, 0.011, 8, true);
+    const tubeMat = new THREE.MeshBasicMaterial({
+      color: 0x2563eb,
       transparent: true,
-      opacity: 0.4,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.45,
     });
-    const linePoints = CELESTIAL_STARS.map((s) => new THREE.Vector3(s.x, s.y, s.z));
-    linePoints.push(new THREE.Vector3(CELESTIAL_STARS[0].x, CELESTIAL_STARS[0].y, CELESTIAL_STARS[0].z));
-    const lineGeo = new THREE.BufferGeometry().setFromPoints(linePoints);
-    celestialGroup.add(new THREE.Line(lineGeo, lineMat));
+    celestialGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
 
-    // Interactive Star Nodes
+    // Interactive Star Nodes + Pulsing Halos
     starMeshesRef.current = [];
-    CELESTIAL_STARS.forEach((s) => {
-      const starGeo = new THREE.SphereGeometry(0.065, 16, 16);
-      const starMat = new THREE.MeshBasicMaterial({ color: s.color });
+    const starHalos: Array<{ mesh: THREE.Mesh; phase: number }> = [];
+    CELESTIAL_STARS.forEach((s, idx) => {
+      const starGeo = new THREE.OctahedronGeometry(0.078, 1);
+      const starMat = new THREE.MeshStandardMaterial({
+        color: s.color,
+        emissive: new THREE.Color(s.color),
+        emissiveIntensity: 0.7,
+        roughness: 0.2,
+      });
       const starMesh = new THREE.Mesh(starGeo, starMat);
       starMesh.position.set(s.x, s.y, s.z);
       celestialGroup.add(starMesh);
       starMeshesRef.current.push({ mesh: starMesh, star: s });
 
-      const haloGeo = new THREE.RingGeometry(0.085, 0.125, 24);
+      const haloGeo = new THREE.RingGeometry(0.095, 0.132, 24);
       const haloMat = new THREE.MeshBasicMaterial({
         color: s.color,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.5,
-        blending: THREE.AdditiveBlending,
+        opacity: 0.65,
+        blending: THREE.NormalBlending,
       });
       const haloMesh = new THREE.Mesh(haloGeo, haloMat);
       haloMesh.position.set(s.x, s.y, s.z);
-      haloMesh.lookAt(new THREE.Vector3(0, 0, 0));
+      haloMesh.lookAt(_originVec);
       celestialGroup.add(haloMesh);
+      starHalos.push({ mesh: haloMesh, phase: idx * 0.9 });
     });
 
-    // Core
-    const coreGeo = new THREE.SphereGeometry(0.15, 32, 32);
-    const coreMat = new THREE.MeshBasicMaterial({ color: 0xf4f1ea, transparent: true, opacity: 0.9 });
+    // Faceted Core Crystal + Equatorial Gyro Ring
+    const coreGeo = new THREE.IcosahedronGeometry(0.16, 1);
+    const coreMat = new THREE.MeshStandardMaterial({
+      color: 0x2563eb,
+      emissive: new THREE.Color(0x1d4ed8),
+      emissiveIntensity: 0.5,
+      roughness: 0.2,
+      metalness: 0.4,
+      transparent: true,
+      opacity: 0.92,
+    });
     const coreMesh = new THREE.Mesh(coreGeo, coreMat);
     celestialGroup.add(coreMesh);
 
-    let animationFrameId: number;
+    const coreRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.24, 0.01, 10, 36),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.7 })
+    );
+    coreRing.rotation.x = Math.PI / 3;
+    celestialGroup.add(coreRing);
+
     const clock = new THREE.Clock();
+    let timerId = 0;
+    let timerIsTimeout = false;
+    let disposed = false;
 
     const animate = () => {
-      animationFrameId = requestAnimationFrame(animate);
+      if (disposed) return;
+      const time = clock.getElapsedTime();
 
       if (celestialGroupRef.current) {
         if (spinTargetAngleRef.current !== null) {
@@ -270,11 +308,24 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
           celestialGroupRef.current.rotation.x += 0.0004;
         }
 
-        const time = clock.getElapsedTime();
         coreMesh.scale.setScalar(1 + Math.sin(time * 2.2) * 0.06);
+        coreMesh.rotation.y += 0.01;
+        coreRing.rotation.z -= 0.014;
+        armillaryRings[0].rotation.z += 0.0025;
+        armillaryRings[1].rotation.z -= 0.002;
+        armillaryRings[2].rotation.x += 0.0015;
+      }
+
+      for (const h of starHalos) {
+        h.mesh.scale.setScalar(1 + Math.sin(time * 2.6 + h.phase) * 0.16);
       }
 
       renderer.render(scene, camera);
+
+      scheduleNextLoopFrame(renderer, isSoftwareGl, animate, (id, isT) => {
+        timerId = id;
+        timerIsTimeout = isT;
+      });
     };
 
     animate();
@@ -293,20 +344,17 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
     resizeObserver.observe(container);
 
     return () => {
-      cancelAnimationFrame(animationFrameId);
+      disposed = true;
+      if (timerIsTimeout) window.clearTimeout(timerId);
+      else cancelAnimationFrame(timerId);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       if (renderer.domElement && container.contains(renderer.domElement)) {
         container.removeChild(renderer.domElement);
       }
+      disposeObjectTree(scene);
       renderer.dispose();
-      starGeometry.dispose();
-      starMaterial.dispose();
-      lineGeo.dispose();
-      lineMat.dispose();
-      coreGeo.dispose();
-      coreMat.dispose();
     };
   }, []);
 
@@ -316,15 +364,14 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
     if (!container || !camera) return null;
 
     const rect = container.getBoundingClientRect();
-    const mouse = new THREE.Vector2(
+    _starRayMouse.set(
       ((clientX - rect.left) / rect.width) * 2 - 1,
       -((clientY - rect.top) / rect.height) * 2 + 1
     );
 
-    const raycaster = new THREE.Raycaster();
-    raycaster.setFromCamera(mouse, camera);
+    _starRaycaster.setFromCamera(_starRayMouse, camera);
     const meshes = starMeshesRef.current.map((s) => s.mesh);
-    const hits = raycaster.intersectObjects(meshes, false);
+    const hits = _starRaycaster.intersectObjects(meshes, false);
     if (hits.length > 0) {
       const hitMesh = hits[0].object as THREE.Mesh;
       const found = starMeshesRef.current.find((s) => s.mesh === hitMesh);
@@ -377,14 +424,14 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
   return (
     <div className={`w-full flex flex-col select-none ${className}`}>
       <div
-        className="relative w-full h-[340px] sm:h-[360px] rounded-lg overflow-hidden border border-[#D8E0EB] dark:border-[#283852] bg-[#0B1220] cursor-grab active:cursor-grabbing"
+        className="relative w-full h-[340px] sm:h-[360px] rounded-lg overflow-hidden border border-[#E2E8F0] dark:border-[#283852] bg-[#F8FAFC] dark:bg-[#0B1220] cursor-grab active:cursor-grabbing"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         title="Интерактивная звёздная карта открытий"
       >
         <div className="absolute top-3.5 left-4 right-4 flex items-center justify-between pointer-events-auto z-10">
-          <span className="text-[11px] font-mono uppercase tracking-widest text-[#CBD5E1]">
+          <span className="text-[11px] font-mono uppercase tracking-widest text-[#475569] dark:text-[#CBD5E1]">
             Звёздная карта · 1 600 звёзд
           </span>
           <button
@@ -392,7 +439,7 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
               e.stopPropagation();
               handleSpinClick();
             }}
-            className="px-2.5 py-1 rounded-md bg-[#101827]/75 hover:bg-[#182438] text-[#F1F5F9] border border-white/15 text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-2.5 py-1 rounded-md bg-white hover:bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0] dark:bg-[#101827] dark:hover:bg-[#182438] dark:text-[#F1F5F9] dark:border-white/15 text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
           >
             <RotateCw className={`w-3 h-3 ${isSpinningFast ? 'animate-spin' : ''}`} />
             <span>Орбита</span>
@@ -402,15 +449,15 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
         <div ref={containerRef} className="w-full h-full" />
 
         {contextLost && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#101827] text-[#F1F5F9]">
-            <Sparkles className="w-10 h-10 text-[#5B8DEF] mb-2" />
+          <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#F8FAFC] dark:bg-[#101827] text-[#0F172A] dark:text-[#F1F5F9]">
+            <Sparkles className="w-10 h-10 text-[#2563EB] mb-2" />
             <p className="text-sm font-editorial">Созвездие фундаментальной науки</p>
           </div>
         )}
 
-        <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between text-[11px] text-[#CBD5E1] pointer-events-none z-10">
+        <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between text-[11px] text-[#475569] dark:text-[#CBD5E1] pointer-events-none z-10">
           <span className="flex items-center gap-1.5">
-            <Compass className="w-3.5 h-3.5 text-[#5B8DEF]" />
+            <Compass className="w-3.5 h-3.5 text-[#2563EB]" />
             <span>Выберите звезду созвездия</span>
           </span>
           <span className="font-mono">700+ открытий</span>
@@ -427,8 +474,8 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
               onClick={() => setActiveStar(star)}
               className={`px-2.5 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
                 isSelected
-                  ? 'bg-[#5B8DEF]/12 border-[#5B8DEF] text-[#0F172A] dark:text-[#F1F5F9]'
-                  : 'bg-[#FFFFFF] dark:bg-[#182438] border-[#D8E0EB] dark:border-[#283852] text-[#475569] dark:text-[#94A3B8] hover:border-[#5B8DEF]/50'
+                  ? 'bg-[#2563EB]/10 border-[#2563EB] text-[#0F172A] dark:text-[#F1F5F9]'
+                  : 'bg-[#FFFFFF] dark:bg-[#182438] border-[#E2E8F0] dark:border-[#283852] text-[#475569] dark:text-[#94A3B8] hover:border-[#2563EB]/50'
               }`}
             >
               <div className="text-[11px] font-semibold truncate">{star.who.split(',')[0]}</div>
@@ -438,7 +485,7 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
       </div>
 
       {/* Active Star Details */}
-      <div className="mt-2.5 p-3 rounded-lg bg-[#FFFFFF] dark:bg-[#182438] border border-[#D8E0EB] dark:border-[#283852] flex items-center justify-between gap-3">
+      <div className="mt-2.5 p-3 rounded-lg bg-[#FFFFFF] dark:bg-[#182438] border border-[#E2E8F0] dark:border-[#283852] flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9] truncate">
             {activeStar.discovery} <span className="font-mono text-[#64748B] dark:text-[#94A3B8]">· {activeStar.year}</span>
@@ -452,7 +499,7 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
             if (onSelectCategory) onSelectCategory(activeStar.category);
             else if (onExploreKnowledge) onExploreKnowledge();
           }}
-          className="px-3 py-1.5 rounded-md bg-[#5B8DEF] hover:bg-[#4A7DE0] text-white text-[11px] font-semibold shrink-0 flex items-center gap-1 cursor-pointer transition-colors"
+          className="px-3 py-1.5 rounded-md bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] font-semibold shrink-0 flex items-center gap-1 cursor-pointer transition-colors"
         >
           <span>Каталог</span>
           <ArrowRight className="w-3 h-3" />

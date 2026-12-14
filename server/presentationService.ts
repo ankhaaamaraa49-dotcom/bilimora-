@@ -1,8 +1,8 @@
 import { ThinkingLevel, Type } from '@google/genai';
 import { resolveSlideImage } from './imageSearchService.ts';
-import { executeGeminiWithResilience, GeminiQuotaExceededError } from './geminiResilience.ts';
+import { executeGeminiWithResilience } from './geminiResilience.ts';
 import { getCachedResponse, setCachedResponse, generateCacheKey } from './geminiCache.ts';
-import { getSharedAIClient, safeJsonParse } from './services/aiClient.ts';
+import { generateContentWithTextFallback, getSharedAIClient, safeJsonParse } from './services/aiClient.ts';
 
 function getAIClient() {
   return getSharedAIClient();
@@ -447,40 +447,21 @@ export async function generatePresentation(topic: string, details: any, _request
 Соблюдай точное количество слайдов: ровно ${slidesCount}. Убедись, что ни один соседний слайд не повторяет макет предыдущего, и используй все подходящие форматы (stat-highlight, bento-grid, timeline-roadmap, comparison-table, data-chart, key-concept, hero-split).`;
 
   const response = await executeGeminiWithResilience(
-    async () => {
-      try {
-        return await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: prompt,
-          config: {
-            systemInstruction,
-            responseMimeType: 'application/json',
-            responseSchema: PRESENTATION_RESPONSE_SCHEMA,
-            thinkingConfig: {
-              thinkingLevel: ThinkingLevel.MEDIUM,
-            },
+    () =>
+      generateContentWithTextFallback({
+        ai,
+        contents: prompt,
+        config: {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema: PRESENTATION_RESPONSE_SCHEMA,
+          thinkingConfig: {
+            thinkingLevel: ThinkingLevel.MEDIUM,
           },
-        });
-      } catch (primaryErr: any) {
-        if (
-          primaryErr?.status === 429 ||
-          String(primaryErr?.message).includes('429') ||
-          String(primaryErr?.message).includes('RESOURCE_EXHAUSTED')
-        ) {
-          throw primaryErr;
-        }
-        console.warn(`Primary model gemini-4-hydrogen failed (${primaryErr?.message}), trying gemini-3.1-flash-lite...`);
-        return await ai.models.generateContent({
-          model: 'gemini-3.1-flash-lite',
-          contents: prompt,
-          config: {
-            systemInstruction,
-            responseMimeType: 'application/json',
-            responseSchema: PRESENTATION_RESPONSE_SCHEMA,
-          },
-        });
-      }
-    },
+        },
+        primaryTimeoutMs: 25_000,
+        operationName: 'GeneratePresentation',
+      }),
     { operationName: 'GeneratePresentation', timeoutMs: 55000, maxRetries: 1 }
   );
 
@@ -492,7 +473,7 @@ export async function generatePresentation(topic: string, details: any, _request
   rawData.template = templateSpec.id;
   rawData.templateName = templateSpec.name;
   rawData.stylePreset = stylePreset;
-  rawData.engine = 'Gemini 4 Presentation Architect';
+  rawData.engine = 'ARCHI Presentation Architect';
 
   const usedUrls = new Set<string>();
   rawData.slides = await Promise.all(
@@ -546,31 +527,18 @@ export async function regenerateSingleSlide(
 Напиши живую речь спикера (speakerNotes) и точный webSearchQuery для поиска реального фото.`;
 
   const response = await executeGeminiWithResilience(
-    async () => {
-      try {
-        return await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: prompt,
-          config: {
-            responseMimeType: 'application/json',
-            responseSchema: SLIDE_RESPONSE_SCHEMA,
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          },
-        });
-      } catch (err: any) {
-        if (err?.status === 429 || String(err?.message).includes('429') || String(err?.message).includes('RESOURCE_EXHAUSTED')) {
-          throw err;
-        }
-        return await ai.models.generateContent({
-          model: 'gemini-3.1-flash-lite',
-          contents: prompt,
-          config: {
-            responseMimeType: 'application/json',
-            responseSchema: SLIDE_RESPONSE_SCHEMA,
-          },
-        });
-      }
-    },
+    () =>
+      generateContentWithTextFallback({
+        ai,
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: SLIDE_RESPONSE_SCHEMA,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
+        primaryTimeoutMs: 14_000,
+        operationName: 'RegenerateSingleSlide',
+      }),
     { operationName: 'RegenerateSingleSlide', timeoutMs: 28000, maxRetries: 1 }
   );
 
@@ -640,31 +608,18 @@ ${JSON.stringify({
 Выполни инструкцию максимально точно. Если просят график — выбери layout "data-chart" и заполни chartData с реальными данными. Если просят сравнение — выбери "comparison-table" и заполни comparison. Если просят сделать короче/ярче — оставь суть и убери лишние слова.`;
 
   const response = await executeGeminiWithResilience(
-    async () => {
-      try {
-        return await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: prompt,
-          config: {
-            responseMimeType: 'application/json',
-            responseSchema: SLIDE_RESPONSE_SCHEMA,
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          },
-        });
-      } catch (err: any) {
-        if (err?.status === 429 || String(err?.message).includes('429') || String(err?.message).includes('RESOURCE_EXHAUSTED')) {
-          throw err;
-        }
-        return await ai.models.generateContent({
-          model: 'gemini-3.1-flash-lite',
-          contents: prompt,
-          config: {
-            responseMimeType: 'application/json',
-            responseSchema: SLIDE_RESPONSE_SCHEMA,
-          },
-        });
-      }
-    },
+    () =>
+      generateContentWithTextFallback({
+        ai,
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: SLIDE_RESPONSE_SCHEMA,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
+        primaryTimeoutMs: 14_000,
+        operationName: 'RefineSingleSlide',
+      }),
     { operationName: 'RefineSingleSlide', timeoutMs: 28000, maxRetries: 1 }
   );
 

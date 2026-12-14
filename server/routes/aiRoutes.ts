@@ -3,11 +3,13 @@ import { createRateLimiter } from '../middleware/security.ts';
 import { requireAdminUser } from '../middleware/auth.ts';
 import {
   chatSchema,
+  drawImageSchema,
   generateMaterialSchema,
   generateQuizSchema,
   refineSlideSchema,
   regenerateSlideSchema,
   solveProblemSchema,
+  ttsSchema,
   validateInput,
 } from '../validators/schemas.ts';
 import {
@@ -27,6 +29,10 @@ import {
   getOrchestratorMetrics,
   orchestrateArchiChat,
 } from '../services/agentOrchestrator.ts';
+import {
+  generateArchiDrawing,
+  generateArchiSpeech,
+} from '../services/mediaAiService.ts';
 
 const aiLimiter = createRateLimiter({
   windowMs: 60 * 1000,
@@ -245,6 +251,59 @@ export function createAiRouter(): Router {
         return;
       }
       handleAiRouteError(res, err, 'Ошибка при генерации викторины');
+    }
+  });
+
+  router.post('/api/draw', aiLimiter, async (req: Request, res: Response, next) => {
+    try {
+      const payload = validateInput(drawImageSchema, req.body);
+      const token = req.auth?.rawToken;
+      const quota = validateAndConsumeQuota(token, 'draw');
+      if (!quota.allowed) {
+        res.status(quota.statusCode || 429).json({ error: quota.reason, quota });
+        return;
+      }
+
+      const drawing = await generateArchiDrawing({
+        prompt: payload.prompt,
+        aspectRatio: payload.aspectRatio,
+        style: payload.style,
+        lang: payload.lang,
+      });
+
+      res.json({ ...drawing, quota });
+    } catch (err: any) {
+      if (err?.status === 400) {
+        next(err);
+        return;
+      }
+      handleAiRouteError(res, err, 'Ошибка при создании рисунка');
+    }
+  });
+
+  router.post('/api/tts', aiLimiter, async (req: Request, res: Response, next) => {
+    try {
+      const payload = validateInput(ttsSchema, req.body);
+      const token = req.auth?.rawToken;
+      const quota = validateAndConsumeQuota(token, 'tts');
+      if (!quota.allowed) {
+        res.status(quota.statusCode || 429).json({ error: quota.reason, quota });
+        return;
+      }
+
+      const speech = await generateArchiSpeech({
+        text: payload.text,
+        lang: payload.lang,
+        voiceName: payload.voiceName,
+      });
+
+      res.json(speech);
+    } catch (err: any) {
+      if (err?.status === 400) {
+        next(err);
+        return;
+      }
+      handleAiRouteError(res, err, 'Ошибка при озвучивании ответа');
     }
   });
 

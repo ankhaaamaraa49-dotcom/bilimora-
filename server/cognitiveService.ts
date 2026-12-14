@@ -1,7 +1,7 @@
 import { ThinkingLevel, Type } from '@google/genai';
-import { executeGeminiWithResilience, GeminiQuotaExceededError } from './geminiResilience.ts';
+import { executeGeminiWithResilience } from './geminiResilience.ts';
 import { ARCHI_IDENTITY_BLOCK } from './geminiService.ts';
-import { getSharedAIClient } from './services/aiClient.ts';
+import { generateContentWithTextFallback, getSharedAIClient } from './services/aiClient.ts';
 import { readJsonStore, writeJsonStore } from './utils/atomicStore.ts';
 
 const STORE_FILENAME = '.server_cognitive_store.json';
@@ -285,8 +285,11 @@ function loadStore(): Record<string, UserCognitiveProfile> {
   );
 }
 
-function saveStore(store: Record<string, UserCognitiveProfile>): void {
-  writeJsonStore(STORE_FILENAME, store);
+function saveStore(store: Record<string, UserCognitiveProfile>, immediateBackup: boolean = false): void {
+  writeJsonStore(STORE_FILENAME, store, {
+    throttleBackupMs: immediateBackup ? 0 : 15_000,
+    compact: true,
+  });
 }
 
 export function exportUserCognitiveProfile(rawUserId?: string): UserCognitiveProfile {
@@ -346,8 +349,24 @@ export function deleteUserProfile(rawUserId?: string): UserCognitiveProfile {
   const store = loadStore();
   const fresh = createDefaultProfile(userId);
   store[userId] = fresh;
-  saveStore(store);
+  saveStore(store, true);
   return fresh;
+}
+
+export function eraseUserProfileCompletely(rawKeys: string[]): boolean {
+  const store = loadStore();
+  let removedAny = false;
+  for (const rawKey of rawKeys) {
+    const key = normalizeUserKey(rawKey);
+    if (key in store) {
+      delete store[key];
+      removedAny = true;
+    }
+  }
+  if (removedAny) {
+    saveStore(store, true);
+  }
+  return removedAny;
 }
 
 export interface LearningEventPayload {
@@ -633,14 +652,15 @@ export async function runCognitiveMirrorAnalysis(params: {
 
   const res = await executeGeminiWithResilience(
     () =>
-      ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+      generateContentWithTextFallback({
+        ai,
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
           responseSchema: MIRROR_SCHEMA,
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         },
+        operationName: 'CognitiveMirror',
       }),
     { operationName: 'CognitiveMirror', timeoutMs: 40000, maxRetries: 1 }
   );
@@ -784,13 +804,14 @@ ${errorInfo?.examples.length ? `Недавние примеры у ученик�
 
   const res = await executeGeminiWithResilience(
     () =>
-      ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+      generateContentWithTextFallback({
+        ai,
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         },
+        operationName: 'ErrorDnaDrill',
       }),
     { operationName: 'ErrorDnaDrill', timeoutMs: 40000, maxRetries: 1 }
   );
@@ -853,13 +874,14 @@ export async function generateTransferChallenge(params: {
 
   const res = await executeGeminiWithResilience(
     () =>
-      ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+      generateContentWithTextFallback({
+        ai,
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         },
+        operationName: 'TransferChallengeGen',
       }),
     { operationName: 'TransferChallengeGen', timeoutMs: 40000, maxRetries: 1 }
   );
@@ -921,13 +943,14 @@ export async function evaluateTransferAttempt(params: {
 
   const res = await executeGeminiWithResilience(
     () =>
-      ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+      generateContentWithTextFallback({
+        ai,
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         },
+        operationName: 'TransferEval',
       }),
     { operationName: 'TransferEval', timeoutMs: 40000, maxRetries: 1 }
   );
@@ -1009,13 +1032,14 @@ export async function evaluateReverseLearningExplanation(params: {
 
   const res = await executeGeminiWithResilience(
     () =>
-      ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+      generateContentWithTextFallback({
+        ai,
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         },
+        operationName: 'ReverseLearningEval',
       }),
     { operationName: 'ReverseLearningEval', timeoutMs: 40000, maxRetries: 1 }
   );
@@ -1090,13 +1114,14 @@ export async function verifyScientificClaim(params: {
 
   const res = await executeGeminiWithResilience(
     () =>
-      ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+      generateContentWithTextFallback({
+        ai,
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         },
+        operationName: 'KnowledgeVerifyClaim',
       }),
     { operationName: 'KnowledgeVerifyClaim', timeoutMs: 40000, maxRetries: 1 }
   );

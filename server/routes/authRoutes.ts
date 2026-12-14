@@ -1,28 +1,41 @@
 import { Router, type Request, type Response } from 'express';
+import { getAllowedGoogleDomains, getAppBaseUrl } from '../config/env.ts';
 import {
   clearSessionCookie,
   createRateLimiter,
   setSessionCookie,
 } from '../middleware/security.ts';
+import { flushAllPendingStores } from '../utils/atomicStore.ts';
 import {
   getPublicSessionResponse,
   requireAdminUser,
   requireAuthenticatedUser,
 } from '../middleware/auth.ts';
 import {
+  authForgotPasswordSchema,
   authLoginSchema,
+  authRegisterSchema,
+  authResendVerificationSchema,
+  authResetPasswordSchema,
   authSendCodeSchema,
   authSetPasswordSchema,
   authVerifyCodeSchema,
+  authVerifyEmailSchema,
   userUpgradeSchema,
   validateInput,
 } from '../validators/schemas.ts';
 import {
   authenticateRequest,
   issueEmailOtp,
+  registerWithPassword,
+  requestPasswordReset,
+  resendVerificationEmail,
+  resetPasswordWithProof,
   updateAccountPassword,
   verifyEmailOtp,
+  verifyRegisteredEmail,
 } from '../services/authService.ts';
+import { isServerEmailTransportConfigured } from '../services/emailService.ts';
 import {
   deleteUserAccount,
   exportUserAccountData,
@@ -31,17 +44,50 @@ import {
   handleUpgradeSubscription,
   sanitizePublicUser,
 } from '../quotaService.ts';
-import { deleteUserProfile, exportUserCognitiveProfile } from '../cognitiveService.ts';
+import {
+  eraseUserProfileCompletely,
+  exportUserCognitiveProfile,
+} from '../cognitiveService.ts';
+import {
+  deleteThinkingAndCapabilitiesData,
+  getUserCapabilityMetrics,
+  getUserThinkingModalityScores,
+} from '../services/universalThinkingEngine.ts';
+import {
+  deleteProgramStatesForUser,
+  getOrInitProgramState,
+} from '../services/developmentProgramsService.ts';
+import {
+  deleteResearchSessionsForUser,
+  getResearchSessionsForUser,
+} from '../researchStore.ts';
+
+function resolveRequestAppBaseUrl(req: Request): string {
+  const configured = getAppBaseUrl();
+  if (configured) return configured;
+  const host = req.get('host');
+  if (host) {
+    const proto = req.headers['x-forwarded-proto']
+      ? String(req.headers['x-forwarded-proto']).split(',')[0].trim()
+      : req.protocol || 'https';
+    return `${proto}://${host}`;
+  }
+  return '';
+}
 
 const authLimiter = createRateLimiter({
   windowMs: 5 * 60 * 1000,
-  max: 20,
+  max: 25,
   message: 'Слишком много попыток входа. Повторите через 5 минут.',
+  keyGenerator: (req) => {
+    const email = String((req.body as any)?.email || '').trim().toLowerCase();
+    return `${req.ip || 'ip'}:${email || 'anon'}`;
+  },
 });
 
 const otpLimiter = createRateLimiter({
   windowMs: 10 * 60 * 1000,
-  max: 5,
+  max: 8,
   message: 'Превышен лимит запросов кода подтверждения. Попробуйте позже.',
   keyGenerator: (req) => `${req.ip || 'ip'}:${String((req.body as any)?.email || '').toLowerCase()}`,
 });
@@ -55,6 +101,10 @@ export function createAuthRouter(): Router {
     res.json({
       ...state,
       quota,
+      capabilities: {
+        emailDeliveryConfigured: isServerEmailTransportConfigured(),
+        googleAllowedDomainsConfigured: getAllowedGoogleDomains().length > 0,
+      },
     });
   });
 
@@ -79,7 +129,7 @@ export function createAuthRouter(): Router {
       if (!result.success || !result.token || !result.user) {
         res.status(result.statusCode || 401).json({
           error: result.error || 'Ошибка аутентификации',
-          code: 'AUTH_FAILED',
+          code: result.errorCode || 'AUTH_FAILED',
         });
         return;
       }
@@ -89,6 +139,168 @@ export function createAuthRouter(): Router {
         success: true,
         token: result.token,
         user: result.user,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/api/auth/register', authLimiter, async (req: Request, res: Response, next) => {
+    try {
+      const payload = validateInput(authRegisterSchema, req.body);
+      const result = await registerWithPassword({
+        email: payload.email,
+        password: payload.password,
+        name: payload.name,
+        appBaseUrl: resolveRequestAppBaseUrl(req),
+      });
+
+      if (!result.success) {
+        res.status(result.statusCode || 400).json({
+          error: result.error || 'Ошибка регистрации',
+          code: result.errorCode || 'REGISTER_FAILED',
+        });
+        return;
+      }
+
+      if (result.requiresVerification) {
+        res.status(201).json({
+          success: true,
+          requiresVerification: true,
+          email: payload.email,
+          retryAfterSeconds: result.retryAfterSeconds,
+          code: result.errorCode,
+          message: result.message,
+        });
+        return;
+      }
+
+      if (result.token && result.user) {
+        setSessionCookie(req, res, result.token);
+      }
+
+      res.status(201).json({
+        success: true,
+        requiresVerification: false,
+        verificationSkippedReason: result.verificationSkippedReason,
+        token: result.token,
+        user: result.user,
+        message: result.message,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/api/auth/verify-email', authLimiter, (req: Request, res: Response, next) => {
+    try {
+      const payload = validateInput(authVerifyEmailSchema, req.body);
+      const result = verifyRegisteredEmail({
+        email: payload.email,
+        code: payload.code,
+        token: payload.token,
+      });
+
+      if (!result.success || !result.token || !result.user) {
+        res.status(result.statusCode || 400).json({
+          error: result.error || 'Не удалось подтвердить email',
+          code: result.errorCode || 'EMAIL_VERIFICATION_FAILED',
+        });
+        return;
+      }
+
+      setSessionCookie(req, res, result.token);
+      res.json({
+        success: true,
+        token: result.token,
+        user: result.user,
+        message: 'Email подтверждён, аккаунт активирован.',
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post(
+    '/api/auth/resend-verification',
+    otpLimiter,
+    async (req: Request, res: Response, next) => {
+      try {
+        const payload = validateInput(authResendVerificationSchema, req.body);
+        const result = await resendVerificationEmail({
+          email: payload.email,
+          appBaseUrl: resolveRequestAppBaseUrl(req),
+        });
+
+        if (!result.success) {
+          res.status(result.statusCode || 400).json({
+            error: result.error,
+            code: result.errorCode || 'RESEND_FAILED',
+            retryAfterSeconds: result.retryAfterSeconds,
+          });
+          return;
+        }
+
+        res.json({
+          success: true,
+          retryAfterSeconds: result.retryAfterSeconds,
+          message: result.message,
+        });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post('/api/auth/forgot-password', otpLimiter, async (req: Request, res: Response, next) => {
+    try {
+      const payload = validateInput(authForgotPasswordSchema, req.body);
+      const result = await requestPasswordReset({
+        email: payload.email,
+        appBaseUrl: resolveRequestAppBaseUrl(req),
+      });
+
+      if (!result.success) {
+        res.status(result.statusCode || 400).json({
+          error: result.error,
+          code: result.errorCode || 'FORGOT_PASSWORD_FAILED',
+          retryAfterSeconds: result.retryAfterSeconds,
+        });
+        return;
+      }
+
+      res.json({
+        success: true,
+        retryAfterSeconds: result.retryAfterSeconds,
+        message: result.message,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/api/auth/reset-password', authLimiter, (req: Request, res: Response, next) => {
+    try {
+      const payload = validateInput(authResetPasswordSchema, req.body);
+      const result = resetPasswordWithProof({
+        email: payload.email,
+        code: payload.code,
+        token: payload.token,
+        newPassword: payload.newPassword,
+      });
+
+      if (!result.success) {
+        res.status(result.statusCode || 400).json({
+          error: result.error || 'Не удалось сбросить пароль',
+          code: result.errorCode || 'RESET_PASSWORD_FAILED',
+        });
+        return;
+      }
+
+      clearSessionCookie(req, res);
+      res.json({
+        success: true,
+        message: result.message,
       });
     } catch (err) {
       next(err);
@@ -106,12 +318,17 @@ export function createAuthRouter(): Router {
     (req: Request, res: Response, next) => {
       try {
         const { newPassword } = validateInput(authSetPasswordSchema, req.body);
-        const ok = updateAccountPassword(req.auth!.userId, newPassword);
-        if (!ok) {
+        const result = updateAccountPassword(req.auth!.userId, newPassword);
+        if (!result.success || !result.token) {
           res.status(404).json({ error: 'Пользователь не найден' });
           return;
         }
-        res.json({ success: true, message: 'Пароль успешно обновлён.' });
+        setSessionCookie(req, res, result.token);
+        res.json({
+          success: true,
+          token: result.token,
+          message: 'Пароль успешно обновлён. Прежние сессии завершены.',
+        });
       } catch (err) {
         next(err);
       }
@@ -133,12 +350,17 @@ export function createAuthRouter(): Router {
       });
 
       if (!result.success) {
-        res.status(result.statusCode || 400).json({ error: result.error });
+        res.status(result.statusCode || 400).json({
+          error: result.error,
+          code: result.errorCode || 'OTP_SEND_FAILED',
+          retryAfterSeconds: result.retryAfterSeconds,
+        });
         return;
       }
 
       res.json({
         success: true,
+        retryAfterSeconds: result.retryAfterSeconds,
         message: result.message,
       });
     } catch (err) {
@@ -156,7 +378,10 @@ export function createAuthRouter(): Router {
       });
 
       if (!result.success || !result.token || !result.user) {
-        res.status(result.statusCode || 401).json({ error: result.error });
+        res.status(result.statusCode || 401).json({
+          error: result.error,
+          code: result.errorCode || 'OTP_VERIFY_FAILED',
+        });
         return;
       }
 
@@ -184,20 +409,44 @@ export function createAuthRouter(): Router {
   router.post('/api/user/sync', handleUserSync);
 
   router.get('/api/user/export', requireAuthenticatedUser, (req: Request, res: Response) => {
+    flushAllPendingStores();
     const account = exportUserAccountData(req.auth!.userId);
     const cognitiveKey = req.auth!.email || req.auth!.userId;
+    const userKeys = Array.from(
+      new Set([req.auth!.email, req.auth!.userId].filter(Boolean) as string[])
+    );
     const cognitiveProfile = exportUserCognitiveProfile(cognitiveKey);
+    const thinkingModalities = getUserThinkingModalityScores(cognitiveKey);
+    const cognitiveCapabilities = getUserCapabilityMetrics(cognitiveKey);
+    const programs = {
+      days30: getOrInitProgramState(cognitiveKey, '30_days'),
+      days90: getOrInitProgramState(cognitiveKey, '90_days'),
+    };
+    const researchSessions = getResearchSessionsForUser(userKeys);
+
     res.json({
       exportedAt: new Date().toISOString(),
       account,
       cognitiveProfile,
+      thinkingModalities,
+      cognitiveCapabilities,
+      programs,
+      researchSessions,
     });
   });
 
   router.delete('/api/user/account', requireAuthenticatedUser, (req: Request, res: Response) => {
-    const cognitiveKey = req.auth!.email || req.auth!.userId;
-    deleteUserProfile(cognitiveKey);
+    const userKeys = Array.from(
+      new Set([req.auth!.email, req.auth!.userId].filter(Boolean) as string[])
+    );
+    eraseUserProfileCompletely(userKeys);
+    for (const key of userKeys) {
+      deleteThinkingAndCapabilitiesData(key);
+      deleteProgramStatesForUser(key);
+    }
+    deleteResearchSessionsForUser(userKeys);
     const deleted = deleteUserAccount(req.auth!.userId);
+    flushAllPendingStores();
     clearSessionCookie(req, res);
     res.json({ success: true, deleted });
   });

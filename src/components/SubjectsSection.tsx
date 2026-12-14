@@ -45,32 +45,32 @@ export const SubjectsSection: React.FC<SubjectsSectionProps> = ({ onOpenLesson }
   return (
     <section
       id="subjects"
-      className="py-16 lg:py-24 border-b border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E]"
+      className="py-16 lg:py-24 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
           <div className="max-w-2xl">
-            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#787268] dark:text-[#848077] mb-2">
+            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#64748B] dark:text-[#848077] mb-2">
               {isMn
                 ? `03 · 18 үндсэн хичээл · ${TOTAL_LESSONS_COUNT.toLocaleString('mn-MN')} сэдэв`
                 : `03 · 18 дисциплин · ${TOTAL_LESSONS_COUNT.toLocaleString('ru-RU')} уроков`}
             </p>
-            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#181715] dark:text-[#F4F1EA] tracking-tight">
+            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight">
               {t.subjectsTitle}
             </h2>
-            <p className="mt-2 text-base text-[#524E48] dark:text-[#B8B3A8]">
+            <p className="mt-2 text-base text-[#475569] dark:text-[#B8B3A8]">
               {t.subjectsSubtitle}
             </p>
           </div>
 
           <div className="relative w-full md:w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#787268] dark:text-[#848077]" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B] dark:text-[#848077]" />
             <input
               type="text"
               value={filterQuery}
               onChange={(e) => setFilterQuery(e.target.value)}
               placeholder={isMn ? 'Хичээл хайх...' : 'Фильтр предметов...'}
-              className="w-full bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] rounded-lg pl-9 pr-3 py-2 text-xs text-[#181715] dark:text-[#F4F1EA] placeholder-[#787268] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6]"
+              className="w-full bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] rounded-lg pl-9 pr-3 py-2 text-xs text-[#0F172A] dark:text-[#F4F1EA] placeholder-[#64748B] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6]"
             />
           </div>
         </div>
@@ -85,25 +85,25 @@ export const SubjectsSection: React.FC<SubjectsSectionProps> = ({ onOpenLesson }
               <button
                 key={sub.id}
                 onClick={() => onOpenLesson(sub)}
-                className="group text-left rounded-xl p-5 bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] transition-colors cursor-pointer flex flex-col justify-between"
+                className="group text-left rounded-xl p-5 bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] transition-colors cursor-pointer flex flex-col justify-between"
               >
                 <div>
-                  <div className="flex items-center justify-between text-xs font-mono text-[#787268] dark:text-[#848077] mb-3">
+                  <div className="flex items-center justify-between text-xs font-mono text-[#64748B] dark:text-[#848077] mb-3">
                     <span>{num}</span>
                     <span className="tabular-nums">
                       {sub.lessonCount} {isMn ? 'хичээл' : 'уроков'}
                     </span>
                   </div>
 
-                  <h3 className="font-serif text-lg font-semibold text-[#181715] dark:text-[#F4F1EA] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6] transition-colors">
+                  <h3 className="font-serif text-lg font-semibold text-[#0F172A] dark:text-[#F4F1EA] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6] transition-colors">
                     {displayName}
                   </h3>
-                  <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] mt-1.5 leading-relaxed line-clamp-2">
+                  <p className="text-xs text-[#475569] dark:text-[#B8B3A8] mt-1.5 leading-relaxed line-clamp-2">
                     {sub.description}
                   </p>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-[#DED9CE]/70 dark:border-[#262A33] flex items-center justify-between text-xs font-medium text-[#524E48] dark:text-[#B8B3A8] group-hover:text-[#181715] dark:group-hover:text-[#F4F1EA]">
+                <div className="mt-4 pt-3 border-t border-[#E2E8F0]/70 dark:border-[#262A33] flex items-center justify-between text-xs font-medium text-[#475569] dark:text-[#B8B3A8] group-hover:text-[#0F172A] dark:group-hover:text-[#F4F1EA]">
                   <span>{isMn ? 'Хичээл үзэх' : 'Открыть курс'}</span>
                   <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                 </div>

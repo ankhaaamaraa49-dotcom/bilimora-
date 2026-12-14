@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import type { Subject, Lesson } from '../data/subjects.ts';
 import { X, BookOpen, CheckCircle2, Play, Sparkles } from 'lucide-react';
 import { ScientificMarkdown, KaTeXMath } from './ScientificMarkdown.tsx';
@@ -18,6 +18,11 @@ export const LessonModal: React.FC<LessonModalProps> = ({
 }) => {
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [testSubmitted, setTestSubmitted] = useState(false);
+
+  useEffect(() => {
+    setSelectedOption(null);
+    setTestSubmitted(false);
+  }, [subject?.id, initialLesson?.id]);
 
   if (!subject) return null;
 
@@ -53,44 +58,44 @@ export const LessonModal: React.FC<LessonModalProps> = ({
   const isCorrect = selectedOption === currentLesson.miniTest.correctIndex;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fadeIn">
-      <div className="relative w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl bg-zinc-950 border border-zinc-800 shadow-2xl p-6 sm:p-8 space-y-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-sm animate-fadeIn">
+      <div className="relative w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 sm:p-8 space-y-6">
         {/* Top Header */}
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-zinc-800">
+        <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200">
           <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-zinc-300 bg-zinc-900 px-2.5 py-0.5 rounded border border-zinc-800">
+            <div className="flex items-center flex-wrap gap-2 mb-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded border border-blue-200">
                 {subject.name}
               </span>
-              <span className="text-xs text-zinc-500 font-mono">
+              <span className="text-xs text-slate-500 font-mono">
                 {subject.lessonCount} уроков в базе
               </span>
-              <span className="text-xs text-zinc-400 bg-zinc-900 px-2 py-0.5 rounded border border-zinc-800">
+              <span className="text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                 {currentLesson.gradeLevel} · ~{currentLesson.durationMinutes} мин
               </span>
             </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-white leading-tight">
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 leading-tight">
               {currentLesson.title}
             </h2>
           </div>
 
           <button
             onClick={onClose}
-            className="p-2 rounded-xl bg-zinc-900 hover:bg-zinc-850 text-zinc-400 hover:text-white transition-colors cursor-pointer shrink-0 border border-zinc-800"
+            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 transition-colors cursor-pointer shrink-0 border border-slate-200"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Modules curriculum overview */}
-        <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 space-y-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
             Учебные модули курса ({subject.modules.length}):
           </span>
           <div className="grid sm:grid-cols-2 gap-2">
             {subject.modules.map((mod, i) => (
-              <div key={i} className="text-xs text-zinc-300 flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-zinc-500 shrink-0" />
+              <div key={i} className="text-xs text-slate-700 flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-600 shrink-0" />
                 <span>{mod}</span>
               </div>
             ))}
@@ -99,10 +104,10 @@ export const LessonModal: React.FC<LessonModalProps> = ({
 
         {/* Lesson Theory */}
         <div className="space-y-3">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-300 flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-zinc-400" /> Теоретическая часть урока
+          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+            <BookOpen className="w-4 h-4 text-blue-600" /> Теоретическая часть урока
           </h3>
-          <div className="space-y-2 text-sm text-zinc-200 leading-relaxed bg-zinc-900 p-4 rounded-xl border border-zinc-800">
+          <div className="space-y-2 text-sm text-slate-800 leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-200">
             {currentLesson.theory.map((paragraph, idx) => (
               <div key={idx}>
                 <ScientificMarkdown content={paragraph} />
@@ -113,12 +118,12 @@ export const LessonModal: React.FC<LessonModalProps> = ({
 
         {/* Formula */}
         {currentLesson.keyFormula && (
-          <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-between gap-4">
+          <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-200 flex items-center justify-between gap-4">
             <div className="w-full">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-blue-700">
                 Ключевая формула урока
               </div>
-              <div className="text-lg font-bold text-white mt-0.5">
+              <div className="text-lg font-bold text-slate-900 mt-0.5">
                 <KaTeXMath tex={currentLesson.keyFormula} displayMode={true} />
               </div>
             </div>
@@ -127,48 +132,48 @@ export const LessonModal: React.FC<LessonModalProps> = ({
 
         {/* Step by Step Example */}
         <div className="space-y-3">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-300 flex items-center gap-2">
-            <Play className="w-4 h-4 fill-current text-zinc-400" /> Разбор типовой задачи
+          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+            <Play className="w-4 h-4 fill-current text-blue-600" /> Разбор типовой задачи
           </h3>
-          <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 space-y-3 text-sm">
-            <div className="font-semibold text-white">
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-sm">
+            <div className="font-semibold text-slate-900">
               <ScientificMarkdown content={`Вопрос: ${currentLesson.exampleProblem.question}`} inlineOnly />
             </div>
-            <div className="space-y-1.5 text-zinc-300 text-xs sm:text-sm pl-3 border-l-2 border-zinc-700">
+            <div className="space-y-1.5 text-slate-700 text-xs sm:text-sm pl-3 border-l-2 border-blue-500">
               {currentLesson.exampleProblem.stepByStepSolution.map((step, i) => (
                 <div key={i}>
                   <ScientificMarkdown content={step} />
                 </div>
               ))}
             </div>
-            <div className="pt-2 text-xs font-bold text-zinc-300">
+            <div className="pt-2 text-xs font-bold text-slate-900">
               <ScientificMarkdown content={`Ответ: ${currentLesson.exampleProblem.answer}`} inlineOnly />
             </div>
           </div>
         </div>
 
         {/* Interactive Mini-Test */}
-        <div className="space-y-3 pt-2 border-t border-zinc-800">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-300 flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-zinc-400" /> Закрепление материала: Мини-тест
+        <div className="space-y-3 pt-2 border-t border-slate-200">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-blue-600" /> Закрепление материала: Мини-тест
           </h3>
-          <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 space-y-3 text-sm">
-            <div className="font-medium text-white">
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-sm">
+            <div className="font-medium text-slate-900">
               {currentLesson.miniTest.question}
             </div>
 
             <div className="grid sm:grid-cols-2 gap-2">
               {currentLesson.miniTest.options.map((option, idx) => {
-                let btnStyle = 'bg-zinc-950 hover:bg-zinc-800 text-zinc-300 border-zinc-800';
+                let btnStyle = 'bg-white hover:bg-slate-100 text-slate-800 border-slate-200';
 
                 if (testSubmitted) {
                   if (idx === currentLesson.miniTest.correctIndex) {
-                    btnStyle = 'bg-zinc-800 text-white border-white font-bold';
+                    btnStyle = 'bg-emerald-50 text-emerald-900 border-emerald-500 font-bold';
                   } else if (selectedOption === idx) {
-                    btnStyle = 'bg-zinc-950 text-zinc-500 border-zinc-800';
+                    btnStyle = 'bg-rose-50 text-rose-800 border-rose-300';
                   }
                 } else if (selectedOption === idx) {
-                  btnStyle = 'bg-zinc-800 text-white border-zinc-600 font-bold';
+                  btnStyle = 'bg-blue-50 text-blue-900 border-blue-500 font-bold';
                 }
 
                 return (
@@ -189,8 +194,8 @@ export const LessonModal: React.FC<LessonModalProps> = ({
             </div>
 
             {testSubmitted && (
-              <div className="mt-2 p-3 rounded-lg text-xs leading-relaxed bg-zinc-950 text-zinc-300 border border-zinc-800">
-                <div className="font-bold mb-1 text-white">
+              <div className="mt-2 p-3 rounded-lg text-xs leading-relaxed bg-white text-slate-700 border border-slate-200">
+                <div className={`font-bold mb-1 ${isCorrect ? 'text-emerald-700' : 'text-slate-900'}`}>
                   {isCorrect ? '✓ Правильно! Отличный результат!' : '💡 Пояснение:'}
                 </div>
                 {currentLesson.miniTest.explanation}
@@ -200,8 +205,8 @@ export const LessonModal: React.FC<LessonModalProps> = ({
         </div>
 
         {/* Modal Footer Actions */}
-        <div className="pt-4 border-t border-zinc-800 flex flex-col sm:flex-row gap-3 justify-between items-center">
-          <span className="text-xs text-zinc-400">
+        <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row gap-3 justify-between items-center">
+          <span className="text-xs text-slate-500">
             Урок завершен? Задайте вопрос ИИ-учителю для закрепления.
           </span>
           <button
@@ -209,9 +214,9 @@ export const LessonModal: React.FC<LessonModalProps> = ({
               onClose();
               onAskAi(`Объясни подробнее урок «${currentLesson.title}» по предмету ${subject.name}`);
             }}
-            className="px-5 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 cursor-pointer shadow-md"
+            className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 cursor-pointer shadow-sm"
           >
-            <Sparkles className="w-4 h-4 text-black" />
+            <Sparkles className="w-4 h-4 text-white" />
             <span>Разобрать с ИИ-учителем</span>
           </button>
         </div>

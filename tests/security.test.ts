@@ -40,6 +40,7 @@ describe('Bilimora Security Verification Suite', () => {
   });
 
   after(async () => {
+    server.closeAllConnections?.();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     if (prevDataDir === undefined) delete process.env.BILIMORA_DATA_DIR;
     else process.env.BILIMORA_DATA_DIR = prevDataDir;
@@ -207,4 +208,388 @@ describe('Bilimora Security Verification Suite', () => {
     assert.ok(res.headers.get('content-security-policy'));
     assert.equal(res.headers.get('x-powered-by'), null);
   });
+
+  it('prevents unauthenticated and cross-user leakage of research reports in /api/research/report', async () => {
+    const regOwner = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'research.owner@example.com',
+        password: 'ResearchOwnerPass123!',
+        mode: 'register',
+      }),
+    });
+    assert.equal(regOwner.status, 200);
+    const ownerCookie = extractCookieHeader(regOwner.headers.getSetCookie?.() || []);
+
+    const recRes = await fetch(`${baseUrl}/api/research/record-session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: ownerCookie },
+      body: JSON.stringify({
+        topicId: 'physics-newton-2',
+        topicTitle: 'Private Experiment Title Secret',
+        method: 'socratic_bilimora',
+        preTestResult: {
+          scorePercent: 33,
+          correctCount: 1,
+          totalCount: 3,
+          timeSeconds: 45,
+          answers: [{ questionId: 1, selectedIndex: 2, isCorrect: true }],
+        },
+        learningPhase: {
+          timeSeconds: 120,
+          hintsUsedCount: 1,
+          independenceScore: 75,
+          studentStepsCount: 3,
+          diagnosedErrors: [],
+        },
+        postTestResult: {
+          scorePercent: 100,
+          correctCount: 3,
+          totalCount: 3,
+          timeSeconds: 30,
+          transferTaskSolved: true,
+          answers: [{ questionId: 101, selectedIndex: 1, isCorrect: true }],
+        },
+      }),
+    });
+    assert.equal(recRes.status, 200);
+
+    // 1. Anonymous caller without cookie MUST get 0 real sessions and never see Private Experiment Title Secret
+    const anonReportRes = await fetch(`${baseUrl}/api/research/report`);
+    assert.equal(anonReportRes.status, 200);
+    const anonReport = (await anonReportRes.json()) as any;
+    assert.equal(anonReport.hasRealData, false);
+    assert.equal(anonReport.realSessionsCount, 0);
+    assert.equal(String(anonReport.markdownReport).includes('Private Experiment Title Secret'), false);
+
+    // 2. Anonymous caller targeting owner userId explicitly -> 401
+    const anonTargeted = await fetch(
+      `${baseUrl}/api/research/report?userId=${encodeURIComponent('research.owner@example.com')}`
+    );
+    assert.equal(anonTargeted.status, 401);
+
+    // 3. Different authenticated user targeting owner -> 403
+    const regOther = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'other.student@example.com',
+        password: 'OtherStudentPass123!',
+        mode: 'register',
+      }),
+    });
+    const otherCookie = extractCookieHeader(regOther.headers.getSetCookie?.() || []);
+    const crossUserReport = await fetch(
+      `${baseUrl}/api/research/report?userId=${encodeURIComponent('research.owner@example.com')}`,
+      { headers: { Cookie: otherCookie } }
+    );
+    assert.equal(crossUserReport.status, 403);
+
+    // 4. Owner DOES see their own report
+    const ownerReportRes = await fetch(`${baseUrl}/api/research/report`, {
+      headers: { Cookie: ownerCookie },
+    });
+    assert.equal(ownerReportRes.status, 200);
+    const ownerReport = (await ownerReportRes.json()) as any;
+    assert.equal(ownerReport.hasRealData, true);
+    assert.equal(ownerReport.realSessionsCount, 1);
+    assert.ok(String(ownerReport.markdownReport).includes('Private Experiment Title Secret'));
+  });
+
+  it('rejects out-of-range program mission days (e.g. day 45 on 30_days) and confirms zero secrets in src/ bundle references', async () => {
+    const reg = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'bounds.check@example.com',
+        password: 'BoundsCheckPass123!',
+        mode: 'register',
+      }),
+    });
+    const cookie = extractCookieHeader(reg.headers.getSetCookie?.() || []);
+
+    const badDay = await fetch(`${baseUrl}/api/programs/30_days/complete-day`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ day: 45, score: 90 }),
+    });
+    assert.equal(badDay.status, 400);
+
+    // Verify no frontend file accesses SERVER_SECRET, ADMIN_SECRET, or GEMINI_API_KEY
+    const srcRoot = path.resolve(process.cwd(), 'src');
+    const walk = (dir: string): string[] =>
+      fs.readdirSync(dir, { withFileTypes: true }).flatMap((ent) => {
+        const full = path.join(dir, ent.name);
+        return ent.isDirectory() ? walk(full) : [full];
+      });
+    for (const file of walk(srcRoot)) {
+      const code = fs.readFileSync(file, 'utf-8');
+      assert.equal(code.includes('SERVER_SECRET'), false, `Frontend must never reference SERVER_SECRET (${file})`);
+      assert.equal(code.includes('ADMIN_SECRET'), false, `Frontend must never reference ADMIN_SECRET (${file})`);
+      assert.equal(code.includes('GEMINI_API_KEY'), false, `Frontend must never reference GEMINI_API_KEY (${file})`);
+    }
+  });
+
+  it('enforces per-email brute-force lockout even when X-Forwarded-For rotates on every attempt', async () => {
+    const targetEmail = 'bruteforce.victim@example.com';
+    const reg = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: targetEmail,
+        password: 'VeryStrongPassword#123',
+        mode: 'register',
+      }),
+    });
+    assert.equal(reg.status, 200);
+
+    // 4 failed attempts with different spoofed X-Forwarded-For IPs -> 401
+    for (let i = 1; i <= 4; i++) {
+      const res = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-forwarded-for': `198.51.100.${i}`,
+        },
+        body: JSON.stringify({
+          email: targetEmail,
+          password: `WrongPassword#${i}`,
+          mode: 'login',
+        }),
+      });
+      assert.equal(res.status, 401);
+    }
+
+    // 5th failed attempt triggers lockout immediately -> 429
+    const fifthRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-forwarded-for': '198.51.100.5',
+      },
+      body: JSON.stringify({
+        email: targetEmail,
+        password: 'WrongPassword#5',
+        mode: 'login',
+      }),
+    });
+    assert.equal(fifthRes.status, 429);
+
+    // 6th attempt even with new IP AND even with the real password MUST stay locked (429)
+    const lockedRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-forwarded-for': '203.0.113.99',
+      },
+      body: JSON.stringify({
+        email: targetEmail,
+        password: 'VeryStrongPassword#123',
+        mode: 'login',
+      }),
+    });
+    assert.equal(lockedRes.status, 429);
+  });
+
+  it('rejects image/svg+xml in safeFetchImage to prevent Same-Origin SVG XSS and sanitizes exported HTML URLs', async () => {
+    const { safeFetchImage } = await import('../server/utils/ssrfGuard.ts');
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = (async () =>
+        new Response('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', {
+          status: 200,
+          headers: { 'content-type': 'image/svg+xml' },
+        })) as typeof fetch;
+
+      const svgRes = await safeFetchImage('https://93.184.216.34/malicious.svg');
+      assert.equal(svgRes.ok, false);
+      if (!svgRes.ok) {
+        assert.equal(svgRes.status, 415);
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    const { generatePresentonHtmlBundle } = await import('../src/utils/presentonHtmlExport.ts');
+    const html = generatePresentonHtmlBundle(
+      {
+        title: 'XSS Safety Test',
+        topic: 'Security',
+        templateId: 'modern',
+        templateName: 'Modern',
+        theme: {
+          name: 'Default',
+          bg: 'ffffff',
+          text: '111111',
+          title: '000000',
+          subtitle: '444444',
+          accent: '2563eb;background:url(javascript:alert(1))',
+          isDark: false,
+        },
+        slides: [
+          {
+            slideNumber: 1,
+            title: 'Slide 1',
+            layout: 'hero-split',
+            bulletPoints: ['Safe bullet'],
+            imageUrl: 'javascript:alert(document.domain)',
+          },
+        ],
+      } as any,
+      {
+        name: 'Default',
+        bg: 'ffffff',
+        text: '111111',
+        title: '000000',
+        subtitle: '444444',
+        accent: '2563eb;background:url(javascript:alert(1))',
+        isDark: false,
+      }
+    );
+    assert.equal(html.includes('src="javascript:'), false);
+    assert.equal(html.includes('--accent: #6366f1;'), true);
+  });
+
+  it('enforces GOOGLE_ALLOWED_DOMAINS restriction and links Google OAuth to existing email without duplicate accounts', async () => {
+    const { verifyGoogleProof } = await import('../server/services/authService.ts');
+    const { findSessionByEmail, handleLogin } = await import('../server/quotaService.ts');
+    const originalFetch = globalThis.fetch;
+    const prevDomains = process.env.GOOGLE_ALLOWED_DOMAINS;
+
+    try {
+      process.env.GOOGLE_ALLOWED_DOMAINS = 'bilimora.edu';
+      globalThis.fetch = (async () =>
+        new Response(
+          JSON.stringify({
+            email: 'outside.user@gmail.com',
+            email_verified: true,
+            name: 'Outside User',
+            sub: 'google-sub-outside',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )) as typeof fetch;
+
+      const blocked = await verifyGoogleProof({
+        expectedEmail: 'outside.user@gmail.com',
+        googleAccessToken: 'mock-access-token',
+      });
+      assert.equal(blocked.verified, false);
+      assert.equal(blocked.errorCode, 'DOMAIN_NOT_ALLOWED');
+
+      globalThis.fetch = (async () =>
+        new Response(
+          JSON.stringify({
+            email: 'scholar@bilimora.edu',
+            email_verified: true,
+            name: 'Scholar Bilimora',
+            sub: 'google-sub-12345',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )) as typeof fetch;
+
+      // Existing password account gets linked to Google without creating a second account
+      const initial = handleLogin({
+        email: 'scholar@bilimora.edu',
+        password: 'ScholarPassword123!',
+        mode: 'register',
+      });
+      assert.equal(initial.success, true);
+      const originalUserId = initial.session!.userId;
+
+      const allowed = await verifyGoogleProof({
+        expectedEmail: 'scholar@bilimora.edu',
+        googleAccessToken: 'mock-access-token-edu',
+      });
+      assert.equal(allowed.verified, true);
+      assert.equal(allowed.googleSub, 'google-sub-12345');
+
+      const linked = handleLogin({
+        email: allowed.email!,
+        name: allowed.name,
+        verifiedExternally: true,
+        provider: 'google',
+        googleSub: allowed.googleSub,
+      });
+      assert.equal(linked.success, true);
+      assert.equal(linked.session!.userId, originalUserId);
+      assert.deepEqual(linked.session!.authProviders, ['password', 'google']);
+      assert.equal(findSessionByEmail('scholar@bilimora.edu')?.googleSub, 'google-sub-12345');
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (prevDomains === undefined) delete process.env.GOOGLE_ALLOWED_DOMAINS;
+      else process.env.GOOGLE_ALLOWED_DOMAINS = prevDomains;
+    }
+  });
+
+  it('wipes pre-seeded unverified passwords when verified Google login claims the email (anti pre-hijacking) and redacts all secrets in logs', async () => {
+    const { handleLogin, findSessionByEmail } = await import('../server/quotaService.ts');
+    const { sanitizeLogMessage } = await import('../server/geminiResilience.ts');
+    const { setSessionCookie } = await import('../server/middleware/security.ts');
+
+    const victimEmail = 'prehijack.victim@example.com';
+    // Attacker pre-registers unverified account
+    const preSeed = handleLogin({
+      email: victimEmail,
+      password: 'AttackerPassword123!',
+      mode: 'register',
+      markEmailVerified: false,
+    });
+    assert.equal(preSeed.success, true);
+    assert.equal(preSeed.session!.emailVerified, false);
+
+    // Real owner logs in via Google
+    const googleClaim = handleLogin({
+      email: victimEmail,
+      name: 'Legitimate Victim',
+      verifiedExternally: true,
+      provider: 'google',
+      googleSub: 'google-sub-real-victim',
+    });
+    assert.equal(googleClaim.success, true);
+    const updatedUser = findSessionByEmail(victimEmail)!;
+    assert.equal(updatedUser.emailVerified, true);
+    assert.equal(updatedUser.passwordHash, undefined);
+    assert.deepEqual(updatedUser.authProviders, ['google']);
+
+    // Attacker's pre-seeded password MUST no longer work
+    const attackerLogin = handleLogin({
+      email: victimEmail,
+      password: 'AttackerPassword123!',
+      mode: 'login',
+    });
+    assert.equal(attackerLogin.success, false);
+    assert.equal(attackerLogin.statusCode, 401);
+
+    // Log sanitization must redact every credential type without leaking raw values
+    const rawLine =
+      'GET /?verifyToken=blma.abc.def&password=SuperSecret99&key=AIzaSyDummyKeyValue12345678901234567890 Bearer my.secret.jwt re_1234567890abcdefgh blm.header.sig';
+    const sanitized = sanitizeLogMessage(rawLine);
+    assert.equal(sanitized.includes('SuperSecret99'), false);
+    assert.equal(sanitized.includes('AIzaSyDummyKeyValue'), false);
+    assert.equal(sanitized.includes('my.secret.jwt'), false);
+    assert.equal(sanitized.includes('re_1234567890abcdefgh'), false);
+    assert.equal(sanitized.includes('blm.header.sig'), false);
+    assert.equal(sanitized.includes('blma.abc.def'), false);
+
+    // Production HTTPS cookies must include HttpOnly; SameSite=None; Secure; Partitioned
+    const headers: Record<string, string | string[]> = {};
+    const mockReq = {
+      headers: { 'x-forwarded-proto': 'https', host: 'bilimora.example.com' },
+    } as any;
+    const mockRes = {
+      getHeader: (k: string) => headers[k],
+      setHeader: (k: string, v: string | string[]) => {
+        headers[k] = v;
+      },
+    } as any;
+    setSessionCookie(mockReq, mockRes, 'blm.test.sig');
+    const cookieVal = String(headers['Set-Cookie'] || '');
+    assert.ok(cookieVal.includes('HttpOnly'));
+    assert.ok(cookieVal.includes('SameSite=None'));
+    assert.ok(cookieVal.includes('Secure'));
+    assert.ok(cookieVal.includes('Partitioned'));
+  });
 });
+
+

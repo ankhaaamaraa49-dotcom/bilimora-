@@ -34,6 +34,8 @@ export function createMediaAndGmailRouter(): Router {
 
     res.setHeader('Content-Type', result.contentType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.setHeader('Content-Disposition', 'inline');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.send(result.buffer);
   });
@@ -64,7 +66,10 @@ export function createMediaAndGmailRouter(): Router {
     try {
       const listRes = await fetch(
         'https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=10',
-        { headers: { Authorization: `Bearer ${googleToken}` } }
+        {
+          headers: { Authorization: `Bearer ${googleToken}` },
+          signal: AbortSignal.timeout(8000),
+        }
       );
       if (!listRes.ok) {
         res.status(listRes.status).json({ error: 'Не удалось получить список писем из Gmail' });
@@ -78,7 +83,10 @@ export function createMediaAndGmailRouter(): Router {
         messageRefs.map(async (msg: { id: string }) => {
           const msgRes = await fetch(
             `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(msg.id)}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date`,
-            { headers: { Authorization: `Bearer ${googleToken}` } }
+            {
+              headers: { Authorization: `Bearer ${googleToken}` },
+              signal: AbortSignal.timeout(8000),
+            }
           );
           if (!msgRes.ok) return null;
           const msgData = (await msgRes.json()) as any;
@@ -118,7 +126,10 @@ export function createMediaAndGmailRouter(): Router {
     try {
       const msgRes = await fetch(
         `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(messageId)}?format=full`,
-        { headers: { Authorization: `Bearer ${googleToken}` } }
+        {
+          headers: { Authorization: `Bearer ${googleToken}` },
+          signal: AbortSignal.timeout(8000),
+        }
       );
       if (!msgRes.ok) {
         res.status(msgRes.status).json({ error: 'Не удалось загрузить письмо' });
@@ -141,8 +152,9 @@ export function createMediaAndGmailRouter(): Router {
 
     try {
       const payload = validateInput(gmailSendSchema, req.body);
+      const safeTo = payload.to.replace(/[\r\n]+/g, '').trim();
       const rawMessage = [
-        `To: ${payload.to}`,
+        `To: ${safeTo}`,
         'Content-Type: text/plain; charset="UTF-8"',
         'MIME-Version: 1.0',
         `Subject: =?UTF-8?B?${Buffer.from(payload.subject).toString('base64')}?=`,
@@ -163,6 +175,7 @@ export function createMediaAndGmailRouter(): Router {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ raw: encodedEmail }),
+        signal: AbortSignal.timeout(8000),
       });
 
       if (!sendRes.ok) {

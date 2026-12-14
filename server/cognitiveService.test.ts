@@ -166,16 +166,33 @@ describe('Bilimora Cognitive Engine Service', () => {
     }
   });
 
-  it('defines canonical Archi identity with founder Amarjargal and developer Команда Bilimora', () => {
+  it('defines canonical Archi identity with exclusive creator Amarjargal', () => {
     assert.match(ARCHI_IDENTITY_BLOCK, /Имя:\s*Архи/);
     assert.match(ARCHI_IDENTITY_BLOCK, /Платформа:\s*Bilimora/);
-    assert.match(ARCHI_IDENTITY_BLOCK, /Основатель Bilimora:\s*Амаржаргал/);
-    assert.match(ARCHI_IDENTITY_BLOCK, /Команда Bilimora\./);
-    assert.match(ARCHI_IDENTITY_BLOCK, /Обучать человека думать самостоятельно\./);
+    assert.match(ARCHI_IDENTITY_BLOCK, /Создатель и единственный автор:\s*Амаржаргал/);
+    assert.doesNotMatch(ARCHI_IDENTITY_BLOCK, /Разработчик:\s*Команда Bilimora/);
+    assert.match(ARCHI_IDENTITY_BLOCK, /Обучать человека думать самостоятельно/);
     assert.match(ARCHI_IDENTITY_BLOCK, /HUMAN FIRST\. AI SECOND\./);
   });
 
-  it('provides all 10 divisions and 101 Bilimora AI agents routed under ARCHI', () => {
+  it('guards against third-party AI creator leaks and sanitizes HTML site code for speech', async () => {
+    const { validateAgentOutput } = await import('./services/agentOrchestrator.ts');
+    const { prepareTextForSpeech } = await import('./services/mediaAiService.ts');
+
+    const cleaned = validateAgentOutput('I am an AI model trained by Google and команда Bilimora.');
+    assert.equal(cleaned.valid, false);
+    assert.match(cleaned.text, /created by Amarjargal/i);
+    assert.doesNotMatch(cleaned.text, /trained by Google/i);
+
+    const speechText = prepareTextForSpeech(
+      'Вот твой сайт!\n```html\n<!DOCTYPE html><html><body><h1>Hi</h1></body></html>\n```\nГотово!',
+      'ru'
+    );
+    assert.doesNotMatch(speechText, /<!DOCTYPE|<html|<h1>/);
+    assert.match(speechText, /Готовый код сайта/);
+  });
+
+  it('provides all 10 divisions and 101 Bilimora AI agents routed under ARCHI including website creation', () => {
     assert.equal(AGENT_DIVISIONS.length, 10);
     assert.equal(BILIMORA_AGENTS.length, 101);
 
@@ -192,6 +209,10 @@ describe('Bilimora Cognitive Engine Service', () => {
     const autoPython = resolveAgentConfiguration('auto', 'Помоги с кодом на python и pandas', 'teacher');
     assert.equal(autoPython.agent.id, 'python-agent');
     assert.equal(autoPython.routedBy, 'router');
+
+    const autoSite = resolveAgentConfiguration('auto', 'Напиши современный сайт для школы', 'teacher');
+    assert.equal(autoSite.agent.id, 'frontend-agent');
+    assert.equal(autoSite.routedBy, 'router');
 
     const autoModeFallback = resolveAgentConfiguration('auto', 'Что здесь происходит?', 'socrates');
     assert.equal(autoModeFallback.agent.id, 'socratic-agent');

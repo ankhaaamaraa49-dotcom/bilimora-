@@ -59,6 +59,108 @@ export function getConfiguredCorsOrigins(): string[] {
     .filter(Boolean);
 }
 
+export function isAllowCloudRunPreviewEnabled(): boolean {
+  return process.env.ALLOW_CLOUD_RUN_PREVIEW === 'true';
+}
+
 export function getGeminiApiKey(): string {
   return process.env.GEMINI_API_KEY?.trim() || '';
 }
+
+export function getAllowedGoogleDomains(): string[] {
+  const raw = process.env.GOOGLE_ALLOWED_DOMAINS || '';
+  return raw
+    .split(',')
+    .map((d) => d.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+export function getAppBaseUrl(): string | null {
+  const raw = process.env.APP_BASE_URL?.trim();
+  if (!raw) return null;
+  return raw.replace(/\/+$/, '');
+}
+
+export function isEmailVerificationRequired(): boolean {
+  return process.env.REQUIRE_EMAIL_VERIFICATION === 'true';
+}
+
+const WEAK_SECRET_PATTERNS = [
+  /^(?:test|dev|demo|changeme|secret|password|admin|default|bilimora)/i,
+  /^unit-test/i,
+  /^123456/,
+  /^(.)\1+$/,
+];
+
+export function isWeakSecretValue(secret: string): boolean {
+  const trimmed = secret.trim();
+  if (trimmed.length < 16) return true;
+  return WEAK_SECRET_PATTERNS.some((re) => re.test(trimmed));
+}
+
+export interface ProductionEnvValidationResult {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+}
+
+/**
+ * Validates required environment variables and cryptographic secret strength for production startup.
+ * Never throws in development/test unless strict=true is explicitly passed.
+ */
+export function validateProductionEnv(options?: { strict?: boolean }): ProductionEnvValidationResult {
+  const strict = options?.strict ?? isProductionEnv();
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!strict) {
+    return { valid: true, errors, warnings };
+  }
+
+  const serverSecret = process.env.SERVER_SECRET?.trim() || '';
+  if (!serverSecret) {
+    errors.push('SERVER_SECRET is required in production (minimum 32 random characters).');
+  } else if (serverSecret.length < 32 || isWeakSecretValue(serverSecret)) {
+    errors.push('SERVER_SECRET is too short or uses a weak/test value in production.');
+  }
+
+  const adminSecret = process.env.ADMIN_SECRET?.trim() || '';
+  if (!adminSecret) {
+    warnings.push('ADMIN_SECRET is unset; password-based admin bootstrap login will stay disabled.');
+  } else if (adminSecret.length < 16 || isWeakSecretValue(adminSecret)) {
+    errors.push('ADMIN_SECRET must be at least 16 strong characters and never a test/default placeholder in production.');
+  }
+
+  const corsOrigins = getConfiguredCorsOrigins();
+  if (corsOrigins.includes('*')) {
+    errors.push('CORS_ORIGIN must never contain wildcard "*" in production.');
+  } else if (corsOrigins.length === 0) {
+    warnings.push('CORS_ORIGIN is unset; only same-host origin requests will be permitted in production.');
+  } else {
+    for (const origin of corsOrigins) {
+      try {
+        const parsed = new URL(origin);
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+          errors.push(`CORS_ORIGIN entry "${origin}" must use http or https.`);
+        }
+      } catch {
+        errors.push(`CORS_ORIGIN entry "${origin}" is not a valid URL.`);
+      }
+    }
+  }
+
+  if (isAllowCloudRunPreviewEnabled()) {
+    warnings.push('ALLOW_CLOUD_RUN_PREVIEW=true is enabled in production; disable for dedicated custom-domain deployments.');
+  }
+
+  if (!getGeminiApiKey()) {
+    warnings.push('GEMINI_API_KEY is unset; AI endpoints will fall back to offline mode or return unavailable.');
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    warnings,
+  };
+}
+

@@ -67,27 +67,27 @@ export const AgentsCatalogSection: React.FC<AgentsCatalogSectionProps> = ({
   return (
     <section
       id="agents-catalog"
-      className="py-16 lg:py-24 border-b border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E]"
+      className="py-16 lg:py-24 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E]"
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
         {/* Section Header */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-3xl">
-            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#787268] dark:text-[#848077] mb-2">
+            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#64748B] dark:text-[#848077] mb-2">
               04A · ARCHI Central Intelligence · {BILIMORA_AGENTS.length} специализаций
             </p>
-            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#181715] dark:text-[#F4F1EA] tracking-tight">
+            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight">
               Каталог AI-агентов Bilimora
             </h2>
-            <p className="mt-2 text-base text-[#524E48] dark:text-[#B8B3A8]">
+            <p className="mt-2 text-base text-[#475569] dark:text-[#B8B3A8]">
               Не {BILIMORA_AGENTS.length} разрозненных моделей, а единый центральный интеллект Архи (ARCHI), динамически конфигурируемый по 9 функциональным дивизионам и 8 особенным исследовательским режимам.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div className="px-3.5 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] text-xs">
-              <span className="text-[#787268] dark:text-[#848077] mr-1.5">Активно в Архи:</span>
-              <strong className="text-[#181715] dark:text-[#F4F1EA]">
+            <div className="px-3.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-xs">
+              <span className="text-[#64748B] dark:text-[#848077] mr-1.5">Активно в Архи:</span>
+              <strong className="text-[#0F172A] dark:text-[#F4F1EA]">
                 {activeAgentObj ? activeAgentObj.name : 'Авто-роутер (ARCHI)'}
               </strong>
             </div>
@@ -95,7 +95,7 @@ export const AgentsCatalogSection: React.FC<AgentsCatalogSectionProps> = ({
               <button
                 type="button"
                 onClick={onResetAutoRouter}
-                className="px-3 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] text-xs font-medium text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA] cursor-pointer transition-colors"
+                className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer transition-colors"
               >
                 Включить Авто-роутер
               </button>
@@ -104,23 +104,23 @@ export const AgentsCatalogSection: React.FC<AgentsCatalogSectionProps> = ({
         </div>
 
         {/* ARCHI Central Intelligence Hierarchy (Section 11) */}
-        <div className="rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] p-6 space-y-5">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#DED9CE] dark:border-[#262A33]">
+        <div className="rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] p-6 space-y-5">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#E2E8F0] dark:border-[#262A33]">
             <div className="flex items-start gap-3">
               <Cpu className="w-5 h-5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0 mt-0.5" />
               <div>
                 <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#1D4ED8] dark:text-[#3B82F6]">
                   TIER 1 · CENTRAL INTELLIGENCE
                 </div>
-                <h3 className="font-serif text-lg font-bold text-[#181715] dark:text-[#F4F1EA]">
+                <h3 className="font-serif text-lg font-bold text-[#0F172A] dark:text-[#F4F1EA]">
                   ARCHI — Центральный интеллект и маршрутизатор дивизионов
                 </h3>
-                <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] mt-0.5">
+                <p className="text-xs text-[#475569] dark:text-[#B8B3A8] mt-0.5">
                   Router выбирает специализацию автоматически по сути вопроса, либо вы фиксируете любого агента из каталога ниже.
                 </p>
               </div>
             </div>
-            <div className="font-mono text-xs text-[#787268] dark:text-[#848077] tabular-nums shrink-0">
+            <div className="font-mono text-xs text-[#64748B] dark:text-[#848077] tabular-nums shrink-0">
               1 базовая модель · 10 разделов · {BILIMORA_AGENTS.length} профилей
             </div>
           </div>
@@ -139,17 +139,17 @@ export const AgentsCatalogSection: React.FC<AgentsCatalogSectionProps> = ({
                   className={`text-left p-3 rounded-lg border transition-colors cursor-pointer ${
                     isSelected
                       ? 'border-[#1D4ED8] dark:border-[#3B82F6] bg-[#1D4ED8]/5 dark:bg-[#3B82F6]/10'
-                      : 'border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2]/60 dark:bg-[#0B0C0E]/50 hover:border-[#1D4ED8]/60 dark:hover:border-[#3B82F6]/60'
+                      : 'border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF]/60 dark:bg-[#0B0C0E]/50 hover:border-[#1D4ED8]/60 dark:hover:border-[#3B82F6]/60'
                   }`}
                 >
-                  <div className="flex items-center justify-between text-[10px] font-mono text-[#787268] dark:text-[#848077]">
+                  <div className="flex items-center justify-between text-[10px] font-mono text-[#64748B] dark:text-[#848077]">
                     <span>{div.code}</span>
                     <span className="tabular-nums">{divisionCounts[div.id] || 0}</span>
                   </div>
-                  <div className="mt-1 text-xs font-semibold text-[#181715] dark:text-[#F4F1EA] leading-snug">
+                  <div className="mt-1 text-xs font-semibold text-[#0F172A] dark:text-[#F4F1EA] leading-snug">
                     {div.titleEn}
                   </div>
-                  <div className="text-[11px] text-[#524E48] dark:text-[#B8B3A8] truncate mt-0.5">
+                  <div className="text-[11px] text-[#475569] dark:text-[#B8B3A8] truncate mt-0.5">
                     {div.titleRu}
                   </div>
                 </button>
@@ -162,22 +162,22 @@ export const AgentsCatalogSection: React.FC<AgentsCatalogSectionProps> = ({
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
             <div className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 text-[#787268] dark:text-[#848077] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#64748B] dark:text-[#848077] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Поиск по 101 агенту: «контрпример», «Python», «гипотеза», «квантовая»..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] text-xs sm:text-sm text-[#181715] dark:text-[#F4F1EA] placeholder-[#787268] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6]"
+                className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-xs sm:text-sm text-[#0F172A] dark:text-[#F4F1EA] placeholder-[#64748B] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6]"
               />
             </div>
-            <div className="text-xs font-mono text-[#787268] dark:text-[#848077] tabular-nums flex items-center gap-1.5">
+            <div className="text-xs font-mono text-[#64748B] dark:text-[#848077] tabular-nums flex items-center gap-1.5">
               <Layers className="w-3.5 h-3.5" />
               <span>Показано: {filteredAgents.length} из {BILIMORA_AGENTS.length}</span>
             </div>
           </div>
 
-          <div className="border-b border-[#DED9CE] dark:border-[#262A33] flex items-center gap-4 overflow-x-auto no-scrollbar">
+          <div className="border-b border-[#E2E8F0] dark:border-[#262A33] flex items-center gap-4 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => {
@@ -186,8 +186,8 @@ export const AgentsCatalogSection: React.FC<AgentsCatalogSectionProps> = ({
               }}
               className={`py-2.5 text-xs font-semibold border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 activeDivision === 'all' && !searchQuery.trim()
-                  ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#181715] dark:text-[#F4F1EA]'
-                  : 'border-transparent text-[#787268] dark:text-[#848077] hover:text-[#181715] dark:hover:text-[#F4F1EA]'
+                  ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#0F172A] dark:text-[#F4F1EA]'
+                  : 'border-transparent text-[#64748B] dark:text-[#848077] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
               }`}
             >
               Все ({BILIMORA_AGENTS.length})
@@ -204,8 +204,8 @@ export const AgentsCatalogSection: React.FC<AgentsCatalogSectionProps> = ({
                   }}
                   className={`py-2.5 text-xs font-semibold border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     isCurrent
-                      ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#181715] dark:text-[#F4F1EA]'
-                      : 'border-transparent text-[#787268] dark:text-[#848077] hover:text-[#181715] dark:hover:text-[#F4F1EA]'
+                      ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#0F172A] dark:text-[#F4F1EA]'
+                      : 'border-transparent text-[#64748B] dark:text-[#848077] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
                   }`}
                 >
                   {div.titleRu} ({divisionCounts[div.id] || 0})
@@ -217,9 +217,9 @@ export const AgentsCatalogSection: React.FC<AgentsCatalogSectionProps> = ({
 
         {/* Active Division Context Line */}
         {!searchQuery.trim() && activeDivision !== 'all' && DIVISION_BY_ID[activeDivision] && (
-          <div className="text-xs text-[#524E48] dark:text-[#B8B3A8] flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1">
+          <div className="text-xs text-[#475569] dark:text-[#B8B3A8] flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1">
             <span>{DIVISION_BY_ID[activeDivision].description}</span>
-            <span className="font-mono text-[11px] text-[#787268] dark:text-[#848077] shrink-0">
+            <span className="font-mono text-[11px] text-[#64748B] dark:text-[#848077] shrink-0">
               {DIVISION_BY_ID[activeDivision].divisionName}
             </span>
           </div>
@@ -227,7 +227,7 @@ export const AgentsCatalogSection: React.FC<AgentsCatalogSectionProps> = ({
 
         {/* Agents Grid */}
         {filteredAgents.length === 0 ? (
-          <div className="p-10 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] text-center text-xs text-[#787268] dark:text-[#848077]">
+          <div className="p-10 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-center text-xs text-[#64748B] dark:text-[#848077]">
             По запросу «{searchQuery}» агенты не найдены. Попробуйте другое ключевое слово или выберите дивизион.
           </div>
         ) : (
@@ -241,11 +241,11 @@ export const AgentsCatalogSection: React.FC<AgentsCatalogSectionProps> = ({
                   className={`p-5 rounded-xl border bg-white dark:bg-[#121418] flex flex-col justify-between gap-4 transition-colors ${
                     isPinned
                       ? 'border-[#1D4ED8] dark:border-[#3B82F6]'
-                      : 'border-[#DED9CE] dark:border-[#262A33]'
+                      : 'border-[#E2E8F0] dark:border-[#262A33]'
                   }`}
                 >
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[#787268] dark:text-[#848077]">
+                    <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#848077]">
                       <span>
                         {division.code} · {division.titleEn}
                       </span>
@@ -254,17 +254,17 @@ export const AgentsCatalogSection: React.FC<AgentsCatalogSectionProps> = ({
                       </span>
                     </div>
 
-                    <h3 className="font-serif text-lg font-bold text-[#181715] dark:text-[#F4F1EA] leading-snug">
+                    <h3 className="font-serif text-lg font-bold text-[#0F172A] dark:text-[#F4F1EA] leading-snug">
                       {agent.name}
                     </h3>
 
-                    <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] leading-relaxed">
+                    <p className="text-xs text-[#475569] dark:text-[#B8B3A8] leading-relaxed">
                       {agent.purpose}
                     </p>
                   </div>
 
-                  <div className="pt-3 border-t border-[#DED9CE] dark:border-[#262A33] flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-mono text-[#787268] dark:text-[#848077] truncate">
+                  <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#262A33] flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-mono text-[#64748B] dark:text-[#848077] truncate">
                       {agent.recommendedSubject}
                     </span>
 

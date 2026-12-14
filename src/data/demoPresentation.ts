@@ -89,7 +89,7 @@ export const DEMO_ANIMATED_PRESENTATION: GeneratedPresentation = {
       highlightFact: 'Каскадный показ снижает когнитивную усталость слушателей в 2.4 раза',
       speakerNotes: 'На третьем слайде слайд сдвигается эффектом Push, а тезисы появляются один за другим с настраиваемой задержкой (Stagger).',
       imageUrl: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1400&q=80',
-      imageAuthor: 'DeepMind Visuals',
+      imageAuthor: 'SHIVA Neural Studio',
       imageSource: 'Curated HD',
       imageTitle: 'Neural Network Waves',
       imageMorphId: 'demo-neural-flow',

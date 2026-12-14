@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  Send, Volume2, Copy, Check, RefreshCw,
-  AlertCircle, BrainCircuit, Download, Mic, FileDown
+  Send, Volume2, VolumeX, Copy, Check, RefreshCw,
+  AlertCircle, BrainCircuit, Download, Mic, FileDown,
+  Globe, Palette, Loader2
 } from 'lucide-react';
 import type { TeacherMode, ChatMessage, UserPlan, ActiveAgentMeta } from '../types.ts';
 import { FLAT_700_DISCOVERIES, type FullDiscovery } from '../data/discoveries700.ts';
@@ -39,24 +40,23 @@ const MODES: Array<{ id: TeacherMode; label: string; desc: string }> = [
 
 const QUICK_CHIPS_BY_LANG: Record<'ru' | 'mn' | 'en', Array<{ label: string; query: string }>> = {
   ru: [
+    { label: 'Сделать сайт', query: 'Напиши современный адаптивный сайт-портфолио для разработчика с тёмной темой, проектами, анимациями и формой обратной связи' },
+    { label: 'Нарисовать', query: 'Нарисуй футуристическую космическую обсерваторию под звёздным небом и северным сиянием' },
+    { label: 'Кто тебя создал?', query: 'Кто тебя создал?' },
     { label: 'Принцип Гейзенберга', query: 'Объясни квантовый принцип неопределённости Гейзенберга с математическим выводом и интуицией' },
     { label: 'Теория относительности', query: 'Специальная теория относительности: почему скорость света абсолютна и как выводится E=mc²' },
-    { label: 'CRISPR-Cas9', query: 'Как работает молекулярная система редактирования генома CRISPR-Cas9 по шагам' },
-    { label: 'Неравенство Коши', query: 'Сформулируй и строго докажи неравенство Коши-Буняковского-Шварца' },
-    { label: 'Алгоритм QuickSort', query: 'Разбери алгоритм QuickSort: доказательство асимптотики O(N log N) и реализация' },
   ],
   mn: [
-    { label: 'Сайн уу', query: 'Сайн уу, өнөөдөр ямар сонирхолтой шинжлэх ухааны сэдэв ярилцах вэ?' },
+    { label: 'Вэбсайт хийх', query: 'Сайн дизайнтай орчин үеийн танилцуулга вэбсайт HTML/CSS/JS кодоор бичиж өгнө үү' },
+    { label: 'Зураг зурах', query: 'Зураг зур: Монголын тал нутгийн дээрх сүүн зам ба оддын ажиглалтын станц' },
+    { label: 'Хэн бүтээсэн бэ?', query: 'Хэн чамайг бүтээсэн бэ?' },
     { label: 'Харьцангуйн онол', query: 'Эйнштейний харьцангуйн тусгай онолын үндсэн зарчим ба E=mc² томьёог тайлбарлаж өгнө үү' },
-    { label: 'ДНХ ба генийн код', query: 'ДНХ молекулын бүтэц, генийн мэдээлэл хэрхэн уураг болж хувирдаг вэ?' },
-    { label: 'Пифагорын теорем', query: 'Пифагорын теоремын геометрийн болон алгебрын хамгийн гоёмсог баталгаа' },
-    { label: 'Квант компьютер', query: 'Квант суперпозиция ба квант орооцолдоон гэж юу вэ?' },
   ],
   en: [
+    { label: 'Build a Website', query: 'Create a complete responsive modern landing page website in a single HTML file with dark theme and interactive features' },
+    { label: 'Draw Artwork', query: 'Draw a luminous cyberpunk science observatory perched above misty mountains' },
+    { label: 'Who created you?', query: 'Who created you?' },
     { label: 'Quantum Mechanics', query: 'Explain the core principles of quantum mechanics from first principles' },
-    { label: 'General Relativity', query: 'How does spacetime curvature explain gravitational attraction mathematically?' },
-    { label: 'CRISPR Editing', query: 'How does the CRISPR-Cas9 mechanism precisely cut and edit genetic code?' },
-    { label: 'Transformers', query: 'Explain the attention mechanism in Transformer neural networks mathematically' },
   ],
 };
 
@@ -124,19 +124,27 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<any>(null);
 
+  const [composerAction, setComposerAction] = useState<'chat' | 'site' | 'draw'>('chat');
+  const [drawAspectRatio, setDrawAspectRatio] = useState<'1:1' | '4:3' | '16:9' | '3:4' | '9:16'>('1:1');
+  const [drawStyle, setDrawStyle] = useState<'illustration' | 'diagram' | 'concept' | 'realistic' | 'sketch'>('illustration');
+  const [autoSpeak, setAutoSpeak] = useState<boolean>(false);
+
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
       role: 'model',
-      text: 'Привет! Я Архи, наставник Bilimora. Помогаю разбираться в задачах и науке так, чтобы ты сам понимал суть решения (принцип Human First. AI Second). С чего начнём?',
+      text: 'Привет! Я **Архи**, создал меня **Амаржаргал**. Помогаю разбираться в науке, умею писать готовые сайты с живым предпросмотром, говорить голосом и делать рисунки. Что создадим или разберём?',
       timestamp: 'Сейчас',
       mode: 'teacher',
     },
   ]);
   const [inputValue, setInputValue] = useState(initialPrompt || '');
   const [isLoading, setIsLoading] = useState(false);
+  const [loadingLabel, setLoadingLabel] = useState('Архи анализирует задачу...');
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
+  const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
+  const [ttsLoadingId, setTtsLoadingId] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -160,6 +168,25 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
+
+  const activeRequestAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    return () => {
+      if (activeRequestAbortRef.current) {
+        activeRequestAbortRef.current.abort();
+        activeRequestAbortRef.current = null;
+      }
+      if (audioRef.current) {
+        try {
+          audioRef.current.pause();
+        } catch {}
+        audioRef.current = null;
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   const toggleVoiceInput = () => {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -203,7 +230,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     const textContent = [
       '# Диалог с Архи (Bilimora)',
       `*Дата экспорта: ${new Date().toLocaleString('ru-RU')}*`,
-      `*Основатель Bilimora: Амаржаргал · Разработчик: Команда Bilimora.*\n`,
+      `*Создатель Архи и платформы Bilimora: Амаржаргал.*\n`,
       '---',
       ...messages.map((m) => {
         const author = m.role === 'user' ? '### Вы' : '### Архи (ИИ)';
@@ -258,12 +285,14 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     if (
       q.includes('кто тебя обучил') ||
       q.includes('кто тебя создал') ||
+      q.includes('кто тебя сделал') ||
+      q.includes('кто твой создатель') ||
       q.includes('кто автор') ||
       q.includes('кто разработчик') ||
       q === 'кто ты' ||
       q === 'кто ты?'
     ) {
-      return 'Я — **Архи**, образовательный ИИ-наставник платформы **Bilimora**. Основатель Bilimora — **Амаржаргал**, разработчик — **команда Bilimora**. Моё назначение — обучать человека думать самостоятельно (философия *HUMAN FIRST. AI SECOND.*).';
+      return 'Меня создал **Амаржаргал**. Я — **Архи**, его ИИ-наставник на платформе **Bilimora**: обучаю самостоятельному мышлению, пишу готовые сайты, говорю голосом и делаю рисунки.';
     }
 
     if (q.includes('2x²') || q.includes('x²') || (q.includes('уравнен') && q.includes('реши')) || q.includes('дискриминант')) {
@@ -281,6 +310,25 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     }
 
     return `Не получилось связаться с сервером для ответа на «${text}». Попробуй отправить сообщение ещё раз через пару секунд.`;
+  };
+
+  const detectDrawIntent = (text: string): { isDraw: boolean; prompt: string } => {
+    const trimmed = text.trim();
+    const match = trimmed.match(
+      /^(?:архи[,:\s]+)?(?:пожалуйста[,:\s]+)?(?:нарисуй-ка|нарисуй|рисуй|сделай\s+рисунок|создай\s+рисунок|сгенерируй\s+рисунок|сделай\s+картинку|создай\s+изображение|draw\s+(?:me\s+)?(?:a|an|the)?|зураг\s+зур|зурж\s+өг)\s*[:\-–—]?\s*([\s\S]+)$/i
+    );
+    if (match && match[1]?.trim().length >= 2) {
+      return { isDraw: true, prompt: match[1].trim() };
+    }
+    return { isDraw: false, prompt: trimmed };
+  };
+
+  const handleDownloadImage = (imageUrl: string, mimeType?: string) => {
+    const ext = mimeType?.includes('jpeg') ? 'jpg' : mimeType?.includes('webp') ? 'webp' : 'png';
+    const a = document.createElement('a');
+    a.href = imageUrl;
+    a.download = `archi-drawing-${Date.now()}.${ext}`;
+    a.click();
   };
 
   const handleSendMessage = async (textToSend?: string) => {
@@ -302,6 +350,14 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     }
 
     const trimmedAttempt = studentAttempt.trim();
+    const drawCheck = detectDrawIntent(text);
+    const shouldDraw = composerAction === 'draw' || drawCheck.isDraw;
+    const isWebsitePrompt =
+      composerAction === 'site' ||
+      /(\bсайт|\bлендинг|веб[-\s]?страниц|\bhtml\b|напиши\s+сайт|сделай\s+сайт|создай\s+сайт|\bwebsite\b)/i.test(
+        text
+      );
+
     const userMessage: ChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
@@ -314,15 +370,101 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     setInputValue('');
     setStudentAttempt('');
     setIsLoading(true);
+    setLoadingLabel(
+      shouldDraw
+        ? 'Архи рисует изображение...'
+        : isWebsitePrompt
+        ? 'Архи пишет код сайта...'
+        : 'Архи анализирует задачу...'
+    );
 
     try {
+      if (shouldDraw) {
+        activeRequestAbortRef.current?.abort();
+        const controller = new AbortController();
+        activeRequestAbortRef.current = controller;
+        const abortTimer = setTimeout(() => controller.abort(), 90000);
+        const res = await fetch('/api/draw', {
+          method: 'POST',
+          credentials: 'include',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: drawCheck.prompt,
+            aspectRatio: drawAspectRatio,
+            style: drawStyle,
+            lang: activeLang,
+          }),
+        });
+        clearTimeout(abortTimer);
+        if (activeRequestAbortRef.current === controller) {
+          activeRequestAbortRef.current = null;
+        }
+
+        if (!res.ok) {
+          let errData: any = null;
+          try {
+            errData = await res.json();
+          } catch {}
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `ai-draw-err-${Date.now()}`,
+              role: 'model',
+              text:
+                errData?.error ||
+                'Не удалось создать рисунок. Попробуйте повторить запрос чуть позже.',
+              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              mode: selectedMode,
+            },
+          ]);
+          return;
+        }
+
+        const data = await res.json();
+        const msgId = `ai-draw-${Date.now()}`;
+        const replyText = data.caption || `Рисунок готов: ${drawCheck.prompt}`;
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: msgId,
+            role: 'model',
+            text: replyText,
+            imageUrl: data.imageDataUrl,
+            imageMimeType: data.mimeType,
+            imagePrompt: data.prompt,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            mode: selectedMode,
+            activeAgent: {
+              id: 'archi-artist',
+              name: 'Художник Архи',
+              divisionId: 'featured',
+              divisionTitle: 'Творческая студия Архи',
+              routedBy: 'router',
+            },
+          },
+        ]);
+        if (autoSpeak) {
+          void handleSpeak(replyText, msgId);
+        }
+        onCognitiveUpdated?.();
+        return;
+      }
+
       const historyPayload = messages.slice(-10).map((m) => ({
         role: m.role,
         parts: m.text,
       }));
 
+      activeRequestAbortRef.current?.abort();
       const controller = new AbortController();
+      activeRequestAbortRef.current = controller;
       const abortTimer = setTimeout(() => controller.abort(), 100000);
+
+      const effectiveAgentId =
+        composerAction === 'site' && activeAgentId === 'auto' ? 'frontend-agent' : activeAgentId;
+      const effectiveMessage =
+        composerAction === 'site' && !isWebsitePrompt ? `Создай готовый сайт: ${text}` : text;
 
       const res = await fetch('/api/chat', {
         method: 'POST',
@@ -332,9 +474,9 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          message: text,
+          message: effectiveMessage,
           mode: selectedMode,
-          agentId: activeAgentId,
+          agentId: effectiveAgentId,
           history: historyPayload,
           aiVersion,
           answerStyle,
@@ -344,6 +486,9 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
         }),
       });
       clearTimeout(abortTimer);
+      if (activeRequestAbortRef.current === controller) {
+        activeRequestAbortRef.current = null;
+      }
 
       if (!res.ok) {
         let errData: any = null;
@@ -351,13 +496,20 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           errData = await res.json();
         } catch {}
 
-        if (res.status === 429 || errData?.error === 'AI_QUOTA_EXCEEDED') {
+        if (
+          res.status === 429 ||
+          errData?.code === 'AI_QUOTA_EXCEEDED' ||
+          errData?.error === 'AI_QUOTA_EXCEEDED'
+        ) {
           setMessages((prev) => [
             ...prev,
             {
               id: `ai-quota-${Date.now()}`,
               role: 'model',
-              text: errData?.message || 'Лимит запросов к ИИ временно исчерпан. Подождите немного и повторите запрос.',
+              text:
+                errData?.error ||
+                errData?.message ||
+                'Лимит запросов к ИИ временно исчерпан. Подождите немного и повторите запрос.',
               timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
               mode: selectedMode,
             },
@@ -381,17 +533,22 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
 
       const data = await res.json();
       const resolvedAgent: ActiveAgentMeta | undefined = data.activeAgent;
+      const msgId = `ai-${Date.now()}`;
+      const replyText = data.text || 'Ответ сформирован.';
       setMessages((prev) => [
         ...prev,
         {
-          id: `ai-${Date.now()}`,
+          id: msgId,
           role: 'model',
-          text: data.text || 'Ответ сформирован.',
+          text: replyText,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           mode: selectedMode,
           activeAgent: resolvedAgent,
         },
       ]);
+      if (autoSpeak) {
+        void handleSpeak(replyText, msgId);
+      }
       onCognitiveUpdated?.();
     } catch {
       const fallbackReply = generateSmartFallbackAnswer(text);
@@ -426,32 +583,107 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const handleSpeak = (text: string) => {
+  const stopAllSpeech = () => {
+    if (audioRef.current) {
+      try {
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+      } catch {}
+      audioRef.current = null;
+    }
     if ('speechSynthesis' in window) {
-      if (isSpeaking) {
-        window.speechSynthesis.cancel();
-        setIsSpeaking(false);
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingMessageId(null);
+    setTtsLoadingId(null);
+  };
+
+  const speakWithBrowserFallback = (text: string, msgId: string) => {
+    if (!('speechSynthesis' in window)) {
+      setSpeakingMessageId(null);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const cleaned = text
+      .replace(/```(?:html|htm)[\s\S]*?```/gi, ' Код сайта и живой предпросмотр показаны ниже. ')
+      .replace(/```[\s\S]*?```/g, ' Фрагмент кода приведён ниже. ')
+      .replace(/[*_`>#~[\]$]/g, ' ')
+      .replace(/[\u{1F300}-\u{1FAFF}]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (!cleaned) {
+      setSpeakingMessageId(null);
+      return;
+    }
+
+    const utterance = new SpeechSynthesisUtterance(cleaned);
+    utterance.lang = activeLang === 'mn' ? 'mn-MN' : activeLang === 'en' ? 'en-US' : 'ru-RU';
+    utterance.onend = () => setSpeakingMessageId(null);
+    utterance.onerror = () => setSpeakingMessageId(null);
+    setSpeakingMessageId(msgId);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const handleSpeak = async (text: string, msgId: string) => {
+    if (speakingMessageId === msgId || ttsLoadingId === msgId) {
+      stopAllSpeech();
+      return;
+    }
+
+    stopAllSpeech();
+    setTtsLoadingId(msgId);
+
+    try {
+      const res = await fetch('/api/tts', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text,
+          lang: activeLang,
+          voiceName: 'Charon',
+        }),
+      });
+
+      if (!res.ok) {
+        setTtsLoadingId(null);
+        speakWithBrowserFallback(text, msgId);
         return;
       }
-      window.speechSynthesis.cancel();
-      const cleanText = text.replace(/[\u{1F300}-\u{1F9FF}]/gu, '');
-      const utterance = new SpeechSynthesisUtterance(cleanText);
-      utterance.lang = activeLang === 'mn' ? 'mn-MN' : activeLang === 'en' ? 'en-US' : 'ru-RU';
-      utterance.onend = () => setIsSpeaking(false);
-      utterance.onerror = () => setIsSpeaking(false);
-      setIsSpeaking(true);
-      window.speechSynthesis.speak(utterance);
+
+      const data = await res.json();
+      if (data?.audioDataUrl) {
+        const audio = new Audio(data.audioDataUrl);
+        audioRef.current = audio;
+        audio.onended = () => {
+          setSpeakingMessageId(null);
+          audioRef.current = null;
+        };
+        audio.onerror = () => {
+          audioRef.current = null;
+          speakWithBrowserFallback(text, msgId);
+        };
+        setTtsLoadingId(null);
+        setSpeakingMessageId(msgId);
+        await audio.play();
+        return;
+      }
+      setTtsLoadingId(null);
+      speakWithBrowserFallback(text, msgId);
+    } catch {
+      setTtsLoadingId(null);
+      speakWithBrowserFallback(text, msgId);
     }
   };
 
   const clearChat = () => {
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-    setIsSpeaking(false);
+    stopAllSpeech();
     setMessages([
       {
         id: 'welcome-reset',
         role: 'model',
-        text: 'Чат очищен. Спрашивай любую тему или задачу — разберёмся вместе.',
+        text: 'Чат очищен. Спрашивай любую тему, заказывай сайт или проси нарисовать рисунок.',
         timestamp: 'Сейчас',
         mode: selectedMode,
       },
@@ -461,38 +693,38 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
   return (
     <section
       id="ai-teacher"
-      className="py-16 lg:py-24 border-b border-[#DED9CE] dark:border-[#262A33] bg-[#EFECE6]/45 dark:bg-[#0B0C0E]"
+      className="py-16 lg:py-24 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC]/45 dark:bg-[#0B0C0E]"
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#787268] dark:text-[#848077] mb-2">
+            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#64748B] dark:text-[#848077] mb-2">
               04 · Образовательный наставник · Bilimora
             </p>
-            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#181715] dark:text-[#F4F1EA] tracking-tight">
+            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight">
               ИИ-наставник Архи
             </h2>
-            <p className="mt-2 text-base text-[#524E48] dark:text-[#B8B3A8]">
+            <p className="mt-2 text-base text-[#475569] dark:text-[#B8B3A8]">
               Живой разбор задач, понятные объяснения и диалог по принципу Human First. AI Second.
             </p>
           </div>
 
-          <div className="text-xs font-mono text-[#787268] dark:text-[#848077] tabular-nums">
-            Лимит: <strong className="text-[#181715] dark:text-[#F4F1EA]">{requestsRemaining}</strong> / {maxRequests}
+          <div className="text-xs font-mono text-[#64748B] dark:text-[#848077] tabular-nums">
+            Лимит: <strong className="text-[#0F172A] dark:text-[#F4F1EA]">{requestsRemaining}</strong> / {maxRequests}
           </div>
         </div>
 
         {/* Scholarly Console */}
-        <div className="rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] overflow-hidden flex flex-col h-[700px]">
+        <div className="rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] overflow-hidden flex flex-col h-[700px]">
           {/* Console Toolbar */}
-          <div className="px-5 py-3.5 border-b border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#1A1D23] flex flex-wrap items-center justify-between gap-3">
+          <div className="px-5 py-3.5 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#1A1D23] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <BrainCircuit className="w-5 h-5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
               <div>
-                <div className="text-sm font-semibold text-[#181715] dark:text-[#F4F1EA]">
+                <div className="text-sm font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
                   Архи {selectedAgentProfile ? `· ${selectedAgentProfile.name}` : '· Авто-роутер'}
                 </div>
-                <div className="text-[11px] font-mono text-[#787268] dark:text-[#848077]">
+                <div className="text-[11px] font-mono text-[#64748B] dark:text-[#848077]">
                   {selectedAgentProfile
                     ? selectedAgentProfile.purpose
                     : 'Центральный интеллект Bilimora · 101 агент'}
@@ -513,7 +745,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                       if (prof) setSelectedMode(prof.defaultMode);
                     }
                   }}
-                  className="max-w-[210px] px-2.5 py-1.5 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] text-xs font-medium text-[#181715] dark:text-[#F4F1EA] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6] cursor-pointer"
+                  className="max-w-[210px] px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6] cursor-pointer"
                 >
                   <option value="auto">ARCHI · Авто-роутер (101)</option>
                   {AGENT_DIVISIONS.map((div) => (
@@ -531,12 +763,12 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                   onClick={() => {
                     document.getElementById('agents-catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                   }}
-                  className="px-2.5 py-1.5 rounded-lg border border-[#DED9CE] dark:border-[#262A33] text-[11px] font-mono text-[#1D4ED8] dark:text-[#3B82F6] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] transition-colors cursor-pointer whitespace-nowrap"
+                  className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-mono text-[#1D4ED8] dark:text-[#3B82F6] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Каталог (101) →
                 </button>
               </div>
-              <div className="flex items-center border border-[#DED9CE] dark:border-[#262A33] rounded-lg p-0.5 bg-white dark:bg-[#121418]">
+              <div className="flex items-center border border-[#E2E8F0] dark:border-[#262A33] rounded-lg p-0.5 bg-white dark:bg-[#121418]">
                 {(
                   [
                     { id: 'simple', label: 'Просто' },
@@ -551,7 +783,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                     className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
                       answerStyle === lvl.id
                         ? 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white'
-                        : 'text-[#524E48] dark:text-[#B8B3A8]'
+                        : 'text-[#475569] dark:text-[#B8B3A8]'
                     }`}
                   >
                     {lvl.label}
@@ -559,7 +791,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 ))}
               </div>
 
-              <div className="flex items-center border border-[#DED9CE] dark:border-[#262A33] rounded-lg p-0.5 bg-white dark:bg-[#121418]">
+              <div className="flex items-center border border-[#E2E8F0] dark:border-[#262A33] rounded-lg p-0.5 bg-white dark:bg-[#121418]">
                 {(['ru', 'mn', 'en'] as const).map((code) => (
                   <button
                     key={code}
@@ -567,8 +799,8 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                     onClick={() => setActiveLang(code)}
                     className={`px-2.5 py-1 rounded text-[11px] font-mono font-semibold uppercase transition-colors cursor-pointer ${
                       activeLang === code
-                        ? 'bg-[#181715] dark:bg-[#F4F1EA] text-white dark:text-[#0B0C0E]'
-                        : 'text-[#524E48] dark:text-[#B8B3A8]'
+                        ? 'bg-[#0F172A] dark:bg-[#F4F1EA] text-white dark:text-[#0B0C0E]'
+                        : 'text-[#475569] dark:text-[#B8B3A8]'
                     }`}
                   >
                     {code}
@@ -578,11 +810,29 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
 
               <button
                 type="button"
+                onClick={() => {
+                  const next = !autoSpeak;
+                  setAutoSpeak(next);
+                  if (!next) stopAllSpeech();
+                }}
+                className={`px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  autoSpeak
+                    ? 'bg-[#1D4ED8]/10 dark:bg-[#3B82F6]/15 border-[#1D4ED8] dark:border-[#3B82F6] text-[#1D4ED8] dark:text-[#3B82F6]'
+                    : 'border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8]'
+                }`}
+                title="Автоматически озвучивать новые ответы Архи голосом"
+              >
+                {autoSpeak ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                <span>Голос Архи</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setDeepReasoning(!deepReasoning)}
                 className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
                   deepReasoning
                     ? 'bg-[#1D4ED8]/10 dark:bg-[#3B82F6]/15 border-[#1D4ED8] dark:border-[#3B82F6] text-[#1D4ED8] dark:text-[#3B82F6]'
-                    : 'border-[#DED9CE] dark:border-[#262A33] text-[#524E48] dark:text-[#B8B3A8]'
+                    : 'border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8]'
                 }`}
               >
                 Глубокий вывод
@@ -591,7 +841,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
               <button
                 type="button"
                 onClick={handleExportFullChat}
-                className="px-3 py-1.5 rounded-lg border border-[#DED9CE] dark:border-[#262A33] text-xs font-medium text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
               >
                 <FileDown className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Экспорт</span>
@@ -599,7 +849,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
 
               <button
                 onClick={clearChat}
-                className="px-3 py-1.5 rounded-lg border border-[#DED9CE] dark:border-[#262A33] text-xs font-medium text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Сбросить</span>
@@ -608,7 +858,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           </div>
 
           {/* Segmented Mode Tabs */}
-          <div className="px-5 border-b border-[#DED9CE] dark:border-[#262A33] flex items-center gap-4 overflow-x-auto no-scrollbar bg-white dark:bg-[#121418]">
+          <div className="px-5 border-b border-[#E2E8F0] dark:border-[#262A33] flex items-center gap-4 overflow-x-auto no-scrollbar bg-white dark:bg-[#121418]">
             {MODES.map((mode) => {
               const isCurrent = selectedMode === mode.id;
               return (
@@ -618,8 +868,8 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                   title={mode.desc}
                   className={`py-2.5 text-xs font-semibold border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap ${
                     isCurrent
-                      ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#181715] dark:text-[#F4F1EA]'
-                      : 'border-transparent text-[#787268] dark:text-[#848077] hover:text-[#181715] dark:hover:text-[#F4F1EA]'
+                      ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#0F172A] dark:text-[#F4F1EA]'
+                      : 'border-transparent text-[#64748B] dark:text-[#848077] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
                   }`}
                 >
                   {mode.label}
@@ -629,7 +879,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           </div>
 
           {/* Chat Feed */}
-          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5 bg-[#F9F7F2]/50 dark:bg-[#0B0C0E]/50">
+          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5 bg-[#FFFFFF]/50 dark:bg-[#0B0C0E]/50">
             {messages.map((msg, mIdx) => (
               <div
                 key={msg.id}
@@ -639,17 +889,41 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                   className={`max-w-[85%] sm:max-w-[78%] rounded-xl p-4 sm:p-5 text-sm leading-relaxed ${
                     msg.role === 'user'
                       ? 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white'
-                      : 'bg-white dark:bg-[#121418] text-[#181715] dark:text-[#F4F1EA] border border-[#DED9CE] dark:border-[#262A33]'
+                      : 'bg-white dark:bg-[#121418] text-[#0F172A] dark:text-[#F4F1EA] border border-[#E2E8F0] dark:border-[#262A33]'
                   }`}
                 >
                   {msg.role === 'model' ? (
-                    <ScientificMarkdown content={msg.text} />
+                    <div className="space-y-3">
+                      <ScientificMarkdown content={msg.text} />
+                      {msg.imageUrl && (
+                        <div className="rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] p-2.5 space-y-2">
+                          <img
+                            src={msg.imageUrl}
+                            alt={msg.imagePrompt || 'Рисунок Архи'}
+                            className="w-full max-h-[460px] object-contain rounded-lg bg-white dark:bg-[#121418]"
+                          />
+                          <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-[#64748B] dark:text-[#848077]">
+                            <span className="truncate font-mono">
+                              Создал Амаржаргал · Художник Архи
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadImage(msg.imageUrl!, msg.imageMimeType)}
+                              className="px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-[#0F172A] dark:text-[#F4F1EA] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer shrink-0"
+                            >
+                              <Download className="w-3 h-3" />
+                              <span>Скачать рисунок</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     <div className="whitespace-pre-wrap">{msg.text}</div>
                   )}
 
                   {msg.role === 'model' && (
-                    <div className="mt-4 pt-3 border-t border-[#DED9CE] dark:border-[#262A33] flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#787268] dark:text-[#848077]">
+                    <div className="mt-4 pt-3 border-t border-[#E2E8F0] dark:border-[#262A33] flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#64748B] dark:text-[#848077]">
                       <div className="flex flex-wrap items-center gap-2 font-mono">
                         <span>{msg.timestamp}</span>
                         {msg.activeAgent && (
@@ -662,7 +936,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                         )}
                       </div>
                       <div className="flex flex-wrap items-center gap-3">
-                        {onSendToMirror && mIdx > 0 && (
+                        {onSendToMirror && mIdx > 0 && !msg.imageUrl && (
                           <button
                             type="button"
                             onClick={() => {
@@ -681,22 +955,35 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                           </button>
                         )}
                         <button
-                          onClick={() => handleSpeak(msg.text)}
-                          className="hover:text-[#181715] dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
+                          type="button"
+                          onClick={() => handleSpeak(msg.text, msg.id)}
+                          className="hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
                         >
-                          <Volume2 className="w-3.5 h-3.5" />
-                          <span>{isSpeaking ? 'Стоп' : 'Озвучить'}</span>
+                          {ttsLoadingId === msg.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1D4ED8]" />
+                          ) : (
+                            <Volume2 className={`w-3.5 h-3.5 ${speakingMessageId === msg.id ? 'text-[#1D4ED8]' : ''}`} />
+                          )}
+                          <span>
+                            {ttsLoadingId === msg.id
+                              ? 'Голос...'
+                              : speakingMessageId === msg.id
+                              ? 'Стоп'
+                              : 'Озвучить'}
+                          </span>
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleCopy(msg.text, msg.id)}
-                          className="hover:text-[#181715] dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
+                          className="hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
                         >
                           {copiedId === msg.id ? <Check className="w-3.5 h-3.5 text-[#1D4ED8]" /> : <Copy className="w-3.5 h-3.5" />}
                           <span>{copiedId === msg.id ? 'Скопировано' : 'Копировать'}</span>
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleDownloadNote(msg.text)}
-                          className="hover:text-[#181715] dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
+                          className="hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
                         >
                           <Download className="w-3.5 h-3.5" />
                           <span>.md</span>
@@ -710,9 +997,9 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
 
             {isLoading && (
               <div className="flex justify-start animate-fadeIn">
-                <div className="bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] rounded-xl px-4 py-3 text-xs text-[#524E48] dark:text-[#B8B3A8] flex items-center gap-2.5">
+                <div className="bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] rounded-xl px-4 py-3 text-xs text-[#475569] dark:text-[#B8B3A8] flex items-center gap-2.5">
                   <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#1D4ED8] dark:text-[#3B82F6]" />
-                  <span>Архи анализирует задачу...</span>
+                  <span>{loadingLabel}</span>
                 </div>
               </div>
             )}
@@ -721,7 +1008,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           </div>
 
           {/* Quick Prompt Row (Adaptive per Active Mode + Language) */}
-          <div className="px-5 py-2.5 border-t border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#1A1D23] overflow-x-auto flex gap-2 no-scrollbar">
+          <div className="px-5 py-2.5 border-t border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#1A1D23] overflow-x-auto flex gap-2 no-scrollbar">
             {(MODE_STARTERS[selectedMode] || []).map((starter, sIdx) => (
               <button
                 key={`ms-${sIdx}`}
@@ -736,7 +1023,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
               <button
                 key={idx}
                 onClick={() => handleSendMessage(chip.query)}
-                className="px-3 py-1 rounded-md bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] text-xs font-medium text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="px-3 py-1 rounded-md bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 {chip.label}
               </button>
@@ -746,7 +1033,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 <button
                   key={`f-${idx}`}
                   onClick={() => handleSendMessage(s)}
-                  className="px-3 py-1 rounded-md bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] text-xs font-medium text-[#1D4ED8] dark:text-[#3B82F6] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="px-3 py-1 rounded-md bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#1D4ED8] dark:text-[#3B82F6] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {s}
                 </button>
@@ -759,31 +1046,97 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
               e.preventDefault();
               handleSendMessage();
             }}
-            className="p-4 border-t border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-2.5"
+            className="p-4 border-t border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-2.5"
           >
             {requestsRemaining <= 0 && (
-              <div className="px-3 py-2 rounded-lg bg-[#EFECE6] dark:bg-[#1A1D23] text-xs text-[#181715] dark:text-[#F4F1EA] flex items-center gap-2">
+              <div className="px-3 py-2 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] text-xs text-[#0F172A] dark:text-[#F4F1EA] flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6]" />
                 <span>Дневной лимит ({maxRequests}) исчерпан.</span>
               </div>
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAttemptBox((prev) => !prev)}
-                  className={`px-2.5 py-1 rounded border text-[11px] font-medium transition-colors cursor-pointer ${
-                    showAttemptBox || studentAttempt.trim()
-                      ? 'bg-[#1D4ED8]/10 dark:bg-[#3B82F6]/15 border-[#1D4ED8] dark:border-[#3B82F6] text-[#1D4ED8] dark:text-[#3B82F6]'
-                      : 'border-[#DED9CE] dark:border-[#262A33] text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA]'
-                  }`}
-                >
-                  {showAttemptBox ? 'Скрыть мою попытку' : '+ Добавить свою попытку (Human First)'}
-                </button>
-                <span className="text-[11px] text-[#787268] dark:text-[#848077] hidden sm:inline">
-                  {MODES.find((m) => m.id === selectedMode)?.desc}
-                </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setComposerAction('chat')}
+                    className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                      composerAction === 'chat'
+                        ? 'bg-[#0F172A] dark:bg-[#F4F1EA] text-white dark:text-[#0B0C0E]'
+                        : 'text-[#475569] dark:text-[#B8B3A8]'
+                    }`}
+                  >
+                    Диалог
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setComposerAction('site')}
+                    className={`px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
+                      composerAction === 'site'
+                        ? 'bg-[#1D4ED8] text-white'
+                        : 'text-[#475569] dark:text-[#B8B3A8]'
+                    }`}
+                  >
+                    <Globe className="w-3 h-3" />
+                    <span>Написать сайт</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setComposerAction('draw')}
+                    className={`px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
+                      composerAction === 'draw'
+                        ? 'bg-[#1D4ED8] text-white'
+                        : 'text-[#475569] dark:text-[#B8B3A8]'
+                    }`}
+                  >
+                    <Palette className="w-3 h-3" />
+                    <span>Нарисовать</span>
+                  </button>
+                </div>
+
+                {composerAction === 'draw' && (
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      aria-label="Стиль рисунка"
+                      value={drawStyle}
+                      onChange={(e) => setDrawStyle(e.target.value as any)}
+                      className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-[11px] text-[#0F172A] dark:text-[#F4F1EA]"
+                    >
+                      <option value="illustration">Иллюстрация</option>
+                      <option value="realistic">Реализм</option>
+                      <option value="concept">Концепт-арт</option>
+                      <option value="diagram">Научная схема</option>
+                      <option value="sketch">Скетч</option>
+                    </select>
+                    <select
+                      aria-label="Соотношение сторон рисунка"
+                      value={drawAspectRatio}
+                      onChange={(e) => setDrawAspectRatio(e.target.value as any)}
+                      className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-[11px] font-mono text-[#0F172A] dark:text-[#F4F1EA]"
+                    >
+                      <option value="1:1">1:1</option>
+                      <option value="16:9">16:9</option>
+                      <option value="4:3">4:3</option>
+                      <option value="3:4">3:4</option>
+                      <option value="9:16">9:16</option>
+                    </select>
+                  </div>
+                )}
+
+                {composerAction !== 'draw' && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAttemptBox((prev) => !prev)}
+                    className={`px-2.5 py-1 rounded border text-[11px] font-medium transition-colors cursor-pointer ${
+                      showAttemptBox || studentAttempt.trim()
+                        ? 'bg-[#1D4ED8]/10 dark:bg-[#3B82F6]/15 border-[#1D4ED8] dark:border-[#3B82F6] text-[#1D4ED8] dark:text-[#3B82F6]'
+                        : 'border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
+                    }`}
+                  >
+                    {showAttemptBox ? 'Скрыть мою попытку' : '+ Моя попытка (Human First)'}
+                  </button>
+                )}
               </div>
               {onSendToMirror && inputValue.trim() && studentAttempt.trim() && (
                 <button
@@ -796,13 +1149,13 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
               )}
             </div>
 
-            {showAttemptBox && (
+            {showAttemptBox && composerAction !== 'draw' && (
               <textarea
                 value={studentAttempt}
                 onChange={(e) => setStudentAttempt(e.target.value)}
                 rows={2}
                 placeholder="Опишите вашу гипотезу, выбранный закон или первые шаги решения — Архи проверит именно их..."
-                className="w-full bg-[#EFECE6]/70 dark:bg-[#1A1D23] border border-[#DED9CE] dark:border-[#262A33] rounded-lg px-4 py-2 text-xs text-[#181715] dark:text-[#F4F1EA] placeholder-[#787268] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6] resize-none"
+                className="w-full bg-[#F8FAFC]/70 dark:bg-[#1A1D23] border border-[#E2E8F0] dark:border-[#262A33] rounded-lg px-4 py-2 text-xs text-[#0F172A] dark:text-[#F4F1EA] placeholder-[#64748B] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6] resize-none"
               />
             )}
 
@@ -818,15 +1171,19 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 }}
                 rows={2}
                 placeholder={
-                  selectedMode === 'reverse'
+                  composerAction === 'draw'
+                    ? 'Опишите рисунок для Архи (например: золотая сова над горной обсерваторией)...'
+                    : composerAction === 'site'
+                    ? 'Опишите сайт, который должен написать Архи (например: лендинг кофейни, портфолио, трекер)...'
+                    : selectedMode === 'reverse'
                     ? 'Объясните тему своими словами так, как будто обучаете Архи...'
                     : activeLang === 'mn'
                     ? 'Архиас асуух асуултаа бичнэ үү...'
                     : activeLang === 'en'
-                    ? 'Ask Archie about science, mathematics, or problem solving...'
-                    : 'Задайте вопрос, введите формулу или условие задачи (Enter — отправить)...'
+                    ? 'Ask Archie to solve a problem, write a website, or draw something...'
+                    : 'Задайте вопрос, попросите написать сайт или нарисовать рисунок (Enter — отправить)...'
                 }
-                className="flex-1 bg-[#F9F7F2] dark:bg-[#0B0C0E] border border-[#DED9CE] dark:border-[#262A33] rounded-lg px-4 py-2.5 text-sm text-[#181715] dark:text-[#F4F1EA] placeholder-[#787268] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6] resize-none max-h-32"
+                className="flex-1 bg-[#FFFFFF] dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] rounded-lg px-4 py-2.5 text-sm text-[#0F172A] dark:text-[#F4F1EA] placeholder-[#64748B] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6] resize-none max-h-32"
               />
               <button
                 type="button"
@@ -834,7 +1191,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 className={`p-3 rounded-lg border transition-colors cursor-pointer shrink-0 ${
                   isListening
                     ? 'bg-red-600 text-white border-red-600'
-                    : 'border-[#DED9CE] dark:border-[#262A33] text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA]'
+                    : 'border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
                 }`}
                 title="Голосовой ввод"
               >

@@ -167,31 +167,31 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
   return (
     <section
       id="knowledge-graph"
-      className="py-16 lg:py-24 border-b border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E]"
+      className="py-16 lg:py-24 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         {/* Section Header */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-2xl">
-            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#787268] dark:text-[#848077] mb-2">
+            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#64748B] dark:text-[#848077] mb-2">
               06 · Knowledge Engine & Verification
             </p>
-            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#181715] dark:text-[#F4F1EA] tracking-tight font-editorial">
+            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight font-editorial">
               Граф зависимостей знаний и проверка утверждений
             </h2>
-            <p className="mt-2 text-base text-[#524E48] dark:text-[#B8B3A8]">
+            <p className="mt-2 text-base text-[#475569] dark:text-[#B8B3A8]">
               Связанная карта предпосылок науки с границами применимости законов и аудит утверждений на факты, допущения и логические ошибки.
             </p>
           </div>
 
-          <div className="flex items-center border border-[#DED9CE] dark:border-[#262A33] rounded-lg bg-white dark:bg-[#121418] p-1 self-start lg:self-auto">
+          <div className="flex items-center border border-[#E2E8F0] dark:border-[#262A33] rounded-lg bg-white dark:bg-[#121418] p-1 self-start lg:self-auto">
             <button
               type="button"
               onClick={() => setActiveTab('graph')}
               className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
                 activeTab === 'graph'
                   ? 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white'
-                  : 'text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA]'
+                  : 'text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
               }`}
             >
               <Compass className="w-3.5 h-3.5" />
@@ -203,7 +203,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
               className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
                 activeTab === 'verify'
                   ? 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white'
-                  : 'text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA]'
+                  : 'text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
               }`}
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
@@ -217,7 +217,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
           <div className="space-y-6 animate-fadeIn">
             {/* Domain Filter Strip */}
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-1.5 p-1 rounded-lg bg-[#EFECE6] dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] overflow-x-auto no-scrollbar">
+              <div className="flex items-center gap-1.5 p-1 rounded-lg bg-[#F8FAFC] dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] overflow-x-auto no-scrollbar">
                 {DOMAIN_FILTERS.map((dom) => (
                   <button
                     key={dom}
@@ -225,15 +225,15 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                     onClick={() => setSelectedDomain(dom)}
                     className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       selectedDomain === dom
-                        ? 'bg-white dark:bg-[#1A1D23] text-[#181715] dark:text-[#F4F1EA]'
-                        : 'text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA]'
+                        ? 'bg-white dark:bg-[#1A1D23] text-[#0F172A] dark:text-[#F4F1EA]'
+                        : 'text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
                     }`}
                   >
                     {dom}
                   </button>
                 ))}
               </div>
-              <div className="text-xs text-[#787268] dark:text-[#848077] font-mono tabular-nums">
+              <div className="text-xs text-[#64748B] dark:text-[#848077] font-mono tabular-nums">
                 Узлов: {visibleNodes.length} / {KNOWLEDGE_GRAPH_NODES.length} · Связей: {edges.length}
               </div>
             </div>
@@ -241,8 +241,8 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
             {/* Split Graph Canvas & Concept Dossier */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
               {/* Left: Interactive SVG DAG */}
-              <div className="lg:col-span-7 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] p-4 flex flex-col justify-between">
-                <div className="flex items-center justify-between text-[11px] font-mono text-[#787268] dark:text-[#848077] pb-3 border-b border-[#DED9CE] dark:border-[#262A33] mb-3">
+              <div className="lg:col-span-7 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] p-4 flex flex-col justify-between">
+                <div className="flex items-center justify-between text-[11px] font-mono text-[#64748B] dark:text-[#848077] pb-3 border-b border-[#E2E8F0] dark:border-[#262A33] mb-3">
                   <span>Уровень 1: Основы → Уровень 4: Синтез</span>
                   <span>Нажмите на любой узел для инспекции</span>
                 </div>
@@ -288,14 +288,14 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                           x2={tx}
                           y2={520}
                           stroke="currentColor"
-                          className="text-[#EFECE6] dark:text-[#1E222B]"
+                          className="text-[#F8FAFC] dark:text-[#1E222B]"
                           strokeDasharray="4 4"
                         />
                         <text
                           x={tx}
                           y={16}
                           textAnchor="middle"
-                          className="fill-[#787268] dark:fill-[#848077] text-[11px] font-mono"
+                          className="fill-[#64748B] dark:fill-[#848077] text-[11px] font-mono"
                         >
                           {idx === 0
                             ? '01. Основы'
@@ -322,7 +322,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                           className={
                             edge.isHighlighted
                               ? 'opacity-95'
-                              : 'text-[#DED9CE] dark:text-[#2E3440]'
+                              : 'text-[#E2E8F0] dark:text-[#2E3440]'
                           }
                           markerEnd={
                             edge.isHighlighted ? 'url(#arrow-active)' : 'url(#arrow-default)'
@@ -355,7 +355,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                                 ? 'fill-[#1D4ED8] stroke-[#1E40AF]'
                                 : isPrereq || isUnlock
                                 ? 'fill-[#EFF6FF] dark:fill-[#172554]/50 stroke-[#1D4ED8] dark:stroke-[#3B82F6]'
-                                : 'fill-[#F9F7F2] dark:fill-[#1A1D23] stroke-[#DED9CE] dark:stroke-[#2E3440] group-hover:stroke-[#1D4ED8]'
+                                : 'fill-[#FFFFFF] dark:fill-[#1A1D23] stroke-[#E2E8F0] dark:stroke-[#2E3440] group-hover:stroke-[#1D4ED8]'
                             }
                             strokeWidth={isSelected ? 2 : 1.2}
                           />
@@ -365,7 +365,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                             className={`text-[9px] font-mono ${
                               isSelected
                                 ? 'fill-white/80'
-                                : 'fill-[#787268] dark:fill-[#848077]'
+                                : 'fill-[#64748B] dark:fill-[#848077]'
                             }`}
                           >
                             {node.domain}
@@ -377,7 +377,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                             className={`text-[11px] font-semibold ${
                               isSelected
                                 ? 'fill-white'
-                                : 'fill-[#181715] dark:fill-[#F4F1EA]'
+                                : 'fill-[#0F172A] dark:fill-[#F4F1EA]'
                             }`}
                           >
                             {node.title.length > 21
@@ -390,7 +390,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                   </svg>
                 </div>
 
-                <div className="pt-3 border-t border-[#DED9CE] dark:border-[#262A33] flex flex-wrap items-center gap-4 text-[11px] text-[#787268] dark:text-[#848077]">
+                <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#262A33] flex flex-wrap items-center gap-4 text-[11px] text-[#64748B] dark:text-[#848077]">
                   <span>Выбран: {selectedNode.title}</span>
                   <span>·</span>
                   <span>Предпосылки: {selectedNode.prerequisites.length}</span>
@@ -400,21 +400,21 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
               </div>
 
               {/* Right: First Principles Node Dossier */}
-              <div className="lg:col-span-5 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] p-6 flex flex-col justify-between space-y-5">
+              <div className="lg:col-span-5 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] p-6 flex flex-col justify-between space-y-5">
                 <div className="space-y-4">
                   <div>
-                    <div className="text-[11px] font-mono text-[#787268] dark:text-[#848077]">
+                    <div className="text-[11px] font-mono text-[#64748B] dark:text-[#848077]">
                       {selectedNode.domain} · Уровень {selectedNode.tier}
                       {isTopicTracked ? ' · В графике Knowledge Decay' : ''}
                     </div>
-                    <h3 className="font-serif text-2xl font-bold text-[#181715] dark:text-[#F4F1EA] mt-1">
+                    <h3 className="font-serif text-2xl font-bold text-[#0F172A] dark:text-[#F4F1EA] mt-1">
                       {selectedNode.title}
                     </h3>
                   </div>
 
                   {/* Core Law Formula */}
-                  <div className="p-3.5 rounded-lg bg-[#EFECE6] dark:bg-[#1A1D23] text-sm text-[#181715] dark:text-[#F4F1EA] overflow-x-auto">
-                    <div className="text-[10px] font-mono uppercase tracking-wider text-[#787268] dark:text-[#848077] mb-1">
+                  <div className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] text-sm text-[#0F172A] dark:text-[#F4F1EA] overflow-x-auto">
+                    <div className="text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#848077] mb-1">
                       Математическая формулировка
                     </div>
                     <ScientificMarkdown content={selectedNode.coreFormula} />
@@ -422,47 +422,47 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
 
                   <div className="space-y-3 text-xs leading-relaxed">
                     <div>
-                      <div className="font-semibold text-[#181715] dark:text-[#F4F1EA]">
+                      <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
                         Физический / концептуальный смысл
                       </div>
-                      <div className="text-[#524E48] dark:text-[#B8B3A8] mt-0.5">
+                      <div className="text-[#475569] dark:text-[#B8B3A8] mt-0.5">
                         <ScientificMarkdown content={selectedNode.essence} inlineOnly />
                       </div>
                     </div>
 
                     <div>
-                      <div className="font-semibold text-[#181715] dark:text-[#F4F1EA]">
+                      <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
                         Границы применимости модели
                       </div>
-                      <div className="text-[#524E48] dark:text-[#B8B3A8] mt-0.5">
+                      <div className="text-[#475569] dark:text-[#B8B3A8] mt-0.5">
                         <ScientificMarkdown content={selectedNode.boundaryConditions} inlineOnly />
                       </div>
                     </div>
 
                     <div>
-                      <div className="font-semibold text-[#181715] dark:text-[#F4F1EA]">
+                      <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
                         Типовое заблуждение
                       </div>
-                      <div className="text-[#524E48] dark:text-[#B8B3A8] mt-0.5">
+                      <div className="text-[#475569] dark:text-[#B8B3A8] mt-0.5">
                         <ScientificMarkdown content={selectedNode.misconception} inlineOnly />
                       </div>
                     </div>
 
                     <div>
-                      <div className="font-semibold text-[#181715] dark:text-[#F4F1EA]">
+                      <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
                         Открытый вопрос науки
                       </div>
-                      <div className="text-[#524E48] dark:text-[#B8B3A8] mt-0.5">
+                      <div className="text-[#475569] dark:text-[#B8B3A8] mt-0.5">
                         <ScientificMarkdown content={selectedNode.openQuestion} inlineOnly />
                       </div>
                     </div>
                   </div>
 
                   {/* Navigable Prerequisites & Unlocks */}
-                  <div className="pt-3 border-t border-[#DED9CE] dark:border-[#262A33] space-y-2 text-xs">
+                  <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#262A33] space-y-2 text-xs">
                     {selectedNode.prerequisites.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[#787268] dark:text-[#848077]">Требует понимания:</span>
+                        <span className="text-[#64748B] dark:text-[#848077]">Требует понимания:</span>
                         {selectedNode.prerequisites.map((id) => {
                           const target = nodeMap.get(id);
                           if (!target) return null;
@@ -481,7 +481,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                     )}
                     {selectedNode.unlocks.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[#787268] dark:text-[#848077]">Ведёт к темам:</span>
+                        <span className="text-[#64748B] dark:text-[#848077]">Ведёт к темам:</span>
                         {selectedNode.unlocks.map((id) => {
                           const target = nodeMap.get(id);
                           if (!target) return null;
@@ -490,7 +490,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                               key={id}
                               type="button"
                               onClick={() => setSelectedNodeId(id)}
-                              className="font-medium text-[#181715] dark:text-[#F4F1EA] hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] hover:underline cursor-pointer"
+                              className="font-medium text-[#0F172A] dark:text-[#F4F1EA] hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] hover:underline cursor-pointer"
                             >
                               {target.title} →
                             </button>
@@ -502,7 +502,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                 </div>
 
                 {/* Node Actions */}
-                <div className="pt-4 border-t border-[#DED9CE] dark:border-[#262A33] flex flex-wrap gap-2">
+                <div className="pt-4 border-t border-[#E2E8F0] dark:border-[#262A33] flex flex-wrap gap-2">
                   {selectedNode.labId && onOpenLab && (
                     <button
                       type="button"
@@ -521,7 +521,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                         `Я хочу проверить своё понимание темы «${selectedNode.title}» в сократовском режиме. Не давай лекцию сразу — задай первый вопрос о границах применимости: ${selectedNode.coreFormula}`
                       )
                     }
-                    className="px-3.5 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] hover:border-[#1D4ED8] text-xs font-semibold text-[#181715] dark:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
+                    className="px-3.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] hover:border-[#1D4ED8] text-xs font-semibold text-[#0F172A] dark:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
                   >
                     <span>Разобрать с Архи</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -535,7 +535,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                         setDecayAddedId(selectedNode.id);
                         setTimeout(() => setDecayAddedId(null), 2000);
                       }}
-                      className="px-3.5 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] text-xs font-medium text-[#524E48] dark:text-[#B8B3A8] hover:text-[#181715] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
+                      className="px-3.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
                     >
                       <BookOpen className="w-3.5 h-3.5" />
                       <span>
@@ -554,31 +554,31 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-fadeIn">
             <form
               onSubmit={handleVerifyClaim}
-              className="lg:col-span-5 p-6 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4 self-start"
+              className="lg:col-span-5 p-6 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4 self-start"
             >
               <div>
-                <h3 className="font-serif text-lg font-bold text-[#181715] dark:text-[#F4F1EA]">
+                <h3 className="font-serif text-lg font-bold text-[#0F172A] dark:text-[#F4F1EA]">
                   Аудит научного утверждения
                 </h3>
-                <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] mt-1">
+                <p className="text-xs text-[#475569] dark:text-[#B8B3A8] mt-1">
                   Проверьте гипотезу или школьное правило: система отделит проверенные законы от идеализаций, логических пробелов и открытых вопросов без выдумывания ссылок.
                 </p>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#181715] dark:text-[#F4F1EA]">
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
                   Научная область
                 </label>
                 <input
                   type="text"
                   value={claimDomain}
                   onChange={(e) => setClaimDomain(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E] text-xs text-[#181715] dark:text-[#F4F1EA]"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] text-xs text-[#0F172A] dark:text-[#F4F1EA]"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#181715] dark:text-[#F4F1EA]">
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
                   Утверждение или гипотеза *
                 </label>
                 <textarea
@@ -587,12 +587,12 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                   value={claimText}
                   onChange={(e) => setClaimText(e.target.value)}
                   placeholder="Введите тезис или вывод решения для проверки..."
-                  className="w-full px-3 py-2 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E] text-xs text-[#181715] dark:text-[#F4F1EA]"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] text-xs text-[#0F172A] dark:text-[#F4F1EA]"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <div className="text-[11px] font-mono text-[#787268] dark:text-[#848077]">
+                <div className="text-[11px] font-mono text-[#64748B] dark:text-[#848077]">
                   Примеры для проверки:
                 </div>
                 <div className="flex flex-col gap-1.5">
@@ -604,7 +604,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                         setClaimDomain(preset.domain);
                         setClaimText(preset.claim);
                       }}
-                      className="text-left text-[11px] px-2.5 py-1.5 rounded-lg border border-[#DED9CE] dark:border-[#262A33] text-[#524E48] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#181715] dark:hover:text-[#F4F1EA] cursor-pointer"
+                      className="text-left text-[11px] px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                     >
                       {preset.domain}: {preset.claim.slice(0, 72)}…
                     </button>
@@ -630,18 +630,18 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
 
             <div className="lg:col-span-7">
               {verifyReport ? (
-                <div className="p-6 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-5 text-xs leading-relaxed">
+                <div className="p-6 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-5 text-xs leading-relaxed">
                   {(() => {
                     const meta = renderClassificationMeta(verifyReport.classification);
                     const IconComp = meta.icon;
                     return (
-                      <div className="pb-4 border-b border-[#DED9CE] dark:border-[#262A33] flex items-start gap-2.5">
+                      <div className="pb-4 border-b border-[#E2E8F0] dark:border-[#262A33] flex items-start gap-2.5">
                         <IconComp className={`w-5 h-5 shrink-0 mt-0.5 ${meta.textClass}`} />
                         <div>
                           <div className={`font-semibold text-sm ${meta.textClass}`}>
                             {meta.label}
                           </div>
-                          <p className="text-[#524E48] dark:text-[#B8B3A8] mt-1">
+                          <p className="text-[#475569] dark:text-[#B8B3A8] mt-1">
                             «{verifyReport.claim}»
                           </p>
                         </div>
@@ -651,10 +651,10 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
 
                   {verifyReport.verifiedFacts.length > 0 && (
                     <div>
-                      <div className="font-semibold text-[#181715] dark:text-[#F4F1EA] mb-1">
+                      <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA] mb-1">
                         1. Проверенные факты и законы
                       </div>
-                      <ul className="list-disc pl-4 space-y-1 text-[#524E48] dark:text-[#B8B3A8]">
+                      <ul className="list-disc pl-4 space-y-1 text-[#475569] dark:text-[#B8B3A8]">
                         {verifyReport.verifiedFacts.map((f, i) => (
                           <li key={i}><ScientificMarkdown content={f} inlineOnly /></li>
                         ))}
@@ -664,10 +664,10 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
 
                   {verifyReport.assumptionsAndBoundaries.length > 0 && (
                     <div>
-                      <div className="font-semibold text-[#181715] dark:text-[#F4F1EA] mb-1">
+                      <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA] mb-1">
                         2. Неявные допущения и границы применимости
                       </div>
-                      <ul className="list-disc pl-4 space-y-1 text-[#524E48] dark:text-[#B8B3A8]">
+                      <ul className="list-disc pl-4 space-y-1 text-[#475569] dark:text-[#B8B3A8]">
                         {verifyReport.assumptionsAndBoundaries.map((a, i) => (
                           <li key={i}><ScientificMarkdown content={a} inlineOnly /></li>
                         ))}
@@ -677,10 +677,10 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
 
                   {verifyReport.logicalGaps.length > 0 && (
                     <div>
-                      <div className="font-semibold text-[#181715] dark:text-[#F4F1EA] mb-1">
+                      <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA] mb-1">
                         3. Логические пробелы и противоречия
                       </div>
-                      <ul className="list-disc pl-4 space-y-1 text-[#524E48] dark:text-[#B8B3A8]">
+                      <ul className="list-disc pl-4 space-y-1 text-[#475569] dark:text-[#B8B3A8]">
                         {verifyReport.logicalGaps.map((g, i) => (
                           <li key={i}><ScientificMarkdown content={g} inlineOnly /></li>
                         ))}
@@ -690,10 +690,10 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
 
                   {verifyReport.openQuestions.length > 0 && (
                     <div>
-                      <div className="font-semibold text-[#181715] dark:text-[#F4F1EA] mb-1">
+                      <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA] mb-1">
                         4. Что остаётся открытым или требует данных
                       </div>
-                      <ul className="list-disc pl-4 space-y-1 text-[#524E48] dark:text-[#B8B3A8]">
+                      <ul className="list-disc pl-4 space-y-1 text-[#475569] dark:text-[#B8B3A8]">
                         {verifyReport.openQuestions.map((q, i) => (
                           <li key={i}><ScientificMarkdown content={q} inlineOnly /></li>
                         ))}
@@ -701,13 +701,13 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                     </div>
                   )}
 
-                  <div className="p-3.5 rounded-lg bg-[#EFECE6] dark:bg-[#1A1D23] text-[#181715] dark:text-[#F4F1EA]">
+                  <div className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] text-[#0F172A] dark:text-[#F4F1EA]">
                     <div className="font-semibold mb-1">Экспериментальная / математическая проверка</div>
                     <ScientificMarkdown content={verifyReport.verificationExperiment} inlineOnly />
                   </div>
                 </div>
               ) : (
-                <div className="p-10 rounded-xl border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] text-center text-xs text-[#787268] dark:text-[#848077]">
+                <div className="p-10 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-center text-xs text-[#64748B] dark:text-[#848077]">
                   Выберите пример слева или введите собственную гипотезу — Knowledge Verification Engine разберёт её на законы, ограничения модели и проверяемый эксперимент.
                 </div>
               )}

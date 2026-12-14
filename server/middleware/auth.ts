@@ -58,6 +58,19 @@ export function attachAuthContext(req: Request, _res: Response, next: NextFuncti
   }
 
   const stored = findSessionByUserId(verified.uid);
+  const tokenVersionMismatch =
+    Boolean(stored) && (verified.tv ?? 1) !== (stored!.tokenVersion ?? 1);
+  if (tokenVersionMismatch) {
+    req.auth = {
+      authenticated: false,
+      isGuest: true,
+      userId: '',
+      role: 'user',
+    };
+    next();
+    return;
+  }
+
   const isGuest = verified.uid.startsWith('g_') || !stored;
   req.auth = {
     authenticated: !isGuest,

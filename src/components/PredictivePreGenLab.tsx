@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   BrainCircuit, Cpu, ShieldCheck, Play, RotateCcw, CheckCircle2,
-  Clock, Coins, BarChart2, Layers, Search
+  Clock, Coins, BarChart2, Search
 } from 'lucide-react';
 import { ScientificMarkdown } from './ScientificMarkdown.tsx';
 
@@ -121,83 +121,83 @@ export const PredictivePreGenLab: React.FC = () => {
   return (
     <div className="space-y-8">
       {/* Header Summary Strip */}
-      <div className="p-6 rounded-xl bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <div className="p-6 rounded-xl bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="max-w-2xl">
           <p className="text-xs font-mono uppercase tracking-wider text-[#1D4ED8] dark:text-[#3B82F6] mb-1">
             Predictive Token Pre-Generation & Semantic Caching
           </p>
-          <h3 className="font-serif text-2xl font-bold text-[#181715] dark:text-[#F4F1EA]">
+          <h3 className="font-serif text-2xl font-bold text-[#0F172A] dark:text-[#F4F1EA]">
             Предварительная генерация токенов и кэширование
           </h3>
-          <p className="text-xs sm:text-sm text-[#524E48] dark:text-[#B8B3A8] mt-1.5 leading-relaxed">
+          <p className="text-xs sm:text-sm text-[#475569] dark:text-[#B8B3A8] mt-1.5 leading-relaxed">
             Ускорение отклика с ~2500 мс до &lt; 5 мс через трёхуровневую маршрутизацию: L1 Exact Cache, L2 Cosine Vector Search и L3 Real-Time Архи.
           </p>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 border-t lg:border-t-0 lg:border-l border-[#DED9CE] dark:border-[#262A33] pt-4 lg:pt-0 lg:pl-6">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 border-t lg:border-t-0 lg:border-l border-[#E2E8F0] dark:border-[#262A33] pt-4 lg:pt-0 lg:pl-6">
           <div>
-            <div className="font-mono text-xl font-semibold tabular-nums text-[#181715] dark:text-[#F4F1EA]">
+            <div className="font-mono text-xl font-semibold tabular-nums text-[#0F172A] dark:text-[#F4F1EA]">
               {stats?.totalUnits || 0}
             </div>
-            <div className="text-[11px] text-[#787268] dark:text-[#848077]">Единиц</div>
+            <div className="text-[11px] text-[#64748B] dark:text-[#848077]">Единиц</div>
           </div>
           <div>
-            <div className="font-mono text-xl font-semibold tabular-nums text-[#181715] dark:text-[#F4F1EA]">
+            <div className="font-mono text-xl font-semibold tabular-nums text-[#0F172A] dark:text-[#F4F1EA]">
               {stats?.exactCacheKeys || 0}
             </div>
-            <div className="text-[11px] text-[#787268] dark:text-[#848077]">L1 ключей</div>
+            <div className="text-[11px] text-[#64748B] dark:text-[#848077]">L1 ключей</div>
           </div>
           <div>
             <div className="font-mono text-xl font-semibold tabular-nums text-[#1D4ED8] dark:text-[#3B82F6]">
               {stats?.totalHits || 0}
             </div>
-            <div className="text-[11px] text-[#787268] dark:text-[#848077]">Cache Hits</div>
+            <div className="text-[11px] text-[#64748B] dark:text-[#848077]">Cache Hits</div>
           </div>
           <div>
-            <div className="font-mono text-xl font-semibold tabular-nums text-[#181715] dark:text-[#F4F1EA]">
+            <div className="font-mono text-xl font-semibold tabular-nums text-[#0F172A] dark:text-[#F4F1EA]">
               ~{stats?.estimatedTokensSaved || 0}
             </div>
-            <div className="text-[11px] text-[#787268] dark:text-[#848077]">Токенов</div>
+            <div className="text-[11px] text-[#64748B] dark:text-[#848077]">Токенов</div>
           </div>
         </div>
       </div>
 
       {/* 3-Tier Architecture Matrix */}
-      <div className="grid grid-cols-1 md:grid-cols-3 border-t border-l border-[#DED9CE] dark:border-[#262A33] rounded-xl overflow-hidden">
-        <div className="p-5 bg-white dark:bg-[#121418] border-r border-b border-[#DED9CE] dark:border-[#262A33]">
+      <div className="grid grid-cols-1 md:grid-cols-3 border-t border-l border-[#E2E8F0] dark:border-[#262A33] rounded-xl overflow-hidden">
+        <div className="p-5 bg-white dark:bg-[#121418] border-r border-b border-[#E2E8F0] dark:border-[#262A33]">
           <div className="flex items-center justify-between font-mono text-xs mb-2">
-            <span className="font-semibold text-[#181715] dark:text-[#F4F1EA]">L1 Exact Cache</span>
+            <span className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">L1 Exact Cache</span>
             <span className="text-[#1D4ED8] dark:text-[#3B82F6]">&lt; 1 ms</span>
           </div>
-          <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] leading-relaxed">
+          <p className="text-xs text-[#475569] dark:text-[#B8B3A8] leading-relaxed">
             Хэш-таблица точных совпадений и нормализованных формулировок без расхода токенов.
           </p>
         </div>
 
-        <div className="p-5 bg-white dark:bg-[#121418] border-r border-b border-[#DED9CE] dark:border-[#262A33]">
+        <div className="p-5 bg-white dark:bg-[#121418] border-r border-b border-[#E2E8F0] dark:border-[#262A33]">
           <div className="flex items-center justify-between font-mono text-xs mb-2">
-            <span className="font-semibold text-[#181715] dark:text-[#F4F1EA]">L2 Semantic Vector</span>
+            <span className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">L2 Semantic Vector</span>
             <span className="text-[#1D4ED8] dark:text-[#3B82F6]">2–5 ms</span>
           </div>
-          <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] leading-relaxed">
+          <p className="text-xs text-[#475569] dark:text-[#B8B3A8] leading-relaxed">
             Косинусное сходство векторов (Cosine Similarity &ge; 0.78) с фильтрацией предметной области.
           </p>
         </div>
 
-        <div className="p-5 bg-white dark:bg-[#121418] border-r border-b border-[#DED9CE] dark:border-[#262A33]">
+        <div className="p-5 bg-white dark:bg-[#121418] border-r border-b border-[#E2E8F0] dark:border-[#262A33]">
           <div className="flex items-center justify-between font-mono text-xs mb-2">
-            <span className="font-semibold text-[#181715] dark:text-[#F4F1EA]">L3 Real-Time Архи</span>
-            <span className="text-[#787268] dark:text-[#848077]">&gt; 1200 ms</span>
+            <span className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">L3 Real-Time Архи</span>
+            <span className="text-[#64748B] dark:text-[#848077]">&gt; 1200 ms</span>
           </div>
-          <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] leading-relaxed">
+          <p className="text-xs text-[#475569] dark:text-[#B8B3A8] leading-relaxed">
             Прямая генерация и автоматическая запись результата в кэш для последующих запросов.
           </p>
         </div>
       </div>
 
       {/* Interactive Query Tester */}
-      <div className="p-6 rounded-xl bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] space-y-4">
-        <div className="flex items-center gap-2 font-serif text-lg font-semibold text-[#181715] dark:text-[#F4F1EA]">
+      <div className="p-6 rounded-xl bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] space-y-4">
+        <div className="flex items-center gap-2 font-serif text-lg font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
           <Search className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6]" />
           <span>Тестер маршрутизации L1 → L2 → L3</span>
         </div>
@@ -210,7 +210,7 @@ export const PredictivePreGenLab: React.FC = () => {
                 setTestQuery(item.text);
                 handleRunQueryTest(item.text);
               }}
-              className="text-xs px-3 py-1.5 rounded-md bg-[#F9F7F2] dark:bg-[#0B0C0E] border border-[#DED9CE] dark:border-[#262A33] text-[#524E48] dark:text-[#B8B3A8] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] transition-colors cursor-pointer"
+              className="text-xs px-3 py-1.5 rounded-md bg-[#FFFFFF] dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] transition-colors cursor-pointer"
             >
               {item.label}
             </button>
@@ -224,7 +224,7 @@ export const PredictivePreGenLab: React.FC = () => {
             onChange={(e) => setTestQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleRunQueryTest()}
             placeholder="Введите вопрос..."
-            className="flex-1 px-4 py-2.5 bg-[#F9F7F2] dark:bg-[#0B0C0E] border border-[#DED9CE] dark:border-[#262A33] rounded-lg text-[#181715] dark:text-[#F4F1EA] text-sm focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6]"
+            className="flex-1 px-4 py-2.5 bg-[#FFFFFF] dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] rounded-lg text-[#0F172A] dark:text-[#F4F1EA] text-sm focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6]"
           />
           <button
             onClick={() => handleRunQueryTest()}
@@ -237,13 +237,13 @@ export const PredictivePreGenLab: React.FC = () => {
         </div>
 
         {queryResult && (
-          <div className="mt-4 p-4 rounded-lg bg-[#F9F7F2] dark:bg-[#0B0C0E] border border-[#DED9CE] dark:border-[#262A33] space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#DED9CE] dark:border-[#262A33] text-xs font-mono">
+          <div className="mt-4 p-4 rounded-lg bg-[#FFFFFF] dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0] dark:border-[#262A33] text-xs font-mono">
               <div className="flex items-center gap-2">
-                <span className="text-[#787268] dark:text-[#848077]">Источник:</span>
+                <span className="text-[#64748B] dark:text-[#848077]">Источник:</span>
                 <strong className="text-[#1D4ED8] dark:text-[#3B82F6]">{queryResult.source}</strong>
               </div>
-              <div className="flex items-center gap-4 text-[#524E48] dark:text-[#B8B3A8] tabular-nums">
+              <div className="flex items-center gap-4 text-[#475569] dark:text-[#B8B3A8] tabular-nums">
                 <span className="flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5" /> {queryResult.latencyMs} мс
                 </span>
@@ -257,18 +257,18 @@ export const PredictivePreGenLab: React.FC = () => {
               </div>
             </div>
 
-            <div className="text-sm leading-relaxed text-[#181715] dark:text-[#F4F1EA]">
+            <div className="text-sm leading-relaxed text-[#0F172A] dark:text-[#F4F1EA]">
               <ScientificMarkdown content={queryResult.answerText || queryResult.error} />
             </div>
 
             {queryResult.intermediateComputations && (
-              <div className="pt-3 border-t border-[#DED9CE] dark:border-[#262A33] text-xs space-y-1">
-                <div className="font-mono font-semibold text-[#787268] dark:text-[#848077] flex items-center gap-1.5">
+              <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#262A33] text-xs space-y-1">
+                <div className="font-mono font-semibold text-[#64748B] dark:text-[#848077] flex items-center gap-1.5">
                   <BrainCircuit className="w-3.5 h-3.5" />
                   <span>Предвычисленный граф рассуждений</span>
                 </div>
                 {queryResult.intermediateComputations.steps?.map((st: any, idx: number) => (
-                  <div key={idx} className="text-[#524E48] dark:text-[#B8B3A8] font-mono">
+                  <div key={idx} className="text-[#475569] dark:text-[#B8B3A8] font-mono">
                     [{st.stepNumber}] {st.description} {st.mathExpr ? `· ${st.mathExpr}` : ''}
                   </div>
                 ))}
@@ -280,24 +280,24 @@ export const PredictivePreGenLab: React.FC = () => {
 
       {/* Nightly Worker + Benchmark */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="p-6 rounded-xl bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] flex flex-col justify-between space-y-4">
+        <div className="p-6 rounded-xl bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] flex flex-col justify-between space-y-4">
           <div>
-            <div className="flex items-center gap-2 font-serif text-lg font-semibold text-[#181715] dark:text-[#F4F1EA]">
+            <div className="flex items-center gap-2 font-serif text-lg font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
               <Cpu className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6]" />
               <span>Ночной цикл предвычислений</span>
             </div>
-            <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] mt-1.5 leading-relaxed">
+            <p className="text-xs text-[#475569] dark:text-[#B8B3A8] mt-1.5 leading-relaxed">
               Симуляция фонового синтеза новых учебных единиц во время простоя сервера.
             </p>
           </div>
 
           {nightlyResult && (
-            <div className="p-3 rounded-lg bg-[#F9F7F2] dark:bg-[#0B0C0E] border border-[#DED9CE] dark:border-[#262A33] text-xs font-mono space-y-1">
+            <div className="p-3 rounded-lg bg-[#FFFFFF] dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] text-xs font-mono space-y-1">
               <div className="flex items-center gap-1.5 text-[#1D4ED8] dark:text-[#3B82F6] font-semibold">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>Цикл завершён</span>
               </div>
-              <div className="text-[#524E48] dark:text-[#B8B3A8]">
+              <div className="text-[#475569] dark:text-[#B8B3A8]">
                 Новых: {nightlyResult.generatedCount} · Всего: {nightlyResult.totalUnitsInStore} · {nightlyResult.durationMs} мс
               </div>
             </div>
@@ -306,7 +306,7 @@ export const PredictivePreGenLab: React.FC = () => {
           <button
             onClick={handleRunNightlyWorker}
             disabled={nightlyLoading}
-            className="w-full py-2.5 rounded-lg border border-[#DED9CE] dark:border-[#262A33] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] text-[#181715] dark:text-[#F4F1EA] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            className="w-full py-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] text-[#0F172A] dark:text-[#F4F1EA] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
             {nightlyLoading ? <RotateCcw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
             <span>Запустить ночной цикл</span>
@@ -314,14 +314,14 @@ export const PredictivePreGenLab: React.FC = () => {
         </div>
 
         {/* Benchmark Panel */}
-        <div className="lg:col-span-2 p-6 rounded-xl bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] space-y-4">
+        <div className="lg:col-span-2 p-6 rounded-xl bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <div className="flex items-center gap-2 font-serif text-lg font-semibold text-[#181715] dark:text-[#F4F1EA]">
+              <div className="flex items-center gap-2 font-serif text-lg font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
                 <BarChart2 className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6]" />
                 <span>Сравнительный бенчмарк (A vs B vs C)</span>
               </div>
-              <p className="text-xs text-[#524E48] dark:text-[#B8B3A8] mt-1">
+              <p className="text-xs text-[#475569] dark:text-[#B8B3A8] mt-1">
                 Замер задержки p50/p95 и расхода токенов на стандартизированной выборке запросов.
               </p>
             </div>
@@ -338,7 +338,7 @@ export const PredictivePreGenLab: React.FC = () => {
           {benchmarkMetrics ? (
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="border-b border-[#DED9CE] dark:border-[#262A33] font-mono text-[11px] uppercase text-[#787268] dark:text-[#848077]">
+                <thead className="border-b border-[#E2E8F0] dark:border-[#262A33] font-mono text-[11px] uppercase text-[#64748B] dark:text-[#848077]">
                   <tr>
                     <th className="py-2.5 pr-3">Стратегия</th>
                     <th className="py-2.5 px-2 text-center">Hit Rate</th>
@@ -349,10 +349,10 @@ export const PredictivePreGenLab: React.FC = () => {
                     <th className="py-2.5 pl-2 text-center">Релевантность</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#DED9CE] dark:divide-[#262A33] font-mono tabular-nums">
+                <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#262A33] font-mono tabular-nums">
                   {benchmarkMetrics.map((m, idx) => (
                     <tr key={idx}>
-                      <td className="py-3 pr-3 font-sans font-semibold text-[#181715] dark:text-[#F4F1EA]">
+                      <td className="py-3 pr-3 font-sans font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
                         {m.strategy === 'A_REALTIME_LLM' && 'A. Чистая LLM'}
                         {m.strategy === 'B_EXACT_CACHE' && 'B. Точный кэш L1'}
                         {m.strategy === 'C_HYBRID_PREGEN' && 'C. Гибрид Bilimora'}
@@ -369,12 +369,12 @@ export const PredictivePreGenLab: React.FC = () => {
               </table>
             </div>
           ) : (
-            <div className="py-10 text-center text-xs text-[#787268] dark:text-[#848077] border border-dashed border-[#DED9CE] dark:border-[#262A33] rounded-lg">
+            <div className="py-10 text-center text-xs text-[#64748B] dark:text-[#848077] border border-dashed border-[#E2E8F0] dark:border-[#262A33] rounded-lg">
               Нажмите «Запустить бенчмарк» для измерения метрик на сервере.
             </div>
           )}
 
-          <div className="pt-2 flex items-center gap-2 text-[11px] text-[#787268] dark:text-[#848077]">
+          <div className="pt-2 flex items-center gap-2 text-[11px] text-[#64748B] dark:text-[#848077]">
             <ShieldCheck className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
             <span>Двухэтапная фильтрация L1 + L2 гарантирует точность при снижении задержки до единиц миллисекунд.</span>
           </div>

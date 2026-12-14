@@ -20,13 +20,14 @@ import { LessonModal } from './components/LessonModal.tsx';
 import { CameraSolverModal } from './components/CameraSolverModal.tsx';
 import { SearchModal } from './components/SearchModal.tsx';
 import { AboutModal } from './components/AboutModal.tsx';
-import { GoogleAuthModal } from './components/GoogleAuthModal.tsx';
+import { GoogleAuthModal, type AuthModalInitialAction } from './components/GoogleAuthModal.tsx';
 import { OwlQuizModal } from './components/OwlQuizModal.tsx';
 import { SchoolPresentationsModal } from './components/SchoolPresentationsModal.tsx';
 
 import type { BilimoraAgent, Discovery, Lesson, Subject, TeacherMode, UserAccount, UserPlan } from './types.ts';
 import { apiFetch, purgeLegacyAuthStorage } from './services/apiClient.ts';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { ShivaWorkspace } from './components/shiva/ShivaWorkspace.tsx';
 
 export default function App() {
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string | null>(null);
@@ -52,10 +53,10 @@ export default function App() {
 
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
     try {
-      const saved = localStorage.getItem('bilimora_theme');
-      return saved === 'light' ? false : true;
+      const saved = localStorage.getItem('bilimora_theme_v3_white');
+      return saved === 'dark';
     } catch {
-      return true;
+      return false;
     }
   });
 
@@ -72,15 +73,43 @@ export default function App() {
   const [userPlan, setUserPlan] = useState<UserPlan>(() =>
     currentUser?.role === 'admin' ? 'ultra' : 'free'
   );
+  const [emailDeliveryConfigured, setEmailDeliveryConfigured] = useState<boolean | undefined>(undefined);
+  const [initialAuthAction, setInitialAuthAction] = useState<AuthModalInitialAction>(null);
+
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      const verifyToken = url.searchParams.get('verifyToken');
+      const resetToken = url.searchParams.get('resetToken');
+      if (verifyToken) {
+        setInitialAuthAction({ type: 'verify', token: verifyToken });
+        setIsAuthOpen(true);
+        url.searchParams.delete('verifyToken');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      } else if (resetToken) {
+        setInitialAuthAction({ type: 'reset', token: resetToken });
+        setIsAuthOpen(true);
+        url.searchParams.delete('resetToken');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      }
+    } catch {
+      // Ignore URL parsing issues
+    }
+  }, []);
 
   useEffect(() => {
     purgeLegacyAuthStorage();
     const controller = new AbortController();
-    apiFetch<{ authenticated: boolean; user: any; quota?: { userPlan?: UserPlan } }>(
-      '/api/auth/session',
-      { signal: controller.signal }
-    )
+    apiFetch<{
+      authenticated: boolean;
+      user: any;
+      quota?: { userPlan?: UserPlan };
+      capabilities?: { emailDeliveryConfigured?: boolean };
+    }>('/api/auth/session', { signal: controller.signal })
       .then((res) => {
+        if (typeof res.capabilities?.emailDeliveryConfigured === 'boolean') {
+          setEmailDeliveryConfigured(res.capabilities.emailDeliveryConfigured);
+        }
         if (res.authenticated && res.user) {
           const verifiedAccount: UserAccount = {
             email: res.user.email,
@@ -131,13 +160,13 @@ export default function App() {
       document.documentElement.setAttribute('data-theme', 'dark');
       document.documentElement.classList.add('dark');
       try {
-        localStorage.setItem('bilimora_theme', 'dark');
+        localStorage.setItem('bilimora_theme_v3_white', 'dark');
       } catch {}
     } else {
       document.documentElement.setAttribute('data-theme', 'light');
       document.documentElement.classList.remove('dark');
       try {
-        localStorage.setItem('bilimora_theme', 'light');
+        localStorage.setItem('bilimora_theme_v3_white', 'light');
       } catch {}
     }
   }, [isDarkMode]);
@@ -217,7 +246,7 @@ export default function App() {
   const maxRequests = isAdmin ? 99999 : 100000;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F9F7F2] dark:bg-[#0B0C0E] text-[#181715] dark:text-[#F4F1EA] transition-colors">
+    <div className="min-h-screen flex flex-col bg-white dark:bg-[#0B0C0E] text-[#0F172A] dark:text-[#F4F1EA] transition-colors">
       <Navbar
         onNavigate={scrollToSection}
         onOpenSearch={() => setIsSearchOpen(true)}
@@ -241,9 +270,14 @@ export default function App() {
         <HeroSection
           onStartLearning={() => scrollToSection('categories')}
           onOpenAiTeacher={handleOpenAiTeacher}
+          onOpenShivaLab={() => scrollToSection('shiva-lab')}
           onSelectCategory={handleSelectCategory}
           isDarkMode={isDarkMode}
         />
+
+        <ErrorBoundary fallbackTitle="Ошибка отображения 3D среды SHIVA">
+          <ShivaWorkspace isEmbeddedSection />
+        </ErrorBoundary>
 
         <CategoriesSection
           selectedCategory={selectedCategoryFilter}
@@ -415,6 +449,9 @@ export default function App() {
         currentUser={currentUser}
         onLogin={handleLogin}
         onLogout={handleLogout}
+        emailDeliveryConfigured={emailDeliveryConfigured}
+        initialAction={initialAuthAction}
+        onClearInitialAction={() => setInitialAuthAction(null)}
       />
 
       <OwlQuizModal isOpen={isOwlQuizOpen} onClose={() => setIsOwlQuizOpen(false)} />

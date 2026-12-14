@@ -42,13 +42,13 @@ const MASCOT_PHRASES_MN = [
 export const Mascot: React.FC<MascotProps> = ({
   mood = 'idle',
   onAskMascot,
-  onOpenPricing,
+  onOpenPricing: _onOpenPricing,
   onOpenQuiz,
-  userPlan = 'free',
-  requestsLeft = 15,
-  maxRequests = 15,
+  userPlan: _userPlan = 'free',
+  requestsLeft: _requestsLeft = 15,
+  maxRequests: _maxRequests = 15,
 }) => {
-  const { lang, t } = useLanguage();
+  const { lang } = useLanguage();
   const isMn = lang === 'mn';
 
   const phrasesList = isMn ? MASCOT_PHRASES_MN : MASCOT_PHRASES_RU;
@@ -149,12 +149,12 @@ export const Mascot: React.FC<MascotProps> = ({
     return (
       <button
         onClick={() => setIsMinimized(false)}
-        className="fixed bottom-5 right-5 z-40 p-3 rounded-full bg-zinc-900 text-white shadow-2xl hover:scale-110 active:scale-95 transition-all cursor-pointer border border-zinc-700 group"
+        className="fixed bottom-5 right-5 z-40 p-3 rounded-full bg-white hover:bg-slate-50 text-slate-900 shadow-lg hover:scale-110 active:scale-95 transition-all cursor-pointer border border-slate-200 group"
         title="Нээх"
       >
-        <Sparkles className="w-6 h-6 animate-spin text-zinc-300" style={{ animationDuration: '6s' }} />
-        <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-white rounded-full ring-2 ring-black animate-pulse" />
-        <span className="absolute -bottom-1 -left-1 px-1.5 py-0.2 rounded-full bg-black text-[9px] font-bold text-zinc-300 border border-zinc-700">
+        <Sparkles className="w-6 h-6 animate-spin text-blue-600" style={{ animationDuration: '6s' }} />
+        <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-blue-600 rounded-full ring-2 ring-white animate-pulse" />
+        <span className="absolute -bottom-1 -left-1 px-1.5 py-0.2 rounded-full bg-white text-[9px] font-bold text-slate-700 border border-slate-200 shadow-xs">
           Архи
         </span>
       </button>
@@ -165,11 +165,11 @@ export const Mascot: React.FC<MascotProps> = ({
     <div className="fixed bottom-5 right-5 z-40 flex flex-col items-end pointer-events-none select-none">
       {/* Speech Bubble */}
       {isBubbleVisible && (
-        <div className="pointer-events-auto mb-3 max-w-xs sm:max-w-sm rounded-2xl bg-zinc-950/95 backdrop-blur-xl border border-zinc-800 shadow-2xl p-4 text-xs text-zinc-100 animate-fadeIn relative mr-2">
+        <div className="pointer-events-auto mb-3 max-w-xs sm:max-w-sm rounded-2xl bg-white border border-slate-200 shadow-xl p-4 text-xs text-slate-800 animate-fadeIn relative mr-2">
           {/* Bubble Header */}
           <div className="flex items-start justify-between gap-2 mb-2">
-            <div className="flex items-center gap-1.5 font-bold text-white">
-              <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+            <div className="flex items-center gap-1.5 font-bold text-slate-900">
+              <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
               <span>
                 {isMn ? 'Архи (Мэдлэгийн туслах)' : 'Архи (Маскот Энциклопедии)'}
               </span>
@@ -178,18 +178,18 @@ export const Mascot: React.FC<MascotProps> = ({
             <div className="flex items-center gap-1">
               <button
                 onClick={handleVoiceBubble}
-                className="text-zinc-400 hover:text-white p-1 rounded hover:bg-zinc-800 transition-colors cursor-pointer"
+                className="text-slate-500 hover:text-slate-900 p-1 rounded hover:bg-slate-100 transition-colors cursor-pointer"
                 title={isSpeaking ? 'Зогсоох' : 'Сонсох'}
               >
                 {isSpeaking ? (
-                  <VolumeX className="w-3.5 h-3.5 text-white animate-pulse" />
+                  <VolumeX className="w-3.5 h-3.5 text-blue-600 animate-pulse" />
                 ) : (
                   <Volume2 className="w-3.5 h-3.5" />
                 )}
               </button>
               <button
                 onClick={() => setIsBubbleVisible(false)}
-                className="text-zinc-400 hover:text-white p-1 rounded hover:bg-zinc-800 transition-colors cursor-pointer"
+                className="text-slate-500 hover:text-slate-900 p-1 rounded hover:bg-slate-100 transition-colors cursor-pointer"
                 title="Хаах"
               >
                 <X className="w-3.5 h-3.5" />
@@ -198,22 +198,22 @@ export const Mascot: React.FC<MascotProps> = ({
           </div>
 
           {/* Bubble Message */}
-          <div className="leading-relaxed text-zinc-200 font-medium text-xs sm:text-[13px]">
+          <div className="leading-relaxed text-slate-700 font-medium text-xs sm:text-[13px]">
             <ScientificMarkdown content={bubbleText} inlineOnly />
           </div>
 
           {/* Interactive Fast Actions */}
-          <div className="mt-3 pt-2.5 border-t border-zinc-800 flex flex-wrap gap-1.5">
+          <div className="mt-3 pt-2.5 border-t border-slate-200 flex flex-wrap gap-1.5">
             <button
               onClick={() => handleQuickQuestion(isMn ? 'Шинжлэх ухааны нэг сонирхолтой баримт хэлж өгөөч!' : 'Расскажи интересный исторический или научный факт!')}
-              className="text-[10px] font-bold px-2 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 transition-colors cursor-pointer flex items-center gap-1"
+              className="text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 transition-colors cursor-pointer flex items-center gap-1"
             >
               <span>🦉 {isMn ? 'Архигийн зөвлөгөө' : 'Совет Архи'}</span>
             </button>
 
             <button
               onClick={() => handleQuickQuestion(isMn ? 'Хүн төрөлхтний хамгийн гайхалтай нээлтийн талаар ярьж өгөөч!' : 'Расскажи самое удивительное научное открытие!')}
-              className="text-[10px] font-semibold px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors cursor-pointer"
+              className="text-[10px] font-semibold px-2 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 transition-colors cursor-pointer"
             >
               💡 {isMn ? 'Өдрийн баримт' : 'Факт дня'}
             </button>
@@ -224,7 +224,7 @@ export const Mascot: React.FC<MascotProps> = ({
                   onOpenQuiz();
                   setIsBubbleVisible(false);
                 }}
-                className="text-[10px] font-black px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-colors cursor-pointer flex items-center gap-1 shadow-sm"
+                className="text-[10px] font-black px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition-colors cursor-pointer flex items-center gap-1 shadow-xs"
               >
                 <span>🦉 {isMn ? 'Квиз тоглох' : 'Сыграть в квиз'}</span>
               </button>
@@ -241,23 +241,23 @@ export const Mascot: React.FC<MascotProps> = ({
         onClick={handleMascotClick}
       >
         {/* Creator Name Tag */}
-        <div className="mb-1 opacity-90 group-hover:opacity-100 transition-opacity">
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-950/90 text-amber-300 border border-amber-500/40 shadow-sm flex items-center gap-1">
-            <Award className="w-2.5 h-2.5 text-amber-400" />
+        <div className="mb-1 opacity-95 group-hover:opacity-100 transition-opacity">
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-amber-700 border border-amber-200 shadow-xs flex items-center gap-1">
+            <Award className="w-2.5 h-2.5 text-amber-600" />
             <span>{isMn ? 'Зохиогч: Амаржаргал' : 'Создано: Амаржаргал'}</span>
           </span>
         </div>
 
         {/* Floating Sparks */}
         {sparkleCount > 0 && (
-          <div className="absolute -top-3 right-0 text-amber-300 animate-bounce pointer-events-none text-xs">
+          <div className="absolute -top-3 right-0 text-amber-500 animate-bounce pointer-events-none text-xs">
             ✨
           </div>
         )}
 
         {/* Mascot Avatar */}
         <div className="relative">
-          <div className="w-16 h-16 sm:w-20 sm:h-20 transition-transform duration-300 group-hover:scale-105 active:scale-95 drop-shadow-xl">
+          <div className="w-16 h-16 sm:w-20 sm:h-20 transition-transform duration-300 group-hover:scale-105 active:scale-95 drop-shadow-md">
             <CuteOwlMascot
               emotion={isWelcoming ? 'waving' : isWinking ? 'happy' : currentMood}
               isWinking={isWinking || isBlinking}
@@ -266,7 +266,7 @@ export const Mascot: React.FC<MascotProps> = ({
           </div>
 
           {/* Online badge */}
-          <span className="absolute bottom-1 right-1 w-3.5 h-3.5 bg-emerald-400 border-2 border-slate-900 rounded-full animate-pulse" />
+          <span className="absolute bottom-1 right-1 w-3.5 h-3.5 bg-emerald-500 border-2 border-white rounded-full animate-pulse" />
         </div>
 
         {/* Minimize button */}
@@ -276,7 +276,7 @@ export const Mascot: React.FC<MascotProps> = ({
             setIsMinimized(true);
             setIsBubbleVisible(false);
           }}
-          className="mt-1 opacity-0 group-hover:opacity-100 text-[10px] text-slate-400 hover:text-white px-2 py-0.5 rounded bg-slate-900/80 border border-slate-800 transition-opacity cursor-pointer"
+          className="mt-1 opacity-0 group-hover:opacity-100 text-[10px] text-slate-500 hover:text-slate-900 px-2 py-0.5 rounded bg-white border border-slate-200 shadow-xs transition-opacity cursor-pointer"
         >
           {isMn ? 'Нуух' : 'Свернуть'}
         </button>

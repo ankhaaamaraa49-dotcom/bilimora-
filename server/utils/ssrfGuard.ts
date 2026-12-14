@@ -153,7 +153,7 @@ export async function safeFetchImage(rawUrl: string): Promise<
       const response = await fetch(check.url.toString(), {
         headers: {
           'User-Agent': 'Bilimora-ImageProxy/1.0',
-          Accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif,image/svg+xml,image/*',
+          Accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif',
         },
         redirect: 'manual',
         signal: controller.signal,
@@ -172,10 +172,24 @@ export async function safeFetchImage(rawUrl: string): Promise<
         return { ok: false, status: response.status, reason: `Ошибка удалённого сервера (${response.status})` };
       }
 
-      const contentType = (response.headers.get('content-type') || '').toLowerCase();
-      if (!contentType.startsWith('image/')) {
-        return { ok: false, status: 415, reason: 'Удалённый ресурс не является изображением' };
+      const rawContentType = (response.headers.get('content-type') || '').toLowerCase();
+      const mimeOnly = rawContentType.split(';')[0]?.trim() || '';
+      const ALLOWED_RASTER_MIMES = new Set([
+        'image/png',
+        'image/jpeg',
+        'image/jpg',
+        'image/webp',
+        'image/gif',
+        'image/avif',
+      ]);
+      if (!ALLOWED_RASTER_MIMES.has(mimeOnly)) {
+        return {
+          ok: false,
+          status: 415,
+          reason: 'Удалённый ресурс должен быть растровым изображением (PNG, JPEG, WebP, GIF, AVIF)',
+        };
       }
+      const contentType = mimeOnly;
 
       const contentLengthHeader = Number(response.headers.get('content-length') || 0);
       if (contentLengthHeader > MAX_IMAGE_BYTES) {

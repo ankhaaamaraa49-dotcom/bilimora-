@@ -1,11 +1,40 @@
-import React, { useEffect, useState } from 'react';
-import { 
-  X, Sparkles, Shield, User, LogOut, Check, ArrowRight, Lock, 
-  Mail, Send, RefreshCw, KeyRound, CheckCircle2, AlertCircle 
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  X,
+  Sparkles,
+  LogOut,
+  Check,
+  ArrowRight,
+  ArrowLeft,
+  Mail,
+  Send,
+  RefreshCw,
+  KeyRound,
+  CheckCircle2,
+  AlertCircle,
+  Eye,
+  EyeOff,
+  ShieldCheck,
 } from 'lucide-react';
 import type { UserAccount } from '../types.ts';
-import { googleSignIn, getAccessToken, logoutGoogle } from '../services/googleAuth.ts';
-import { apiFetch, purgeLegacyAuthStorage } from '../services/apiClient.ts';
+import {
+  googleSignIn,
+  connectGoogleGmailAccess,
+  getGmailAccessToken,
+  logoutGoogle,
+  GoogleAuthError,
+} from '../services/googleAuth.ts';
+import {
+  ApiClientError,
+  AUTH_REQUEST_TIMEOUT_MS,
+  apiFetch,
+  purgeLegacyAuthStorage,
+} from '../services/apiClient.ts';
+
+export type AuthModalInitialAction =
+  | { type: 'verify'; token: string }
+  | { type: 'reset'; token: string }
+  | null;
 
 interface GoogleAuthModalProps {
   isOpen: boolean;
@@ -13,6 +42,25 @@ interface GoogleAuthModalProps {
   currentUser: UserAccount | null;
   onLogin: (account: UserAccount, token?: string) => void;
   onLogout: () => void;
+  emailDeliveryConfigured?: boolean;
+  initialAction?: AuthModalInitialAction;
+  onClearInitialAction?: () => void;
+}
+
+type AuthMode = 'login' | 'register' | 'email-code' | 'forgot' | 'verify-email';
+
+function isValidEmailFormat(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
+}
+
+function validateStrongPassword(password: string): string | null {
+  if (password.length < 8) {
+    return 'Пароль должен содержать минимум 8 символов';
+  }
+  if (!/\p{L}/u.test(password) || !/[\d\W_]/u.test(password)) {
+    return 'Пароль должен содержать хотя бы одну букву и одну цифру или спецсимвол';
+  }
+  return null;
 }
 
 export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
@@ -21,146 +69,294 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
   currentUser,
   onLogin,
   onLogout,
+  emailDeliveryConfigured,
+  initialAction,
+  onClearInitialAction,
 }) => {
-  const [authMode, setAuthMode] = useState<'login' | 'register' | 'email-code'>('login');
+  const [authMode, setAuthMode] = useState<AuthMode>('login');
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
   const [nameInput, setNameInput] = useState('');
   const [codeInput, setCodeInput] = useState('');
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
   const [codeSent, setCodeSent] = useState(false);
   const [codeMessage, setCodeMessage] = useState('');
   const [error, setError] = useState('');
+  const [errorCode, setErrorCode] = useState('');
+  const [successBanner, setSuccessBanner] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const [retryHandler, setRetryHandler] = useState<(() => void) | null>(null);
+
+  // Forgot password multi-step state
+  const [forgotStep, setForgotStep] = useState<'request' | 'confirm'>('request');
+  const [resetTokenFromLink, setResetTokenFromLink] = useState('');
+
+  // Account profile & password setup state
+  const [activeTab, setActiveTab] = useState<'profile' | 'gmail'>('profile');
+  const [newProfilePassword, setNewProfilePassword] = useState('');
+  const [confirmProfilePassword, setConfirmProfilePassword] = useState('');
+  const [showProfilePassword, setShowProfilePassword] = useState(false);
+  const [profilePassMessage, setProfilePassMessage] = useState('');
+  const [profilePassError, setProfilePassError] = useState('');
+  const [savingProfilePass, setSavingProfilePass] = useState(false);
 
   // Gmail Workspace integration state
-  const [activeTab, setActiveTab] = useState<'profile' | 'gmail'>('profile');
   const [gmailMessages, setGmailMessages] = useState<any[]>([]);
   const [loadingGmail, setLoadingGmail] = useState(false);
+  const [connectingGmail, setConnectingGmail] = useState(false);
   const [gmailError, setGmailError] = useState('');
   const [sendTo, setSendTo] = useState('');
   const [sendSubject, setSendSubject] = useState('');
   const [sendBody, setSendBody] = useState('');
   const [sendingEmail, setSendingEmail] = useState(false);
   const [sendSuccess, setSendSuccess] = useState('');
-  const [hasGoogleToken, setHasGoogleToken] = useState(false);
+  const [hasGmailToken, setHasGmailToken] = useState(false);
 
+  const submitLockRef = useRef(false);
+
+  // Cooldown countdown timer for OTP / Verification / Password Reset resend
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldownSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownSeconds]);
+
+  // Reset transient flags when modal closes so it never gets stuck in loading state
+  useEffect(() => {
+    if (!isOpen) {
+      submitLockRef.current = false;
+      setIsLoading(false);
+      setRetryHandler(null);
+    }
+  }, [isOpen]);
+
+  // Check Gmail incremental token status when modal opens
   useEffect(() => {
     let active = true;
     if (!isOpen || !currentUser) {
-      setHasGoogleToken(false);
+      setHasGmailToken(false);
       return;
     }
-    getAccessToken()
+    getGmailAccessToken()
       .then((tok) => {
-        if (active) setHasGoogleToken(Boolean(tok));
+        if (active) setHasGmailToken(Boolean(tok));
       })
       .catch(() => {
-        if (active) setHasGoogleToken(false);
+        if (active) setHasGmailToken(false);
       });
     return () => {
       active = false;
     };
   }, [isOpen, currentUser]);
 
+  // Handle deep-link ?verifyToken=... or ?resetToken=... cleanly
+  useEffect(() => {
+    if (!isOpen || !initialAction) return;
+
+    if (initialAction.type === 'reset') {
+      setAuthMode('forgot');
+      setForgotStep('confirm');
+      setResetTokenFromLink(initialAction.token);
+      setError('');
+      setErrorCode('');
+      setCodeMessage('Введите новый пароль для завершения восстановления аккаунта.');
+      onClearInitialAction?.();
+      return;
+    }
+
+    if (initialAction.type === 'verify') {
+      setAuthMode('verify-email');
+      setError('');
+      setErrorCode('');
+      setIsLoading(true);
+      apiFetch<{ user: any; message?: string }>('/api/auth/verify-email', {
+        method: 'POST',
+        timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
+        body: { token: initialAction.token },
+      })
+        .then((data) => {
+          purgeLegacyAuthStorage();
+          const account: UserAccount = {
+            email: data.user.email,
+            name: data.user.name,
+            role: data.user.role,
+            plan: data.user.role === 'admin' ? 'admin' : data.user.plan,
+          };
+          onLogin(account);
+          onClose();
+        })
+        .catch((err: any) => {
+          setError(err?.message || 'Ссылка подтверждения недействительна или истекла.');
+          setErrorCode(err?.code || '');
+        })
+        .finally(() => {
+          setIsLoading(false);
+          onClearInitialAction?.();
+        });
+    }
+  }, [isOpen, initialAction, onClearInitialAction, onLogin, onClose]);
+
   if (!isOpen) return null;
 
-  // 1. Real Google Sign-In via Firebase Auth & Google Workspace OAuth
+  const switchMode = (nextMode: AuthMode) => {
+    setAuthMode(nextMode);
+    setError('');
+    setErrorCode('');
+    setSuccessBanner('');
+    setRetryHandler(null);
+    if (nextMode !== 'forgot') {
+      setForgotStep('request');
+      setResetTokenFromLink('');
+    }
+    if (nextMode === 'email-code' || nextMode === 'verify-email' || nextMode === 'forgot') {
+      setCodeInput('');
+    }
+  };
+
+  const handleRequestFailure = (err: unknown, retryFn?: () => void) => {
+    if (err instanceof GoogleAuthError) {
+      setError(err.message);
+      setErrorCode(err.code);
+      setRetryHandler(err.code === 'NETWORK_ERROR' && retryFn ? () => retryFn : null);
+      return;
+    }
+    if (err instanceof ApiClientError) {
+      setError(err.message);
+      setErrorCode(err.code);
+      const isRetryable =
+        err.status === 0 || err.status === 408 || err.status === 502 || err.status === 504;
+      setRetryHandler(isRetryable && retryFn ? () => retryFn : null);
+      return;
+    }
+    setError((err as any)?.message || 'Произошла ошибка. Попробуйте ещё раз.');
+    setErrorCode('UNKNOWN');
+    setRetryHandler(retryFn ? () => retryFn : null);
+  };
+
+  const toUserAccount = (user: any): UserAccount => ({
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    plan: user.role === 'admin' ? 'admin' : user.plan,
+  });
+
+  // 1. Google Sign-In (minimal OIDC scopes: openid, email, profile)
   const handleRealGoogleSignIn = async () => {
+    if (submitLockRef.current || isLoading) return;
+    submitLockRef.current = true;
     setIsLoading(true);
     setError('');
+    setErrorCode('');
+    setSuccessBanner('');
+    setRetryHandler(null);
+
     try {
       const authResult = await googleSignIn();
-      if (!authResult || !authResult.user) {
-        throw new Error('Вход через Google был отменен или не завершен');
-      }
-
-      const googleUser = authResult.user;
-      const accessToken = authResult.accessToken;
-      const idToken = authResult.idToken;
-      const email = googleUser.email || '';
-      const name = googleUser.displayName || email.split('@')[0] || 'Пользователь Google';
+      const email = authResult.user.email || '';
+      const name = authResult.user.displayName || email.split('@')[0] || 'Пользователь Google';
 
       const data = await apiFetch<{ user: any }>('/api/auth/login', {
         method: 'POST',
-        headers: accessToken ? { 'x-google-token': accessToken } : undefined,
+        timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
+        headers: authResult.accessToken ? { 'x-google-token': authResult.accessToken } : undefined,
         body: {
           email,
           name,
           isGoogleAuth: true,
-          idToken,
+          idToken: authResult.idToken,
         },
       });
 
       purgeLegacyAuthStorage();
-
-      const account: UserAccount = {
-        email: data.user.email,
-        name: data.user.name,
-        role: data.user.role,
-        plan: data.user.role === 'admin' ? 'admin' : data.user.plan,
-      };
-
-      onLogin(account);
+      onLogin(toUserAccount(data.user));
       onClose();
-    } catch (err: any) {
-      console.error('Google Sign-in failed:', err);
-      setError(err.message || 'Ошибка входа через Google. Попробуйте еще раз или используйте Email.');
+    } catch (err) {
+      handleRequestFailure(err, handleRealGoogleSignIn);
     } finally {
+      submitLockRef.current = false;
       setIsLoading(false);
     }
   };
 
-  // 2. Request 6-digit confirmation code via Email
+  // 2. Request 6-digit Email OTP
   const handleSendEmailCode = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (submitLockRef.current || isLoading || cooldownSeconds > 0) return;
+
     const email = emailInput.trim().toLowerCase();
-    if (!email || !email.includes('@')) {
+    if (!isValidEmailFormat(email)) {
       setError('Введите корректный email адрес');
       return;
     }
 
+    submitLockRef.current = true;
     setIsLoading(true);
     setError('');
+    setErrorCode('');
     setCodeMessage('');
+    setRetryHandler(null);
 
     try {
-      const googleToken = (await getAccessToken()) || '';
-      const data = await apiFetch<{ message?: string }>('/api/auth/send-code', {
-        method: 'POST',
-        headers: googleToken ? { 'x-google-token': googleToken } : undefined,
-        body: {
-          email,
-          name: nameInput.trim() || undefined,
-        },
-      });
+      const gmailToken = (await getGmailAccessToken()) || '';
+      const data = await apiFetch<{ message?: string; retryAfterSeconds?: number }>(
+        '/api/auth/send-code',
+        {
+          method: 'POST',
+          timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
+          headers: gmailToken ? { 'x-google-token': gmailToken } : undefined,
+          body: {
+            email,
+            name: nameInput.trim() || undefined,
+          },
+        }
+      );
 
       setCodeSent(true);
-      setCodeMessage(data.message || 'Проверочный 6-значный код отправлен вам на email!');
+      setCooldownSeconds(data.retryAfterSeconds || 60);
+      setCodeMessage(data.message || 'Проверочный 6-значный код отправлен на ваш email.');
       setAuthMode('email-code');
-    } catch (err: any) {
-      setError(err.message || 'Не удалось отправить проверочный код на email');
+    } catch (err) {
+      handleRequestFailure(err, () => handleSendEmailCode());
     } finally {
+      submitLockRef.current = false;
       setIsLoading(false);
     }
   };
 
-  // 3. Verify 6-digit confirmation code
+  // 3. Verify 6-digit Email OTP
   const handleVerifyCode = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current || isLoading) return;
+
     const email = emailInput.trim().toLowerCase();
     const code = codeInput.trim();
 
-    if (!code || code.length < 6) {
+    if (!isValidEmailFormat(email)) {
+      setError('Введите корректный email');
+      return;
+    }
+    if (!/^\d{6}$/.test(code)) {
       setError('Введите 6-значный проверочный код из письма');
       return;
     }
 
+    submitLockRef.current = true;
     setIsLoading(true);
     setError('');
+    setErrorCode('');
+    setRetryHandler(null);
 
     try {
       const data = await apiFetch<{ user: any }>('/api/auth/verify-code', {
         method: 'POST',
+        timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
         body: {
           email,
           code,
@@ -169,67 +365,346 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
       });
 
       purgeLegacyAuthStorage();
-
-      const account: UserAccount = {
-        email: data.user.email,
-        name: data.user.name,
-        role: data.user.role,
-        plan: data.user.role === 'admin' ? 'admin' : data.user.plan,
-      };
-
-      onLogin(account);
+      onLogin(toUserAccount(data.user));
       onClose();
-    } catch (err: any) {
-      setError(err.message || 'Ошибка проверки кода');
+    } catch (err) {
+      handleRequestFailure(err);
     } finally {
+      submitLockRef.current = false;
       setIsLoading(false);
     }
   };
 
-  // 4. Password Login / Register
+  // 4. Password Login / Dedicated Registration
   const handleSubmitAuth = async (e: React.FormEvent) => {
     e.preventDefault();
-    const email = emailInput.trim().toLowerCase();
-    const password = passwordInput.trim();
+    if (submitLockRef.current || isLoading) return;
 
-    if (!email || !email.includes('@')) {
+    const email = emailInput.trim().toLowerCase();
+    const password = passwordInput;
+
+    if (!isValidEmailFormat(email)) {
       setError('Введите корректный email');
       return;
     }
+
+    if (authMode === 'register') {
+      const strengthError = validateStrongPassword(password);
+      if (strengthError) {
+        setError(strengthError);
+        return;
+      }
+      if (password !== confirmPasswordInput) {
+        setError('Пароли не совпадают');
+        return;
+      }
+
+      submitLockRef.current = true;
+      setIsLoading(true);
+      setError('');
+      setErrorCode('');
+      setRetryHandler(null);
+
+      try {
+        const data = await apiFetch<{
+          requiresVerification?: boolean;
+          user?: any;
+          message?: string;
+          retryAfterSeconds?: number;
+        }>('/api/auth/register', {
+          method: 'POST',
+          timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
+          body: {
+            email,
+            password,
+            confirmPassword: confirmPasswordInput,
+            name: nameInput.trim() || undefined,
+          },
+        });
+
+        if (data.requiresVerification) {
+          setCodeSent(true);
+          setCodeMessage(
+            data.message || `Мы отправили 6-значный код активации на ${email}.`
+          );
+          if (data.retryAfterSeconds) setCooldownSeconds(data.retryAfterSeconds);
+          setAuthMode('verify-email');
+          return;
+        }
+
+        if (data.user) {
+          purgeLegacyAuthStorage();
+          onLogin(toUserAccount(data.user));
+          onClose();
+        }
+      } catch (err) {
+        handleRequestFailure(err);
+      } finally {
+        submitLockRef.current = false;
+        setIsLoading(false);
+      }
+      return;
+    }
+
+    // Standard Password Login
     if (!password || password.length < 6) {
       setError('Пароль должен содержать минимум 6 символов');
       return;
     }
 
+    submitLockRef.current = true;
     setIsLoading(true);
     setError('');
+    setErrorCode('');
+    setRetryHandler(null);
 
     try {
       const data = await apiFetch<{ user: any }>('/api/auth/login', {
         method: 'POST',
+        timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
         body: {
           email,
           password,
-          name: nameInput.trim() || undefined,
-          mode: authMode === 'register' ? 'register' : 'login',
+          mode: 'login',
         },
       });
 
       purgeLegacyAuthStorage();
-
-      const account: UserAccount = {
-        email: data.user.email,
-        name: data.user.name,
-        role: data.user.role,
-        plan: data.user.role === 'admin' ? 'admin' : data.user.plan,
-      };
-
-      onLogin(account);
+      onLogin(toUserAccount(data.user));
       onClose();
-    } catch (err: any) {
-      setError(err.message || 'Ошибка подключения к серверу');
+    } catch (err) {
+      handleRequestFailure(err);
     } finally {
+      submitLockRef.current = false;
       setIsLoading(false);
+    }
+  };
+
+  // 5. Email Verification Activation (code + resend)
+  const handleVerifyRegistrationEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitLockRef.current || isLoading) return;
+
+    const email = emailInput.trim().toLowerCase();
+    const code = codeInput.trim();
+    if (!isValidEmailFormat(email)) {
+      setError('Введите корректный email');
+      return;
+    }
+    if (!/^\d{6}$/.test(code)) {
+      setError('Введите 6-значный код подтверждения из письма');
+      return;
+    }
+
+    submitLockRef.current = true;
+    setIsLoading(true);
+    setError('');
+    setErrorCode('');
+
+    try {
+      const data = await apiFetch<{ user: any }>('/api/auth/verify-email', {
+        method: 'POST',
+        timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
+        body: { email, code },
+      });
+
+      purgeLegacyAuthStorage();
+      onLogin(toUserAccount(data.user));
+      onClose();
+    } catch (err) {
+      handleRequestFailure(err);
+    } finally {
+      submitLockRef.current = false;
+      setIsLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (submitLockRef.current || isLoading || cooldownSeconds > 0) return;
+    const email = emailInput.trim().toLowerCase();
+    if (!isValidEmailFormat(email)) {
+      setError('Введите корректный email');
+      return;
+    }
+
+    submitLockRef.current = true;
+    setIsLoading(true);
+    setError('');
+    setErrorCode('');
+
+    try {
+      const data = await apiFetch<{ message?: string; retryAfterSeconds?: number }>(
+        '/api/auth/resend-verification',
+        {
+          method: 'POST',
+          timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
+          body: { email },
+        }
+      );
+      setCooldownSeconds(data.retryAfterSeconds || 60);
+      setCodeMessage(data.message || `Письмо подтверждения отправлено повторно на ${email}.`);
+    } catch (err) {
+      handleRequestFailure(err, handleResendVerification);
+    } finally {
+      submitLockRef.current = false;
+      setIsLoading(false);
+    }
+  };
+
+  // 6. Password Recovery ("Забыли?")
+  const handleRequestPasswordReset = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (submitLockRef.current || isLoading || cooldownSeconds > 0) return;
+
+    const email = emailInput.trim().toLowerCase();
+    if (!isValidEmailFormat(email)) {
+      setError('Введите корректный email аккаунта');
+      return;
+    }
+
+    submitLockRef.current = true;
+    setIsLoading(true);
+    setError('');
+    setErrorCode('');
+    setCodeMessage('');
+    setRetryHandler(null);
+
+    try {
+      const data = await apiFetch<{ message?: string; retryAfterSeconds?: number }>(
+        '/api/auth/forgot-password',
+        {
+          method: 'POST',
+          timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
+          body: { email },
+        }
+      );
+      setCooldownSeconds(data.retryAfterSeconds || 60);
+      setCodeMessage(
+        data.message ||
+          'Если аккаунт зарегистрирован, мы отправили 6-значный код сброса пароля на почту.'
+      );
+      setForgotStep('confirm');
+    } catch (err) {
+      handleRequestFailure(err, () => handleRequestPasswordReset());
+    } finally {
+      submitLockRef.current = false;
+      setIsLoading(false);
+    }
+  };
+
+  const handleConfirmPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitLockRef.current || isLoading) return;
+
+    const email = emailInput.trim().toLowerCase();
+    const strengthErr = validateStrongPassword(passwordInput);
+    if (strengthErr) {
+      setError(strengthErr);
+      return;
+    }
+    if (passwordInput !== confirmPasswordInput) {
+      setError('Пароли не совпадают');
+      return;
+    }
+    if (!resetTokenFromLink) {
+      if (!isValidEmailFormat(email)) {
+        setError('Введите email аккаунта');
+        return;
+      }
+      if (!/^\d{6}$/.test(codeInput.trim())) {
+        setError('Введите 6-значный код сброса из письма');
+        return;
+      }
+    }
+
+    submitLockRef.current = true;
+    setIsLoading(true);
+    setError('');
+    setErrorCode('');
+
+    try {
+      const data = await apiFetch<{ message?: string }>('/api/auth/reset-password', {
+        method: 'POST',
+        timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
+        body: resetTokenFromLink
+          ? {
+              token: resetTokenFromLink,
+              newPassword: passwordInput,
+              confirmPassword: confirmPasswordInput,
+            }
+          : {
+              email,
+              code: codeInput.trim(),
+              newPassword: passwordInput,
+              confirmPassword: confirmPasswordInput,
+            },
+      });
+
+      setPasswordInput('');
+      setConfirmPasswordInput('');
+      setCodeInput('');
+      setResetTokenFromLink('');
+      setForgotStep('request');
+      setAuthMode('login');
+      setSuccessBanner(
+        data.message || 'Пароль обновлён. Войдите с новым паролем.'
+      );
+    } catch (err) {
+      handleRequestFailure(err);
+    } finally {
+      submitLockRef.current = false;
+      setIsLoading(false);
+    }
+  };
+
+  // Profile password update
+  const handleSetProfilePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingProfilePass) return;
+
+    const strengthErr = validateStrongPassword(newProfilePassword);
+    if (strengthErr) {
+      setProfilePassError(strengthErr);
+      return;
+    }
+    if (newProfilePassword !== confirmProfilePassword) {
+      setProfilePassError('Пароли не совпадают');
+      return;
+    }
+
+    setSavingProfilePass(true);
+    setProfilePassError('');
+    setProfilePassMessage('');
+
+    try {
+      const data = await apiFetch<{ message?: string }>('/api/auth/set-password', {
+        method: 'POST',
+        timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
+        body: { newPassword: newProfilePassword },
+      });
+      setNewProfilePassword('');
+      setConfirmProfilePassword('');
+      setProfilePassMessage(data.message || 'Пароль сохранён.');
+    } catch (err: any) {
+      setProfilePassError(err?.message || 'Не удалось обновить пароль.');
+    } finally {
+      setSavingProfilePass(false);
+    }
+  };
+
+  // Incremental Gmail connection
+  const handleConnectGmail = async () => {
+    if (connectingGmail) return;
+    setConnectingGmail(true);
+    setGmailError('');
+    try {
+      await connectGoogleGmailAccess();
+      setHasGmailToken(true);
+      await fetchGmailMessages();
+    } catch (err: any) {
+      setGmailError(err?.message || 'Не удалось подключить доступ к Gmail.');
+    } finally {
+      setConnectingGmail(false);
     }
   };
 
@@ -238,9 +713,10 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
     setLoadingGmail(true);
     setGmailError('');
     try {
-      const token = (await getAccessToken()) || '';
+      const token = (await getGmailAccessToken()) || '';
       if (!token) {
-        throw new Error('Для чтения Gmail войдите через Google аккаунт');
+        setHasGmailToken(false);
+        return;
       }
       const data = await apiFetch<{ messages?: any[] }>('/api/gmail/messages', {
         headers: {
@@ -258,14 +734,14 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
   // Send Email via Gmail API
   const handleSendEmail = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!sendTo || !sendSubject) return;
+    if (!sendTo || !sendSubject || sendingEmail) return;
     setSendingEmail(true);
     setSendSuccess('');
     setGmailError('');
     try {
-      const token = (await getAccessToken()) || '';
+      const token = (await getGmailAccessToken()) || '';
       if (!token) {
-        throw new Error('Для отправки почты подключите аккаунт Google');
+        throw new Error('Для отправки почты нажмите «Подключить доступ к Gmail».');
       }
       await apiFetch('/api/gmail/send', {
         method: 'POST',
@@ -292,34 +768,42 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
   const handleLogoutFull = async () => {
     try {
       await logoutGoogle();
-    } catch {}
+    } catch {
+      // Ignore logout cleanup error
+    }
     purgeLegacyAuthStorage();
     onLogout();
     onClose();
   };
 
+  const passwordHasMinLen = passwordInput.length >= 8;
+  const passwordHasMix =
+    /\p{L}/u.test(passwordInput) && /[\d\W_]/u.test(passwordInput);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fadeIn">
-      <div className="relative w-full max-w-lg rounded-3xl bg-zinc-950 border border-zinc-800 shadow-2xl p-6 sm:p-8 space-y-6 max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-sm animate-fadeIn">
+      <div className="relative w-full max-w-lg rounded-3xl bg-white border border-slate-200 shadow-2xl p-6 sm:p-8 space-y-6 max-h-[90vh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-start justify-between pb-4 border-b border-zinc-800">
+        <div className="flex items-start justify-between pb-4 border-b border-slate-200">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-zinc-900 border border-zinc-700 flex items-center justify-center shadow-lg">
-              <Sparkles className="w-5 h-5 text-white" />
+            <div className="w-10 h-10 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-center shadow-xs">
+              <Sparkles className="w-5 h-5 text-blue-600" />
             </div>
             <div>
-              <h2 className="text-xl font-black text-white">
+              <h2 className="text-xl font-black text-slate-900">
                 {currentUser ? 'Кабинет аккаунта' : 'Авторизация и доступ'}
               </h2>
-              <p className="text-xs text-zinc-400">
-                Google Workspace, Gmail & Email авторизация
+              <p className="text-xs text-slate-500">
+                Google OAuth, Email & Пароль и восстановление доступа
               </p>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+            aria-label="Закрыть окно"
+            className="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -328,24 +812,26 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
         {currentUser ? (
           <div className="space-y-6">
             {/* Tabs for Profile vs Gmail */}
-            <div className="flex p-1 bg-zinc-900 rounded-xl border border-zinc-800">
+            <div className="flex p-1 bg-slate-100 rounded-xl border border-slate-200">
               <button
                 type="button"
                 onClick={() => setActiveTab('profile')}
                 className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                  activeTab === 'profile' ? 'bg-white text-black shadow-md' : 'text-zinc-400 hover:text-white'
+                  activeTab === 'profile' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Профиль и статус
+                Профиль и безопасность
               </button>
               <button
                 type="button"
                 onClick={() => {
                   setActiveTab('gmail');
-                  if (gmailMessages.length === 0) fetchGmailMessages();
+                  if (hasGmailToken && gmailMessages.length === 0) {
+                    fetchGmailMessages();
+                  }
                 }}
                 className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                  activeTab === 'gmail' ? 'bg-white text-black shadow-md' : 'text-zinc-400 hover:text-white'
+                  activeTab === 'gmail' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <Mail className="w-3.5 h-3.5" />
@@ -355,56 +841,124 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
 
             {activeTab === 'profile' ? (
               <div className="space-y-5">
-                <div className="p-5 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-4">
+                <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-full bg-zinc-800 border border-zinc-700 text-white font-bold text-lg flex items-center justify-center shadow-inner">
+                      <div className="w-12 h-12 rounded-full bg-blue-600 text-white font-bold text-lg flex items-center justify-center shadow-xs">
                         {currentUser.name ? currentUser.name.charAt(0).toUpperCase() : 'U'}
                       </div>
                       <div>
-                        <div className="font-bold text-white text-base flex items-center gap-2">
+                        <div className="font-bold text-slate-900 text-base flex items-center gap-2">
                           {currentUser.name}
                           {currentUser.role === 'admin' && (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-zinc-800 text-white border border-zinc-700">
-                              👑 Администратор
+                            <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">
+                              Администратор
                             </span>
                           )}
                         </div>
-                        <div className="text-xs text-zinc-400">{currentUser.email}</div>
+                        <div className="text-xs text-slate-500">{currentUser.email}</div>
                       </div>
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-zinc-800 flex items-center justify-between text-xs">
-                    <span className="text-zinc-400">Уровень доступа:</span>
-                    <span className={`font-bold px-2 py-0.5 rounded ${
-                      currentUser.role === 'admin' 
-                        ? 'bg-zinc-800 text-white border border-zinc-700' 
-                        : currentUser.plan === 'pro' 
-                        ? 'bg-white text-black' 
-                        : 'bg-zinc-800 text-zinc-200'
-                    }`}>
-                      {currentUser.role === 'admin' ? 'Администратор (∞ запросов)' : currentUser.plan === 'pro' ? 'PRO (100 запросов/день)' : 'Нормальный (15 запросов/день)'}
+                  <div className="pt-3 border-t border-slate-200 flex items-center justify-between text-xs">
+                    <span className="text-slate-600">Уровень доступа:</span>
+                    <span
+                      className={`font-bold px-2 py-0.5 rounded ${
+                        currentUser.role === 'admin'
+                          ? 'bg-blue-600 text-white'
+                          : currentUser.plan === 'pro'
+                          ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                          : 'bg-white text-slate-700 border border-slate-200'
+                      }`}
+                    >
+                      {currentUser.role === 'admin'
+                        ? 'Администратор'
+                        : currentUser.plan === 'pro'
+                        ? 'PRO'
+                        : 'Базовый'}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between text-xs pt-1">
-                    <span className="text-zinc-400">Google Workspace (Gmail):</span>
-                    {hasGoogleToken ? (
-                      <span className="text-emerald-400 font-semibold flex items-center gap-1">
+                    <span className="text-slate-600">Google Gmail (доп. доступ):</span>
+                    {hasGmailToken ? (
+                      <span className="text-emerald-700 font-semibold flex items-center gap-1">
                         <Check className="w-3.5 h-3.5" /> Подключено
                       </span>
                     ) : (
-                      <span className="text-zinc-400 font-medium">
-                        Не подключено
+                      <span className="text-slate-500 font-medium">
+                        Не запрошен (вход без лишних прав)
                       </span>
                     )}
                   </div>
                 </div>
 
+                {/* Optional password set/update */}
+                <form
+                  onSubmit={handleSetProfilePassword}
+                  className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3"
+                >
+                  <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-blue-600" />
+                    <span>Установить или обновить пароль</span>
+                  </div>
+                  <div className="relative">
+                    <input
+                      type={showProfilePassword ? 'text' : 'password'}
+                      value={newProfilePassword}
+                      onChange={(e) => {
+                        setNewProfilePassword(e.target.value);
+                        setProfilePassError('');
+                        setProfilePassMessage('');
+                      }}
+                      placeholder="Новый пароль (мин. 8 символов, буква + цифра)"
+                      className="w-full px-3 py-2 pr-9 rounded-xl bg-white border border-slate-200 text-slate-900 placeholder-slate-400 text-xs focus:outline-none focus:border-blue-600"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowProfilePassword((v) => !v)}
+                      aria-label="Показать или скрыть пароль"
+                      className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    >
+                      {showProfilePassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  <input
+                    type={showProfilePassword ? 'text' : 'password'}
+                    value={confirmProfilePassword}
+                    onChange={(e) => {
+                      setConfirmProfilePassword(e.target.value);
+                      setProfilePassError('');
+                    }}
+                    placeholder="Подтвердите новый пароль"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-900 placeholder-slate-400 text-xs focus:outline-none focus:border-blue-600"
+                  />
+                  {profilePassError && (
+                    <p className="text-[11px] text-rose-600 flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{profilePassError}</span>
+                    </p>
+                  )}
+                  {profilePassMessage && (
+                    <p className="text-[11px] text-emerald-700 flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{profilePassMessage}</span>
+                    </p>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={savingProfilePass || !newProfilePassword}
+                    className="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {savingProfilePass ? 'Сохранение...' : 'Обновить пароль'}
+                  </button>
+                </form>
+
                 <button
+                  type="button"
                   onClick={handleLogoutFull}
-                  className="w-full py-3 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-300 border border-red-500/30 text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
+                  className="w-full py-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
                   <span>Выйти из аккаунта</span>
@@ -412,101 +966,127 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-indigo-400">
-                    Управление почтой Gmail
-                  </span>
-                  <button
-                    onClick={fetchGmailMessages}
-                    disabled={loadingGmail}
-                    className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${loadingGmail ? 'animate-spin' : ''}`} />
-                    <span>Обновить</span>
-                  </button>
-                </div>
-
-                {gmailError && (
-                  <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-300">
-                    {gmailError}
-                  </div>
-                )}
-
-                {sendSuccess && (
-                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>{sendSuccess}</span>
-                  </div>
-                )}
-
-                {/* Send Email Form */}
-                <form onSubmit={handleSendEmail} className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
-                  <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                    <Send className="w-3.5 h-3.5 text-indigo-400" />
-                    <span>Отправить email через Gmail API</span>
-                  </div>
-                  <input
-                    type="email"
-                    value={sendTo}
-                    onChange={(e) => setSendTo(e.target.value)}
-                    placeholder="Кому: example@gmail.com"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white text-xs focus:outline-none focus:border-indigo-500"
-                    required
-                  />
-                  <input
-                    type="text"
-                    value={sendSubject}
-                    onChange={(e) => setSendSubject(e.target.value)}
-                    placeholder="Тема письма"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white text-xs focus:outline-none focus:border-indigo-500"
-                    required
-                  />
-                  <textarea
-                    value={sendBody}
-                    onChange={(e) => setSendBody(e.target.value)}
-                    placeholder="Текст сообщения..."
-                    rows={2}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-white text-xs focus:outline-none focus:border-indigo-500 resize-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={sendingEmail}
-                    className="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 shadow-md shadow-indigo-600/30"
-                  >
-                    <span>{sendingEmail ? 'Отправка...' : 'Отправить письмо'}</span>
-                  </button>
-                </form>
-
-                {/* Messages list */}
-                <div className="space-y-2">
-                  <span className="text-[11px] font-semibold text-slate-400">Сообщения во входящих Gmail:</span>
-                  {loadingGmail ? (
-                    <div className="py-6 text-center text-xs text-slate-400">Загрузка писем из Gmail...</div>
-                  ) : gmailMessages.length === 0 ? (
-                    <div className="py-6 text-center text-xs text-slate-400">Писем не найдено или обновите список.</div>
-                  ) : (
-                    <div className="max-h-48 overflow-y-auto space-y-2 pr-1">
-                      {gmailMessages.map((msg: any) => (
-                        <div key={msg.id} className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1">
-                          <div className="text-indigo-300 font-semibold truncate">Письмо ID: {msg.id}</div>
-                          <div className="text-slate-400 text-[10px]">Thread ID: {msg.threadId}</div>
-                        </div>
-                      ))}
+                {!hasGmailToken ? (
+                  <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 text-center">
+                    <Mail className="w-8 h-8 text-blue-600 mx-auto" />
+                    <div className="text-sm font-bold text-slate-900">
+                      Подключите Gmail при необходимости
                     </div>
-                  )}
-                </div>
+                    <p className="text-xs text-slate-600">
+                      Для обычного входа запрашиваются только базовые данные профиля. Вы можете отдельно разрешить чтение и отправку писем через Gmail.
+                    </p>
+                    {gmailError && (
+                      <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
+                        {gmailError}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleConnectGmail}
+                      disabled={connectingGmail}
+                      className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-all cursor-pointer disabled:opacity-50"
+                    >
+                      {connectingGmail ? 'Подключение...' : 'Подключить доступ к Gmail'}
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase tracking-wider text-blue-600">
+                        Управление почтой Gmail
+                      </span>
+                      <button
+                        type="button"
+                        onClick={fetchGmailMessages}
+                        disabled={loadingGmail}
+                        className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${loadingGmail ? 'animate-spin' : ''}`} />
+                        <span>Обновить</span>
+                      </button>
+                    </div>
+
+                    {gmailError && (
+                      <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
+                        {gmailError}
+                      </div>
+                    )}
+
+                    {sendSuccess && (
+                      <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>{sendSuccess}</span>
+                      </div>
+                    )}
+
+                    <form onSubmit={handleSendEmail} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                      <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                        <Send className="w-3.5 h-3.5 text-blue-600" />
+                        <span>Отправить email через Gmail API</span>
+                      </div>
+                      <input
+                        type="email"
+                        value={sendTo}
+                        onChange={(e) => setSendTo(e.target.value)}
+                        placeholder="Кому: example@gmail.com"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-900 placeholder-slate-400 text-xs focus:outline-none focus:border-blue-600"
+                        required
+                      />
+                      <input
+                        type="text"
+                        value={sendSubject}
+                        onChange={(e) => setSendSubject(e.target.value)}
+                        placeholder="Тема письма"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-900 placeholder-slate-400 text-xs focus:outline-none focus:border-blue-600"
+                        required
+                      />
+                      <textarea
+                        value={sendBody}
+                        onChange={(e) => setSendBody(e.target.value)}
+                        placeholder="Текст сообщения..."
+                        rows={2}
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-900 placeholder-slate-400 text-xs focus:outline-none focus:border-blue-600 resize-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={sendingEmail}
+                        className="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 shadow-sm"
+                      >
+                        <span>{sendingEmail ? 'Отправка...' : 'Отправить письмо'}</span>
+                      </button>
+                    </form>
+
+                    <div className="space-y-2">
+                      <span className="text-[11px] font-semibold text-slate-600">Сообщения во входящих Gmail:</span>
+                      {loadingGmail ? (
+                        <div className="py-6 text-center text-xs text-slate-500">Загрузка писем из Gmail...</div>
+                      ) : gmailMessages.length === 0 ? (
+                        <div className="py-6 text-center text-xs text-slate-500">Писем не найдено или обновите список.</div>
+                      ) : (
+                        <div className="max-h-48 overflow-y-auto space-y-2 pr-1">
+                          {gmailMessages.map((msg: any) => (
+                            <div key={msg.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                              <div className="text-blue-700 font-semibold truncate">Письмо ID: {msg.id}</div>
+                              <div className="text-slate-500 text-[10px]">Thread ID: {msg.threadId}</div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>
         ) : (
           <div className="space-y-5">
-            {/* 1. Official Google Sign-In Button */}
+            {/* 1. Google Sign-In Button (minimal scopes) */}
             <div>
               <button
                 type="button"
                 onClick={handleRealGoogleSignIn}
                 disabled={isLoading}
-                className="w-full py-3 px-4 rounded-2xl bg-white hover:bg-slate-100 text-slate-800 font-bold text-sm flex items-center justify-center gap-3 transition-all shadow-lg hover:shadow-xl cursor-pointer disabled:opacity-50"
+                className="w-full py-3 px-4 rounded-2xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-bold text-sm flex items-center justify-center gap-3 transition-all shadow-sm hover:shadow-md cursor-pointer disabled:opacity-50"
               >
                 <svg className="w-5 h-5 shrink-0" viewBox="0 0 48 48">
                   <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
@@ -517,188 +1097,595 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
                 <span>Войти через Google</span>
               </button>
               <p className="text-[11px] text-slate-500 text-center mt-1.5">
-                Мгновенный вход через ваш официальный Google аккаунт и Gmail
+                Быстрый вход по аккаунту Google (запрашивается только имя и email)
               </p>
             </div>
 
             <div className="relative flex items-center justify-center">
-              <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-slate-800"></div></div>
-              <span className="relative px-3 bg-slate-900 text-[10px] uppercase font-bold tracking-wider text-slate-500">или по почте</span>
+              <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-slate-200"></div></div>
+              <span className="relative px-3 bg-white text-[10px] uppercase font-bold tracking-wider text-slate-500">
+                или по почте
+              </span>
             </div>
 
             {/* Navigation Tabs */}
-            <div className="flex p-1 bg-slate-950 rounded-xl border border-slate-800">
+            <div className="flex p-1 bg-slate-100 rounded-xl border border-slate-200">
               <button
                 type="button"
-                onClick={() => { setAuthMode('login'); setError(''); }}
+                onClick={() => switchMode('login')}
                 className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                  authMode === 'login' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
+                  authMode === 'login' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Пароль
               </button>
               <button
                 type="button"
-                onClick={() => { setAuthMode('email-code'); setError(''); }}
+                onClick={() => switchMode('email-code')}
                 className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                  authMode === 'email-code' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
+                  authMode === 'email-code' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Код на Email
               </button>
               <button
                 type="button"
-                onClick={() => { setAuthMode('register'); setError(''); }}
+                onClick={() => switchMode('register')}
                 className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                  authMode === 'register' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
+                  authMode === 'register' || authMode === 'verify-email'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Регистрация
               </button>
             </div>
 
-            {/* Form Mode: Password Login & Register */}
-            {authMode !== 'email-code' && (
+            {successBanner && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>{successBanner}</span>
+              </div>
+            )}
+
+            {/* Login & Register Forms */}
+            {(authMode === 'login' || authMode === 'register') && (
               <form onSubmit={handleSubmitAuth} className="space-y-4">
                 {authMode === 'register' && (
                   <div>
-                    <label className="block text-xs font-medium text-slate-400 mb-1">
-                      Ваше имя или никнейм
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Ваше имя или никнейм (необязательно)
                     </label>
                     <input
                       type="text"
                       value={nameInput}
                       onChange={(e) => setNameInput(e.target.value)}
-                      placeholder="Например: Студент"
-                      className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white text-sm focus:outline-none focus:border-indigo-500"
+                      placeholder="Например: Айжан"
+                      className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:bg-white focus:border-blue-600"
                     />
                   </div>
                 )}
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-400 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
                     Email
                   </label>
                   <input
                     type="email"
                     value={emailInput}
-                    onChange={(e) => { setEmailInput(e.target.value); setError(''); }}
+                    onChange={(e) => {
+                      setEmailInput(e.target.value);
+                      setError('');
+                      setErrorCode('');
+                    }}
                     placeholder="student@example.com"
-                    className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white text-sm focus:outline-none focus:border-indigo-500"
+                    className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:bg-white focus:border-blue-600"
                     required
                   />
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-medium text-slate-400">
+                    <label className="block text-xs font-medium text-slate-700">
                       Пароль
                     </label>
+                    {authMode === 'login' && (
+                      <button
+                        type="button"
+                        onClick={() => switchMode('forgot')}
+                        className="text-[11px] text-blue-600 hover:text-blue-700 font-semibold cursor-pointer"
+                      >
+                        Забыли?
+                      </button>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={passwordInput}
+                      onChange={(e) => {
+                        setPasswordInput(e.target.value);
+                        setError('');
+                        setErrorCode('');
+                      }}
+                      placeholder="••••••••"
+                      className="w-full px-4 py-2.5 pr-10 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:bg-white focus:border-blue-600"
+                      required
+                    />
                     <button
                       type="button"
-                      onClick={() => setAuthMode('email-code')}
-                      className="text-[11px] text-indigo-400 hover:text-indigo-300 font-semibold cursor-pointer"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                      className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
                     >
-                      Забыли? Вход по коду
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
-                  <input
-                    type="password"
-                    value={passwordInput}
-                    onChange={(e) => { setPasswordInput(e.target.value); setError(''); }}
-                    placeholder="••••••••"
-                    className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white text-sm focus:outline-none focus:border-indigo-500"
-                    required
-                  />
                 </div>
 
+                {authMode === 'register' && (
+                  <>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Подтвердите пароль
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showConfirmPassword ? 'text' : 'password'}
+                          value={confirmPasswordInput}
+                          onChange={(e) => {
+                            setConfirmPasswordInput(e.target.value);
+                            setError('');
+                          }}
+                          placeholder="Повторите пароль"
+                          className="w-full px-4 py-2.5 pr-10 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:bg-white focus:border-blue-600"
+                          required
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmPassword((v) => !v)}
+                          aria-label={showConfirmPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                          className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                        >
+                          {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-3 text-[11px] text-slate-500">
+                      <span className={passwordHasMinLen ? 'text-emerald-700 font-medium' : ''}>
+                        {passwordHasMinLen ? '✓' : '•'} Минимум 8 символов
+                      </span>
+                      <span className={passwordHasMix ? 'text-emerald-700 font-medium' : ''}>
+                        {passwordHasMix ? '✓' : '•'} Буква и цифра/символ
+                      </span>
+                      {confirmPasswordInput.length > 0 && (
+                        <span
+                          className={
+                            passwordInput === confirmPasswordInput ? 'text-emerald-700 font-medium' : 'text-rose-600 font-medium'
+                          }
+                        >
+                          {passwordInput === confirmPasswordInput ? '✓ Пароли совпадают' : '✕ Не совпадают'}
+                        </span>
+                      )}
+                    </div>
+                  </>
+                )}
+
                 {error && (
-                  <p className="text-xs text-red-400 font-medium flex items-center gap-1.5">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{error}</span>
-                  </p>
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-2">
+                    <div className="flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                      <span>{error}</span>
+                    </div>
+                    {errorCode === 'EMAIL_NOT_VERIFIED' && (
+                      <button
+                        type="button"
+                        onClick={() => switchMode('verify-email')}
+                        className="text-blue-600 hover:text-blue-800 underline font-semibold cursor-pointer"
+                      >
+                        Перейти к подтверждению email
+                      </button>
+                    )}
+                    {retryHandler && (
+                      <button
+                        type="button"
+                        onClick={retryHandler}
+                        className="text-rose-800 bg-rose-100 hover:bg-rose-200 px-2.5 py-1 rounded-lg font-semibold cursor-pointer"
+                      >
+                        Повторить попытку
+                      </button>
+                    )}
+                  </div>
                 )}
 
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-lg shadow-indigo-600/30 cursor-pointer disabled:opacity-50"
+                  className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer disabled:opacity-50"
                 >
-                  <span>{isLoading ? 'Проверка...' : authMode === 'login' ? 'Войти в аккаунт' : 'Зарегистрироваться'}</span>
+                  <span>
+                    {isLoading
+                      ? 'Проверка...'
+                      : authMode === 'login'
+                      ? 'Войти в аккаунт'
+                      : 'Зарегистрироваться'}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </form>
             )}
 
-            {/* Form Mode: 6-Digit Email Code Login */}
+            {/* Email OTP Mode */}
             {authMode === 'email-code' && (
               <div className="space-y-4">
+                {emailDeliveryConfigured === false && (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                    Почтовый сервер (SMTP / Resend) не подключён в текущей конфигурации. Используйте вход через Google или Email + Пароль.
+                  </div>
+                )}
+
                 <div>
-                  <label className="block text-xs font-medium text-slate-400 mb-1">
-                    Введите ваш Email для получения письма с кодом
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Email для получения одноразового кода
                   </label>
                   <div className="flex gap-2">
                     <input
                       type="email"
                       value={emailInput}
-                      onChange={(e) => { setEmailInput(e.target.value); setError(''); }}
+                      onChange={(e) => {
+                        setEmailInput(e.target.value);
+                        setError('');
+                      }}
                       placeholder="student@example.com"
-                      className="flex-1 px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white text-sm focus:outline-none focus:border-indigo-500"
+                      className="flex-1 px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:bg-white focus:border-blue-600"
                       required
                     />
                     <button
                       type="button"
                       onClick={() => handleSendEmailCode()}
-                      disabled={isLoading || !emailInput}
-                      className="px-4 py-2.5 rounded-xl bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 font-bold text-xs border border-indigo-500/40 transition-all cursor-pointer disabled:opacity-50 shrink-0"
+                      disabled={isLoading || !emailInput || cooldownSeconds > 0}
+                      className="px-4 py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs border border-blue-200 transition-all cursor-pointer disabled:opacity-50 shrink-0"
                     >
-                      {isLoading ? 'Отправка...' : codeSent ? 'Отправить повторно' : 'Выслать код'}
+                      {isLoading
+                        ? 'Отправка...'
+                        : cooldownSeconds > 0
+                        ? `Повтор (${cooldownSeconds}с)`
+                        : codeSent
+                        ? 'Отправить снова'
+                        : 'Получить код'}
                     </button>
                   </div>
                 </div>
 
                 {codeMessage && (
-                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                     <span>{codeMessage}</span>
                   </div>
                 )}
 
                 <form onSubmit={handleVerifyCode} className="space-y-4">
                   <div>
-                    <label className="block text-xs font-medium text-slate-400 mb-1">
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
                       6-значный проверочный код из письма
                     </label>
                     <div className="relative">
                       <input
                         type="text"
+                        inputMode="numeric"
                         value={codeInput}
-                        onChange={(e) => { setCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }}
+                        onChange={(e) => {
+                          setCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                          setError('');
+                        }}
                         placeholder="123456"
                         maxLength={6}
-                        className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-white text-center font-mono tracking-widest text-lg font-bold focus:outline-none focus:border-indigo-500"
+                        className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-center font-mono tracking-widest text-lg font-bold focus:outline-none focus:bg-white focus:border-blue-600"
                         required
                       />
-                      <KeyRound className="absolute left-3.5 top-3.5 w-4 h-4 text-slate-500" />
+                      <KeyRound className="absolute left-3.5 top-3.5 w-4 h-4 text-slate-400" />
                     </div>
                   </div>
 
                   {error && (
-                    <p className="text-xs text-red-400 font-medium flex items-center gap-1.5">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{error}</span>
-                    </p>
+                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-2">
+                      <div className="flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                        <span>{error}</span>
+                      </div>
+                      {retryHandler && (
+                        <button
+                          type="button"
+                          onClick={retryHandler}
+                          className="text-rose-800 bg-rose-100 hover:bg-rose-200 px-2.5 py-1 rounded-lg font-semibold cursor-pointer"
+                        >
+                          Повторить
+                        </button>
+                      )}
+                    </div>
                   )}
 
                   <button
                     type="submit"
-                    disabled={isLoading || codeInput.length < 4}
-                    className="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-lg shadow-indigo-600/30 cursor-pointer disabled:opacity-50"
+                    disabled={isLoading || codeInput.length < 6}
+                    className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer disabled:opacity-50"
                   >
                     <span>{isLoading ? 'Проверка кода...' : 'Подтвердить и войти'}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </form>
+              </div>
+            )}
+
+            {/* Email Verification Screen (Post-Registration) */}
+            {authMode === 'verify-email' && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => switchMode('register')}
+                    className="text-xs text-slate-500 hover:text-slate-900 flex items-center gap-1 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Назад</span>
+                  </button>
+                  <span className="text-xs font-bold text-blue-600">Подтверждение Email</span>
+                </div>
+
+                {codeMessage && (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>{codeMessage}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleVerifyRegistrationEmail} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Email
+                    </label>
+                    <input
+                      type="email"
+                      value={emailInput}
+                      onChange={(e) => {
+                        setEmailInput(e.target.value);
+                        setError('');
+                      }}
+                      placeholder="student@example.com"
+                      className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:bg-white focus:border-blue-600"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      6-значный код активации из письма
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={codeInput}
+                      onChange={(e) => {
+                        setCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                        setError('');
+                      }}
+                      placeholder="123456"
+                      maxLength={6}
+                      className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-center font-mono tracking-widest text-lg font-bold focus:outline-none focus:bg-white focus:border-blue-600"
+                      required
+                    />
+                  </div>
+
+                  {error && (
+                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                      <span>{error}</span>
+                    </div>
+                  )}
+
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={handleResendVerification}
+                      disabled={isLoading || cooldownSeconds > 0}
+                      className="px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs border border-slate-200 cursor-pointer disabled:opacity-50"
+                    >
+                      {cooldownSeconds > 0 ? `Повтор (${cooldownSeconds}с)` : 'Отправить снова'}
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isLoading || codeInput.length < 6}
+                      className="flex-1 py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+                    >
+                      <span>{isLoading ? 'Активация...' : 'Активировать аккаунт'}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            {/* Password Recovery ("Забыли?") */}
+            {authMode === 'forgot' && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => switchMode('login')}
+                    className="text-xs text-slate-500 hover:text-slate-900 flex items-center gap-1 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Назад ко входу</span>
+                  </button>
+                  <span className="text-xs font-bold text-blue-600">Восстановление пароля</span>
+                </div>
+
+                {forgotStep === 'request' ? (
+                  <form onSubmit={handleRequestPasswordReset} className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Введите email аккаунта
+                      </label>
+                      <input
+                        type="email"
+                        value={emailInput}
+                        onChange={(e) => {
+                          setEmailInput(e.target.value);
+                          setError('');
+                        }}
+                        placeholder="student@example.com"
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:bg-white focus:border-blue-600"
+                        required
+                      />
+                    </div>
+
+                    {error && (
+                      <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-2">
+                        <div className="flex items-start gap-2">
+                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                          <span>{error}</span>
+                        </div>
+                        {retryHandler && (
+                          <button
+                            type="button"
+                            onClick={retryHandler}
+                            className="text-rose-800 bg-rose-100 hover:bg-rose-200 px-2.5 py-1 rounded-lg font-semibold cursor-pointer"
+                          >
+                            Повторить
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={isLoading || cooldownSeconds > 0}
+                      className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+                    >
+                      <span>
+                        {isLoading
+                          ? 'Отправка...'
+                          : cooldownSeconds > 0
+                          ? `Повторно через ${cooldownSeconds}с`
+                          : 'Отправить код восстановления'}
+                      </span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </form>
+                ) : (
+                  <form onSubmit={handleConfirmPasswordReset} className="space-y-4">
+                    {codeMessage && (
+                      <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <span>{codeMessage}</span>
+                      </div>
+                    )}
+
+                    {!resetTokenFromLink && (
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                          6-значный код из письма
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={codeInput}
+                          onChange={(e) => {
+                            setCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                            setError('');
+                          }}
+                          placeholder="123456"
+                          maxLength={6}
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-center font-mono tracking-widest text-base font-bold focus:outline-none focus:bg-white focus:border-blue-600"
+                          required
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Новый пароль
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          value={passwordInput}
+                          onChange={(e) => {
+                            setPasswordInput(e.target.value);
+                            setError('');
+                          }}
+                          placeholder="Минимум 8 символов, буква и цифра"
+                          className="w-full px-4 py-2.5 pr-10 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:bg-white focus:border-blue-600"
+                          required
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((v) => !v)}
+                          aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                          className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                        >
+                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Подтвердите новый пароль
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showConfirmPassword ? 'text' : 'password'}
+                          value={confirmPasswordInput}
+                          onChange={(e) => {
+                            setConfirmPasswordInput(e.target.value);
+                            setError('');
+                          }}
+                          placeholder="Повторите новый пароль"
+                          className="w-full px-4 py-2.5 pr-10 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:bg-white focus:border-blue-600"
+                          required
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmPassword((v) => !v)}
+                          aria-label={showConfirmPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                          className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                        >
+                          {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {error && (
+                      <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                        <span>{error}</span>
+                      </div>
+                    )}
+
+                    <div className="flex gap-2">
+                      {!resetTokenFromLink && (
+                        <button
+                          type="button"
+                          onClick={() => handleRequestPasswordReset()}
+                          disabled={isLoading || cooldownSeconds > 0}
+                          className="px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs border border-slate-200 cursor-pointer disabled:opacity-50"
+                        >
+                          {cooldownSeconds > 0 ? `${cooldownSeconds}с` : 'Новый код'}
+                        </button>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={isLoading}
+                        className="flex-1 py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+                      >
+                        <span>{isLoading ? 'Сохранение...' : 'Сменить пароль'}</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
             )}
           </div>

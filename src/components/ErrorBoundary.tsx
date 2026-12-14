@@ -43,10 +43,10 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             <AlertTriangle className="w-5 h-5" />
           </div>
           <div className="space-y-1">
-            <h3 className="font-serif text-lg font-bold text-[#181715] dark:text-[#F4F1EA]">
+            <h3 className="font-serif text-lg font-bold text-[#0F172A] dark:text-[#F4F1EA]">
               {this.props.fallbackTitle || 'Не удалось отобразить блок'}
             </h3>
-            <p className="text-xs text-[#524E48] dark:text-[#B8B3A8]">
+            <p className="text-xs text-[#475569] dark:text-[#B8B3A8]">
               {this.state.errorMessage}
             </p>
           </div>

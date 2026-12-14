@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Bilimora Security Baseline:
+    // Operational endpoints currently run on authenticated server-side APIs with atomic JSON persistence.
+    // Client Firestore rules enforce strict ownership isolation matching firebase-blueprint.json.
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId && userId.size() <= 128;
+    }
+
+    // User document: strictly scoped to the authenticated owner
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+
+      match /cognitive_profiles/{profileId} {
+        allow read, write: if isOwner(userId) && profileId.size() <= 128;
+      }
+    }
+
+    // Legacy cognitive profile path: strictly scoped to the authenticated owner
+    match /cognitive_profiles/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    // Read-only health check probe
+    match /test/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Default deny for all other collections and documents
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

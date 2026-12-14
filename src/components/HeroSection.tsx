@@ -7,6 +7,7 @@ import { useLanguage } from '../i18n/LanguageContext.tsx';
 interface HeroSectionProps {
   onStartLearning: () => void;
   onOpenAiTeacher: (presetQuery?: string) => void;
+  onOpenShivaLab?: () => void;
   onSelectCategory?: (category: string) => void;
   isDarkMode?: boolean;
 }
@@ -14,6 +15,7 @@ interface HeroSectionProps {
 export const HeroSection: React.FC<HeroSectionProps> = ({
   onStartLearning,
   onOpenAiTeacher,
+  onOpenShivaLab,
   onSelectCategory,
 }) => {
   const [activeTab, setActiveTab] = useState<'globe' | 'celestial' | 'ai'>('globe');
@@ -32,7 +34,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   return (
     <section
       id="hero"
-      className="relative pt-10 pb-16 lg:pt-16 lg:pb-20 border-b border-[#DED9CE] dark:border-[#262A33] bg-[#F9F7F2] dark:bg-[#0B0C0E] bg-observatory-grid"
+      className="relative pt-10 pb-16 lg:pt-16 lg:pb-20 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] bg-observatory-grid"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
@@ -40,14 +42,14 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           <div className="lg:col-span-6 flex flex-col justify-between py-2">
             <div className="space-y-6">
               {/* Unboxed Editorial Kicker */}
-              <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#787268] dark:text-[#848077]">
+              <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#64748B] dark:text-[#848077]">
                 {isMn
                   ? 'Амаржаргал · Нээлттэй мэдлэгийн сан'
                   : 'Амаржаргал · Открытая научная обсерватория'}
               </p>
 
               {/* Editorial Serif Headline */}
-              <h1 className="font-serif text-4xl sm:text-5xl lg:text-[3.5rem] font-bold tracking-tight text-[#181715] dark:text-[#F4F1EA] leading-[1.08]">
+              <h1 className="font-serif text-4xl sm:text-5xl lg:text-[3.5rem] font-bold tracking-tight text-[#0F172A] dark:text-[#F4F1EA] leading-[1.08]">
                 {t.heroTitleMain}{' '}
                 <span className="italic font-semibold text-[#1D4ED8] dark:text-[#3B82F6]">
                   {t.heroTitleHighlight}
@@ -55,7 +57,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               </h1>
 
               {/* Editorial Subtitle */}
-              <p className="text-base sm:text-lg text-[#524E48] dark:text-[#B8B3A8] max-w-xl leading-relaxed">
+              <p className="text-base sm:text-lg text-[#475569] dark:text-[#B8B3A8] max-w-xl leading-relaxed">
                 {t.heroSubtitle}
               </p>
 
@@ -71,37 +73,47 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
                 <button
                   onClick={() => onOpenAiTeacher()}
-                  className="px-6 py-3 rounded-lg border border-[#DED9CE] dark:border-[#262A33] bg-white dark:bg-[#121418] hover:border-[#181715] dark:hover:border-[#F4F1EA] text-[#181715] dark:text-[#F4F1EA] font-semibold text-sm transition-colors flex items-center gap-2 cursor-pointer"
+                  className="px-6 py-3 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] hover:border-[#0F172A] dark:hover:border-[#F4F1EA] text-[#0F172A] dark:text-[#F4F1EA] font-semibold text-sm transition-colors flex items-center gap-2 cursor-pointer"
                 >
                   <BrainCircuit className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6]" />
                   <span>{t.heroCtaTeacher}</span>
                 </button>
+
+                {onOpenShivaLab && (
+                  <button
+                    onClick={onOpenShivaLab}
+                    className="px-5 py-3 rounded-lg border border-[#E2E8F0] dark:border-cyan-500/40 bg-white dark:bg-[#090D1A] hover:border-[#2563EB] dark:hover:border-cyan-400 text-[#0F172A] dark:text-cyan-200 font-semibold text-sm transition-colors flex items-center gap-2 cursor-pointer shadow-sm"
+                  >
+                    <Sparkles className="w-4 h-4 text-[#2563EB] dark:text-cyan-400" />
+                    <span>SHIVA 3D Lab</span>
+                  </button>
+                )}
               </div>
             </div>
 
             {/* Unboxed Hairline Stat Strip */}
-            <div className="mt-10 pt-6 border-t border-[#DED9CE] dark:border-[#262A33] grid grid-cols-2 sm:grid-cols-4 gap-6">
+            <div className="mt-10 pt-6 border-t border-[#E2E8F0] dark:border-[#262A33] grid grid-cols-2 sm:grid-cols-4 gap-6">
               <div>
-                <div className="font-mono text-2xl font-semibold tabular-nums text-[#181715] dark:text-[#F4F1EA]">
+                <div className="font-mono text-2xl font-semibold tabular-nums text-[#0F172A] dark:text-[#F4F1EA]">
                   700+
                 </div>
-                <div className="text-xs text-[#787268] dark:text-[#848077] mt-0.5">
+                <div className="text-xs text-[#64748B] dark:text-[#848077] mt-0.5">
                   {isMn ? 'Шинжлэх ухааны нээлт' : 'Открытий в архиве'}
                 </div>
               </div>
               <div>
-                <div className="font-mono text-2xl font-semibold tabular-nums text-[#181715] dark:text-[#F4F1EA]">
+                <div className="font-mono text-2xl font-semibold tabular-nums text-[#0F172A] dark:text-[#F4F1EA]">
                   12
                 </div>
-                <div className="text-xs text-[#787268] dark:text-[#848077] mt-0.5">
+                <div className="text-xs text-[#64748B] dark:text-[#848077] mt-0.5">
                   {isMn ? 'Салбар ухаан' : 'Дисциплин науки'}
                 </div>
               </div>
               <div>
-                <div className="font-mono text-2xl font-semibold tabular-nums text-[#181715] dark:text-[#F4F1EA]">
+                <div className="font-mono text-2xl font-semibold tabular-nums text-[#0F172A] dark:text-[#F4F1EA]">
                   2 280
                 </div>
-                <div className="text-xs text-[#787268] dark:text-[#848077] mt-0.5">
+                <div className="text-xs text-[#64748B] dark:text-[#848077] mt-0.5">
                   {isMn ? 'Хичээлийн сэдэв' : 'Уроков с KaTeX'}
                 </div>
               </div>
@@ -109,7 +121,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 <div className="font-mono text-2xl font-semibold tabular-nums text-[#1D4ED8] dark:text-[#3B82F6]">
                   24/7
                 </div>
-                <div className="text-xs text-[#787268] dark:text-[#848077] mt-0.5">
+                <div className="text-xs text-[#64748B] dark:text-[#848077] mt-0.5">
                   {isMn ? 'Архи туслах' : 'Архи на связи'}
                 </div>
               </div>
@@ -119,13 +131,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           {/* Right Column: Interactive Observatory Frame */}
           <div className="lg:col-span-6 flex flex-col justify-between">
             {/* Rectangular Segmented Switcher */}
-            <div className="flex items-center border-b border-[#DED9CE] dark:border-[#262A33] mb-4">
+            <div className="flex items-center border-b border-[#E2E8F0] dark:border-[#262A33] mb-4">
               <button
                 onClick={() => setActiveTab('globe')}
                 className={`px-4 py-2.5 text-xs font-semibold border-b-2 -mb-px transition-colors flex items-center gap-2 cursor-pointer ${
                   activeTab === 'globe'
-                    ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#181715] dark:text-[#F4F1EA]'
-                    : 'border-transparent text-[#787268] dark:text-[#848077] hover:text-[#181715] dark:hover:text-[#F4F1EA]'
+                    ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#0F172A] dark:text-[#F4F1EA]'
+                    : 'border-transparent text-[#64748B] dark:text-[#848077] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
                 }`}
               >
                 <GlobeIcon className="w-3.5 h-3.5" />
@@ -135,8 +147,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 onClick={() => setActiveTab('celestial')}
                 className={`px-4 py-2.5 text-xs font-semibold border-b-2 -mb-px transition-colors flex items-center gap-2 cursor-pointer ${
                   activeTab === 'celestial'
-                    ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#181715] dark:text-[#F4F1EA]'
-                    : 'border-transparent text-[#787268] dark:text-[#848077] hover:text-[#181715] dark:hover:text-[#F4F1EA]'
+                    ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#0F172A] dark:text-[#F4F1EA]'
+                    : 'border-transparent text-[#64748B] dark:text-[#848077] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
@@ -146,8 +158,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 onClick={() => setActiveTab('ai')}
                 className={`px-4 py-2.5 text-xs font-semibold border-b-2 -mb-px transition-colors flex items-center gap-2 cursor-pointer ${
                   activeTab === 'ai'
-                    ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#181715] dark:text-[#F4F1EA]'
-                    : 'border-transparent text-[#787268] dark:text-[#848077] hover:text-[#181715] dark:hover:text-[#F4F1EA]'
+                    ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#0F172A] dark:text-[#F4F1EA]'
+                    : 'border-transparent text-[#64748B] dark:text-[#848077] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
                 }`}
               >
                 <BrainCircuit className="w-3.5 h-3.5" />
@@ -174,14 +186,14 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             )}
 
             {activeTab === 'ai' && (
-              <div className="w-full h-full min-h-[460px] rounded-xl bg-white dark:bg-[#121418] border border-[#DED9CE] dark:border-[#262A33] p-6 flex flex-col justify-between animate-fadeIn">
+              <div className="w-full h-full min-h-[460px] rounded-xl bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] p-6 flex flex-col justify-between animate-fadeIn">
                 <div>
-                  <div className="flex items-center justify-between pb-4 border-b border-[#DED9CE] dark:border-[#262A33] mb-5">
+                  <div className="flex items-center justify-between pb-4 border-b border-[#E2E8F0] dark:border-[#262A33] mb-5">
                     <div>
-                      <h3 className="font-serif text-lg font-semibold text-[#181715] dark:text-[#F4F1EA]">
+                      <h3 className="font-serif text-lg font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
                         {isMn ? 'Архи Багш' : 'Архи · Наставник от Первых Принципов'}
                       </h3>
-                      <p className="text-xs text-[#787268] dark:text-[#848077] font-mono mt-0.5">
+                      <p className="text-xs text-[#64748B] dark:text-[#848077] font-mono mt-0.5">
                         3.8 Ultra · KaTeX · RU / MN / EN
                       </p>
                     </div>
@@ -195,8 +207,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   </div>
 
                   <div className="space-y-4 text-sm">
-                    <div className="p-3.5 rounded-lg bg-[#EFECE6] dark:bg-[#1A1D23] text-[#181715] dark:text-[#F4F1EA]">
-                      <div className="text-[11px] font-mono uppercase tracking-wider text-[#787268] dark:text-[#848077] mb-1">
+                    <div className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] text-[#0F172A] dark:text-[#F4F1EA]">
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#848077] mb-1">
                         {isMn ? 'Жишээ асуулт' : 'Пример разбора'}
                       </div>
                       {isMn
@@ -204,7 +216,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                         : 'Почему первый закон Ньютона вводит понятие инерциальной системы отсчёта?'}
                     </div>
 
-                    <div className="p-4 rounded-lg border border-[#DED9CE] dark:border-[#262A33] text-[#524E48] dark:text-[#B8B3A8] leading-relaxed">
+                    <div className="p-4 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8] leading-relaxed">
                       <p>
                         {isMn
                           ? 'Галилей ба Ньютон хоёр хөдөлгөөнийг биш, харин хурдатгалыг (өөрчлөлтийг) шалтгаантай холбосон. Хэрэв бие дээр нийлбэр хүч тэг бол хурд өөрчлөгдөхгүй — өөрөөр хэлбэл орон зайн симметр хадгалагдана.'
@@ -214,13 +226,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   </div>
                 </div>
 
-                <form onSubmit={handleMiniSubmit} className="mt-6 pt-4 border-t border-[#DED9CE] dark:border-[#262A33] flex gap-2">
+                <form onSubmit={handleMiniSubmit} className="mt-6 pt-4 border-t border-[#E2E8F0] dark:border-[#262A33] flex gap-2">
                   <input
                     type="text"
                     value={customMiniInput}
                     onChange={(e) => setCustomMiniInput(e.target.value)}
                     placeholder={t.heroAiPlaceholder}
-                    className="flex-1 bg-[#F9F7F2] dark:bg-[#0B0C0E] border border-[#DED9CE] dark:border-[#262A33] rounded-lg px-3.5 py-2.5 text-sm text-[#181715] dark:text-[#F4F1EA] placeholder-[#787268] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6]"
+                    className="flex-1 bg-[#FFFFFF] dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] rounded-lg px-3.5 py-2.5 text-sm text-[#0F172A] dark:text-[#F4F1EA] placeholder-[#64748B] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6]"
                   />
                   <button
                     type="submit"

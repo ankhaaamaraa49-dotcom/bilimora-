@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Compass, RotateCw, Globe as GlobeIcon, ArrowRight } from 'lucide-react';
+import {
+  detectSoftwareWebGL,
+  disposeObjectTree,
+  scheduleNextLoopFrame,
+} from './shiva/three/shiva3dShared.ts';
 
 interface Hotspot {
   id: string;
@@ -69,6 +74,10 @@ const KNOWLEDGE_HOTSPOTS: Hotspot[] = [
   },
 ];
 
+const _globeOrigin = new THREE.Vector3(0, 0, 0);
+const _rayMouse = new THREE.Vector2();
+const _raycaster = new THREE.Raycaster();
+
 interface Globe3DProps {
   onSelectCategory?: (category: string) => void;
   onExploreKnowledge?: () => void;
@@ -105,7 +114,7 @@ export const Globe3D: React.FC<Globe3DProps> = ({
     return new THREE.Vector3(x, y, z);
   };
 
-  const createEarthTexture = (): THREE.CanvasTexture => {
+  const createEarthTexture = (maxAniso: number): THREE.CanvasTexture => {
     const canvas = document.createElement('canvas');
     canvas.width = 2048;
     canvas.height = 1024;
@@ -113,13 +122,13 @@ export const Globe3D: React.FC<Globe3DProps> = ({
     if (!ctx) return new THREE.CanvasTexture(canvas);
 
     const oceanGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-    oceanGrad.addColorStop(0, '#071326');
-    oceanGrad.addColorStop(0.5, '#0d264d');
-    oceanGrad.addColorStop(1, '#071326');
+    oceanGrad.addColorStop(0, '#0284c7');
+    oceanGrad.addColorStop(0.5, '#0ea5e9');
+    oceanGrad.addColorStop(1, '#0284c7');
     ctx.fillStyle = oceanGrad;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    ctx.strokeStyle = 'rgba(147, 197, 253, 0.08)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
     ctx.lineWidth = 1;
     for (let x = 0; x < canvas.width; x += 128) {
       ctx.beginPath();
@@ -155,41 +164,42 @@ export const Globe3D: React.FC<Globe3DProps> = ({
         [170, 40], [190, 30], [210, 35], [230, 45], [250, 40], [260, 55],
         [240, 65], [200, 70], [170, 65], [150, 60], [140, 50], [150, 40],
       ],
-      '#1a365d',
-      'rgba(96, 165, 250, 0.45)'
+      '#f8fafc',
+      'rgba(30, 58, 138, 0.45)'
     );
     drawContinent(
       [[160, 45], [175, 45], [185, 50], [180, 60], [165, 62], [150, 55]],
-      '#1f4273',
-      'rgba(96, 165, 250, 0.6)'
+      '#ffffff',
+      'rgba(37, 99, 235, 0.5)'
     );
     drawContinent(
       [[160, 70], [180, 70], [195, 85], [190, 115], [175, 130], [165, 110], [150, 85]],
-      '#223d5a',
-      'rgba(245, 158, 11, 0.4)'
+      '#f1f5f9',
+      'rgba(217, 119, 6, 0.45)'
     );
     drawContinent(
       [[60, 30], [90, 30], [110, 45], [105, 65], [85, 75], [60, 60], [50, 45]],
-      '#1a365d',
-      'rgba(96, 165, 250, 0.45)'
+      '#f8fafc',
+      'rgba(37, 99, 235, 0.45)'
     );
     drawContinent(
       [[85, 85], [105, 95], [115, 110], [100, 145], [85, 140], [80, 110]],
-      '#18434a',
-      'rgba(52, 211, 153, 0.5)'
+      '#ecfdf5',
+      'rgba(5, 150, 105, 0.45)'
     );
     drawContinent(
       [[270, 105], [300, 105], [305, 125], [285, 135], [265, 120]],
-      '#233f54',
-      'rgba(245, 158, 11, 0.4)'
+      '#f1f5f9',
+      'rgba(217, 119, 6, 0.45)'
     );
 
-    ctx.fillStyle = 'rgba(244, 241, 234, 0.65)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
     ctx.fillRect(0, 0, canvas.width, 32);
     ctx.fillRect(0, canvas.height - 42, canvas.width, 42);
 
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = Math.min(8, maxAniso);
     return texture;
   };
 
@@ -201,7 +211,7 @@ export const Globe3D: React.FC<Globe3DProps> = ({
     if (!ctx) return new THREE.CanvasTexture(canvas);
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
     for (let i = 0; i < 36; i++) {
       const cx = (i * 29) % canvas.width;
       const cy = 110 + Math.sin(i * 0.5) * 160 + (i % 5) * 18;
@@ -220,12 +230,14 @@ export const Globe3D: React.FC<Globe3DProps> = ({
     if (!container) return;
 
     const testCanvas = document.createElement('canvas');
-    const gl = testCanvas.getContext('webgl') || testCanvas.getContext('experimental-webgl');
+    const gl = testCanvas.getContext('webgl2') || testCanvas.getContext('webgl');
     if (!gl) {
       setIsWebGlSupported(false);
       return;
     }
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
 
+    const isSoftwareGl = detectSoftwareWebGL();
     const width = container.clientWidth || 440;
     const height = container.clientHeight || 400;
 
@@ -235,12 +247,12 @@ export const Globe3D: React.FC<Globe3DProps> = ({
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !isSoftwareGl,
       alpha: true,
       powerPreference: 'high-performance',
     });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(renderer.domElement);
 
@@ -254,14 +266,14 @@ export const Globe3D: React.FC<Globe3DProps> = ({
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 1.05);
     scene.add(ambientLight);
 
-    const sunLight = new THREE.DirectionalLight(0xf8fafc, 2.1);
+    const sunLight = new THREE.DirectionalLight(0xffffff, 1.85);
     sunLight.position.set(5, 3, 4);
     scene.add(sunLight);
 
-    const rimLight = new THREE.DirectionalLight(0x3b82f6, 1.3);
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 1.1);
     rimLight.position.set(-4, -2, -2);
     scene.add(rimLight);
 
@@ -270,14 +282,15 @@ export const Globe3D: React.FC<Globe3DProps> = ({
     scene.add(globeGroup);
     globeGroupRef.current = globeGroup;
 
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
     const earthGeometry = new THREE.SphereGeometry(1.0, 64, 64);
-    const earthTexture = createEarthTexture();
+    const earthTexture = createEarthTexture(maxAniso);
     const earthMaterial = new THREE.MeshStandardMaterial({
       map: earthTexture,
-      roughness: 0.65,
+      roughness: 0.52,
       metalness: 0.08,
-      emissive: new THREE.Color(0x091933),
-      emissiveIntensity: 0.25,
+      emissive: new THREE.Color(0x0c4a6e),
+      emissiveIntensity: 0.14,
     });
     const earthMesh = new THREE.Mesh(earthGeometry, earthMaterial);
     globeGroup.add(earthMesh);
@@ -287,8 +300,8 @@ export const Globe3D: React.FC<Globe3DProps> = ({
     const cloudsMaterial = new THREE.MeshStandardMaterial({
       map: cloudsTexture,
       transparent: true,
-      opacity: 0.55,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.45,
+      blending: THREE.NormalBlending,
     });
     const cloudsMesh = new THREE.Mesh(cloudsGeometry, cloudsMaterial);
     globeGroup.add(cloudsMesh);
@@ -307,46 +320,68 @@ export const Globe3D: React.FC<Globe3DProps> = ({
         varying vec3 vNormal;
         void main() {
           float intensity = pow(0.68 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 2.2);
-          gl_FragColor = vec4(0.23, 0.51, 0.96, 1.0) * intensity * 0.85;
+          gl_FragColor = vec4(0.15, 0.39, 0.92, 0.32) * intensity;
         }
       `,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
       side: THREE.BackSide,
       transparent: true,
     });
     const atmosphereMesh = new THREE.Mesh(atmosphereGeometry, atmosphereMaterial);
     globeGroup.add(atmosphereMesh);
 
+    // Dual Telemetry Orbital Rings
+    const orbitRingA = new THREE.Mesh(
+      new THREE.TorusGeometry(1.18, 0.0045, 8, 96),
+      new THREE.MeshBasicMaterial({ color: '#2563EB', transparent: true, opacity: 0.32 })
+    );
+    orbitRingA.rotation.set(Math.PI / 2.4, 0.35, 0);
+    globeGroup.add(orbitRingA);
+
+    const orbitRingB = new THREE.Mesh(
+      new THREE.TorusGeometry(1.24, 0.004, 8, 96),
+      new THREE.MeshBasicMaterial({ color: '#0EA5E9', transparent: true, opacity: 0.22 })
+    );
+    orbitRingB.rotation.set(-Math.PI / 3, 0.7, 0.2);
+    globeGroup.add(orbitRingB);
+
     const markerGroup = new THREE.Group();
     globeGroup.add(markerGroup);
     markerMeshesRef.current = [];
+    const pulseRings: Array<{ mesh: THREE.Mesh; phase: number }> = [];
 
-    KNOWLEDGE_HOTSPOTS.forEach((spot) => {
-      const pos = latLonToVector3(spot.lat, spot.lon, 1.028);
+    KNOWLEDGE_HOTSPOTS.forEach((spot, idx) => {
+      const pos = latLonToVector3(spot.lat, spot.lon, 1.03);
 
-      const pointGeo = new THREE.SphereGeometry(0.032, 16, 16);
+      const pointGeo = new THREE.SphereGeometry(0.034, 16, 16);
       const pointMat = new THREE.MeshBasicMaterial({ color: spot.color });
       const pointMesh = new THREE.Mesh(pointGeo, pointMat);
       pointMesh.position.copy(pos);
       markerGroup.add(pointMesh);
       markerMeshesRef.current.push({ mesh: pointMesh, spot });
 
-      const ringGeo = new THREE.RingGeometry(0.04, 0.056, 24);
+      const ringGeo = new THREE.RingGeometry(0.044, 0.062, 24);
       const ringMat = new THREE.MeshBasicMaterial({
         color: spot.color,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.78,
       });
       const ringMesh = new THREE.Mesh(ringGeo, ringMat);
       ringMesh.position.copy(pos);
-      ringMesh.lookAt(new THREE.Vector3(0, 0, 0));
+      ringMesh.lookAt(_globeOrigin);
       markerGroup.add(ringMesh);
+      pulseRings.push({ mesh: ringMesh, phase: idx * 1.1 });
     });
 
-    let animationFrameId: number;
+    const clock = new THREE.Clock();
+    let timerId = 0;
+    let timerIsTimeout = false;
+    let disposed = false;
+
     const animate = () => {
-      animationFrameId = requestAnimationFrame(animate);
+      if (disposed) return;
+      const elapsed = clock.getElapsedTime();
 
       if (globeGroupRef.current) {
         if (spinTargetAngleRef.current !== null) {
@@ -358,16 +393,28 @@ export const Globe3D: React.FC<Globe3DProps> = ({
             setIsSpinningFast(false);
           }
         } else if (!isDraggingRef.current) {
-          globeGroupRef.current.rotation.y += 0.002;
+          globeGroupRef.current.rotation.y += 0.0022;
           globeGroupRef.current.rotation.x += (0.22 - globeGroupRef.current.rotation.x) * 0.03;
         }
 
         if (cloudsRef.current) {
           cloudsRef.current.rotation.y += 0.0005;
         }
+        orbitRingA.rotation.z += 0.003;
+        orbitRingB.rotation.z -= 0.0024;
+      }
+
+      for (const pr of pulseRings) {
+        const s = 1 + 0.35 * Math.sin(elapsed * 2.8 + pr.phase);
+        pr.mesh.scale.setScalar(s);
       }
 
       renderer.render(scene, camera);
+
+      scheduleNextLoopFrame(renderer, isSoftwareGl, animate, (id, isT) => {
+        timerId = id;
+        timerIsTimeout = isT;
+      });
     };
 
     animate();
@@ -386,22 +433,17 @@ export const Globe3D: React.FC<Globe3DProps> = ({
     resizeObserver.observe(container);
 
     return () => {
-      cancelAnimationFrame(animationFrameId);
+      disposed = true;
+      if (timerIsTimeout) window.clearTimeout(timerId);
+      else cancelAnimationFrame(timerId);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       if (renderer.domElement && container.contains(renderer.domElement)) {
         container.removeChild(renderer.domElement);
       }
+      disposeObjectTree(scene);
       renderer.dispose();
-      earthGeometry.dispose();
-      earthMaterial.dispose();
-      earthTexture.dispose();
-      cloudsGeometry.dispose();
-      cloudsMaterial.dispose();
-      cloudsTexture.dispose();
-      atmosphereGeometry.dispose();
-      atmosphereMaterial.dispose();
     };
   }, []);
 
@@ -411,16 +453,15 @@ export const Globe3D: React.FC<Globe3DProps> = ({
     if (!container || !camera) return null;
 
     const rect = container.getBoundingClientRect();
-    const mouse = new THREE.Vector2(
+    _rayMouse.set(
       ((clientX - rect.left) / rect.width) * 2 - 1,
       -((clientY - rect.top) / rect.height) * 2 + 1
     );
 
-    const raycaster = new THREE.Raycaster();
-    raycaster.setFromCamera(mouse, camera);
+    _raycaster.setFromCamera(_rayMouse, camera);
 
     const meshes = markerMeshesRef.current.map((item) => item.mesh);
-    const hits = raycaster.intersectObjects(meshes, false);
+    const hits = _raycaster.intersectObjects(meshes, false);
     if (hits.length > 0) {
       const hitMesh = hits[0].object as THREE.Mesh;
       const matched = markerMeshesRef.current.find((item) => item.mesh === hitMesh);
@@ -480,14 +521,14 @@ export const Globe3D: React.FC<Globe3DProps> = ({
     <div className={`w-full flex flex-col select-none ${className}`}>
       {/* Interactive 3D Viewport */}
       <div
-        className="relative w-full h-[340px] sm:h-[360px] rounded-lg overflow-hidden border border-[#D8E0EB] dark:border-[#283852] bg-[#0B1220] cursor-grab active:cursor-grabbing"
+        className="relative w-full h-[340px] sm:h-[360px] rounded-lg overflow-hidden border border-[#E2E8F0] dark:border-[#283852] bg-[#F8FAFC] dark:bg-[#0B1220] cursor-grab active:cursor-grabbing"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         title="Перетаскивайте для вращения глобуса или нажмите на маркер науки"
       >
         <div className="absolute top-3.5 left-4 right-4 flex items-center justify-between pointer-events-auto z-10">
-          <span className="text-[11px] font-mono uppercase tracking-widest text-[#CBD5E1]">
+          <span className="text-[11px] font-mono uppercase tracking-widest text-[#475569] dark:text-[#CBD5E1]">
             3D Глобус науки · Lat/Lon
           </span>
           <button
@@ -495,7 +536,7 @@ export const Globe3D: React.FC<Globe3DProps> = ({
               e.stopPropagation();
               handleSpinClick();
             }}
-            className="px-2.5 py-1 rounded-md bg-[#101827]/75 hover:bg-[#182438] text-[#F1F5F9] border border-white/15 text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-2.5 py-1 rounded-md bg-white hover:bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0] dark:bg-[#101827] dark:hover:bg-[#182438] dark:text-[#F1F5F9] dark:border-white/15 text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
           >
             <RotateCw className={`w-3 h-3 ${isSpinningFast ? 'animate-spin' : ''}`} />
             <span>360°</span>
@@ -505,18 +546,18 @@ export const Globe3D: React.FC<Globe3DProps> = ({
         <div ref={containerRef} className="w-full h-full" />
 
         {(!isWebGlSupported || contextLost) && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#101827] text-[#F1F5F9]">
-            <GlobeIcon className="w-12 h-12 text-[#5B8DEF] mb-3" />
+          <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#F8FAFC] dark:bg-[#101827] text-[#0F172A] dark:text-[#F1F5F9]">
+            <GlobeIcon className="w-12 h-12 text-[#2563EB] mb-3" />
             <p className="text-sm font-editorial font-semibold">Глобальный атлас науки</p>
-            <p className="text-xs text-[#94A3B8] mt-1">
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
               6 фундаментальных центров открытий
             </p>
           </div>
         )}
 
-        <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between text-[11px] text-[#CBD5E1] pointer-events-none z-10">
+        <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between text-[11px] text-[#475569] dark:text-[#CBD5E1] pointer-events-none z-10">
           <span className="flex items-center gap-1.5">
-            <Compass className="w-3.5 h-3.5 text-[#5B8DEF]" />
+            <Compass className="w-3.5 h-3.5 text-[#2563EB]" />
             <span>Тяните мышью или нажмите на точку</span>
           </span>
           <span className="font-mono">Three.js WebGL</span>
@@ -533,8 +574,8 @@ export const Globe3D: React.FC<Globe3DProps> = ({
               onClick={() => setActiveHotspot(spot)}
               className={`px-2.5 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
                 isSelected
-                  ? 'bg-[#5B8DEF]/12 border-[#5B8DEF] text-[#0F172A] dark:text-[#F1F5F9]'
-                  : 'bg-[#FFFFFF] dark:bg-[#182438] border-[#D8E0EB] dark:border-[#283852] text-[#475569] dark:text-[#94A3B8] hover:border-[#5B8DEF]/50'
+                  ? 'bg-[#2563EB]/10 border-[#2563EB] text-[#0F172A] dark:text-[#F1F5F9]'
+                  : 'bg-[#FFFFFF] dark:bg-[#182438] border-[#E2E8F0] dark:border-[#283852] text-[#475569] dark:text-[#94A3B8] hover:border-[#2563EB]/50'
               }`}
             >
               <div className="text-[11px] font-semibold truncate">{spot.category}</div>
@@ -544,7 +585,7 @@ export const Globe3D: React.FC<Globe3DProps> = ({
       </div>
 
       {/* Active Hotspot Detail Line */}
-      <div className="mt-2.5 p-3 rounded-lg bg-[#FFFFFF] dark:bg-[#182438] border border-[#D8E0EB] dark:border-[#283852] flex items-center justify-between gap-3">
+      <div className="mt-2.5 p-3 rounded-lg bg-[#FFFFFF] dark:bg-[#182438] border border-[#E2E8F0] dark:border-[#283852] flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9] truncate">
             {activeHotspot.name}
@@ -558,7 +599,7 @@ export const Globe3D: React.FC<Globe3DProps> = ({
             if (onSelectCategory) onSelectCategory(activeHotspot.category);
             else if (onExploreKnowledge) onExploreKnowledge();
           }}
-          className="px-3 py-1.5 rounded-md bg-[#5B8DEF] hover:bg-[#4A7DE0] text-white text-[11px] font-semibold shrink-0 flex items-center gap-1 cursor-pointer transition-colors"
+          className="px-3 py-1.5 rounded-md bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] font-semibold shrink-0 flex items-center gap-1 cursor-pointer transition-colors"
         >
           <span>Открыть</span>
           <ArrowRight className="w-3 h-3" />

@@ -1,7 +1,7 @@
 import { ALL_700_DISCOVERIES, type FullDiscovery } from '../src/data/discoveries700.ts';
 import { executeGeminiWithResilience, GeminiQuotaExceededError } from './geminiResilience.ts';
 import { ARCHI_IDENTITY_BLOCK } from './geminiService.ts';
-import { getSharedAIClient, safeJsonParse } from './services/aiClient.ts';
+import { generateContentWithTextFallback, getSharedAIClient, safeJsonParse } from './services/aiClient.ts';
 
 function getAIClient() {
   return getSharedAIClient();
@@ -117,7 +117,7 @@ export async function processSocraticStep(params: {
   hintsUsedSoFar: number;
   history?: Array<{ role: 'user' | 'model'; parts: string }>;
 }): Promise<SocraticStepResult> {
-  const { problemText, studentInput = '', action, hintsUsedSoFar, history = [] } = params;
+  const { problemText, studentInput = '', action, hintsUsedSoFar, history: _history = [] } = params;
 
   // Retrieve RAG sources
   const rag = searchGroundedSources(problemText + ' ' + studentInput);
@@ -187,12 +187,13 @@ export async function processSocraticStep(params: {
   try {
     const response = await executeGeminiWithResilience(
       () =>
-        ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
+        generateContentWithTextFallback({
+          ai,
           contents: prompt,
           config: {
             responseMimeType: 'application/json',
           },
+          operationName: 'SocraticStep',
         }),
       { operationName: 'SocraticStep', timeoutMs: 40000, maxRetries: 1 }
     );
@@ -381,7 +382,7 @@ export async function compareAIApproaches(topic: string, problem: string): Promi
 Тема: "${topic}"
 Задача: "${problem}"
 
-Подход 1: Обычный ИИ (Мгновенный готовый ответ, пассивное чтение).
+Подход 1: Прямой готовый ответ (пассивное чтение без анализа).
 Подход 2: Сократовская система Bilimora (Наводящие вопросы, ступенчатые подсказки, перенос знаний, активное мышление).
 
 Верни ответ СТРОГО в формате валидного JSON со структурой:
@@ -389,7 +390,7 @@ export async function compareAIApproaches(topic: string, problem: string): Promi
   "topic": "${topic.replace(/"/g, '\\"')}",
   "problem": "${problem.replace(/"/g, '\\"')}",
   "approachA_DirectLLM": {
-    "title": "Обычный ответ ИИ (Direct Answer)",
+    "title": "Готовый ответ (Direct Answer)",
     "description": "Моментальная выдача готового решения без вовлечения ученика",
     "response": "Полное готовое решение с ответом",
     "studentCognitiveLoad": "Пассивное восприятие, риск эффекта «иллюзии понимания»",
@@ -437,12 +438,13 @@ export async function compareAIApproaches(topic: string, problem: string): Promi
 
       const res = await executeGeminiWithResilience(
         () =>
-          ai.models.generateContent({
-            model: 'gemini-4-hydrogen',
+          generateContentWithTextFallback({
+            ai,
             contents: prompt,
             config: {
               responseMimeType: 'application/json',
             },
+            operationName: 'CompareAIApproaches',
           }),
         { operationName: 'CompareAIApproaches', timeoutMs: 40000, maxRetries: 1 }
       );
@@ -464,7 +466,7 @@ export async function compareAIApproaches(topic: string, problem: string): Promi
     topic,
     problem,
     approachA_DirectLLM: {
-      title: 'Обычный ответ ИИ (Direct Answer)',
+      title: 'Готовый ответ (Direct Answer)',
       description: 'Моментальная выдача готового решения без вовлечения ученика',
       response: `Для решения задачи «${problem}» применяем базовое аналитическое соотношение. Подставляя числовые значения параметров, получаем итоговый ответ: расчет завершен.`,
       studentCognitiveLoad: 'Пассивное восприятие, высокий риск возникновения «иллюзии понимания» (Illusion of Explanatory Depth).',
@@ -486,7 +488,7 @@ export async function compareAIApproaches(topic: string, problem: string): Promi
         criterion: 'Глубина самостоятельного мышления',
         directAiScore: 3,
         bilimoraScore: 9,
-        analysis: 'Обычный ИИ думает ЗА ученика. Bilimora заставляет ученика самостоятельно выводить ключевые логические переходы.',
+        analysis: 'Шаблонная выдача ответа думает ЗА ученика. Bilimora направляет ученика к самостоятельному выводу ключевых логических переходов.',
       },
       {
         criterion: 'Устойчивость навыка на новых задачах (Перенос знаний)',

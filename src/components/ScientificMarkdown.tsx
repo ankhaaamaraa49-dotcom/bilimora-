@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import katex from 'katex';
+import { Code2, Eye, Download, Copy, Check, Maximize2, X } from 'lucide-react';
 
 interface ScientificMarkdownProps {
   content: string;
@@ -22,6 +23,157 @@ export const ScientificMarkdown: React.FC<ScientificMarkdownProps> = ({
   }
 
   return <div className={`scientific-markdown ${className}`}>{renderedContent}</div>;
+};
+
+function isRenderableWebsiteCode(lang: string, code: string): boolean {
+  const normalizedLang = lang.toLowerCase();
+  const trimmed = code.trim().toLowerCase();
+  if (normalizedLang === 'html' || normalizedLang === 'htm') {
+    return (
+      trimmed.includes('<!doctype html') ||
+      trimmed.includes('<html') ||
+      (trimmed.includes('<body') && trimmed.includes('<style')) ||
+      (trimmed.includes('<div') && trimmed.includes('<style'))
+    );
+  }
+  return trimmed.startsWith('<!doctype html') || trimmed.startsWith('<html');
+}
+
+const WebsiteArtifactCard: React.FC<{ code: string }> = ({ code }) => {
+  const [tab, setTab] = useState<'preview' | 'code'>('preview');
+  const [copied, setCopied] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  const handleCopy = () => {
+    navigator.clipboard?.writeText(code);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handleDownloadHtml = () => {
+    const blob = new Blob([code], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `archi-site-${Date.now()}.html`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <>
+      <div className="my-3 rounded-xl border border-[#CBD5E1] dark:border-[#283852] bg-[#F8FAFC] dark:bg-[#0F172A] overflow-hidden shadow-sm">
+        <div className="px-3.5 py-2 border-b border-[#E2E8F0] dark:border-[#283852] bg-[#EAEFF5] dark:bg-[#182438] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-[#1D4ED8] dark:text-[#93C5FD]">
+              Сайт · Live Preview
+            </span>
+            <div className="flex items-center rounded-md border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] p-0.5">
+              <button
+                type="button"
+                onClick={() => setTab('preview')}
+                className={`px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 cursor-pointer ${
+                  tab === 'preview'
+                    ? 'bg-[#1D4ED8] text-white'
+                    : 'text-[#475569] dark:text-[#94A3B8]'
+                }`}
+              >
+                <Eye className="w-3 h-3" />
+                <span>Предпросмотр</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('code')}
+                className={`px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 cursor-pointer ${
+                  tab === 'code'
+                    ? 'bg-[#1D4ED8] text-white'
+                    : 'text-[#475569] dark:text-[#94A3B8]'
+                }`}
+              >
+                <Code2 className="w-3 h-3" />
+                <span>HTML</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer"
+            >
+              {copied ? <Check className="w-3 h-3 text-[#1D4ED8]" /> : <Copy className="w-3 h-3" />}
+              <span>{copied ? 'Скопировано' : 'Копировать'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadHtml}
+              className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer"
+            >
+              <Download className="w-3 h-3" />
+              <span>.html</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setExpanded(true)}
+              className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer"
+              title="Открыть на весь экран"
+            >
+              <Maximize2 className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+
+        {tab === 'preview' ? (
+          <iframe
+            title="Предпросмотр сайта Архи"
+            srcDoc={code}
+            sandbox="allow-scripts"
+            className="w-full h-[420px] bg-white border-0 block"
+          />
+        ) : (
+          <pre className="p-3.5 max-h-[420px] overflow-auto font-mono text-xs text-[#0F172A] dark:text-[#CBD5E1] leading-relaxed">
+            {code}
+          </pre>
+        )}
+      </div>
+
+      {expanded && (
+        <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-6xl h-[88vh] rounded-xl bg-white dark:bg-[#0F172A] border border-[#CBD5E1] dark:border-[#334155] overflow-hidden flex flex-col shadow-2xl">
+            <div className="px-4 py-2.5 border-b border-[#E2E8F0] dark:border-[#283852] bg-[#EAEFF5] dark:bg-[#182438] flex items-center justify-between">
+              <span className="text-xs font-mono font-semibold text-[#1D4ED8] dark:text-[#93C5FD]">
+                Веб-студия Архи · Полный предпросмотр
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadHtml}
+                  className="px-2.5 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs font-medium text-[#334155] dark:text-[#CBD5E1] flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Скачать .html</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExpanded(false)}
+                  className="p-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[#334155] dark:text-[#CBD5E1] hover:text-[#0F172A] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <iframe
+              title="Полный предпросмотр сайта Архи"
+              srcDoc={code}
+              sandbox="allow-scripts"
+              className="flex-1 w-full bg-white border-0"
+            />
+          </div>
+        </div>
+      )}
+    </>
+  );
 };
 
 export const KaTeXMath: React.FC<{ tex: string; displayMode?: boolean }> = ({ tex, displayMode = false }) => {
@@ -208,18 +360,23 @@ function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.Rea
         i++;
       }
       i++;
-      elements.push(
-        <div key={`code-block-${i}`} className="my-3 rounded-lg bg-[#EAEFF5] dark:bg-[#101827] border border-[#D8E0EB] dark:border-[#283852] p-3.5 overflow-x-auto">
-          {lang && (
-            <div className="text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8] mb-2 border-b border-[#D8E0EB] dark:border-[#283852] pb-1">
-              {lang}
-            </div>
-          )}
-          <pre className="font-mono text-xs text-[#0F172A] dark:text-[#CBD5E1] leading-relaxed">
-            {codeLines.join('\n')}
-          </pre>
-        </div>
-      );
+      const blockCode = codeLines.join('\n');
+      if (isRenderableWebsiteCode(lang, blockCode)) {
+        elements.push(<WebsiteArtifactCard key={`site-block-${i}`} code={blockCode} />);
+      } else {
+        elements.push(
+          <div key={`code-block-${i}`} className="my-3 rounded-lg bg-[#EAEFF5] dark:bg-[#101827] border border-[#D8E0EB] dark:border-[#283852] p-3.5 overflow-x-auto">
+            {lang && (
+              <div className="text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8] mb-2 border-b border-[#D8E0EB] dark:border-[#283852] pb-1">
+                {lang}
+              </div>
+            )}
+            <pre className="font-mono text-xs text-[#0F172A] dark:text-[#CBD5E1] leading-relaxed">
+              {blockCode}
+            </pre>
+          </div>
+        );
+      }
       continue;
     }
 

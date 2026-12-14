@@ -30,6 +30,15 @@ export const COGNITIVE_EVENT_TYPES = [
 
 const trimmedEmail = z.string().trim().toLowerCase().email('Некорректный email').max(254);
 
+export const strongPasswordSchema = z
+  .string()
+  .min(8, 'Пароль должен содержать минимум 8 символов')
+  .max(128, 'Пароль слишком длинный')
+  .refine(
+    (val) => /\p{L}/u.test(val) && /[\d\W_]/u.test(val),
+    'Пароль должен содержать хотя бы одну букву и одну цифру или спецсимвол'
+  );
+
 export const authLoginSchema = z.object({
   email: trimmedEmail,
   password: z.string().min(4).max(128).optional(),
@@ -39,8 +48,54 @@ export const authLoginSchema = z.object({
   idToken: z.string().min(10).max(8192).optional(),
 });
 
+export const authRegisterSchema = z
+  .object({
+    email: trimmedEmail,
+    password: strongPasswordSchema,
+    confirmPassword: z.string().min(1, 'Подтвердите пароль').max(128),
+    name: z.string().trim().max(120).optional(),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Пароли не совпадают',
+    path: ['confirmPassword'],
+  });
+
+export const authVerifyEmailSchema = z
+  .object({
+    email: trimmedEmail.optional(),
+    code: z.string().trim().regex(/^\d{6}$/, 'Код должен состоять из 6 цифр').optional(),
+    token: z.string().trim().min(20).max(4096).optional(),
+  })
+  .refine((data) => Boolean(data.token || (data.email && data.code)), {
+    message: 'Укажите 6-значный код подтверждения или ссылку активации',
+  });
+
+export const authResendVerificationSchema = z.object({
+  email: trimmedEmail,
+});
+
+export const authForgotPasswordSchema = z.object({
+  email: trimmedEmail,
+});
+
+export const authResetPasswordSchema = z
+  .object({
+    email: trimmedEmail.optional(),
+    code: z.string().trim().regex(/^\d{6}$/, 'Код должен состоять из 6 цифр').optional(),
+    token: z.string().trim().min(20).max(4096).optional(),
+    newPassword: strongPasswordSchema,
+    confirmPassword: z.string().min(1, 'Подтвердите новый пароль').max(128),
+  })
+  .refine((data) => Boolean(data.token || (data.email && data.code)), {
+    message: 'Укажите код сброса из письма или токен восстановления',
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: 'Новый пароль и подтверждение не совпадают',
+    path: ['confirmPassword'],
+  });
+
 export const authSetPasswordSchema = z.object({
-  newPassword: z.string().min(6, 'Пароль должен содержать минимум 6 символов').max(128),
+  newPassword: strongPasswordSchema,
   currentPassword: z.string().max(128).optional(),
 });
 
@@ -81,6 +136,19 @@ export const chatSchema = z.object({
   webSearch: z.boolean().optional().default(false),
   studentAttempt: z.string().max(12000).optional(),
   agentId: z.string().trim().max(80).optional(),
+});
+
+export const drawImageSchema = z.object({
+  prompt: z.string().trim().min(2, 'Опишите, что нужно нарисовать').max(1500),
+  aspectRatio: z.enum(['1:1', '4:3', '16:9', '3:4', '9:16']).optional().default('1:1'),
+  style: z.enum(['illustration', 'diagram', 'concept', 'realistic', 'sketch']).optional().default('illustration'),
+  lang: z.string().trim().max(16).optional().default('ru'),
+});
+
+export const ttsSchema = z.object({
+  text: z.string().trim().min(1, 'Текст для озвучки пуст').max(5000),
+  lang: z.string().trim().max(16).optional().default('ru'),
+  voiceName: z.enum(['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr']).optional().default('Charon'),
 });
 
 export const generateMaterialSchema = z.object({
@@ -341,6 +409,46 @@ export const cognitiveReverseEvalSchema = z.object({
   userId: z.string().trim().max(128).optional(),
   topic: z.string().trim().min(1).max(300),
   studentExplanation: z.string().trim().min(1, 'Напишите своё объяснение темы').max(12000),
+});
+
+export const mentalSimulationRunSchema = z.object({
+  scenarioId: z.string().trim().min(1).max(100),
+  inputs: z.record(
+    z.string(),
+    z.number().finite('Параметры симуляции должны быть конечными числами')
+  ),
+});
+
+export const mentalSimulationHypothesisSchema = z.object({
+  scenarioId: z.string().trim().min(1).max(100),
+  studentHypothesis: z.string().trim().min(1, 'Сформулируйте свою гипотезу').max(4000),
+  derivedFormulaCandidate: z.string().trim().max(1000).optional(),
+  reasoningTrace: z.string().trim().min(1, 'Опишите ход мыслей и наблюдений').max(6000),
+});
+
+export const thinkingLoopSchema = z.object({
+  taskTitle: z.string().trim().min(1).max(200),
+  modality: z.enum(['abstract', 'critical', 'logical', 'spatial', 'systems']),
+  studentReasoning: z.string().trim().min(1).max(6000),
+  hintsUsed: z.number().int().min(0).max(10).optional().default(0),
+  isSelfSolved: z.boolean().optional().default(true),
+  reflection: z
+    .object({
+      reasoningTrace: z.string().trim().max(4000),
+      identifiedBias: z.string().trim().max(200).optional(),
+      chosenStrategy: z.string().trim().max(200),
+      alternativeConsidered: z.string().trim().max(200).optional(),
+      confidenceScore: z.number().min(0).max(100).optional().default(80),
+      reflectionNotes: z.string().trim().max(2000).optional().default(''),
+    })
+    .optional(),
+});
+
+export const programCompleteDaySchema = z.object({
+  day: z.number().int().min(1).max(90),
+  score: z.number().min(0).max(100).optional().default(85),
+  reflection: z.string().trim().max(4000).optional(),
+  timeSpentMinutes: z.number().int().min(1).max(480).optional(),
 });
 
 export function validateInput<T>(schema: z.ZodType<T>, rawBody: unknown): T {

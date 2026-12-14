@@ -15,6 +15,29 @@ function escapeHtml(str: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function sanitizeHexColor(hex: string | undefined, fallback: string): string {
+  const cleaned = String(hex || '').trim().replace(/^#/, '');
+  return /^[0-9a-fA-F]{3,8}$/.test(cleaned) ? cleaned : fallback;
+}
+
+function sanitizeMediaUrl(rawUrl: string): string {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/api/')) return trimmed;
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-zA-Z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
 function formatRichText(str: string): string {
   const escaped = escapeHtml(str || '');
   return escaped.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
@@ -108,13 +131,13 @@ function renderChartSvg(slide: PresentationSlide, theme: ThemeConfig): string {
 }
 
 function renderMediaBlock(slide: PresentationSlide, heightPx = 310): string {
-  const src = slide.imageUrl || slide.imageThumbnailUrl || '';
-  if (!src) {
+  const safeSrc = sanitizeMediaUrl(slide.imageUrl || slide.imageThumbnailUrl || '');
+  if (!safeSrc) {
     return `<div class="slide-media" style="height:${heightPx}px; display:flex; align-items:center; justify-content:center; padding:20px; text-align:center; color:var(--subtitle); font-size:13px;">${escapeHtml(slide.title || '')}</div>`;
   }
   return `
     <div class="slide-media" style="height:${heightPx}px;">
-      <img src="${escapeHtml(src)}" alt="${escapeHtml(slide.title || '')}" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+      <img src="${escapeHtml(safeSrc)}" alt="${escapeHtml(slide.title || '')}" referrerpolicy="no-referrer" onerror="this.style.display='none'">
     </div>
   `;
 }
@@ -368,11 +391,11 @@ export function generatePresentonHtmlBundle(
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js" onload="renderMathInBody()"></script>
   <style>
     :root {
-      --bg: #${theme.bg};
-      --text: #${theme.text};
-      --title: #${theme.title};
-      --subtitle: #${theme.subtitle};
-      --accent: #${theme.accent};
+      --bg: #${sanitizeHexColor(theme.bg, isDark ? '0f172a' : 'ffffff')};
+      --text: #${sanitizeHexColor(theme.text, isDark ? 'e2e8f0' : '1e293b')};
+      --title: #${sanitizeHexColor(theme.title, isDark ? 'f8fafc' : '0f172a')};
+      --subtitle: #${sanitizeHexColor(theme.subtitle, isDark ? '94a3b8' : '64748b')};
+      --accent: #${sanitizeHexColor(theme.accent, '6366f1')};
       --card-bg: ${isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(0, 0, 0, 0.025)'};
       --border: ${isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.08)'};
       --title-font: ${fontConfig.titleFont};

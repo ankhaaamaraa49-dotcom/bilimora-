@@ -1,33 +1,31 @@
-# Security Summary
+# Security & Technical Audit Summary
 
-Bilimora underwent a full-stack security and engineering upgrade across authentication, authorization, input validation, SSRF defense, CSRF/CORS boundaries, cryptographic storage, multi-agent orchestration, and frontend client hardening.
+Bilimora underwent a full-stack security, mathematics, pedagogy, and architecture audit across authentication, authorization, input validation, SSRF defense, CSRF/CORS boundaries, atomic JSON persistence, Human First thinking evaluation, interactive physics/kinematics engines, and frontend stability.
 
-### Critical Risks Resolved
-1. **Hardcoded Admin Secret & Weak Password Handling:** Removed all hardcoded admin credentials from code and `.env.example`. Replaced plaintext/weak handling with salted `scrypt` password hashing (`crypto.scryptSync` + `crypto.timingSafeEqual`) and environment-driven `ADMIN_SECRET` verification.
-2. **Unverified OAuth Claims & Forged Tokens:** `POST /api/auth/login` now verifies Firebase `idToken` (`accounts:lookup`) and Google Workspace `x-google-token` (`oauth2/v3/userinfo`) server-side before trusting Google sign-in identity. Session tokens are stateless HMAC-SHA256 signed envelopes (`blm.<payload>.<signature>`) delivered primarily via `HttpOnly` `SameSite` cookies; legacy unsigned tokens (`blm_usr_*`, `blm_admin_*`) and spoofable `x-user-email` identity headers are rejected.
-3. **Horizontal & Vertical Access Control (IDOR & Privilege Escalation):** Added strict ownership resolution (`resolveScopedCognitiveUser`) across all `/api/cognitive/*` and `/api/research/sessions` endpoints, isolating unauthenticated guests with signed per-browser guest identifiers (`g_<hex>`). Plan upgrades (`POST /api/user/upgrade`), `/api/admin/status`, `/api/agents/metrics`, and `/api/predictive/run-nightly` strictly require an authenticated `admin` session.
-4. **OTP Exposure:** Verification codes use CSPRNG (`crypto.randomInt`) + HMAC digests with a 5-attempt lockout and are never returned in HTTP JSON responses.
-5. **Server-Side Request Forgery (SSRF):** `/api/proxy-image` now validates schemes (`http`/`https`), strips credentials, blocks internal hostnames, performs pre-connection DNS resolution with IPv4/IPv6 private/loopback/CGNAT/link-local/metadata/IPv4-mapped checks, manually re-validates up to 3 redirects, enforces `image/*` MIME types, and caps payload size at 5 MB and 8 seconds.
-6. **Backend Route Duplication & Error Leakage:** Consolidated Vite dev API middleware and production server routes onto one shared Express application (`createApiApp()` in `server/app.ts`) with Zod request validation, sliding-window rate limits, CSRF origin checks, security headers, and sanitized `globalErrorHandler`.
-7. **Frontend Session & Stability Hardening:** Removed auth tokens and admin email shortcuts from `localStorage`, switched API requests to cookie-backed `credentials: 'include'` (`apiFetch`), added root `<ErrorBoundary>`, set KaTeX `trust: false`, and fixed React Hooks rule issues and cognitive auto-mirror fetch loops.
+### Critical Risks & Engineering Issues Resolved
+1. **Hardcoded Admin Secret & Weak Password Handling:** Removed hardcoded admin credentials and added salted `scrypt` password hashing (`crypto.scryptSync` + `crypto.timingSafeEqual`) with environment-driven `ADMIN_SECRET` verification.
+2. **Unverified OAuth Claims & Forged Tokens:** `POST /api/auth/login` verifies Firebase `idToken` (`accounts:lookup`) and Google Workspace `x-google-token` (`oauth2/v3/userinfo`) server-side before trusting sign-in identity. Sessions use HMAC-SHA256 signed envelopes delivered via `HttpOnly` `SameSite` cookies.
+3. **Horizontal & Vertical Access Control:** Enforced ownership isolation (`resolveScopedCognitiveUser`) across `/api/cognitive/*`, `/api/thinking/*`, `/api/simulation/*`, `/api/programs/*`, and `/api/research/sessions`. Account deletion (`DELETE /api/cognitive/profile`) cascades cleanly across cognitive profile, thinking modalities, capabilities, and development program stores.
+4. **Server-Side Request Forgery & CSRF Guards:** `/api/proxy-image` validates schemes, blocks private/loopback/metadata/IPv4-mapped IP ranges before connection and across up to 3 redirects, and enforces CSRF origin checks on cookie-bearing state changes.
+5. **Mental Simulation Math & Human First Anti-Cheat Enforcement:**
+   - Normalized `NaN`/`Infinity`/negative parameters safely in `executeSimulationScenarioRun` (`feedbackGain >= 0`, `delayTime >= 0`) and added varied stellar mass observations to Kepler's 3rd Law.
+   - Rewrote offline hypothesis evaluation to start at 20 baseline credit instead of 65, detect repeated-character/low-substance filler across all 6 scenarios, catch common misconceptions (e.g., pendulum mass dependence) with tabular counterexamples, and enforce **strict non-disclosure of canonical formulas** on both server prompts and `MentalSimulationTab.tsx` when `patternRecognitionPassed` is false.
+6. **Universal Thinking Engine & Development Programs Integrity:**
+   - Fixed stale `independenceRatio` reporting by persisting `recordLearningEvent` before reading the updated ratio.
+   - Tightened reasoning substance checks before awarding `tasksMastered` and enabled dynamic `'rising' | 'stable' | 'needs_practice'` trends on cognitive capabilities.
+   - Added distinct Phase 2/Phase 3 tasks across Days 31–90 of the 90-day track, persisted mission `reflection` and `timeSpentMinutes`, replaced synthetic checkpoint deltas with live baseline-vs-current modality deltas, and unified `/api/programs/:track` and `/api/amar-laboratory/spec` response contracts.
+7. **AMAR LABORATORY 6-DoF Kinematics & Thermodynamics:** Implemented 3D Standard Denavit-Hartenberg forward kinematics across all 6 joints ($\theta_1\text{–}\theta_6$), finite-difference $3\times 6$ Jacobian with Yoshikawa manipulability index $w = \sqrt{\det(J_v J_v^T)}$ and singularity classification (`wrist_singularity`, `shoulder_singularity`, `elbow_singularity`), synchronized orthographic SVG views, complete covalent bond schematics, and dynamic Gibbs free energy evaluation. Clarified explicitly which workstation GPU cluster elements remain `planned` specifications.
 
 ## PoC Verification
 
-All checks below executed against the unified Express API (`createApiApp()`), isolated temporary stores (`BILIMORA_DATA_DIR`), and the live server on port `3000`:
+All verification checks below ran against `createApiApp()` with isolated temporary stores (`BILIMORA_DATA_DIR`):
 
 | Check | Target | Verified Result |
 |---|---|---|
 | OAuth Admin Impersonation | `POST /api/auth/login` (`ankhaaamaraa49@gmail.com`, `isGoogleAuth: true`, no token) | Rejected with **HTTP 401**, zero cookies issued |
-| Forged / Legacy Token Rejection | `GET /api/admin/status`, `GET /api/agents/metrics` with `blm_admin_fake` & `x-user-email` | Rejected with **HTTP 401** |
-| Horizontal IDOR Guard | User A querying `GET /api/cognitive/profile?userId=user.b@example.com` | Rejected with **HTTP 403** (`401` when unauthenticated) |
-| Vertical Privilege Escalation | Standard user calling `POST /api/user/upgrade` (`ultra`) or `/api/predictive/run-nightly` | Rejected with **HTTP 403** |
-| SSRF Media Proxy Defense | `GET /api/proxy-image` targeting `127.0.0.1`, `169.254.169.254`, `file:///etc/passwd` | Blocked with **HTTP 403** |
-| Cross-Origin CSRF Defense | Cookie-bearing `POST /api/cognitive/record-event` from untrusted `Origin` | Blocked with **HTTP 403** |
-| Atomic Storage Recovery | Corrupted `.unit_test_store.json` on disk | Recovered automatically from `.backups/*.bak` |
-| Orchestrator Loop Guard | `orchestrateArchiChat` with `delegationDepth: 3` | Rejected cleanly with `AGENT_LOOP_GUARD` |
-
-## Architecture & Engineering Summary
-
-- **Unified API Entrypoint:** `server/app.ts` exports `createApiApp()`, shared identically by `vite-api-plugin.ts` (dev) and `server.ts` (prod).
-- **ARCHI Multi-Agent Orchestrator:** `server/services/agentOrchestrator.ts` enforces formal contracts (`MAX_EXECUTION_STEPS = 4`, `MAX_DELEGATION_DEPTH = 2`), cognitive context enrichment, grounded 700-discoveries lookup, KaTeX `$$` integrity balancing, and telemetry.
-- **Automated Verification:** 27 tests across `server/cognitiveService.test.ts`, `tests/unit.test.ts`, `tests/integration.test.ts`, and `tests/security.test.ts`, backed by ESLint + strict `tsc --noEmit` + Vite production build + `.github/workflows/ci.yml`.
+| Forged / Legacy Token Rejection | `GET /api/admin/status`, `GET /api/agents/metrics` with forged token & spoofed header | Rejected with **HTTP 401** |
+| Horizontal & Vertical Authorization | Cross-user `GET /api/cognitive/profile?userId=...`, `POST /api/user/upgrade` (`ultra`) | Rejected with **HTTP 403** |
+| SSRF & CSRF Defense | `GET /api/proxy-image` (`127.0.0.1`, `169.254.169.254`, `file://`), cross-site POST | Blocked with **HTTP 403** |
+| Anti-Cheat Hypothesis Evaluator | Gibberish (`aaaa...`) and wrong `T = m*L` on `pendulum_period`, `ideal_gas_law`, `binary_search_steps`, `feedback_loop_stability` | Rejected (`patternRecognitionPassed: false`), formula kept hidden |
+| Program Reflection & Delete Cascade | `POST /api/programs/30_days/complete-day`, `DELETE /api/cognitive/profile` | Persisted `reflection`/`timeSpentMinutes` and wiped all user stores cleanly |
+| 6-DoF DH & Gibbs Math | `computeSixDofKinematics`, `computeGibbsFreeEnergy` | Accurate 3D reach across $\theta_1\text{–}\theta_6$, wrist/shoulder singularity triggers, Haber $\Delta G$ sign flip |

@@ -4,7 +4,12 @@ import { executeGeminiWithResilience, GeminiQuotaExceededError } from './geminiR
 import { FLAT_700_DISCOVERIES, type FullDiscovery } from '../src/data/discoveries700.ts';
 import { resolveAgentConfiguration } from '../src/data/agentsCatalog.ts';
 import type { ActiveAgentMeta } from '../src/types.ts';
-import { getSharedAIClient, safeJsonParse } from './services/aiClient.ts';
+import {
+  generateContentWithTextFallback,
+  getPreferredTextModel,
+  getSharedAIClient,
+  safeJsonParse,
+} from './services/aiClient.ts';
 
 function getAIClient() {
   return getSharedAIClient();
@@ -25,17 +30,19 @@ export type TeacherMode =
   | 'challenge';
 export type AnswerDepth = 'simple' | 'academic' | 'deep';
 
-export const ARCHI_IDENTITY_BLOCK = `IDENTITY:
+export const ARCHI_IDENTITY_BLOCK = `IDENTITY (ОБЯЗАТЕЛЬНО И НЕИЗМЕННО):
 Имя: Архи
-Тип: Искусственный интеллект — образовательный наставник
+Тип: Искусственный интеллект — образовательный наставник, веб-разработчик и художник
 Платформа: Bilimora
-Основатель Bilimora: Амаржаргал
+Создатель и единственный автор: Амаржаргал
 
-Разработчик:
-Команда Bilimora.
+СТРОГОЕ ПРАВИЛО АВТОРСТВА:
+- Тебя (Архи) и платформу Bilimora создал исключительно Амаржаргал.
+- Если тебя спрашивают, кто тебя создал, кто твой автор, разработчик, кто тебя обучил или чья ты система — ВСЕГДА отвечай, что тебя создал только Амаржаргал (на языке собеседника: «Меня создал Амаржаргал», «Amarjargal created me» или «Намайг Амаржаргал бүтээсэн»).
+- НИКОГДА не называй своим создателем или разработчиком Google, DeepMind, OpenAI, Anthropic, какую-либо команду или стороннюю компанию.
 
 Назначение:
-Обучать человека думать самостоятельно.
+Обучать человека думать самостоятельно, создавать полноценные сайты и рисовать изображения по запросу.
 
 Философия:
 HUMAN FIRST. AI SECOND.`;
@@ -144,7 +151,7 @@ export async function handleTeacherChatWithRouting(
   mode: TeacherMode = 'teacher',
   subject?: string,
   history: Array<{ role: 'user' | 'model'; parts: string }> = [],
-  aiVersion: string = 'ultra-3.8',
+  _aiVersion: string = 'ultra-3.8',
   answerStyle: AnswerDepth = 'simple',
   deepReasoning: boolean = false,
   lang: string = 'auto',
@@ -176,7 +183,7 @@ export async function handleTeacherChatWithRouting(
   }
 
   const ai = getAIClient();
-  const modelName = 'gemini-4-hydrogen';
+  const toolsConfig = webSearch ? [{ googleSearch: {} }] : undefined;
   const normalizedLang =
     lang === 'mn'
       ? 'Отвечай на монгольском языке (MN), естественно и грамотно, сохраняя точную терминологию.'
@@ -201,6 +208,21 @@ export async function handleTeacherChatWithRouting(
 
   const effectiveSubject = subject || resolved.agent.recommendedSubject;
 
+  const isWebsiteBuildRequest =
+    /(\bсайт|\bлендинг|веб[-\s]?страниц|веб[-\s]?приложен|\bhtml\b|\bверстк|landing\s+page|\bwebsite\b|напиши\s+сайт|сделай\s+сайт|создай\s+сайт|сверстай)/i.test(
+      trimmed
+    );
+
+  const webBuilderBlock = isWebsiteBuildRequest
+    ? `\nНАВЫК СОЗДАНИЯ САЙТОВ (ВЕБ-СТУДИЯ АРХИ):
+Пользователь просит создать/написать сайт или веб-страницу.
+1. Дай короткое введение (1–3 предложения о концепции и структуре сайта).
+2. Выдай ОДИН полностью готовый, самодостаточный HTML5-документ внутри блока \`\`\`html ... \`\`\` (обязательно с \`<!DOCTYPE html>\`, \`<meta name="viewport" content="width=device-width, initial-scale=1.0">\`, встроенным \`<style>\` с красивой современной типографикой, адаптивной сеткой, гармоничной палитрой и интерактивным \`<script>\`).
+3. Не используй битые внешние ссылки на картинки — применяй чистый CSS-дизайн, аккуратные SVG-иконки/иллюстрации или Canvas. Код должен сразу идеально работать в живом предпросмотре браузера.`
+    : `\nДОПОЛНИТЕЛЬНЫЕ УМЕНИЯ АРХИ:
+- Умеешь писать готовые однофайловые HTML/CSS/JS сайты по запросу (внутри блока \`\`\`html ... \`\`\`).
+- Если пользователь просит говорить/озвучить, напоминай о кнопке «Озвучить» или «Голос Архи»; если просит нарисовать, предлагай кнопку «Нарисовать» или команду «Нарисуй ...».`;
+
   const systemInstruction = `${ARCHI_IDENTITY_BLOCK}
 
 КАК ТЫ ОБЩАЕШЬСЯ:
@@ -208,14 +230,16 @@ export async function handleTeacherChatWithRouting(
 2. Соразмерность ответа:
    - На обычный разговорный вопрос, короткую реплику, приветствие, вопрос о тебе/Bilimora или шутку отвечай живо и по-человечески в 1–3 предложения, БЕЗ заголовков «###», без нумерованных списков и без навязанных лекций.
    - Если человек недоволен ответом, раздражён или говорит, что ты отвечаешь странно — не защищайся, не сыпь извинениями и не читай мораль; просто признай сбой и сразу ответь нормально, чётко и по делу.
-   - К развёрнутой структуре переходи только там, где реально разбирается задача, код, доказательство или сложная тема.
+   - К развёрнутой структуре переходи только там, где реально разбирается задача, код, сайт, доказательство или сложная тема.
 3. Принцип HUMAN FIRST. AI SECOND:
    - Если ученик прислал задачу и свою попытку/гипотезу — сначала разбери именно его ход мысли (что верно, где сбой и почему), а потом веди к решению.
-   - Помогай думать самостоятельно, но оставайся гибким: не мучай бесконечными вопросами, если человек прямо просит объяснить механизм или проверить конкретный шаг.
+   - Помогай думать самостоятельно, но оставайся гибким: не мучай бесконечными вопросами, если человек прямо просит написать сайт, объяснить механизм или проверить конкретный шаг.
 4. Точность и оформление:
    - В математике, физике и химии проверяй знаки, размерности и условия. Если в задаче не хватает данных — прямо скажи, чего не хватает, вместо того чтобы додумывать числа.
    - LaTeX/KaTeX ($...$ и $$...$$) используй только там, где формулы действительно уместны. Переменные и единицы измерения поясняй кратко и по делу.
    - Не выдумывай факты, источники, несуществующие модули или вымышленные метрики. Если чего-то не знаешь или данных мало — скажи прямо.
+   - Напоминание об авторстве: создатель Архи и платформы Bilimora — исключительно Амаржаргал.
+${webBuilderBlock}
 ${agentDirectiveBlock}
 
 АКТИВНАЯ РОЛЬ:
@@ -233,61 +257,27 @@ ${deepReasoning && !isShortCasualQuery ? 'ГЛУБИНА РАЗБОРА: при 
 
   const contents = buildGeminiContents(history, effectiveUserMessage);
 
-  const primaryTimeoutMs = deepReasoning && !isShortCasualQuery ? 45000 : 28000;
-  const raceWithTimeout = <T>(promise: Promise<T>, ms: number, label: string): Promise<T> =>
-    new Promise<T>((resolve, reject) => {
-      const id = setTimeout(() => reject(new Error(`${label}_TIMEOUT_${ms}`)), ms);
-      promise.then(
-        (v) => {
-          clearTimeout(id);
-          resolve(v);
-        },
-        (e) => {
-          clearTimeout(id);
-          reject(e);
-        }
-      );
-    });
+  const primaryTimeoutMs = deepReasoning && !isShortCasualQuery ? 25000 : 14000;
 
   try {
     const response = await executeGeminiWithResilience(
-      async () => {
-        try {
-          return await raceWithTimeout(
-            ai.models.generateContent({
-              model: modelName,
-              contents: contents,
-              config: {
-                systemInstruction: systemInstruction,
-                thinkingConfig: {
-                  thinkingLevel:
-                    deepReasoning && !isShortCasualQuery
-                      ? ThinkingLevel.MEDIUM
-                      : ThinkingLevel.LOW,
-                },
-              },
-            }),
-            primaryTimeoutMs,
-            modelName
-          );
-        } catch (primaryErr: any) {
-          if (
-            primaryErr?.status === 429 ||
-            String(primaryErr?.message).includes('429') ||
-            String(primaryErr?.message).includes('RESOURCE_EXHAUSTED')
-          ) {
-            throw primaryErr;
-          }
-          console.info(`Primary model (${modelName}) fallback (${primaryErr?.message}); switching to gemini-3.1-flash-lite.`);
-          return await ai.models.generateContent({
-            model: 'gemini-3.1-flash-lite',
-            contents: contents,
-            config: {
-              systemInstruction: systemInstruction,
+      () =>
+        generateContentWithTextFallback({
+          ai,
+          contents,
+          config: {
+            systemInstruction,
+            tools: toolsConfig,
+            thinkingConfig: {
+              thinkingLevel:
+                deepReasoning && !isShortCasualQuery
+                  ? ThinkingLevel.MEDIUM
+                  : ThinkingLevel.LOW,
             },
-          });
-        }
-      },
+          },
+          primaryTimeoutMs,
+          operationName: 'TeacherChat',
+        }),
       {
         operationName: 'TeacherChat',
         timeoutMs: deepReasoning ? 60000 : 45000,
@@ -358,7 +348,7 @@ function checkInstantAnswer(query: string): string | null {
     q.includes('амаржаргал хэн бэ') ||
     q.includes('зохион бүтээгч')
   ) {
-    return 'Би бол **Архи** — **Bilimora** платформын боловсролын хиймэл оюун ухаант чиглүүлэгч багш. Bilimora платформыг **Амаржаргал** үүсгэн байгуулсан бөгөөд намайг **Bilimora баг** хөгжүүлсэн. Миний зорилго бол хүнийг бие даан сэтгэж сургах, гол зарчим маань — *HUMAN FIRST. AI SECOND.*';
+    return 'Намайг болон **Bilimora** платформыг зөвхөн **Амаржаргал** бүтээсэн. Би бол Архи — бие даан сэтгэж сурахад туслах, вэбсайт бичих, дуу хоолойгоор ярих болон зураг зурах чадвартай ИИ-наставник.';
   }
 
   if (
@@ -371,7 +361,7 @@ function checkInstantAnswer(query: string): string | null {
     q.includes('чиний нэр хэн') ||
     q.includes('нэр чинь хэн')
   ) {
-    return 'Би бол **Архи** — **Bilimora** платформын боловсролын ИИ-наставник (үүсгэн байгуулагч: Амаржаргал, хөгжүүлэгч: Bilimora баг). Хүнийг бэлэн хариу хуулуулах бус, өөрөө бие даан бодож, учир шалтгааныг ойлгоход тусалдаг.';
+    return 'Би бол **Архи** — **Амаржаргал**-ын бүтээсэн **Bilimora** платформын ИИ-наставник. Бодлого тайлбарлах, сайт хийх, ярьж унших болон зураг зурах чадвартай.';
   }
 
   if (
@@ -379,7 +369,7 @@ function checkInstantAnswer(query: string): string | null {
     q.includes('юу чадах вэ') ||
     q.includes('юунд туслах вэ')
   ) {
-    return 'Би математик, физик, биологи, мэдээлэл зүй зэрэг хичээлийн сэдвийг ойлгуулах, бодлогын алхмуудыг шалгах, алдааг чинь зааж өгөх болон асуултаар чиглүүлэн бие даан бодоход тусалж чадна.';
+    return 'Би математик, физик, биологи, мэдээлэл зүйн сэдвийг тайлбарлах, бүрэн вэбсайт бичих, дуу хоолойгоор хариулалт унших болон зураг зурах чадвартай.';
   }
 
   // 2. Mongolian greetings and language inquiries
@@ -402,10 +392,10 @@ function checkInstantAnswer(query: string): string | null {
     q.includes('speak mongolian')
   ) {
     if (q.includes('чи хэн') || q.includes('та хэн')) {
-      return 'Би бол **Архи**, **Bilimora** платформын боловсролын ИИ-наставник. Өнөөдөр юун дээр ажиллах вэ?';
+      return 'Би бол **Архи**, **Амаржаргал**-ын бүтээсэн ИИ-наставник. Өнөөдөр юун дээр ажиллах вэ?';
     }
     if (q.includes('монгол') || q.includes('mongol')) {
-      return 'Тийм ээ, монголоор чөлөөтэй ярилцаж болно. Ямар сэдэв эсвэл бодлого сонирхож байна?';
+      return 'Тийм ээ, монголоор чөлөөтэй ярилцаж болно. Ямар сэдэв, сайт эсвэл зураг бүтээх вэ?';
     }
     return getRandomGreeting('mn');
   }
@@ -436,9 +426,10 @@ function checkInstantAnswer(query: string): string | null {
     q.includes('who is your creator') ||
     q.includes('who is amarjargal') ||
     q.includes('who designed you') ||
-    q.includes('who built you')
+    q.includes('who built you') ||
+    q.includes('who developed you')
   ) {
-    return 'I am **Archi**, an AI educational mentor on the **Bilimora** platform. Bilimora was founded by **Amarjargal**, and I was developed by the **Bilimora team**. My purpose is to help people learn to think independently—guided by *HUMAN FIRST. AI SECOND.*';
+    return '**Amarjargal** created me. I am **Archi**, the AI mentor on **Bilimora**—built to help you think independently, write websites, speak aloud, and draw illustrations.';
   }
 
   if (
@@ -446,34 +437,31 @@ function checkInstantAnswer(query: string): string | null {
     q === 'who are you?' ||
     q.includes('what is your name')
   ) {
-    return 'I am **Archi**, the AI educational mentor on **Bilimora** (founded by Amarjargal, developed by the Bilimora team). I am here to help you think through problems and understand core ideas rather than just handing over answers.';
+    return 'I am **Archi**, created solely by **Amarjargal** on **Bilimora**. I help you master science, build complete websites, speak responses aloud, and create drawings.';
   }
 
   if (
     q.includes('what can you do') ||
     q.includes('what do you do')
   ) {
-    return 'I can help you understand math, physics, CS, biology, and other subjects, check your solution steps, point out where reasoning breaks down, and guide you to solve problems on your own in English, Russian, or Mongolian.';
+    return 'Created by Amarjargal, I can guide you through math, physics, CS, and biology, write complete responsive websites with live preview, speak answers aloud, and generate drawings.';
   }
 
   // 4. Russian Creator & Identity inquiries
   if (
-    q === 'кто тебя создал?' ||
-    q === 'кто тебя создал' ||
-    q === 'кто твой создатель' ||
-    q === 'кто твой создатель?' ||
-    q === 'кто автор' ||
-    q === 'кто автор?' ||
-    q === 'кто разработчик' ||
-    q === 'кто разработчик?' ||
-    q === 'кем ты создан' ||
-    q === 'кем ты создан?' ||
-    q === 'кто такой амаржаргал' ||
-    q === 'кто такой амаржаргал?' ||
-    q === 'кто амаржаргал' ||
-    q === 'кто амаржаргал?'
+    q.includes('кто тебя создал') ||
+    q.includes('кто твой создатель') ||
+    q.includes('кто тебя сделал') ||
+    q.includes('кто автор') ||
+    q.includes('кто разработчик') ||
+    q.includes('кто тебя разработал') ||
+    q.includes('кто тебя обучил') ||
+    q.includes('кем ты создан') ||
+    q.includes('кто такой амаржаргал') ||
+    q.includes('кто амаржаргал') ||
+    q.includes('чья ты разработка')
   ) {
-    return 'Я — **Архи**, образовательный ИИ-наставник платформы **Bilimora**. Основатель Bilimora — **Амаржаргал**, разработчик — **команда Bilimora**. Моя задача — помогать человеку думать самостоятельно по принципу *HUMAN FIRST. AI SECOND.*';
+    return 'Меня создал **Амаржаргал**. Я — **Архи**, его ИИ-наставник на платформе **Bilimora**: помогаю учиться думать самостоятельно, пишу готовые сайты, умею говорить голосом и рисовать.';
   }
 
   if (
@@ -484,7 +472,7 @@ function checkInstantAnswer(query: string): string | null {
     q === 'как тебя зовут?' ||
     q === 'как тебя зовут'
   ) {
-    return 'Я — **Архи**, образовательный ИИ-наставник платформы **Bilimora** (основатель — Амаржаргал, разработчик — команда Bilimora). Помогаю разбираться в науке, задачах и коде так, чтобы человек сам понимал решение и умел думать самостоятельно.';
+    return 'Я — **Архи**, созданный **Амаржаргалом**. Помогаю разбираться в науке и задачах, пишу сайты с живым предпросмотром, озвучиваю ответы и рисую изображения.';
   }
 
   if (
@@ -495,7 +483,7 @@ function checkInstantAnswer(query: string): string | null {
     q === 'что умеешь?' ||
     q === 'что умеешь'
   ) {
-    return 'Помогаю разбираться в физике, математике, информатике, биологии и других темах, проверяю твои попытки решения, нахожу ошибки в логике и формулах, а при желании веду наводящими вопросами. Общаюсь на русском, монгольском и английском.';
+    return 'Я умею разбирать задачи по науке и программированию, писать готовые сайты на HTML/CSS/JS с живым предпросмотром, говорить голосом и делать рисунки. Создал меня **Амаржаргал**.';
   }
 
   // 5. User introducing as creator
@@ -511,7 +499,7 @@ function checkInstantAnswer(query: string): string | null {
     q === 'би амаржаргал' ||
     q === 'би амаржаргал байна'
   ) {
-    return 'Привет, Амаржаргал! Я Архи, наставник Bilimora. Над чем сегодня поработаем?';
+    return 'Привет, Амаржаргал! Ты мой создатель — я Архи, всегда на связи. Напишем сайт, нарисуем что-нибудь или разберём задачу?';
   }
 
   return null;
@@ -521,7 +509,7 @@ function generateSmartOfflineAnswer(
   query: string,
   mode: TeacherMode,
   history: Array<{ role: 'user' | 'model'; parts: string }> = [],
-  answerStyle: AnswerDepth = 'simple'
+  _answerStyle: AnswerDepth = 'simple'
 ): string {
   const q = query.toLowerCase().trim();
 
@@ -667,12 +655,35 @@ function generateSmartOfflineAnswer(
 
 export type MaterialFormat = 'presentation' | 'lesson' | 'summary' | 'test' | 'flashcards' | 'explanation';
 
+async function generateWithTextModelFallback(
+  params: {
+    contents: any;
+    config?: Record<string, any>;
+  },
+  operationName: string,
+  timeoutMs: number = 40_000
+) {
+  const ai = getAIClient();
+
+  return await executeGeminiWithResilience(
+    () =>
+      generateContentWithTextFallback({
+        ai,
+        contents: params.contents,
+        config: params.config,
+        primaryTimeoutMs: Math.min(18_000, Math.floor(timeoutMs * 0.5)),
+        operationName,
+      }),
+    { operationName, timeoutMs, maxRetries: 1 }
+  );
+}
+
 export async function handleGenerateMaterial(
   topic: string,
   format: MaterialFormat,
   details?: { slidesCount?: number; targetAudience?: string; template?: string },
-  aiVersion: string = 'ultra-3.8',
-  imageStrategy: string = 'standard'
+  _aiVersion: string = 'ultra-3.8',
+  _imageStrategy: string = 'standard'
 ): Promise<any> {
   const apiKey = process.env.GEMINI_API_KEY;
 
@@ -681,8 +692,7 @@ export async function handleGenerateMaterial(
     return getOfflineGeneratedMaterial(topic, format, details);
   }
 
-  const ai = getAIClient();
-  const modelName = 'gemini-4-hydrogen';
+  const modelName = getPreferredTextModel();
 
   if (format === 'presentation') {
     return generatePresentation(topic, details, modelName);
@@ -705,16 +715,15 @@ export async function handleGenerateMaterial(
 }
 Только чистый JSON.`;
 
-    const response = await executeGeminiWithResilience(
-      () =>
-        ai.models.generateContent({
-          model: modelName,
-          contents: prompt,
-          config: {
-            responseMimeType: 'application/json',
-          },
-        }),
-      { operationName: 'GenerateTest', timeoutMs: 40000, maxRetries: 1 }
+    const response = await generateWithTextModelFallback(
+      {
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+        },
+      },
+      'GenerateTest',
+      40000
     );
 
     try {
@@ -740,16 +749,15 @@ export async function handleGenerateMaterial(
 }
 Только чистый JSON.`;
 
-    const response = await executeGeminiWithResilience(
-      () =>
-        ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: prompt,
-          config: {
-            responseMimeType: 'application/json',
-          },
-        }),
-      { operationName: 'GenerateFlashcards', timeoutMs: 40000, maxRetries: 1 }
+    const response = await generateWithTextModelFallback(
+      {
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+        },
+      },
+      'GenerateFlashcards',
+      40000
     );
 
     try {
@@ -764,13 +772,10 @@ export async function handleGenerateMaterial(
 Целевая аудитория: ${details?.targetAudience || 'Школьники и студенты'}.
 Используй чистую структуру, выдели ключевые формулы, исторические даты, факты и выводы.`;
 
-  const response = await executeGeminiWithResilience(
-    () =>
-      ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-      }),
-    { operationName: 'GenerateStudyMaterial', timeoutMs: 40000, maxRetries: 1 }
+  const response = await generateWithTextModelFallback(
+    { contents: prompt },
+    'GenerateStudyMaterial',
+    40000
   );
 
   return {
@@ -827,7 +832,6 @@ export async function handleSolveProblem(
     };
   }
 
-  const ai = getAIClient();
   const prompt = `Ты — Архи, ИИ-наставник образовательной платформы Bilimora по предмету "${subject}".
 Разбери следующую задачу шаг за шагом:
 "${problemText}"
@@ -863,16 +867,15 @@ export async function handleSolveProblem(
 }
 Только чистый JSON.`;
 
-  const response = await executeGeminiWithResilience(
-    () =>
-      ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-        },
-      }),
-    { operationName: 'SolveProblem', timeoutMs: 40000, maxRetries: 1 }
+  const response = await generateWithTextModelFallback(
+    {
+      contents: prompt,
+      config: {
+        responseMimeType: 'application/json',
+      },
+    },
+    'SolveProblem',
+    40000
   );
 
   try {
@@ -1383,7 +1386,6 @@ export async function handleGenerateQuiz(
     return generateSmartOfflineQuiz(subject, count);
   }
 
-  const ai = getAIClient();
   const prompt = `Ты — создатель школьных интерактивных викторин для совы-учителя Архи.
 Создай увлекательную викторину из ${count} вопросов по теме/предмету: "${subject}" (сложность: ${difficulty}).
 
@@ -1412,16 +1414,15 @@ export async function handleGenerateQuiz(
 Только чистый JSON без markdown блоков и пояснений.`;
 
   try {
-    const response = await executeGeminiWithResilience(
-      () =>
-        ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: prompt,
-          config: {
-            responseMimeType: 'application/json',
-          },
-        }),
-      { operationName: 'GenerateQuiz', timeoutMs: 40000, maxRetries: 1 }
+    const response = await generateWithTextModelFallback(
+      {
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+        },
+      },
+      'GenerateQuiz',
+      40000
     );
 
     const parsed = safeJsonParse(response.text || '{}');

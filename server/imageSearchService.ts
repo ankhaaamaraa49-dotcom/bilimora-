@@ -1,3 +1,5 @@
+import { CircuitBreaker } from './utils/circuitBreaker.ts';
+
 // Real Web & Encyclopedia Image Search Service
 // Powered by Live Web Search (DuckDuckGo / Bing CDN), Russian & English Wikipedia PageImages,
 // Wikimedia Commons API, Unsplash & Pexels APIs with proxy fallback, caching and deduplication.
@@ -14,9 +16,40 @@ export interface ImageSearchResult {
   height?: number;
 }
 
-// In-memory cache for search queries to reduce latency and rate limits
+export const webImageSearchBreaker = new CircuitBreaker({
+  name: 'image-search-web',
+  failureThreshold: 4,
+  resetTimeoutMs: 25_000,
+});
+
+export const wikiImageSearchBreaker = new CircuitBreaker({
+  name: 'image-search-wiki',
+  failureThreshold: 4,
+  resetTimeoutMs: 25_000,
+});
+
+// In-memory bounded cache for search queries to reduce latency and rate limits
 const SEARCH_CACHE = new Map<string, { data: ImageSearchResult[]; timestamp: number }>();
 const CACHE_TTL = 1000 * 60 * 30; // 30 minutes
+const MAX_IMAGE_CACHE_ENTRIES = 500;
+
+function writeImageSearchCache(cacheKey: string, data: ImageSearchResult[]): void {
+  const now = Date.now();
+  if (SEARCH_CACHE.size >= MAX_IMAGE_CACHE_ENTRIES) {
+    for (const [k, entry] of SEARCH_CACHE.entries()) {
+      if (now - entry.timestamp >= CACHE_TTL) {
+        SEARCH_CACHE.delete(k);
+      }
+    }
+    while (SEARCH_CACHE.size >= MAX_IMAGE_CACHE_ENTRIES) {
+      const oldestKey = SEARCH_CACHE.keys().next().value;
+      if (!oldestKey) break;
+      SEARCH_CACHE.delete(oldestKey);
+    }
+  }
+  SEARCH_CACHE.delete(cacheKey);
+  SEARCH_CACHE.set(cacheKey, { data, timestamp: now });
+}
 
 // Curated high-res Unsplash photos categorized for 100% reliable fallback
 const CURATED_FALLBACK_IMAGES = [
@@ -121,7 +154,7 @@ const CURATED_FALLBACK_IMAGES = [
   {
     url: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1600&q=80',
     title: 'Neural network 3D artificial intelligence flow',
-    author: 'DeepMind Visuals',
+    author: 'SHIVA Neural Studio',
     source: 'Curated HD' as const,
     tags: ['ai', 'neural network', 'deep learning', 'algorithm', 'artificial intelligence', 'нейросеть', 'ии', 'алгоритм'],
   },
@@ -415,6 +448,7 @@ async function searchUnsplashAPI(query: string, limit: number = 6): Promise<Imag
     const url = `https://api.unsplash.com/search/photos?query=${encodeURIComponent(cleanQuery)}&per_page=${limit}&orientation=landscape`;
 
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(6000),
       headers: {
         Authorization: `Client-ID ${accessKey}`,
       },
@@ -453,6 +487,7 @@ async function searchPexelsAPI(query: string, limit: number = 6): Promise<ImageS
     const url = `https://api.pexels.com/v1/search?query=${encodeURIComponent(cleanQuery)}&per_page=${limit}&orientation=landscape`;
 
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(6000),
       headers: {
         Authorization: apiKey,
       },
@@ -494,12 +529,14 @@ export async function searchRealImages(query: string, limit: number = 12): Promi
 
   const isRussian = /[а-яА-ЯёЁ]/.test(clean);
 
-  // Run searches in parallel
+  // Run searches in parallel with circuit-breaker fast-fail protection
   const [webResults, wikiRuResults, wikiEnResults, wikimediaResults, unsplashResults, pexelsResults] = await Promise.all([
-    searchWebImages(clean, limit),
-    isRussian ? searchWikipediaPageImages(clean, 'ru', 6) : Promise.resolve([]),
-    searchWikipediaPageImages(clean, 'en', 6),
-    searchWikimediaCommons(clean, limit),
+    webImageSearchBreaker.execute(() => searchWebImages(clean, limit)).catch(() => [] as ImageSearchResult[]),
+    isRussian
+      ? wikiImageSearchBreaker.execute(() => searchWikipediaPageImages(clean, 'ru', 6)).catch(() => [] as ImageSearchResult[])
+      : Promise.resolve([] as ImageSearchResult[]),
+    wikiImageSearchBreaker.execute(() => searchWikipediaPageImages(clean, 'en', 6)).catch(() => [] as ImageSearchResult[]),
+    wikiImageSearchBreaker.execute(() => searchWikimediaCommons(clean, limit)).catch(() => [] as ImageSearchResult[]),
     searchUnsplashAPI(clean, limit),
     searchPexelsAPI(clean, limit),
   ]);
@@ -555,7 +592,7 @@ export async function searchRealImages(query: string, limit: number = 12): Promi
     }
   }
 
-  SEARCH_CACHE.set(cacheKey, { data: uniqueResults, timestamp: Date.now() });
+  writeImageSearchCache(cacheKey, uniqueResults);
   return uniqueResults;
 }
 
