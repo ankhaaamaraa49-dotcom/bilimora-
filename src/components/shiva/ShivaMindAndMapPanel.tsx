@@ -8,14 +8,20 @@ import type {
 } from '../../types/shiva.ts';
 
 const PHASE_LABELS: Record<ShivaCognitivePhase, string> = {
-  perception: '1. Восприятие',
-  analysis: '2. Анализ',
-  memory_retrieval: '3. Извлечение памяти',
-  goal_selection: '4. Выбор цели',
-  planning: '5. Планирование',
-  action: '6. Действие',
-  evaluation: '7. Оценка результата',
-  learning: '8. Обучение и адаптация',
+  perception: 'Восприятие',
+  analysis: 'Анализ',
+  memory_retrieval: 'Память',
+  goal_selection: 'Выбор цели',
+  planning: 'Планирование',
+  action: 'Действие',
+  evaluation: 'Оценка',
+  learning: 'Адаптация',
+};
+
+const HORIZON_RU: Record<string, string> = {
+  immediate: 'Мгновенный',
+  short: 'Краткосрочный',
+  long: 'Долгосрочный',
 };
 
 export const ShivaArchiMindMonitor: React.FC<{
@@ -26,11 +32,18 @@ export const ShivaArchiMindMonitor: React.FC<{
   const cog = state.cognitive!;
   const [directiveDraft, setDirectiveDraft] = React.useState(userDirective || '');
 
+  const weightMetrics = [
+    { label: 'Поиск ресурсов', value: Math.round(cog.strategyWeights.foragingBias * 100), color: '#059669' },
+    { label: 'Смелость в бою', value: Math.round(cog.strategyWeights.combatCourage * 100), color: '#DC2626' },
+    { label: 'Приоритет базы', value: Math.round(cog.strategyWeights.shelterPriority * 100), color: '#D97706' },
+    { label: 'Технологический фокус', value: Math.round(cog.strategyWeights.techFocus * 100), color: '#2563EB' },
+  ];
+
   return (
     <div className="space-y-6">
       {/* 8-Step Cognitive Cycle Strip */}
-      <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
+      <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3.5">
           <div>
             <h3 className="text-base font-semibold text-slate-900">
               ARCHIE MIND — Когнитивный цикл агента (8 фаз)
@@ -40,67 +53,75 @@ export const ShivaArchiMindMonitor: React.FC<{
             </p>
           </div>
           <span className="font-mono text-xs text-slate-600 tabular-nums">
-            Цикл #{cog.cycleCount} · Горизонт: {cog.goalHorizon}
+            Цикл #{cog.cycleCount} · Горизонт: {HORIZON_RU[cog.goalHorizon] || cog.goalHorizon}
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
-          {COGNITIVE_PHASES_ORDER.map((ph) => {
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
+          {COGNITIVE_PHASES_ORDER.map((ph, idx) => {
             const active = cog.phase === ph;
             return (
               <div
                 key={ph}
-                className={`p-2.5 rounded-lg border text-[11px] transition-colors ${
+                className={`p-3 rounded-xl border text-xs transition-colors ${
                   active
-                    ? 'border-blue-600 bg-blue-50 text-blue-800 font-semibold'
-                    : 'border-[#E2E8F0] bg-slate-50 text-slate-600'
+                    ? 'border-blue-600 bg-blue-50/70 text-blue-900 font-semibold shadow-xs'
+                    : 'border-[#E2E8F0] bg-slate-50/60 text-slate-600'
                 }`}
               >
-                {PHASE_LABELS[ph]}
+                <div className={`font-mono text-[10px] tabular-nums mb-1 ${active ? 'text-blue-600' : 'text-slate-400'}`}>
+                  0{idx + 1}
+                </div>
+                <div className="truncate">{PHASE_LABELS[ph]}</div>
               </div>
             );
           })}
         </div>
 
-        <div className="grid lg:grid-cols-12 gap-5 pt-2 text-xs">
-          <div className="lg:col-span-6 space-y-3">
-            <div className="p-3.5 rounded-lg bg-slate-50 border border-[#E2E8F0] space-y-1.5">
+        <div className="grid lg:grid-cols-12 gap-5 pt-1 text-xs">
+          <div className="lg:col-span-6 space-y-4">
+            <div className="p-4 rounded-xl bg-slate-50/80 border border-[#E2E8F0] space-y-2">
               <div className="text-slate-500 font-medium">Текущая цель Арчи</div>
-              <div className="text-sm font-semibold text-slate-900">{cog.currentGoal}</div>
-              <div className="text-slate-600 pt-1">
-                <span className="font-medium text-slate-700">Активная гипотеза:</span>{' '}
+              <div className="text-sm font-semibold text-slate-900 leading-snug">{cog.currentGoal}</div>
+              <div className="text-slate-600 pt-1 border-t border-slate-200/70 leading-relaxed">
+                <span className="font-medium text-slate-800">Активная гипотеза:</span>{' '}
                 {cog.currentHypothesis}
               </div>
             </div>
 
-            <div className="p-3.5 rounded-lg border border-[#E2E8F0] space-y-2">
+            <div className="p-4 rounded-xl border border-[#E2E8F0] space-y-2.5">
               <div className="font-semibold text-slate-900">Текущий план действий</div>
-              <ol className="space-y-1.5 list-decimal pl-4 text-slate-700">
+              <ol className="space-y-2 text-slate-700">
                 {cog.planSteps.map((step, i) => (
                   <li
                     key={`${step}-${i}`}
-                    className={i === cog.activeStepIndex ? 'font-semibold text-blue-700' : ''}
+                    className={`flex items-start gap-2.5 ${
+                      i === cog.activeStepIndex ? 'font-semibold text-blue-700' : 'text-slate-600'
+                    }`}
                   >
-                    {step}
+                    <span className="font-mono text-[11px] tabular-nums mt-0.5 text-slate-400">
+                      0{i + 1}
+                    </span>
+                    <span className="leading-relaxed">{step}</span>
                   </li>
                 ))}
               </ol>
             </div>
           </div>
 
-          <div className="lg:col-span-6 space-y-3">
-            <div className="p-3.5 rounded-lg border border-[#E2E8F0] space-y-1.5">
+          <div className="lg:col-span-6 space-y-4">
+            <div className="p-4 rounded-xl border border-[#E2E8F0] space-y-2">
               <div className="font-semibold text-slate-900">Восприятие среды (сенсоры)</div>
-              <ul className="space-y-1 text-slate-700 list-disc pl-4">
+              <ul className="space-y-1.5 text-slate-700 list-disc pl-4">
                 {cog.perceptions.map((p, idx) => (
                   <li key={`${idx}-${p.slice(0, 12)}`}>{p}</li>
                 ))}
               </ul>
             </div>
 
-            <div className="p-3.5 rounded-lg border border-[#E2E8F0] space-y-1.5">
+            <div className="p-4 rounded-xl border border-[#E2E8F0] space-y-2">
               <div className="font-semibold text-slate-900">Извлечённые ориентиры памяти</div>
-              <ul className="space-y-1 text-slate-600 list-disc pl-4">
+              <ul className="space-y-1.5 text-slate-600 list-disc pl-4">
                 {cog.retrievedMemories.length === 0 ? (
                   <li>Базовые правила инициализации</li>
                 ) : (
@@ -109,12 +130,20 @@ export const ShivaArchiMindMonitor: React.FC<{
               </ul>
             </div>
 
-            <div className="p-3 rounded-lg border border-[#E2E8F0] bg-slate-50 flex flex-wrap items-center justify-between gap-2">
-              <div className="font-mono text-[11px] text-slate-600 tabular-nums">
-                Веса стратегий: Поиск {Math.round(cog.strategyWeights.foragingBias * 100)}% ·
-                Смелость {Math.round(cog.strategyWeights.combatCourage * 100)}% ·
-                База {Math.round(cog.strategyWeights.shelterPriority * 100)}% ·
-                Техн. {Math.round(cog.strategyWeights.techFocus * 100)}%
+            <div className="p-4 rounded-xl border border-[#E2E8F0] bg-slate-50/70 space-y-2.5">
+              <div className="font-semibold text-slate-900">Адаптивные веса стратегий</div>
+              <div className="grid grid-cols-2 gap-x-5 gap-y-2">
+                {weightMetrics.map((wm) => (
+                  <div key={wm.label} className="space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-slate-600">{wm.label}</span>
+                      <span className="font-mono font-semibold text-slate-900 tabular-nums">{wm.value}%</span>
+                    </div>
+                    <div className="h-1 rounded-full bg-slate-200/80 overflow-hidden">
+                      <div className="h-full rounded-full" style={{ width: `${wm.value}%`, backgroundColor: wm.color }} />
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
@@ -126,18 +155,18 @@ export const ShivaArchiMindMonitor: React.FC<{
             e.preventDefault();
             onSetDirective(directiveDraft.trim() || null);
           }}
-          className="pt-3 border-t border-[#E2E8F0] flex flex-col sm:flex-row gap-2 text-xs"
+          className="pt-4 border-t border-[#E2E8F0] flex flex-col sm:flex-row gap-2.5 text-xs"
         >
           <input
             type="text"
             value={directiveDraft}
             onChange={(e) => setDirectiveDraft(e.target.value)}
             placeholder="Дать Арчи долгосрочный ориентир (например: собрать ресурсы и сделать пистолет)..."
-            className="flex-1 bg-slate-50 border border-[#E2E8F0] rounded-lg px-3.5 py-2 text-slate-900"
+            className="flex-1 bg-slate-50 border border-[#E2E8F0] rounded-lg px-3.5 py-2.5 text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600"
           />
           <button
             type="submit"
-            className="px-4 py-2 rounded-lg bg-slate-900 text-white font-semibold cursor-pointer"
+            className="px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer transition-colors whitespace-nowrap"
           >
             Назначить ориентир
           </button>
@@ -148,7 +177,7 @@ export const ShivaArchiMindMonitor: React.FC<{
                 setDirectiveDraft('');
                 onSetDirective(null);
               }}
-              className="px-3 py-2 rounded-lg border border-[#E2E8F0] text-slate-600 cursor-pointer"
+              className="px-3.5 py-2.5 rounded-lg border border-[#E2E8F0] hover:bg-slate-50 text-slate-600 cursor-pointer whitespace-nowrap"
             >
               Сбросить
             </button>
@@ -157,18 +186,18 @@ export const ShivaArchiMindMonitor: React.FC<{
       </div>
 
       {/* Learning from Outcomes & Failures */}
-      <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3">
+      <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-3">
         <h3 className="text-sm font-semibold text-slate-900">
           Журнал обучения и адаптации на ошибках ({cog.learningEvents.length})
         </h3>
         {cog.learningEvents.length === 0 ? (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 leading-relaxed">
             При возникновении травм, нехватки тепла или неудачных экспериментов Арчи сохранит вывод здесь и скорректирует веса поведения.
           </p>
         ) : (
           <div className="divide-y divide-[#E2E8F0] text-xs">
             {cog.learningEvents.map((ev) => (
-              <div key={ev.id} className="py-2.5 space-y-1">
+              <div key={ev.id} className="py-3 space-y-1">
                 <div className="font-semibold text-slate-900">{ev.lesson}</div>
                 <div className="text-slate-600">Причина: {ev.cause}</div>
                 <div className="text-blue-700 font-medium">Коррекция: {ev.adjustment}</div>
@@ -185,80 +214,137 @@ export const ShivaSpatialMap2D: React.FC<{
   state: ShivaPersistedState;
   animals: ShivaAnimalState[];
 }> = ({ state, animals }) => {
-  // Map world coordinates [-20..20] -> [0..400] SVG
+  // Map world coordinates [-20..20] -> [0..600 x 360] SVG
+  const W = 600;
+  const H = 360;
   const toSvg = (x: number, z: number) => ({
-    cx: ((x + 20) / 40) * 400,
-    cy: ((z + 20) / 40) * 320,
+    cx: ((x + 20) / 40) * W,
+    cy: ((z + 20) / 40) * H,
   });
 
   const archiPos = state.agents.archi.position;
+  const archiHeading = state.agents.archi.headingRad || 0;
   const archiPt = toSvg(archiPos.x, archiPos.z);
   const stumpPt = toSvg(STUMP_POSITION.x, STUMP_POSITION.z);
   const lakePt = toSvg(5.6, 4.4);
+  const cavePt = toSvg(7.5, -8.5);
+
+  // Field-of-view orientation cone for ARCHI
+  const fovLen = 34;
+  const fovSpread = 0.42;
+  const dirAngle = Math.atan2(Math.cos(archiHeading), Math.sin(archiHeading));
+  const fovX1 = archiPt.cx + Math.cos(dirAngle - fovSpread) * fovLen;
+  const fovY1 = archiPt.cy + Math.sin(dirAngle - fovSpread) * fovLen;
+  const fovX2 = archiPt.cx + Math.cos(dirAngle + fovSpread) * fovLen;
+  const fovY2 = archiPt.cy + Math.sin(dirAngle + fovSpread) * fovLen;
 
   const riverPathPoints: string[] = [];
-  for (let z = -20; z <= 20; z += 2) {
+  for (let z = -20; z <= 20; z += 1.5) {
     const rx = 2.5 * Math.sin(z * 0.18) + 4.8;
     const p = toSvg(rx, z);
     riverPathPoints.push(`${p.cx.toFixed(1)},${p.cy.toFixed(1)}`);
   }
 
   return (
-    <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-slate-900">
-            Пространственная 2D-карта долины SHIVA
+          <h3 className="text-base font-semibold text-slate-900">
+            Пространственная топографическая карта долины SHIVA
           </h3>
-          <p className="text-xs text-slate-500">
-            Открытых зон: {(state.discoveredZones || []).length}/5 · Построек: {(state.structures || []).length}
+          <p className="text-xs text-slate-500 mt-0.5">
+            Открытых зон: {(state.discoveredZones || []).length}/5 · Построек: {(state.structures || []).length} · Координаты Арчи: ({archiPos.x.toFixed(1)}, {archiPos.z.toFixed(1)})
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
-          <span className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-600">
+          <span className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block" /> Арчи
           </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-sm bg-amber-600 inline-block" /> Постройки
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-xs bg-amber-600 inline-block" /> Постройки
           </span>
-          <span className="flex items-center gap-1">
+          <span className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block" /> Ресурсы
           </span>
-          <span className="flex items-center gap-1">
+          <span className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-600 inline-block" /> Хищники
           </span>
         </div>
       </div>
 
-      <div className="w-full overflow-hidden rounded-lg border border-[#E2E8F0] bg-slate-50">
-        <svg viewBox="0 0 400 320" className="w-full h-72 select-none">
-          {/* Grid */}
-          {[80, 160, 240, 320].map((gx) => (
-            <line key={`vx-${gx}`} x1={gx} y1={0} x2={gx} y2={320} stroke="#E2E8F0" strokeWidth={1} />
+      <div className="w-full overflow-hidden rounded-xl border border-[#E2E8F0] bg-[#FAFBFD]">
+        <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-80 select-none">
+          <defs>
+            <radialGradient id="shivaLakeGrad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#7DD3FC" stopOpacity="0.85" />
+              <stop offset="100%" stopColor="#BAE6FD" stopOpacity="0.45" />
+            </radialGradient>
+            <radialGradient id="shivaFovGrad" cx="0%" cy="50%" r="100%">
+              <stop offset="0%" stopColor="#2563EB" stopOpacity="0.28" />
+              <stop offset="100%" stopColor="#2563EB" stopOpacity="0.02" />
+            </radialGradient>
+          </defs>
+
+          {/* Subtle Topographic Coordinate Grid */}
+          {[120, 240, 360, 480].map((gx) => (
+            <line key={`vx-${gx}`} x1={gx} y1={0} x2={gx} y2={H} stroke="#E2E8F0" strokeWidth={0.8} strokeDasharray="3 3" />
           ))}
-          {[64, 128, 192, 256].map((gy) => (
-            <line key={`hy-${gy}`} x1={0} y1={gy} x2={400} y2={gy} stroke="#E2E8F0" strokeWidth={1} />
+          {[72, 144, 216, 288].map((gy) => (
+            <line key={`hy-${gy}`} x1={0} y1={gy} x2={W} y2={gy} stroke="#E2E8F0" strokeWidth={0.8} strokeDasharray="3 3" />
           ))}
 
+          {/* Topographic Ridge Contour Rings (North Hills & West Slope) */}
+          <ellipse cx={W * 0.2} cy={H * 0.14} rx={110} ry={48} fill="none" stroke="#E2E8F0" strokeWidth={1} />
+          <ellipse cx={W * 0.2} cy={H * 0.14} rx={72} ry={30} fill="none" stroke="#CBD5E1" strokeWidth={0.9} />
+          <ellipse cx={W * 0.8} cy={H * 0.16} rx={120} ry={54} fill="none" stroke="#E2E8F0" strokeWidth={1} />
+          <ellipse cx={W * 0.8} cy={H * 0.16} rx={76} ry={32} fill="none" stroke="#CBD5E1" strokeWidth={0.9} />
+
+          {/* Soft Clearing Ring */}
+          <circle cx={stumpPt.cx} cy={stumpPt.cy} r={44} fill="#EFF6FF" opacity={0.55} stroke="#BFDBFE" strokeWidth={1} />
+
           {/* Lake & River */}
-          <circle cx={lakePt.cx} cy={lakePt.cy} r={34} fill="#BAE6FD" opacity={0.85} />
+          <circle cx={lakePt.cx} cy={lakePt.cy} r={44} fill="url(#shivaLakeGrad)" stroke="#7DD3FC" strokeWidth={1} />
           <polyline
             fill="none"
             stroke="#38BDF8"
-            strokeWidth={11}
+            strokeWidth={13}
             strokeLinecap="round"
+            strokeLinejoin="round"
             points={riverPathPoints.join(' ')}
-            opacity={0.75}
+            opacity={0.55}
+          />
+          <polyline
+            fill="none"
+            stroke="#0EA5E9"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            points={riverPathPoints.join(' ')}
+            opacity={0.4}
           />
 
-          {/* Crystal Cave Marker */}
+          {/* Cartographic Zone Labels */}
+          <text x={stumpPt.cx} y={stumpPt.cy + 24} textAnchor="middle" fontSize="9.5" fill="#475569" fontWeight="600">
+            Поляна у пенька
+          </text>
+          <text x={lakePt.cx} y={lakePt.cy + 56} textAnchor="middle" fontSize="9" fill="#0369A1" fontWeight="500">
+            Восточное озеро
+          </text>
+          <text x={cavePt.cx} y={cavePt.cy - 14} textAnchor="middle" fontSize="9" fill="#0284C7" fontWeight="600">
+            Кристальная пещера
+          </text>
+
+          {/* Crystal Cave Diamond Marker */}
           <polygon
-            points={`${toSvg(7.5, -8.5).cx},${toSvg(7.5, -8.5).cy - 8} ${toSvg(7.5, -8.5).cx + 7},${toSvg(7.5, -8.5).cy + 6} ${toSvg(7.5, -8.5).cx - 7},${toSvg(7.5, -8.5).cy + 6}`}
+            points={`${cavePt.cx},${cavePt.cy - 9} ${cavePt.cx + 8},${cavePt.cy} ${cavePt.cx},${cavePt.cy + 9} ${cavePt.cx - 8},${cavePt.cy}`}
             fill="#0EA5E9"
+            stroke="#FFFFFF"
+            strokeWidth={1.5}
           />
 
-          {/* Stump */}
-          <circle cx={stumpPt.cx} cy={stumpPt.cy} r={5} fill="#78350F" />
+          {/* Study Stump */}
+          <circle cx={stumpPt.cx} cy={stumpPt.cy} r={7} fill="#92400E" stroke="#FFFFFF" strokeWidth={1.8} />
+          <circle cx={stumpPt.cx} cy={stumpPt.cy} r={3} fill="#D97706" />
 
           {/* World Resource Nodes */}
           {(state.worldNodes || []).map((n) => {
@@ -272,24 +358,25 @@ export const ShivaSpatialMap2D: React.FC<{
                 : n.kind === 'crystal_vein'
                 ? '#0284C7'
                 : '#64748B';
-            return <circle key={n.id} cx={pt.cx} cy={pt.cy} r={3} fill={fill} opacity={0.85} />;
+            return <circle key={n.id} cx={pt.cx} cy={pt.cy} r={3.6} fill={fill} opacity={0.88} stroke="#FFFFFF" strokeWidth={0.8} />;
           })}
 
           {/* Built Structures */}
           {(state.structures || []).map((s) => {
             const pt = toSvg(s.x, s.z);
             return (
-              <rect
-                key={s.id}
-                x={pt.cx - 5}
-                y={pt.cy - 5}
-                width={10}
-                height={10}
-                rx={2}
-                fill="#D97706"
-                stroke="#FFFFFF"
-                strokeWidth={1.5}
-              />
+              <g key={s.id}>
+                <rect
+                  x={pt.cx - 6}
+                  y={pt.cy - 6}
+                  width={12}
+                  height={12}
+                  rx={3}
+                  fill="#D97706"
+                  stroke="#FFFFFF"
+                  strokeWidth={1.6}
+                />
+              </g>
             );
           })}
 
@@ -303,14 +390,39 @@ export const ShivaSpatialMap2D: React.FC<{
                   key={a.id}
                   cx={pt.cx}
                   cy={pt.cy}
-                  r={a.temperament === 'potentially_dangerous' ? 4.2 : 2.8}
-                  fill={a.temperament === 'potentially_dangerous' ? '#DC2626' : '#8B5CF6'}
+                  r={a.temperament === 'potentially_dangerous' ? 4.8 : 3.2}
+                  fill={a.temperament === 'potentially_dangerous' ? '#DC2626' : '#7C3AED'}
+                  stroke="#FFFFFF"
+                  strokeWidth={1}
                 />
               );
             })}
 
-          {/* ARCHI */}
-          <circle cx={archiPt.cx} cy={archiPt.cy} r={7} fill="#2563EB" stroke="#FFFFFF" strokeWidth={2} />
+          {/* ARCHI Field-of-View Cone & Position */}
+          <polygon
+            points={`${archiPt.cx},${archiPt.cy} ${fovX1.toFixed(1)},${fovY1.toFixed(1)} ${fovX2.toFixed(1)},${fovY2.toFixed(1)}`}
+            fill="#2563EB"
+            opacity={0.18}
+          />
+          <circle cx={archiPt.cx} cy={archiPt.cy} r={11} fill="#2563EB" opacity={0.15} />
+          <circle cx={archiPt.cx} cy={archiPt.cy} r={7} fill="#2563EB" stroke="#FFFFFF" strokeWidth={2.2} />
+
+          {/* Compass & Scale Legend */}
+          <g transform={`translate(${W - 46}, 28)`}>
+            <circle cx={0} cy={0} r={14} fill="#FFFFFF" stroke="#E2E8F0" strokeWidth={1} />
+            <path d="M 0 -10 L 3.5 2 L 0 -1 L -3.5 2 Z" fill="#2563EB" />
+            <text x={0} y={10} textAnchor="middle" fontSize="7" fill="#64748B" fontWeight="600">
+              N
+            </text>
+          </g>
+          <g transform={`translate(18, ${H - 18})`}>
+            <line x1={0} y1={0} x2={60} y2={0} stroke="#64748B" strokeWidth={1.5} />
+            <line x1={0} y1={-3} x2={0} y2={3} stroke="#64748B" strokeWidth={1.5} />
+            <line x1={60} y1={-3} x2={60} y2={3} stroke="#64748B" strokeWidth={1.5} />
+            <text x={30} y={-5} textAnchor="middle" fontSize="8" fill="#64748B" fontFamily="monospace">
+              4 м
+            </text>
+          </g>
         </svg>
       </div>
     </div>

@@ -401,6 +401,16 @@ export interface LearnerPersonalProfile {
   goals: string;
   preferredMethod: 'socratic' | 'examples' | 'formal_proof' | 'practice';
   learningPace: 'measured' | 'standard' | 'intensive';
+  interests?: string[];
+}
+
+export interface ConfidenceCalibrationSummary {
+  avgError: number;
+  samples: number;
+  avgConfidence?: number;
+  avgAccuracy?: number;
+  lastSelfConfidence?: number;
+  lastActualScore?: number;
 }
 
 export interface UserCognitiveProfile {
@@ -412,6 +422,7 @@ export interface UserCognitiveProfile {
   errorDna: Record<ErrorDnaCategory, ErrorDnaRecord>;
   knowledgeDecay: KnowledgeDecayTopic[];
   mirrorHistory: CognitiveMirrorReport[];
+  confidenceCalibration?: ConfidenceCalibrationSummary;
 }
 
 // --- Phases 3–5 Modular Scaling Architecture Contracts & Phase 3/4 Live Types ---
@@ -527,7 +538,11 @@ export type ThinkingModalityId =
   | 'critical'
   | 'logical'
   | 'spatial'
-  | 'systems';
+  | 'systems'
+  | 'analytical'
+  | 'creative'
+  | 'scientific'
+  | 'metacognition';
 
 export interface ThinkingModalityScore {
   id: ThinkingModalityId;
@@ -538,6 +553,8 @@ export interface ThinkingModalityScore {
   tasksMastered: number;
   lastPracticedAt: string | null;
   keyStrategies: string[];
+  evidenceCount?: number;
+  isPreliminary?: boolean;
 }
 
 // ============================================================================
@@ -568,6 +585,7 @@ export interface CognitiveCapabilityMetric {
 export interface SimulationDataPoint {
   inputs: Record<string, number | string>;
   outputs: Record<string, number | string>;
+  note?: string;
 }
 
 export interface MentalSimulationScenario {
@@ -591,11 +609,29 @@ export interface MentalSimulationScenario {
   boundaryConditions: string[];
 }
 
+export interface FormulaCounterexampleSummary {
+  inputs: Record<string, number>;
+  observed: number;
+  predicted: number;
+  relativeErrorPct: number;
+}
+
+export interface FormulaCheckSummary {
+  validSyntax: boolean;
+  parseError?: string;
+  variablesUsed: string[];
+  matchesAllObservations: boolean;
+  maxRelativeErrorPct: number;
+  counterexample: FormulaCounterexampleSummary | null;
+}
+
 export interface MentalSimulationHypothesis {
   scenarioId: string;
   studentHypothesis: string;
   derivedFormulaCandidate?: string;
   testedScenarios?: SimulationDataPoint[];
+  observations?: SimulationDataPoint[];
+  confidencePercent?: number;
   reasoningTrace: string;
 }
 
@@ -608,6 +644,11 @@ export interface MentalSimulationEvaluation {
   feedback: string[];
   socraticNextPrompt: string;
   modalityImpact: { modality: ThinkingModalityId; delta: number };
+  verification?: {
+    formulaCheck?: FormulaCheckSummary;
+    confidencePercent?: number;
+    calibrationNote?: string;
+  };
 }
 
 // ============================================================================

@@ -231,6 +231,10 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
     sunLight.shadow.normalBias = 0.02;
     scene.add(sunLight);
 
+    const rimLight = new THREE.DirectionalLight('#BAE6FD', 0.72);
+    rimLight.position.set(-18, 12, -20);
+    scene.add(rimLight);
+
     // --- PROCEDURAL GRADIENT TERRAIN ---
     const terrainSize = 104;
     const segments = 92;
@@ -459,6 +463,35 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
     boulderInst.instanceMatrix.needsUpdate = true;
     if (boulderInst.instanceColor) boulderInst.instanceColor.needsUpdate = true;
     scene.add(boulderInst);
+
+    // Meadow Grass & Wildflower Tufts (InstancedMesh)
+    const floraCount = 120;
+    const floraGeo = new THREE.ConeGeometry(0.11, 0.24, 5);
+    const floraMat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.78 });
+    const floraInst = new THREE.InstancedMesh(floraGeo, floraMat, floraCount);
+    const floraSeeds: Array<{ tint: number; isBlossom: boolean }> = [];
+    let floraPlaced = 0;
+    for (let f = 0; f < 260 && floraPlaced < floraCount; f++) {
+      const ang = f * 2.39996 + 0.5;
+      const rad = 2.1 + ((f * 17) % 160) / 10;
+      const fx = Math.cos(ang) * rad;
+      const fz = Math.sin(ang) * rad;
+      const fy = groundHeightAt(fx, fz);
+      const riverCx = 2.5 * Math.sin(fz * 0.18) + 4.8;
+      if (fy < 0.06 || fy > 1.75 || Math.abs(fx - riverCx) < 1.9) continue;
+      const sc = 0.75 + ((f * 11) % 45) / 100;
+      dummy.position.set(fx, fy + 0.08 * sc, fz);
+      dummy.rotation.set(((f % 5) - 2) * 0.08, f * 1.1, ((f % 3) - 1) * 0.08);
+      dummy.scale.set(sc, sc * (0.85 + (f % 3) * 0.2), sc);
+      dummy.updateMatrix();
+      floraInst.setMatrixAt(floraPlaced, dummy.matrix);
+      floraSeeds.push({ tint: (f % 7) * 0.03, isBlossom: f % 4 === 0 });
+      floraPlaced++;
+    }
+    floraInst.count = floraPlaced;
+    floraInst.instanceMatrix.needsUpdate = true;
+    floraInst.computeBoundingSphere();
+    scene.add(floraInst);
 
     // Crystal Cavern (x: 7.5, z: -8.5)
     const caveGroup = new THREE.Group();
@@ -1225,6 +1258,21 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
         [canopyLowerInst, canopyMid1Inst, canopyMid2Inst, canopyTopInst].forEach((inst) => {
           if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
         });
+
+        for (let f = 0; f < floraPlaced; f++) {
+          const fs = floraSeeds[f];
+          if (env.season === 'spring') {
+            seasonFoliage.set(fs.isBlossom ? '#F472B6' : '#4ADE80').offsetHSL(fs.tint * 0.3, 0, 0);
+          } else if (env.season === 'summer') {
+            seasonFoliage.set(fs.isBlossom ? '#FACC15' : '#16A34A').offsetHSL(fs.tint * 0.2, 0, 0);
+          } else if (env.season === 'autumn') {
+            seasonFoliage.set(fs.isBlossom ? '#EA580C' : '#CA8A04').offsetHSL(fs.tint * 0.3, 0, -0.04);
+          } else {
+            seasonFoliage.set('#E2E8F0').offsetHSL(0, 0, -fs.tint * 0.2);
+          }
+          floraInst.setColorAt(f, seasonFoliage);
+        }
+        if (floraInst.instanceColor) floraInst.instanceColor.needsUpdate = true;
       }
 
       // 3. Precipitation
@@ -1488,13 +1536,23 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
     { id: 'free', label: 'Свободная' },
   ];
 
+  const weaponLabelRu: Record<ShivaEquipmentState['weaponType'], string> = {
+    none: 'Без оружия',
+    club: 'Дубинка',
+    axe: 'Топор',
+    pickaxe: 'Кирка',
+    spear: 'Копьё',
+    crystal_blade: 'Клинок',
+    pistol: `Пистолет (${equipment.ammoCount})`,
+  };
+
   return (
-    <div className="relative w-full h-[640px] lg:h-[720px] rounded-xl overflow-hidden border border-[#E2E8F0] bg-[#F8FAFC]">
+    <div className="relative w-full h-[640px] lg:h-[720px] rounded-2xl overflow-hidden border border-[#E2E8F0] bg-[#F8FAFC] shadow-xs">
       <div ref={mountRef} className="w-full h-full" />
 
       {/* Minimal Top Bar */}
       <div className="pointer-events-none absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="pointer-events-auto px-3.5 py-2 rounded-lg bg-white/95 border border-[#E2E8F0] shadow-xs text-xs text-slate-600 flex items-center gap-2.5">
+        <div className="pointer-events-auto px-4 py-2 rounded-xl bg-white/95 border border-[#E2E8F0] shadow-sm text-xs text-slate-600 flex items-center gap-2.5">
           <span className="font-semibold text-slate-900 whitespace-nowrap">
             День {environment.dayCount || 1}
           </span>
@@ -1504,18 +1562,18 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
             {String(Math.floor((environment.timeOfDay % 1) * 60)).padStart(2, '0')}
           </span>
           <span aria-hidden="true" className="text-slate-300">·</span>
-          <span className="text-slate-600 truncate max-w-[200px]">{agents.archi.currentZone}</span>
+          <span className="text-slate-700 truncate max-w-[210px]">{agents.archi.currentZone}</span>
         </div>
 
-        <div className="pointer-events-auto flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-white/95 border border-[#E2E8F0] shadow-xs">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1 p-1 rounded-xl bg-white/95 border border-[#E2E8F0] shadow-sm">
           {cameraButtons.map((f) => (
             <button
               key={f.id}
               onClick={() => onChangeFocus(f.id)}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer whitespace-nowrap transition-colors ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap transition-colors ${
                 focusAgentId === f.id
-                  ? 'bg-slate-900 text-white'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
               {f.label}
@@ -1533,18 +1591,18 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
         <div className="flex justify-center mb-1">
           <button
             onClick={() => setDockCollapsed((p) => !p)}
-            className="px-3 py-1 rounded-t-lg bg-white border border-b-0 border-[#E2E8F0] text-[11px] font-medium text-slate-600 hover:text-slate-900 flex items-center gap-1 cursor-pointer"
+            className="px-3.5 py-1 rounded-t-xl bg-white/95 border border-b-0 border-[#E2E8F0] text-[11px] font-medium text-slate-600 hover:text-slate-900 flex items-center gap-1 cursor-pointer shadow-xs"
           >
             {dockCollapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             <span>{dockCollapsed ? 'Управление миром' : 'Свернуть панель'}</span>
           </button>
         </div>
 
-        <div className="rounded-xl bg-white/95 border border-[#E2E8F0] shadow-md p-3 space-y-2.5 text-xs text-slate-700">
+        <div className="rounded-2xl bg-white/95 border border-[#E2E8F0] shadow-md p-3.5 space-y-2.5 text-xs text-slate-700">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-[200px] flex-1">
               <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-              <span className="text-[11px] text-slate-600 whitespace-nowrap">Время</span>
+              <span className="text-[11px] text-slate-600 whitespace-nowrap font-medium">Время</span>
               <input
                 type="range"
                 min={0}
@@ -1559,10 +1617,10 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
               />
               <button
                 onClick={() => onUpdateEnvironment({ autoCycleTime: !environment.autoCycleTime })}
-                className={`px-2 py-0.5 rounded border text-[11px] whitespace-nowrap cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg border text-[11px] whitespace-nowrap cursor-pointer transition-colors ${
                   environment.autoCycleTime
-                    ? 'border-blue-300 text-blue-700 bg-blue-50 font-medium'
-                    : 'border-slate-200 text-slate-500 bg-white'
+                    ? 'border-blue-200 text-blue-700 bg-blue-50 font-medium'
+                    : 'border-slate-200 text-slate-500 bg-white hover:text-slate-900'
                 }`}
               >
                 {environment.autoCycleTime ? 'Авто' : 'Пауза'}
@@ -1579,9 +1637,9 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
                 <button
                   key={w.id}
                   onClick={() => onUpdateEnvironment({ weather: w.id })}
-                  className={`px-2.5 py-1 rounded-md text-[11px] border whitespace-nowrap cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-lg text-[11px] border whitespace-nowrap cursor-pointer transition-colors ${
                     environment.weather === w.id
-                      ? 'border-blue-300 bg-blue-50 text-blue-700 font-semibold'
+                      ? 'border-blue-200 bg-blue-50 text-blue-700 font-semibold'
                       : 'border-slate-200 bg-white text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -1596,7 +1654,7 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
                 <button
                   key={sOpt.id}
                   onClick={() => onUpdateEnvironment({ season: sOpt.id })}
-                  className={`px-2.5 py-1 rounded-md text-[11px] border whitespace-nowrap cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-lg text-[11px] border whitespace-nowrap cursor-pointer transition-colors ${
                     environment.season === sOpt.id
                       ? 'border-slate-900 bg-slate-900 text-white font-medium'
                       : 'border-slate-200 bg-white text-slate-600 hover:text-slate-900'
@@ -1609,9 +1667,11 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0] text-[11px] text-slate-500">
-            <span>Арчи: {agents.archi.activityLabel}</span>
+            <span className="text-slate-700 font-medium truncate max-w-md">
+              Арчи: {agents.archi.activityLabel}
+            </span>
             <span className="font-mono tabular-nums text-slate-600">
-              Построек: {structures.length} · Живых зверей: {animals.filter((a) => a.alive).length} · Оружие: {equipment.weaponType}
+              Построек: {structures.length} · Зверей: {animals.filter((a) => a.alive).length} · {weaponLabelRu[equipment.weaponType]}
             </span>
           </div>
         </div>

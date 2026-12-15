@@ -24,6 +24,7 @@ import {
   generateErrorDnaDrill,
   generateTransferChallenge,
   getOrCreateProfile,
+  recordConfidenceCalibration,
   recordLearningEvent,
   reviewKnowledgeDecayTopic,
   runCognitiveMirrorAnalysis,
@@ -389,7 +390,11 @@ export function createCognitiveRouter(): Router {
   router.post('/api/simulation/run', (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(mentalSimulationRunSchema, req.body);
-      const result = executeSimulationScenarioRun(payload.scenarioId, payload.inputs);
+      const result = executeSimulationScenarioRun(
+        payload.scenarioId,
+        payload.inputs,
+        payload.noisySensors
+      );
       res.json({ result });
     } catch (err) {
       next(err);
@@ -416,6 +421,8 @@ export function createCognitiveRouter(): Router {
         studentHypothesis: payload.studentHypothesis,
         derivedFormulaCandidate: payload.derivedFormulaCandidate,
         reasoningTrace: payload.reasoningTrace,
+        confidencePercent: payload.confidencePercent,
+        observations: payload.observations,
       });
 
       // Persist modality & capability score updates to atomic store
@@ -426,6 +433,14 @@ export function createCognitiveRouter(): Router {
         evaluation.patternRecognitionPassed,
         evaluation.scenarioId
       );
+
+      if (typeof payload.confidencePercent === 'number') {
+        recordConfidenceCalibration(
+          scoped.targetKey,
+          payload.confidencePercent,
+          evaluation.hypothesisSoundnessScore
+        );
+      }
 
       res.json({ evaluation });
     } catch (err: any) {

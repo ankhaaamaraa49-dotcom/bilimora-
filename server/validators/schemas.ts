@@ -116,14 +116,14 @@ export const userUpgradeSchema = z.object({
 });
 
 export const chatSchema = z.object({
-  message: z.string().trim().min(1, 'Сообщение не может быть пустым').max(16000),
+  message: z.string().trim().min(1, 'Сообщение не может быть пустым').max(32000),
   mode: z.enum(TEACHER_MODES).optional().default('teacher'),
   subject: z.string().trim().max(200).optional(),
   history: z
     .array(
       z.object({
         role: z.enum(['user', 'model']),
-        parts: z.string().max(16000),
+        parts: z.string().max(120000),
       })
     )
     .max(40)
@@ -134,7 +134,7 @@ export const chatSchema = z.object({
   deepReasoning: z.boolean().optional().default(false),
   lang: z.string().trim().max(16).optional().default('auto'),
   webSearch: z.boolean().optional().default(false),
-  studentAttempt: z.string().max(12000).optional(),
+  studentAttempt: z.string().max(16000).optional(),
   agentId: z.string().trim().max(80).optional(),
 });
 
@@ -184,11 +184,26 @@ export const refineSlideSchema = z.object({
   stylePreset: z.string().max(80).optional().default('Академический'),
 });
 
-export const solveProblemSchema = z.object({
-  problemText: z.string().trim().min(1, 'Текст задачи обязателен').max(12000),
-  subject: z.string().max(200).optional().default('Математика / Физика'),
-  lang: z.string().max(16).optional().default('ru'),
-});
+export const solveProblemSchema = z
+  .object({
+    problemText: z.string().trim().max(12000).optional().default(''),
+    subject: z.string().max(200).optional().default('Математика / Физика'),
+    lang: z.string().max(16).optional().default('ru'),
+    solveMode: z
+      .enum(['step_by_step', 'verify_attempt', 'theory_and_formula'])
+      .optional()
+      .default('step_by_step'),
+    studentDraft: z.string().trim().max(8000).optional(),
+    imageDataUrl: z
+      .string()
+      .max(2_400_000, 'Изображение слишком велико (макс. 1.8 МБ)')
+      .regex(/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/, 'Поддерживаются только PNG, JPEG или WebP')
+      .optional(),
+  })
+  .refine((data) => Boolean(data.problemText.trim() || data.imageDataUrl), {
+    message: 'Введите текст задачи или прикрепите изображение',
+    path: ['problemText'],
+  });
 
 export const generateQuizSchema = z.object({
   subject: z.string().trim().max(200).optional().default('Общие знания'),
@@ -327,6 +342,7 @@ export const cognitivePersonalProfileSchema = z.object({
     goals: z.string().max(1000).optional(),
     preferredMethod: z.enum(['socratic', 'examples', 'formal_proof', 'practice']).optional(),
     learningPace: z.enum(['measured', 'standard', 'intensive']).optional(),
+    interests: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
   }),
 });
 
@@ -417,6 +433,7 @@ export const mentalSimulationRunSchema = z.object({
     z.string(),
     z.number().finite('Параметры симуляции должны быть конечными числами')
   ),
+  noisySensors: z.boolean().optional().default(false),
 });
 
 export const mentalSimulationHypothesisSchema = z.object({
@@ -424,11 +441,31 @@ export const mentalSimulationHypothesisSchema = z.object({
   studentHypothesis: z.string().trim().min(1, 'Сформулируйте свою гипотезу').max(4000),
   derivedFormulaCandidate: z.string().trim().max(1000).optional(),
   reasoningTrace: z.string().trim().min(1, 'Опишите ход мыслей и наблюдений').max(6000),
+  confidencePercent: z.number().min(0).max(100).optional(),
+  observations: z
+    .array(
+      z.object({
+        inputs: z.record(z.string(), z.union([z.number().finite(), z.string()])),
+        outputs: z.record(z.string(), z.union([z.number().finite(), z.string()])),
+      })
+    )
+    .max(20)
+    .optional(),
 });
 
 export const thinkingLoopSchema = z.object({
   taskTitle: z.string().trim().min(1).max(200),
-  modality: z.enum(['abstract', 'critical', 'logical', 'spatial', 'systems']),
+  modality: z.enum([
+    'abstract',
+    'critical',
+    'logical',
+    'spatial',
+    'systems',
+    'analytical',
+    'creative',
+    'scientific',
+    'metacognition',
+  ]),
   studentReasoning: z.string().trim().min(1).max(6000),
   hintsUsed: z.number().int().min(0).max(10).optional().default(0),
   isSelfSolved: z.boolean().optional().default(true),

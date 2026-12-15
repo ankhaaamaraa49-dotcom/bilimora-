@@ -174,8 +174,16 @@ export function validateAgentOutput(reply: string): {
     sanitized = 'Не удалось сформировать развёрнутый ответ. Пожалуйста, уточните условие задачи или задайте следующий шаг.';
   }
 
-  // Balance unclosed $$ block delimiters to keep KaTeX renderer healthy
-  const blockDollarCount = (sanitized.match(/\$\$/g) || []).length;
+  // Close unclosed triple-backtick code fence if response was cut off
+  const fenceLines = sanitized.split('\n').filter((line) => line.trim().startsWith('```')).length;
+  if (fenceLines % 2 !== 0) {
+    sanitized += '\n```';
+    warnings.push('Closed unbalanced code fence');
+  }
+
+  // Balance unclosed $$ block delimiters outside fenced code blocks to keep KaTeX renderer healthy
+  const outsideCode = sanitized.replace(/```[\s\S]*?```/g, '');
+  const blockDollarCount = (outsideCode.match(/\$\$/g) || []).length;
   if (blockDollarCount % 2 !== 0) {
     sanitized += '\n$$';
     warnings.push('Closed unbalanced KaTeX block delimiter');
@@ -239,9 +247,10 @@ export function evaluateEducationalResponse(
     notes.push('Dimensional / unit verification detected.');
   }
 
-  // 4. KaTeX & Math Syntax Check
-  const doubleDollarCount = (text.match(/\$\$/g) || []).length;
-  const singleDollarCount = (text.replace(/\\\$/g, '').match(/\$/g) || []).length;
+  // 4. KaTeX & Math Syntax Check (ignore fenced code blocks)
+  const textOutsideCode = text.replace(/```[\s\S]*?```/g, '');
+  const doubleDollarCount = (textOutsideCode.match(/\$\$/g) || []).length;
+  const singleDollarCount = (textOutsideCode.replace(/\\\$/g, '').match(/\$/g) || []).length;
   const katexSyntaxValid = doubleDollarCount % 2 === 0 && singleDollarCount % 2 === 0;
   if (!katexSyntaxValid) {
     notes.push('KaTeX syntax warning: unbalanced math delimiters detected.');

@@ -102,7 +102,7 @@ export const StripeCheckoutModal: React.FC<StripeCheckoutModalProps> = ({
             <Award className="w-4 h-4 text-blue-600" />
             <span>Главный разработчик: <strong>Амаржаргал</strong></span>
           </div>
-          <span className="text-[11px] text-slate-500">ankhaaamaraa49@gmail.com</span>
+          <span className="text-[11px] text-slate-500">Открытая образовательная инициатива</span>
         </div>
 
         {/* Close Button */}

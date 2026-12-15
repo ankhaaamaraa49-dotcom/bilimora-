@@ -97,6 +97,24 @@ const BEHAVIOR_RU: Record<string, string> = {
   hunting: 'преследует',
 };
 
+const WEAPON_LABELS_RU: Record<string, string> = {
+  none: 'Без оружия',
+  club: 'Дубинка',
+  axe: 'Топор',
+  pickaxe: 'Кирка',
+  spear: 'Копьё',
+  crystal_blade: 'Кристаллическое лезвие',
+  pistol: 'Пистолет',
+};
+
+const INFECTION_STATUS_RU: Record<string, string> = {
+  healthy: 'Здоров',
+  hypothermia: 'Переохлаждение',
+  wound_infection: 'Раневая инфекция',
+  fever: 'Лихорадка',
+  food_poisoning: 'Пищевое отравление',
+};
+
 const QUICK_WORLD_PROMPTS = [
   'Как твои показатели жизни, еда и здоровье сейчас?',
   'Что ты уже построил и какое оружие или броня у тебя есть?',
@@ -216,7 +234,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
             <p className="text-xs font-medium text-slate-500">
               Виртуальная экосистема SHIVA · Создатель: Амаржаргал
             </p>
-            <h2 className="font-serif text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 leading-[1.12]">
+            <h2 className="font-serif text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 leading-[1.12] text-balance">
               SHIVA — Autonomous Artificial Life & Intelligence Ecosystem
             </h2>
             <p className="text-sm text-slate-600 max-w-3xl leading-relaxed">
@@ -224,8 +242,8 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-xs shrink-0">
-            <div className="flex items-center border border-[#E2E8F0] rounded-lg p-0.5 bg-slate-50">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs shrink-0">
+            <div className="flex items-center border border-[#E2E8F0] rounded-xl p-1 bg-slate-100/90">
               {(
                 [
                   { id: 'observer', label: 'Наблюдение' },
@@ -237,9 +255,9 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                 <button
                   key={m.id}
                   onClick={() => sim.setInteractionMode(m.id)}
-                  className={`px-2.5 py-1 rounded-md font-medium cursor-pointer transition-colors ${
+                  className={`px-3 py-1.5 rounded-lg font-medium cursor-pointer transition-all ${
                     sim.interactionMode === m.id
-                      ? 'bg-slate-900 text-white'
+                      ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -248,14 +266,14 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
               ))}
             </div>
 
-            <div className="flex items-center border border-[#E2E8F0] rounded-lg p-0.5 bg-slate-50">
+            <div className="flex items-center border border-[#E2E8F0] rounded-xl p-1 bg-slate-100/90">
               {([1, 2, 4] as const).map((spd) => (
                 <button
                   key={spd}
                   onClick={() => sim.setSimulationSpeed(spd)}
-                  className={`px-2 py-1 rounded-md font-mono tabular-nums cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg font-mono tabular-nums cursor-pointer transition-all ${
                     sim.simulationSpeed === spd
-                      ? 'bg-blue-600 text-white font-semibold'
+                      ? 'bg-white text-blue-700 font-semibold shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -264,10 +282,18 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
               ))}
             </div>
 
+            <button
+              type="button"
+              onClick={() => document.getElementById('cognitive-engine')?.scrollIntoView({ behavior: 'smooth' })}
+              className="px-3.5 py-2 rounded-xl border border-[#E2E8F0] bg-white hover:border-[#1D4ED8] text-xs font-medium text-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Перейти в Discovery Lab
+            </button>
+
             {onCloseFullView && (
               <button
                 onClick={onCloseFullView}
-                className="px-4 py-2 rounded-lg border border-[#E2E8F0] bg-white hover:border-slate-900 text-xs font-medium text-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+                className="px-4 py-2 rounded-xl border border-[#E2E8F0] bg-white hover:border-slate-900 text-xs font-medium text-slate-800 transition-colors cursor-pointer whitespace-nowrap"
               >
                 К энциклопедии
               </button>
@@ -353,18 +379,20 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
         )}
 
         {/* Streamlined Telemetry Strip */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 rounded-xl border border-[#E2E8F0] bg-white divide-y lg:divide-y-0 lg:divide-x divide-[#E2E8F0]">
-          <div className="lg:col-span-5 px-4 py-3.5 flex flex-col justify-center min-w-0">
+        <div className="grid grid-cols-1 lg:grid-cols-12 rounded-2xl border border-[#E2E8F0] bg-white divide-y lg:divide-y-0 lg:divide-x divide-[#E2E8F0]">
+          <div className="lg:col-span-5 px-5 py-4 flex flex-col justify-center min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-semibold text-slate-900">
                 День {sim.persistedState.environment.dayCount || 1} ({getDayPhaseLabel(dayPhase)})
               </span>
               <span aria-hidden="true" className="text-slate-300">·</span>
               <span className="text-slate-600 truncate">
-                Оружие: {equipment.weaponType} · Броня Tier {equipment.armorTier}
+                {WEAPON_LABELS_RU[equipment.weaponType] || equipment.weaponType} · Броня ур. {equipment.armorTier}
               </span>
               {infection.status !== 'healthy' && (
-                <span className="text-rose-700 font-semibold">· {infection.status}</span>
+                <span className="text-rose-700 font-semibold">
+                  · {INFECTION_STATUS_RU[infection.status] || infection.status} ({Math.round(infection.severity)}%)
+                </span>
               )}
             </div>
             <div className="text-xs text-slate-500 mt-1 truncate">
@@ -412,7 +440,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
             />
 
             {/* Dialogue & 9-Step Strip */}
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4">
+            <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900">
@@ -431,12 +459,12 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                 </span>
               </div>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
                 {sim.interactiveSteps.map((step) => (
                   <div
                     key={step.stepNumber}
                     title={step.label}
-                    className={`flex-1 min-w-[78px] border-t-2 pt-1.5 text-[11px] transition-colors ${
+                    className={`flex-1 min-w-[82px] border-t-2 pt-2 text-[11px] transition-colors ${
                       step.active
                         ? 'border-blue-600 text-blue-700 font-semibold'
                         : step.completed
@@ -459,12 +487,12 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                   onChange={(e) => setQueryInput(e.target.value)}
                   placeholder={`Спросить ${activeAgent.ruName}...`}
                   disabled={sim.isQueryRunning}
-                  className="flex-1 bg-slate-50 border border-[#E2E8F0] rounded-lg px-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600"
+                  className="flex-1 bg-slate-50 border border-[#E2E8F0] rounded-xl px-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600"
                 />
                 <button
                   type="submit"
                   disabled={sim.isQueryRunning || !queryInput.trim()}
-                  className="px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   <Send className="w-4 h-4" />
                   <span>{sim.isQueryRunning ? 'Арчи отвечает...' : 'Спросить'}</span>
@@ -479,7 +507,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                     type="button"
                     disabled={sim.isQueryRunning}
                     onClick={() => handleQuickPrompt(qp)}
-                    className="px-2.5 py-1 rounded-md border border-[#E2E8F0] bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer disabled:opacity-50"
+                    className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer disabled:opacity-50"
                   >
                     {qp}
                   </button>
@@ -487,14 +515,14 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
               </div>
 
               {sim.conversation.length > 0 && (
-                <div className="border-t border-[#E2E8F0] pt-4 space-y-2.5 max-h-52 overflow-y-auto">
+                <div className="border-t border-[#E2E8F0] pt-4 space-y-2.5 max-h-56 overflow-y-auto">
                   {sim.conversation.slice(-3).map((msg) => (
                     <div
                       key={msg.id}
-                      className={`p-3 rounded-lg text-xs ${
+                      className={`p-3.5 rounded-xl text-xs ${
                         msg.role === 'user'
-                          ? 'bg-slate-50 text-slate-800'
-                          : 'bg-blue-50/60 border border-blue-100 text-slate-900'
+                          ? 'bg-slate-50 border border-[#E2E8F0] text-slate-800'
+                          : 'bg-blue-50/50 border border-blue-100 text-slate-900'
                       }`}
                     >
                       <div className="flex items-center justify-between mb-1 text-[11px] text-slate-500">
@@ -528,11 +556,11 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
             </div>
 
             {/* Collapsible Wildlife Ecosystem Roster */}
-            <div className="rounded-xl border border-[#E2E8F0] bg-white overflow-hidden">
+            <div className="rounded-2xl border border-[#E2E8F0] bg-white overflow-hidden">
               <button
                 type="button"
                 onClick={() => setShowEcosystemRoster((prev) => !prev)}
-                className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer"
+                className="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer"
               >
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="font-semibold text-slate-900">
@@ -550,9 +578,9 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
               </button>
 
               {showEcosystemRoster && (
-                <div className="border-t border-[#E2E8F0] divide-y divide-[#E2E8F0] grid sm:grid-cols-2 lg:grid-cols-3">
+                <div className="border-t border-[#E2E8F0] grid sm:grid-cols-2 lg:grid-cols-3 bg-slate-50/40">
                   {sim.animals.map((an) => (
-                    <div key={an.id} className="px-5 py-2.5 flex items-center justify-between text-xs">
+                    <div key={an.id} className="px-6 py-3 flex items-center justify-between text-xs border-b border-r border-[#E2E8F0]">
                       <div className="min-w-0">
                         <div className="font-medium text-slate-900 flex items-center gap-1.5">
                           <span className={!an.alive ? 'line-through text-slate-400' : 'truncate'}>
@@ -629,7 +657,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                   desc: 'Стереооптика с LiDAR-сканером и пластинчатый радиатор теплоотвода.',
                 },
               ].map((card) => (
-                <div key={card.title} className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+                <div key={card.title} className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
                   <div className="text-sm font-semibold text-slate-900">{card.title}</div>
                   <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">{card.desc}</p>
                 </div>
@@ -657,7 +685,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                 />
 
                 <div className="grid lg:grid-cols-12 gap-6">
-                  <div className="lg:col-span-5 rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3">
+                  <div className="lg:col-span-5 rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-3">
                     <h3 className="text-sm font-semibold text-slate-900">
                       Запустить живое вычисление в мозге
                     </h3>
@@ -667,12 +695,12 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                         value={queryInput}
                         onChange={(e) => setQueryInput(e.target.value)}
                         placeholder={`Задать научный вопрос для ${activeAgent.ruName}...`}
-                        className="w-full bg-slate-50 border border-[#E2E8F0] rounded-lg px-3.5 py-2.5 text-sm text-slate-900"
+                        className="w-full bg-slate-50 border border-[#E2E8F0] rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600"
                       />
                       <button
                         type="submit"
                         disabled={sim.isQueryRunning || !queryInput.trim()}
-                        className="px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-xs font-semibold text-white flex items-center justify-center gap-2 cursor-pointer"
+                        className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-xs font-semibold text-white flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <Cpu className="w-4 h-4" />
                         <span>{sim.isLiveAiComputing ? 'Выполняется расчёт...' : 'Активировать вычисление'}</span>
@@ -680,7 +708,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                     </form>
                   </div>
 
-                  <div className="lg:col-span-7 rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3">
+                  <div className="lg:col-span-7 rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-3">
                     <div className="flex items-center justify-between">
                       <h3 className="text-sm font-semibold text-slate-900">Журнал нейронных вычислений</h3>
                       <span className="text-xs font-mono tabular-nums text-slate-500">
@@ -721,7 +749,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
             <ShivaSpatialMap2D state={sim.persistedState} animals={sim.animals} />
 
             <div className="grid lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-8 rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4">
+              <div className="lg:col-span-8 rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="text-base font-semibold text-slate-900">
@@ -809,13 +837,13 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
               </div>
 
               <div className="lg:col-span-4 space-y-5">
-                <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3">
+                <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-3">
                   <h3 className="text-sm font-semibold text-slate-900">Добавить запись в память</h3>
                   <form onSubmit={handleAddManualMemory} className="space-y-2.5 text-xs">
                     <select
                       value={manualNoteCat}
                       onChange={(e) => setManualNoteCat(e.target.value as ShivaMemoryCategory)}
-                      className="w-full bg-slate-50 border border-[#E2E8F0] rounded-lg px-3 py-2 text-slate-800"
+                      className="w-full bg-slate-50 border border-[#E2E8F0] rounded-xl px-3 py-2 text-slate-800"
                     >
                       <option value="hypothesis">Гипотеза</option>
                       <option value="observation">Наблюдение</option>
@@ -828,18 +856,18 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                       value={manualNoteTitle}
                       onChange={(e) => setManualNoteTitle(e.target.value)}
                       placeholder="Заголовок..."
-                      className="w-full bg-slate-50 border border-[#E2E8F0] rounded-lg px-3 py-2 text-slate-900"
+                      className="w-full bg-slate-50 border border-[#E2E8F0] rounded-xl px-3 py-2 text-slate-900"
                     />
                     <textarea
                       rows={3}
                       value={manualNoteDetails}
                       onChange={(e) => setManualNoteDetails(e.target.value)}
                       placeholder="Подробности..."
-                      className="w-full bg-slate-50 border border-[#E2E8F0] rounded-lg px-3 py-2 text-slate-900"
+                      className="w-full bg-slate-50 border border-[#E2E8F0] rounded-xl px-3 py-2 text-slate-900"
                     />
                     <button
                       type="submit"
-                      className="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Plus className="w-4 h-4" />
                       <span>Сохранить</span>
@@ -848,7 +876,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                 </div>
 
                 {/* Snapshot / Backup & Restore */}
-                <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3 text-xs">
+                <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-3 text-xs">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
                       <Archive className="w-4 h-4 text-blue-600" />
@@ -892,7 +920,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
 
         {activeSection === 'conversation' && (
           <div className="grid lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-7 rounded-xl border border-[#E2E8F0] bg-white p-5 flex flex-col justify-between space-y-4">
+            <div className="lg:col-span-7 rounded-2xl border border-[#E2E8F0] bg-white p-6 flex flex-col justify-between space-y-4">
               <div>
                 <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
                   <div>
@@ -957,13 +985,13 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
             </div>
 
             <div className="lg:col-span-5 space-y-5">
-              <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3">
+              <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-slate-900">Инициативные сообщения Арчи</h3>
                   <button
                     onClick={handleTriggerProactiveNow}
                     disabled={proactiveLoading}
-                    className="px-2.5 py-1 rounded-md border border-[#E2E8F0] bg-slate-50 hover:bg-slate-100 text-xs text-slate-700 font-medium flex items-center gap-1 cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-slate-50 hover:bg-slate-100 text-xs text-slate-700 font-medium flex items-center gap-1 cursor-pointer"
                   >
                     <Sparkles className="w-3.5 h-3.5 text-blue-600" />
                     <span>{proactiveLoading ? 'Генерация...' : 'Сгенерировать'}</span>
@@ -997,7 +1025,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3 text-xs">
+              <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-3 text-xs">
                 <h3 className="text-sm font-semibold text-slate-900">Настройки автономного общения</h3>
                 <div>
                   <div className="flex justify-between text-slate-700 mb-1">
@@ -1051,7 +1079,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
         {activeSection === 'analytics' && (
           <div className="space-y-6">
             <div className="grid lg:grid-cols-2 gap-6">
-              <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3.5 text-xs">
+              <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-4 text-xs">
                 <div className="flex items-center justify-between">
                   <div>
                     <span className="font-semibold text-sm text-slate-900">{activeAgent.ruName}</span>
@@ -1061,7 +1089,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                     Шагов: {activeAgent.stepsWalked} · Записей: {activeAgent.observationsCount}
                   </span>
                 </div>
-                <p className="text-slate-500">
+                <p className="text-slate-500 leading-relaxed">
                   Шкалы отражают алгоритмическую модель автономной жизни, а не человеческие переживания или сознание.
                 </p>
                 <div className="space-y-2.5">
@@ -1079,7 +1107,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4">
+              <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="font-semibold text-sm text-slate-900">Телеметрия среды и расчётов</h3>
                   <span className="text-xs font-mono tabular-nums text-slate-500">
@@ -1119,19 +1147,19 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
             </div>
 
             {sim.auditSnapshot && (
-              <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
+              <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3.5">
                   <div>
                     <h3 className="text-sm font-semibold text-slate-900">
                       Архитектура и граница реальных вычислений SHIVA
                     </h3>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Честное разделение реальных серверных данных и алгоритмической симуляции.
+                      Честное разделение реальных вычислений и алгоритмической симуляции.
                     </p>
                   </div>
                   <button
                     onClick={sim.refreshFromBackend}
-                    className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-50 text-xs text-slate-700 flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-1.5 rounded-xl border border-[#E2E8F0] bg-white hover:bg-slate-50 text-xs text-slate-700 flex items-center gap-1.5 cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     <span>Обновить</span>
@@ -1140,7 +1168,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
 
                 <div className="grid md:grid-cols-2 gap-6 text-xs">
                   <div className="space-y-2">
-                    <div className="font-semibold text-emerald-700">Реальные данные (сервер)</div>
+                    <div className="font-semibold text-emerald-700">Реальные вычисления</div>
                     <ul className="space-y-1.5 text-slate-700 list-disc pl-4">
                       {sim.auditSnapshot.realVsSimulatedBoundary.realData.map((item) => (
                         <li key={item}>{item}</li>

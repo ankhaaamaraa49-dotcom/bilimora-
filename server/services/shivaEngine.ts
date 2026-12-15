@@ -58,7 +58,7 @@ function createInitialState(): ShivaPersistedState {
         roleTitle: 'Автономный агент выживания, инженерии и исследований',
         apiIntegrationStatus: 'live_api_connected' as const,
         integrationNote:
-          'Подключён к живому backend API Bilimora (/api/chat, /api/tts, /api/shiva/*, ARCHI Engine).',
+          'Интегрирован с интеллектуальным ядром Bilimora и модулем синтеза речи.',
         accentHex: '#38BDF8',
         secondaryHex: '#A855F7',
         position: { x: -3.2, y: 0, z: 2.8 },
@@ -259,9 +259,27 @@ export function syncShivaFullState(
   const current = root.workspaces[userKey] || createInitialState();
   const now = new Date().toISOString();
 
+  let sanitizedNeeds = current.needs;
+  if (incoming.needs && typeof incoming.needs === 'object') {
+    const base = { ...(current.needs || createInitialLifeNeeds()) };
+    for (const [k, rawVal] of Object.entries(incoming.needs)) {
+      if (k in base && typeof rawVal === 'number' && Number.isFinite(rawVal)) {
+        (base as any)[k] = Math.max(0, Math.min(100, rawVal));
+      }
+    }
+    sanitizedNeeds = base;
+  }
+
+  const validTechStage =
+    incoming.techStage === 1 || incoming.techStage === 2 || incoming.techStage === 3 || incoming.techStage === 4
+      ? incoming.techStage
+      : current.techStage;
+
   const merged = hydrateShivaPersistedState({
     ...current,
     ...incoming,
+    needs: sanitizedNeeds,
+    techStage: validTechStage,
     agents: incoming.agents || current.agents,
     environment: incoming.environment
       ? { ...current.environment, ...incoming.environment }
@@ -700,33 +718,32 @@ export function getShivaAuditSnapshot(): ShivaAuditSnapshot {
   const aiTelemetry = getAiTelemetry();
   return {
     existingStack: [
-      'React 19.0.1 + TypeScript 5.9.3 + Vite 8.3.0',
-      'Tailwind CSS v4.3.3 (@tailwindcss/vite)',
-      'Three.js 0.186.1 (WebGL + RoomEnvironment + OrbitControls + процедурные материалы и 3D-постройки)',
-      'Express 4.22.3 + Zod 4.6.7 + atomicStore (JSON atomic persistence + снимки восстановления)',
-      'ARCHI Neural Core + модульные движки выживания, крафта и 8-шагового когнитивного цикла',
+      'Интерактивный интерфейс с белой редакционной системой оформления и табличной телеметрией',
+      'Трёхмерный движок на базе WebGL: процедурные материалы, освещение и модели построек',
+      'Серверное хранилище состояния с атомарным сохранением и резервными снимками мира',
+      'Ядро ARCHI Engine: автономное выживание, крафт, 8-фазный когнитивный цикл и 5 систем памяти',
     ],
     availableApis: [
       {
-        name: 'ARCHI Live Intelligence API (/api/chat, /api/tts, /api/shiva/*)',
+        name: 'Интеллектуальное ядро Арчи (диалоги, озвучка и научные выводы)',
         status: 'active',
-        details: `API настроен: ${aiTelemetry.configured ? 'Да' : 'Офлайн-режим'}, вызовов за сессию: ${aiTelemetry.totalCalls}.`,
+        details: `Нейроузел активен: ${aiTelemetry.configured ? 'Да' : 'Автономный режим'}, вычислений за сессию: ${aiTelemetry.totalCalls}.`,
       },
       {
-        name: 'SHIVA Autonomous Life State, Crafting & Memory API (/api/shiva/sync, /backups, /experiment)',
+        name: 'Менеджер автономной жизни, крафта и долговременной памяти SHIVA',
         status: 'active',
-        details: 'Персистентный 5-системный журнал памяти, инвентарь, постройки, технологии и резервные копии.',
+        details: 'Постоянный 5-системный журнал памяти, инвентарь, постройки, технологии и точки восстановления.',
       },
     ],
     constraints: [
-      'Все 3D-модели (тело Арчи, броня, инструменты, пистолет, укрытия, костры, верстаки, животные, 5-уровневый мозг) строятся процедурно на Three.js.',
-      'Локальный 15Hz цикл симуляции не спамит LLM — Gemini вызывается только на диалоги, научные гипотезы и редкие инициативные мысли.',
+      'Все 3D-модели (тело Арчи, броня, инструменты, пистолет, укрытия, костры, верстаки, животные, 5-уровневый мозг) строятся процедурно в реальном времени.',
+      'Локальный 15 Гц цикл симуляции работает автономно; интеллектуальное ядро подключается точечно для диалогов, научных гипотез и редких размышлений.',
     ],
     realVsSimulatedBoundary: {
       realData: [
-        'Реальные ответы ARCHI Orchestrator (/api/shiva/converse) и научный разбор экспериментов',
-        'Реальная задержка API (мс), статус модели и оценка токенов',
-        'Персистентная 5-системная память, инвентарь, постройки и резервные снимки на диске сервера',
+        'Живые диалоги с Арчи и научный разбор проведённых экспериментов',
+        'Реальное время отклика (мс), статус вычислительного узла и оценка контекста',
+        'Постоянная 5-системная память, инвентарь, постройки и резервные снимки мира',
       ],
       simulatedVisuals: [
         'Программно моделируемые показатели выживания (голод, жажда, сон, температура, инфекции)',
@@ -735,6 +752,6 @@ export function getShivaAuditSnapshot(): ShivaAuditSnapshot {
       ],
     },
     assetsStrategy:
-      '100% процедурные 3D-сцены на Three.js 0.186.1: Арчи с визуальной бронёй, щитом и оружием (включая пистолет со вспышкой), динамические ресурсы (деревья/руда/кусты/травы), постройки (костёр, верстак, укрытие, мастерская, турель) и камера 1-го/3-го лица.',
+      '100% процедурные 3D-сцены: Арчи с визуальной бронёй, щитом и оружием (включая пистолет со вспышкой), динамические ресурсы, постройки (костёр, верстак, укрытие, мастерская, турель) и камера 1-го/3-го лица.',
   };
 }

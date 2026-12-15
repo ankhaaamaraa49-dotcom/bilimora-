@@ -220,8 +220,14 @@ export function createAiRouter(): Router {
       }
 
       const solution = await handleSolveProblem(
-        payload.problemText,
-        payload.subject
+        payload.problemText || 'Реши задачу с прикреплённого изображения',
+        payload.subject,
+        {
+          imageDataUrl: payload.imageDataUrl,
+          solveMode: payload.solveMode,
+          studentDraft: payload.studentDraft,
+          lang: payload.lang,
+        }
       );
       res.json({ solution, quota });
     } catch (err: any) {

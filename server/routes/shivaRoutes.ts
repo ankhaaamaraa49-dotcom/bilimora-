@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { createRateLimiter } from '../middleware/security.ts';
+import { resolveScopedCognitiveUser } from '../middleware/auth.ts';
 import { validateInput } from '../validators/schemas.ts';
 import {
   converseWithShivaAgent,
@@ -175,18 +176,19 @@ const shivaBackupRestoreSchema = z.object({
   backupId: z.string().trim().min(1).max(80),
 });
 
-function resolveUserKey(req: Request): string {
-  if (req.auth?.authenticated) {
-    return req.auth.email || req.auth.userId || 'public';
+function resolveScopedShivaUser(req: Request, res: Response): string {
+  const scoped = resolveScopedCognitiveUser(req, res);
+  if (!scoped.allowed) {
+    throw new Error(scoped.error);
   }
-  return req.auth?.userId || 'public';
+  return scoped.targetKey;
 }
 
 export function createShivaRouter(): Router {
   const router = Router();
 
   router.get('/api/shiva/state', shivaLimiter, (req: Request, res: Response) => {
-    const userKey = resolveUserKey(req);
+    const userKey = resolveScopedShivaUser(req, res);
     const state = getShivaWorkspaceState(userKey);
     res.json({
       state,
@@ -199,7 +201,7 @@ export function createShivaRouter(): Router {
   router.post('/api/shiva/sync', shivaLimiter, (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(shivaSyncSchema, req.body);
-      const userKey = resolveUserKey(req);
+      const userKey = resolveScopedShivaUser(req, res);
       const state = syncShivaFullState(userKey, payload as any);
       res.json({ state });
     } catch (err) {
@@ -210,7 +212,7 @@ export function createShivaRouter(): Router {
   router.post('/api/shiva/event', shivaLimiter, (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(shivaEventSchema, req.body);
-      const userKey = resolveUserKey(req);
+      const userKey = resolveScopedShivaUser(req, res);
       const state = recordShivaSimulationEvent(userKey, payload);
       res.json({ state });
     } catch (err) {
@@ -221,7 +223,7 @@ export function createShivaRouter(): Router {
   router.post('/api/shiva/settings', shivaLimiter, (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(shivaSettingsSchema, req.body);
-      const userKey = resolveUserKey(req);
+      const userKey = resolveScopedShivaUser(req, res);
       const state = updateShivaSettingsAndWorld(userKey, payload);
       res.json({ state });
     } catch (err) {
@@ -232,7 +234,7 @@ export function createShivaRouter(): Router {
   router.post('/api/shiva/proactive', shivaLimiter, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(shivaProactiveSchema, req.body);
-      const userKey = resolveUserKey(req);
+      const userKey = resolveScopedShivaUser(req, res);
       const result = await generateShivaProactiveThought(userKey, payload.agentId, payload.force);
       res.json(result);
     } catch (err) {
@@ -243,7 +245,7 @@ export function createShivaRouter(): Router {
   router.post('/api/shiva/experiment', shivaLimiter, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(shivaExperimentAiSchema, req.body);
-      const userKey = resolveUserKey(req);
+      const userKey = resolveScopedShivaUser(req, res);
       const result = await generateShivaExperimentAnalysis({
         userKey,
         experiment: payload.experiment,
@@ -257,7 +259,7 @@ export function createShivaRouter(): Router {
   router.post('/api/shiva/converse', shivaLimiter, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(shivaConverseSchema, req.body);
-      const userKey = resolveUserKey(req);
+      const userKey = resolveScopedShivaUser(req, res);
       const result = await converseWithShivaAgent({
         userKey,
         agentId: payload.agentId,
@@ -274,14 +276,14 @@ export function createShivaRouter(): Router {
   });
 
   router.get('/api/shiva/backups', shivaLimiter, (req: Request, res: Response) => {
-    const userKey = resolveUserKey(req);
+    const userKey = resolveScopedShivaUser(req, res);
     res.json({ backups: listShivaBackups(userKey) });
   });
 
   router.post('/api/shiva/backups', shivaLimiter, (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(shivaBackupCreateSchema, req.body || {});
-      const userKey = resolveUserKey(req);
+      const userKey = resolveScopedShivaUser(req, res);
       const entry = createShivaBackup(userKey, payload.label);
       res.json({ backup: entry, backups: listShivaBackups(userKey) });
     } catch (err) {
@@ -292,7 +294,7 @@ export function createShivaRouter(): Router {
   router.post('/api/shiva/backups/restore', shivaLimiter, (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(shivaBackupRestoreSchema, req.body);
-      const userKey = resolveUserKey(req);
+      const userKey = resolveScopedShivaUser(req, res);
       const restored = restoreShivaBackup(userKey, payload.backupId);
       if (!restored) {
         res.status(404).json({ error: 'Снимок не найден' });
@@ -305,7 +307,7 @@ export function createShivaRouter(): Router {
   });
 
   router.delete('/api/shiva/memory', shivaLimiter, (req: Request, res: Response) => {
-    const userKey = resolveUserKey(req);
+    const userKey = resolveScopedShivaUser(req, res);
     const state = resetShivaWorkspaceMemory(userKey);
     res.json({ state });
   });

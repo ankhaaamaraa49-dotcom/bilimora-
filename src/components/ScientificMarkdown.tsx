@@ -1,22 +1,52 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import katex from 'katex';
-import { Code2, Eye, Download, Copy, Check, Maximize2, X } from 'lucide-react';
+import {
+  Code2,
+  Eye,
+  Download,
+  Copy,
+  Check,
+  Maximize2,
+  X,
+  FolderTree,
+  FileCode2,
+  Archive,
+  Pencil,
+  Search,
+  Smartphone,
+  Monitor,
+  AlertTriangle,
+  Sparkles,
+  RotateCcw,
+  FlaskConical,
+} from 'lucide-react';
+import {
+  auditProjectFiles,
+  buildLivePreviewFromProjectFiles,
+  createProjectZipBlob,
+  extractProjectFilesFromMarkdown,
+  injectPreviewErrorBridge,
+  parseCodeFenceInfo,
+  type ProjectFile,
+} from '../utils/projectZip.ts';
 
 interface ScientificMarkdownProps {
   content: string;
   className?: string;
   inlineOnly?: boolean;
+  onAskArchiFix?: (prompt: string) => void;
 }
 
 export const ScientificMarkdown: React.FC<ScientificMarkdownProps> = ({
   content,
   className = '',
   inlineOnly = false,
+  onAskArchiFix,
 }) => {
   const renderedContent = useMemo(() => {
     if (!content) return null;
-    return renderMarkdownWithMath(content, inlineOnly);
-  }, [content, inlineOnly]);
+    return renderMarkdownWithMath(content, inlineOnly, onAskArchiFix);
+  }, [content, inlineOnly, onAskArchiFix]);
 
   if (inlineOnly) {
     return <span className={`scientific-markdown ${className}`}>{renderedContent}</span>;
@@ -39,19 +69,560 @@ function isRenderableWebsiteCode(lang: string, code: string): boolean {
   return trimmed.startsWith('<!doctype html') || trimmed.startsWith('<html');
 }
 
-const WebsiteArtifactCard: React.FC<{ code: string }> = ({ code }) => {
-  const [tab, setTab] = useState<'preview' | 'code'>('preview');
+const CodeSnippetCard: React.FC<{ lang: string; filePath?: string | null; code: string }> = ({
+  lang,
+  filePath,
+  code,
+}) => {
+  const [copied, setCopied] = useState(false);
+  const lineCount = useMemo(() => (code ? code.split('\n').length : 0), [code]);
+  const handleCopy = () => {
+    navigator.clipboard?.writeText(code);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1600);
+  };
+
+  const handleDownloadSnippet = () => {
+    const fallbackExt = (lang || 'txt').toLowerCase().replace(/[^a-z0-9]/g, '') || 'txt';
+    const fileName = filePath ? filePath.split('/').pop() || `snippet.${fallbackExt}` : `snippet.${fallbackExt}`;
+    const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  return (
+    <div className="my-3 rounded-lg bg-[#EAEFF5] dark:bg-[#101827] border border-[#D8E0EB] dark:border-[#283852] overflow-hidden">
+      <div className="px-3.5 py-1.5 border-b border-[#D8E0EB] dark:border-[#283852] bg-[#E2E8F0]/60 dark:bg-[#162033] flex items-center justify-between gap-2">
+        <span className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] truncate">
+          {filePath ? `${filePath} · ${lineCount} строк` : `${(lang || 'code').toUpperCase()} · ${lineCount} строк`}
+        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleDownloadSnippet}
+            className="px-2 py-0.5 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer"
+            title="Скачать фрагмент как файл"
+          >
+            <Download className="w-3 h-3" />
+            <span className="hidden sm:inline">Файл</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="px-2 py-0.5 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer"
+          >
+            {copied ? <Check className="w-3 h-3 text-[#1D4ED8]" /> : <Copy className="w-3 h-3" />}
+            <span>{copied ? 'Скопировано' : 'Копировать'}</span>
+          </button>
+        </div>
+      </div>
+      <pre className="p-3.5 overflow-x-auto font-mono text-xs text-[#0F172A] dark:text-[#CBD5E1] leading-relaxed">
+        {code}
+      </pre>
+    </div>
+  );
+};
+
+const ProjectWorkspaceCard: React.FC<{
+  files: ProjectFile[];
+  onAskArchiFix?: (prompt: string) => void;
+}> = ({ files, onAskArchiFix }) => {
+  const previewId = useId();
+  const [selectedPath, setSelectedPath] = useState<string>(files[0]?.path || '');
+  const [editsByPath, setEditsByPath] = useState<Record<string, string>>({});
+  const [isEditing, setIsEditing] = useState(false);
+  const [fileQuery, setFileQuery] = useState('');
+  const [viewportMode, setViewportMode] = useState<'desktop' | 'mobile'>('desktop');
+  const [runtimeErrors, setRuntimeErrors] = useState<string[]>([]);
+
+  const effectiveFiles = useMemo(
+    () =>
+      files.map((f) => ({
+        ...f,
+        content: editsByPath[f.path] !== undefined ? editsByPath[f.path] : f.content,
+      })),
+    [files, editsByPath]
+  );
+
+  const livePreviewHtml = useMemo(
+    () => buildLivePreviewFromProjectFiles(effectiveFiles, { previewId }),
+    [effectiveFiles, previewId]
+  );
+  const [activeTab, setActiveTab] = useState<'code' | 'preview'>(livePreviewHtml ? 'preview' : 'code');
   const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
+  const filteredFiles = useMemo(() => {
+    const q = fileQuery.trim().toLowerCase();
+    if (!q) return effectiveFiles;
+    return effectiveFiles.filter(
+      (f) => f.path.toLowerCase().includes(q) || f.content.toLowerCase().includes(q)
+    );
+  }, [effectiveFiles, fileQuery]);
+
+  const activeFile =
+    effectiveFiles.find((f) => f.path === selectedPath) || filteredFiles[0] || effectiveFiles[0];
+
+  const auditReport = useMemo(() => auditProjectFiles(effectiveFiles), [effectiveFiles]);
+  const hasUnsavedEdits = Object.keys(editsByPath).length > 0;
+  const isScienceLabWorkspace = useMemo(
+    () =>
+      effectiveFiles.some(
+        (f) => /engine\.js|sim\.js|physics|chem|math|lab/i.test(f.path) || /<canvas/i.test(f.content)
+      ) &&
+      effectiveFiles.some((f) =>
+        /canvas|ctx\.|requestAnimationFrame|rk4|euler|stoichiometr|titration|lorentz|fourier/i.test(f.content)
+      ),
+    [effectiveFiles]
+  );
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const payload = event.data;
+      if (!payload || payload.type !== 'archi-preview-runtime' || payload.previewId !== previewId) {
+        return;
+      }
+      const msg = String(payload.message || '').trim();
+      if (!msg) return;
+      setRuntimeErrors((prev) => (prev.includes(msg) ? prev : [...prev.slice(-4), msg]));
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [previewId]);
+
+  const handleCopyActiveFile = () => {
+    if (!activeFile) return;
+    navigator.clipboard?.writeText(activeFile.content);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1600);
+  };
+
+  const handleDownloadZip = () => {
+    const zipBlob = createProjectZipBlob(effectiveFiles);
+    const url = URL.createObjectURL(zipBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bilimora-project-${Date.now()}.zip`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const activeLines = useMemo(
+    () => (activeFile?.content ? activeFile.content.split('\n') : []),
+    [activeFile]
+  );
+
+  const combinedDiagnostics = useMemo(
+    () => [...runtimeErrors, ...auditReport.warnings],
+    [runtimeErrors, auditReport.warnings]
+  );
+
+  const handleAutoFix = () => {
+    if (!onAskArchiFix) return;
+    const summary = combinedDiagnostics.slice(0, 4).join('; ');
+    onAskArchiFix(
+      `Исправь следующие проблемы в сгенерированном проекте и выдай полные исправленные файлы (file="..."): ${summary}`
+    );
+  };
+
+  return (
+    <>
+      <div className="my-3 rounded-xl border border-[#CBD5E1] dark:border-[#283852] bg-[#F8FAFC] dark:bg-[#0F172A] overflow-hidden shadow-sm">
+        <div className="px-3.5 py-2 border-b border-[#E2E8F0] dark:border-[#283852] bg-[#EAEFF5] dark:bg-[#182438] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-[#1D4ED8] dark:text-[#93C5FD] flex items-center gap-1.5">
+              {isScienceLabWorkspace ? (
+                <FlaskConical className="w-3.5 h-3.5" />
+              ) : (
+                <FolderTree className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {isScienceLabWorkspace ? 'Лаборатория' : 'Проект'} · {auditReport.fileCount} файлов · {auditReport.totalLines} строк
+              </span>
+            </span>
+
+            <span
+              className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
+                combinedDiagnostics.length === 0
+                  ? 'border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300'
+                  : 'border-amber-300 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300'
+              }`}
+            >
+              {combinedDiagnostics.length === 0
+                ? 'Без заглушек ✓'
+                : `${combinedDiagnostics.length} замеч.`}
+            </span>
+
+            <div className="flex items-center rounded-md border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] p-0.5">
+              {livePreviewHtml && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('preview')}
+                  className={`px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 cursor-pointer ${
+                    activeTab === 'preview'
+                      ? 'bg-[#1D4ED8] text-white'
+                      : 'text-[#475569] dark:text-[#94A3B8]'
+                  }`}
+                >
+                  <Eye className="w-3 h-3" />
+                  <span>Предпросмотр</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setActiveTab('code')}
+                className={`px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 cursor-pointer ${
+                  activeTab === 'code' || !livePreviewHtml
+                    ? 'bg-[#1D4ED8] text-white'
+                    : 'text-[#475569] dark:text-[#94A3B8]'
+                }`}
+              >
+                <Code2 className="w-3 h-3" />
+                <span>Файлы и код</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {activeTab === 'preview' && livePreviewHtml && (
+              <div className="flex items-center rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setViewportMode('desktop')}
+                  title="Десктоп"
+                  className={`p-1 rounded cursor-pointer ${
+                    viewportMode === 'desktop' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
+                  }`}
+                >
+                  <Monitor className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewportMode('mobile')}
+                  title="Мобильный экран (390px)"
+                  className={`p-1 rounded cursor-pointer ${
+                    viewportMode === 'mobile' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
+                  }`}
+                >
+                  <Smartphone className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+
+            {activeTab === 'code' && activeFile && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsEditing((prev) => !prev)}
+                  className={`px-2 py-1 rounded border text-[11px] flex items-center gap-1 cursor-pointer ${
+                    isEditing
+                      ? 'border-[#1D4ED8] bg-[#1D4ED8]/10 text-[#1D4ED8] dark:text-[#93C5FD]'
+                      : 'border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8]'
+                  }`}
+                >
+                  <Pencil className="w-3 h-3" />
+                  <span>{isEditing ? 'Готово' : 'Править'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyActiveFile}
+                  className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer"
+                >
+                  {copied ? <Check className="w-3 h-3 text-[#1D4ED8]" /> : <Copy className="w-3 h-3" />}
+                  <span>{copied ? 'Скопировано' : 'Копировать'}</span>
+                </button>
+              </>
+            )}
+
+            {hasUnsavedEdits && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditsByPath({});
+                  setRuntimeErrors([]);
+                }}
+                title="Сбросить ручные правки"
+                className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#475569] dark:text-[#94A3B8] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+              </button>
+            )}
+
+            {isScienceLabWorkspace && onAskArchiFix && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onAskArchiFix(
+                      'Проанализируй теоретическую модель и уравнения в этой лаборатории: выпиши уравнения в LaTeX, проверь размерности, граничные случаи и сформулируй проверяемую экспериментальную гипотезу.'
+                    )
+                  }
+                  className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] font-medium text-[#1D4ED8] dark:text-[#93C5FD] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <FlaskConical className="w-3 h-3" />
+                  <span>Анализ теории</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onAskArchiFix(
+                      'Добавь в эту лабораторию синхронный график ключевых величин в реальном времени и кнопку экспорта таблицы измерений в CSV (UTF-8), сохранив все существующие файлы и полную работоспособность.'
+                    )
+                  }
+                  className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] font-medium text-[#059669] dark:text-[#34D399] hover:border-[#059669] flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <Download className="w-3 h-3" />
+                  <span>Графики + CSV</span>
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={handleDownloadZip}
+              className="px-2.5 py-1 rounded bg-[#1D4ED8] hover:bg-[#1E40AF] text-[11px] font-medium text-white flex items-center gap-1 cursor-pointer"
+            >
+              <Archive className="w-3 h-3" />
+              <span>Скачать .zip</span>
+            </button>
+            {livePreviewHtml && (
+              <button
+                type="button"
+                onClick={() => setExpanded(true)}
+                className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer"
+                title="Открыть на весь экран"
+              >
+                <Maximize2 className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {combinedDiagnostics.length > 0 && (
+          <div className="px-3.5 py-2 border-b border-amber-200 dark:border-amber-900/50 bg-amber-50/80 dark:bg-amber-950/30 flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-800 dark:text-amber-200">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate font-mono">{combinedDiagnostics[0]}</span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {onAskArchiFix && (
+                <button
+                  type="button"
+                  onClick={handleAutoFix}
+                  className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-medium flex items-center gap-1 cursor-pointer"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>Исправить с Архи</span>
+                </button>
+              )}
+              {runtimeErrors.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setRuntimeErrors([])}
+                  className="text-amber-700 dark:text-amber-300 hover:underline cursor-pointer"
+                >
+                  Скрыть
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'preview' && livePreviewHtml ? (
+          <div className="w-full bg-[#E2E8F0] dark:bg-[#0B1120] flex justify-center">
+            <iframe
+              title={isScienceLabWorkspace ? 'Интерактивная лаборатория Архи' : 'Предпросмотр проекта Архи'}
+              srcDoc={livePreviewHtml}
+              sandbox="allow-scripts"
+              className={`${
+                isScienceLabWorkspace ? 'h-[440px] sm:h-[520px]' : 'h-[460px]'
+              } bg-white border-0 block transition-all ${
+                viewportMode === 'mobile' ? 'w-[390px] max-w-full shadow-lg' : 'w-full'
+              }`}
+            />
+          </div>
+        ) : (
+          <div className="flex flex-col sm:flex-row min-h-[340px] max-h-[500px]">
+            <div className="w-full sm:w-60 shrink-0 border-b sm:border-b-0 sm:border-r border-[#E2E8F0] dark:border-[#283852] bg-[#F1F5F9]/70 dark:bg-[#111827] flex flex-col max-h-48 sm:max-h-[500px]">
+              <div className="p-2 border-b border-[#E2E8F0] dark:border-[#283852]">
+                <div className="relative">
+                  <Search className="w-3 h-3 text-[#64748B] absolute left-2 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={fileQuery}
+                    onChange={(e) => setFileQuery(e.target.value)}
+                    placeholder="Поиск по файлам..."
+                    className="w-full pl-6 pr-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] font-mono text-[#0F172A] dark:text-[#E2E8F0] focus:outline-none focus:border-[#1D4ED8]"
+                  />
+                </div>
+              </div>
+              <div className="overflow-y-auto p-2 space-y-1">
+                {filteredFiles.map((file) => {
+                  const isSelected = activeFile?.path === file.path;
+                  const lineCount = file.content ? file.content.split('\n').length : 0;
+                  const isModified = editsByPath[file.path] !== undefined;
+                  return (
+                    <button
+                      key={file.path}
+                      type="button"
+                      onClick={() => {
+                        setSelectedPath(file.path);
+                        setRuntimeErrors([]);
+                      }}
+                      className={`w-full text-left px-2.5 py-1.5 rounded-md text-[11px] font-mono flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#1D4ED8] text-white'
+                          : 'text-[#334155] dark:text-[#CBD5E1] hover:bg-white dark:hover:bg-[#1E293B]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        <FileCode2 className="w-3.5 h-3.5 shrink-0 opacity-85" />
+                        <span className="truncate">
+                          {file.path}
+                          {isModified ? ' *' : ''}
+                        </span>
+                      </span>
+                      <span className={`text-[10px] shrink-0 ${isSelected ? 'text-blue-100' : 'text-[#64748B] dark:text-[#94A3B8]'}`}>
+                        {lineCount}
+                      </span>
+                    </button>
+                  );
+                })}
+                {filteredFiles.length === 0 && (
+                  <div className="text-[11px] text-[#64748B] px-2 py-3 text-center">
+                    Совпадений нет
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex-1 min-w-0 flex flex-col bg-white dark:bg-[#0B1120] overflow-hidden">
+              {activeFile && (
+                <>
+                  <div className="px-3.5 py-1.5 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0F172A] flex items-center justify-between text-[11px] font-mono text-[#475569] dark:text-[#94A3B8]">
+                    <span className="truncate font-semibold text-[#0F172A] dark:text-[#E2E8F0]">
+                      {activeFile.path}
+                      {editsByPath[activeFile.path] !== undefined ? ' (изменён)' : ''}
+                    </span>
+                    <span className="uppercase">
+                      {activeFile.language || 'text'} · {activeLines.length} строк
+                    </span>
+                  </div>
+                  {isEditing ? (
+                    <textarea
+                      value={activeFile.content}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setRuntimeErrors([]);
+                        setEditsByPath((prev) => ({ ...prev, [activeFile.path]: val }));
+                      }}
+                      spellCheck={false}
+                      className="flex-1 w-full p-3.5 bg-[#0F172A] text-[#E2E8F0] font-mono text-xs leading-relaxed focus:outline-none resize-none overflow-auto"
+                    />
+                  ) : (
+                    <div className="flex-1 overflow-auto flex font-mono text-xs leading-relaxed">
+                      <div
+                        aria-hidden="true"
+                        className="select-none py-3.5 px-2.5 text-right text-[11px] text-[#94A3B8] dark:text-[#475569] bg-[#F8FAFC] dark:bg-[#0D1426] border-r border-[#E2E8F0] dark:border-[#1E293B]"
+                      >
+                        {activeLines.map((_, idx) => (
+                          <div key={idx}>{idx + 1}</div>
+                        ))}
+                      </div>
+                      <pre className="p-3.5 flex-1 overflow-x-auto text-[#0F172A] dark:text-[#CBD5E1]">
+                        {activeFile.content}
+                      </pre>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {expanded && livePreviewHtml && (
+        <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-6xl h-[88vh] rounded-xl bg-white dark:bg-[#0F172A] border border-[#CBD5E1] dark:border-[#334155] overflow-hidden flex flex-col shadow-2xl">
+            <div className="px-4 py-2.5 border-b border-[#E2E8F0] dark:border-[#283852] bg-[#EAEFF5] dark:bg-[#182438] flex items-center justify-between">
+              <span className="text-xs font-mono font-semibold text-[#1D4ED8] dark:text-[#93C5FD]">
+                Студия проектов Архи · Полный предпросмотр ({auditReport.fileCount} файлов)
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadZip}
+                  className="px-2.5 py-1 rounded bg-[#1D4ED8] text-xs font-medium text-white flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Archive className="w-3.5 h-3.5" />
+                  <span>Скачать .zip</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExpanded(false)}
+                  className="p-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[#334155] dark:text-[#CBD5E1] hover:text-[#0F172A] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <iframe
+              title="Полный предпросмотр проекта Архи"
+              srcDoc={livePreviewHtml}
+              sandbox="allow-scripts"
+              className="flex-1 w-full bg-white border-0"
+            />
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
+
+const WebsiteArtifactCard: React.FC<{
+  code: string;
+  onAskArchiFix?: (prompt: string) => void;
+}> = ({ code, onAskArchiFix }) => {
+  const previewId = useId();
+  const [editedCode, setEditedCode] = useState<string | null>(null);
+  const [tab, setTab] = useState<'preview' | 'code'>('preview');
+  const [viewportMode, setViewportMode] = useState<'desktop' | 'mobile'>('desktop');
+  const [copied, setCopied] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [runtimeErrors, setRuntimeErrors] = useState<string[]>([]);
+
+  const effectiveCode = editedCode ?? code;
+  const previewHtml = useMemo(
+    () => injectPreviewErrorBridge(effectiveCode, previewId),
+    [effectiveCode, previewId]
+  );
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const payload = event.data;
+      if (!payload || payload.type !== 'archi-preview-runtime' || payload.previewId !== previewId) {
+        return;
+      }
+      const msg = String(payload.message || '').trim();
+      if (!msg) return;
+      setRuntimeErrors((prev) => (prev.includes(msg) ? prev : [...prev.slice(-4), msg]));
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [previewId]);
+
   const handleCopy = () => {
-    navigator.clipboard?.writeText(code);
+    navigator.clipboard?.writeText(effectiveCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   };
 
   const handleDownloadHtml = () => {
-    const blob = new Blob([code], { type: 'text/html;charset=utf-8' });
+    const blob = new Blob([effectiveCode], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -97,6 +668,30 @@ const WebsiteArtifactCard: React.FC<{ code: string }> = ({ code }) => {
           </div>
 
           <div className="flex items-center gap-1.5">
+            {tab === 'preview' && (
+              <div className="flex items-center rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setViewportMode('desktop')}
+                  title="Десктоп"
+                  className={`p-1 rounded cursor-pointer ${
+                    viewportMode === 'desktop' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
+                  }`}
+                >
+                  <Monitor className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewportMode('mobile')}
+                  title="Мобильный экран (390px)"
+                  className={`p-1 rounded cursor-pointer ${
+                    viewportMode === 'mobile' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
+                  }`}
+                >
+                  <Smartphone className="w-3 h-3" />
+                </button>
+              </div>
+            )}
             <button
               type="button"
               onClick={handleCopy}
@@ -124,17 +719,48 @@ const WebsiteArtifactCard: React.FC<{ code: string }> = ({ code }) => {
           </div>
         </div>
 
+        {runtimeErrors.length > 0 && (
+          <div className="px-3.5 py-2 border-b border-amber-200 dark:border-amber-900/50 bg-amber-50/80 dark:bg-amber-950/30 flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-800 dark:text-amber-200">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate font-mono">{runtimeErrors[0]}</span>
+            </div>
+            {onAskArchiFix && (
+              <button
+                type="button"
+                onClick={() =>
+                  onAskArchiFix(`Исправь runtime-ошибку в HTML-сайте и выдай полный обновлённый HTML-документ: ${runtimeErrors[0]}`)
+                }
+                className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-medium flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>Исправить с Архи</span>
+              </button>
+            )}
+          </div>
+        )}
+
         {tab === 'preview' ? (
-          <iframe
-            title="Предпросмотр сайта Архи"
-            srcDoc={code}
-            sandbox="allow-scripts"
-            className="w-full h-[420px] bg-white border-0 block"
-          />
+          <div className="w-full bg-[#E2E8F0] dark:bg-[#0B1120] flex justify-center">
+            <iframe
+              title="Предпросмотр сайта Архи"
+              srcDoc={previewHtml}
+              sandbox="allow-scripts"
+              className={`h-[420px] bg-white border-0 block transition-all ${
+                viewportMode === 'mobile' ? 'w-[390px] max-w-full shadow-lg' : 'w-full'
+              }`}
+            />
+          </div>
         ) : (
-          <pre className="p-3.5 max-h-[420px] overflow-auto font-mono text-xs text-[#0F172A] dark:text-[#CBD5E1] leading-relaxed">
-            {code}
-          </pre>
+          <textarea
+            value={effectiveCode}
+            onChange={(e) => {
+              setRuntimeErrors([]);
+              setEditedCode(e.target.value);
+            }}
+            spellCheck={false}
+            className="w-full h-[420px] p-3.5 bg-[#0F172A] text-[#E2E8F0] font-mono text-xs leading-relaxed focus:outline-none resize-none overflow-auto block"
+          />
         )}
       </div>
 
@@ -165,7 +791,7 @@ const WebsiteArtifactCard: React.FC<{ code: string }> = ({ code }) => {
             </div>
             <iframe
               title="Полный предпросмотр сайта Архи"
-              srcDoc={code}
+              srcDoc={previewHtml}
               sandbox="allow-scripts"
               className="flex-1 w-full bg-white border-0"
             />
@@ -177,6 +803,8 @@ const WebsiteArtifactCard: React.FC<{ code: string }> = ({ code }) => {
 };
 
 export const KaTeXMath: React.FC<{ tex: string; displayMode?: boolean }> = ({ tex, displayMode = false }) => {
+  const [copiedTex, setCopiedTex] = useState(false);
+
   const html = useMemo(() => {
     try {
       return katex.renderToString(tex.trim(), {
@@ -202,11 +830,25 @@ export const KaTeXMath: React.FC<{ tex: string; displayMode?: boolean }> = ({ te
   }
 
   if (displayMode) {
+    const handleCopyTex = () => {
+      navigator.clipboard?.writeText(tex.trim());
+      setCopiedTex(true);
+      setTimeout(() => setCopiedTex(false), 1500);
+    };
+
     return (
-      <span
-        className="block my-3 py-2.5 px-3 overflow-x-auto text-center rounded-lg bg-[#EAEFF5] dark:bg-[#101827] border border-[#D8E0EB] dark:border-[#283852] text-[#0F172A] dark:text-[#F1F5F9]"
-        dangerouslySetInnerHTML={{ __html: html }}
-      />
+      <span className="relative group block my-3 py-2.5 px-3 overflow-x-auto text-center rounded-lg bg-[#EAEFF5] dark:bg-[#101827] border border-[#D8E0EB] dark:border-[#283852] text-[#0F172A] dark:text-[#F1F5F9]">
+        <button
+          type="button"
+          onClick={handleCopyTex}
+          title="Скопировать LaTeX-код формулы"
+          className="opacity-70 sm:opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white/95 dark:bg-[#0F172A]/95 text-[10px] font-mono text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer"
+        >
+          {copiedTex ? <Check className="w-2.5 h-2.5 text-[#059669]" /> : <Copy className="w-2.5 h-2.5" />}
+          <span>{copiedTex ? 'LaTeX ✓' : 'TeX'}</span>
+        </button>
+        <span dangerouslySetInnerHTML={{ __html: html }} />
+      </span>
     );
   }
 
@@ -275,7 +917,7 @@ function renderInlineWithMath(text: string, keyPrefix: string = ''): React.React
 
 function parseInlineMarkdown(text: string, keyPrefix: string): React.ReactNode[] {
   const result: React.ReactNode[] = [];
-  const inlineRegex = /(\*\*.*?\*\*|`.*?`|\*.*?\*|__.*?__|_.*?_)/g;
+  const inlineRegex = /(\*\*.*?\*\*|`.*?`|\*.*?\*|__.*?__|(?<![A-Za-z0-9_])_[^_\n]+?_(?![A-Za-z0-9_]))/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let subIndex = 0;
@@ -333,12 +975,20 @@ function parseInlineMarkdown(text: string, keyPrefix: string): React.ReactNode[]
   return result;
 }
 
-function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.ReactNode {
+function renderMarkdownWithMath(
+  content: string,
+  inlineOnly: boolean,
+  onAskArchiFix?: (prompt: string) => void
+): React.ReactNode {
   if (inlineOnly) {
     return <>{renderInlineWithMath(content, 'inline')}</>;
   }
 
   const lines = content.split('\n');
+  const namedProjectFiles = extractProjectFilesFromMarkdown(content);
+  const hasMultiFileWorkspace = namedProjectFiles.length >= 2;
+  let workspaceRendered = false;
+
   const elements: React.ReactNode[] = [];
   let i = 0;
 
@@ -352,7 +1002,7 @@ function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.Rea
     }
 
     if (trimmed.startsWith('```')) {
-      const lang = trimmed.slice(3).trim();
+      const parsedInfo = parseCodeFenceInfo(trimmed.slice(3));
       const codeLines: string[] = [];
       i++;
       while (i < lines.length && !lines[i].trim().startsWith('```')) {
@@ -361,20 +1011,39 @@ function renderMarkdownWithMath(content: string, inlineOnly: boolean): React.Rea
       }
       i++;
       const blockCode = codeLines.join('\n');
-      if (isRenderableWebsiteCode(lang, blockCode)) {
-        elements.push(<WebsiteArtifactCard key={`site-block-${i}`} code={blockCode} />);
+      const commentPathMatch =
+        !parsedInfo.filePath && codeLines.length > 0
+          ? codeLines[0].trim().match(/^(?:\/\/|#|<!--|\/\*)\s*(?:file\s*:\s*)?([a-zA-Z0-9_./-]+\.[a-zA-Z0-9]{1,8})\s*(?:-->|\*\/)?$/i)
+          : null;
+      const effectiveFilePath = parsedInfo.filePath || commentPathMatch?.[1] || null;
+
+      if (hasMultiFileWorkspace && effectiveFilePath) {
+        if (!workspaceRendered) {
+          workspaceRendered = true;
+          elements.push(
+            <ProjectWorkspaceCard
+              key={`project-ws-${i}`}
+              files={namedProjectFiles}
+              onAskArchiFix={onAskArchiFix}
+            />
+          );
+        }
+      } else if (isRenderableWebsiteCode(parsedInfo.lang, blockCode)) {
+        elements.push(
+          <WebsiteArtifactCard
+            key={`site-block-${i}`}
+            code={blockCode}
+            onAskArchiFix={onAskArchiFix}
+          />
+        );
       } else {
         elements.push(
-          <div key={`code-block-${i}`} className="my-3 rounded-lg bg-[#EAEFF5] dark:bg-[#101827] border border-[#D8E0EB] dark:border-[#283852] p-3.5 overflow-x-auto">
-            {lang && (
-              <div className="text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8] mb-2 border-b border-[#D8E0EB] dark:border-[#283852] pb-1">
-                {lang}
-              </div>
-            )}
-            <pre className="font-mono text-xs text-[#0F172A] dark:text-[#CBD5E1] leading-relaxed">
-              {blockCode}
-            </pre>
-          </div>
+          <CodeSnippetCard
+            key={`code-block-${i}`}
+            lang={parsedInfo.lang}
+            filePath={effectiveFilePath}
+            code={blockCode}
+          />
         );
       }
       continue;

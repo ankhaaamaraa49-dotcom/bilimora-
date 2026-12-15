@@ -440,9 +440,16 @@ export function createInitialCognitiveState(): ShivaCognitiveState {
 }
 
 export function hydrateShivaPersistedState(raw: Partial<ShivaPersistedState> & Pick<ShivaPersistedState, 'agents' | 'environment' | 'settings' | 'memories' | 'proactiveFeed' | 'aiExecutions' | 'updatedAt'>): ShivaPersistedState {
+  const cleanAgents = { ...raw.agents };
+  if (cleanAgents.archi && /\bapi\b|\/api\//i.test(cleanAgents.archi.integrationNote || '')) {
+    cleanAgents.archi = {
+      ...cleanAgents.archi,
+      integrationNote: 'Интегрирован с интеллектуальным ядром Bilimora и модулем синтеза речи.',
+    };
+  }
   return {
     version: 2,
-    agents: raw.agents,
+    agents: cleanAgents,
     environment: {
       dayCount: 1,
       ...raw.environment,

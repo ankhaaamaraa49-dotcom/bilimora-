@@ -581,35 +581,32 @@ export class PredictivePreGenerationEngine {
       'Как устроена дифракционная решетка?'
     ];
 
-    // --- Strategy A: Real-Time LLM Generation on every request ---
-    // Measure true real-time LLM round-trip latency on the first query and extrapolate
+    // --- Strategy A: Real-Time LLM Generation Baseline ---
+    // Measure one real baseline latency and apply honestly without random jitter
     const realSample = await this.resolveQuery(workload[0], { forceRealtime: true, bypassRegistration: true });
-    const baseLlmLatency = Math.max(800, realSample.latencyMs);
+    const baseLlmLatency = Math.max(1, realSample.latencyMs);
 
     const latenciesA: number[] = [];
     let tokensA = 0;
     for (const _q of workload) {
-      // Add realistic network jitter (+/- 15%)
-      const jitter = Math.floor((Math.random() - 0.5) * 0.2 * baseLlmLatency);
-      latenciesA.push(Math.max(400, baseLlmLatency + jitter));
-      tokensA += 160;
+      latenciesA.push(baseLlmLatency);
+      tokensA += realSample.tokensConsumed || 160;
     }
 
     // --- Strategy B: Exact Match Cache Only (Only Canonical Questions Hit) ---
-    // In exact cache without semantic understanding, only identical canonical queries hit
-    const canonicalSet = new Set(FOUNDATIONAL_CURRICULUM_SEEDS.map(s => this.normalizeKey(s.canonicalQuestion)));
+    const canonicalSet = new Set(FOUNDATIONAL_CURRICULUM_SEEDS.map((s) => this.normalizeKey(s.canonicalQuestion)));
     const latenciesB: number[] = [];
     let hitsB = 0;
     let tokensB = 0;
     for (const q of workload) {
+      const t0 = performance.now();
       const norm = this.normalizeKey(q);
       if (canonicalSet.has(norm)) {
         hitsB++;
-        latenciesB.push(1); // < 1ms memory lookup
+        latenciesB.push(Math.max(1, Math.round(performance.now() - t0)));
       } else {
-        const jitter = Math.floor((Math.random() - 0.5) * 0.2 * baseLlmLatency);
-        latenciesB.push(Math.max(400, baseLlmLatency + jitter));
-        tokensB += 160;
+        latenciesB.push(baseLlmLatency);
+        tokensB += realSample.tokensConsumed || 160;
       }
     }
 
@@ -623,9 +620,9 @@ export class PredictivePreGenerationEngine {
       latenciesC.push(res.latencyMs);
       if (res.source === 'L1_EXACT_CACHE' || res.source === 'L2_SEMANTIC_PREGEN') {
         hitsC++;
-        tokensSavedC += (res.tokensSaved || 160);
+        tokensSavedC += res.tokensSaved || 160;
       } else {
-        tokensC += (res.tokensConsumed || 160);
+        tokensC += res.tokensConsumed || 160;
       }
     }
 

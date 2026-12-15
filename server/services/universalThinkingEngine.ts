@@ -7,7 +7,7 @@ import type {
   AmarLaboratorySpec,
 } from '../../src/types.ts';
 import { readJsonStore, writeJsonStore } from '../utils/atomicStore.ts';
-import { recordLearningEvent } from '../cognitiveService.ts';
+import { recordLearningEvent, recordConfidenceCalibration } from '../cognitiveService.ts';
 
 const THINKING_STORE_FILENAME = '.server_thinking_store.json';
 
@@ -85,6 +85,42 @@ export const MODALITY_CHALLENGES: ThinkingModalityChallenge[] = [
     trapWarning: 'Ловушка невнимательности к связке «или» (дизъюнкция истинна, если истинен хотя бы один компонент).',
     verificationQuestion: 'Если бы А был лжецом, каким должно было быть высказывание «Хотя бы один из нас — лжец»?',
   },
+  {
+    id: 'analytical_dimensional_check',
+    modality: 'analytical',
+    title: 'Декомпозиция по размерностям без решения уравнений',
+    scenarioText: 'Скорость распространения гравитационных волн на глубокой воде зависит только от ускорения свободного падения g (м/с²) и длины волны λ (м).',
+    corePrompt: 'Используя только анализ размерностей, определите, пропорциональна ли скорость v величине sqrt(g·λ) или g·λ². Объясните разложение по базису длины и времени.',
+    trapWarning: 'Ловушка подгонки: попытка сложить величины разной физической размерности.',
+    verificationQuestion: 'Какая комбинация [м/с²] и [м] даёт итоговую размерность скорости [м/с]?',
+  },
+  {
+    id: 'creative_two_fuses',
+    modality: 'creative',
+    title: 'Нестандартное измерение 45 минут с двумя неравномерными шнурами',
+    scenarioText: 'Есть два верёвочных фитиля. Каждый полностью сгорает ровно за 60 минут, но горит неравномерно (нельзя просто разрезать пополам и считать половину длины за 30 минут).',
+    corePrompt: 'Как с помощью зажигалки отмерить ровно 45 минут? Предложите неочевидный приём использования обоих концов фитиля.',
+    trapWarning: 'Ловушка линейной симметрии: предположение, что половина длины сгорит за половину времени.',
+    verificationQuestion: 'За сколько минут сгорит фитиль, если поджечь его одновременно с обоих концов?',
+  },
+  {
+    id: 'scientific_control_experiment',
+    modality: 'scientific',
+    title: 'Проектирование контрольной группы в эксперименте',
+    scenarioText: 'Ученик поливал цветок минеральной водой и держал его на южном окне; через 2 недели цветок вырос быстрее контрольного в тени.',
+    corePrompt: 'Почему из этого эксперимента нельзя сделать вывод о пользе минеральной воды? Как перепроектировать эксперимент по принципу Ceteris Paribus?',
+    trapWarning: 'Ловушка смешения переменных (Confounding): одновременное изменение воды и освещения.',
+    verificationQuestion: 'Сколько независимых факторов должно отличаться между экспериментальной и контрольной группой?',
+  },
+  {
+    id: 'metacognition_confidence_audit',
+    modality: 'metacognition',
+    title: 'Калибровка уверенности и проверка слепых зон',
+    scenarioText: 'После решения сложной задачи на движение с переменной массой вы на 95% уверены в ответе, но не проверили размерность и предельный случай нулевой массы топлива.',
+    corePrompt: 'Какие 2 обязательных вопроса к собственному решению вы встроите в свой чек-лист самопроверки, чтобы отлавливать сверхуверенность до сдачи работы?',
+    trapWarning: 'Эффект Даннинга–Крюгера и иллюзия беглости: гладкость записи кажется доказательством правильности.',
+    verificationQuestion: 'Что лучше выявляет скрытую ошибку: повторное перечитывание своих записей или подстановка предельного значения параметра?',
+  },
 ];
 
 export interface UnifiedCognitiveLoopInput {
@@ -106,6 +142,7 @@ export interface UnifiedCognitiveLoopResult {
   recommendedNextModality: ThinkingModalityId;
   independenceRatio: number;
   pedagogicalFeedback: string;
+  calibrationNote?: string;
 }
 
 export function getDefaultModalityScores(): Record<ThinkingModalityId, ThinkingModalityScore> {
@@ -159,6 +196,46 @@ export function getDefaultModalityScores(): Record<ThinkingModalityId, ThinkingM
       tasksMastered: 0,
       lastPracticedAt: null,
       keyStrategies: ['Контуры обратной связи', 'Учёт запаздываний', 'Нелинейные эффекты'],
+    },
+    analytical: {
+      id: 'analytical',
+      nameRu: 'Аналитическое мышление',
+      nameEn: 'Analytical Thinking',
+      level: 50,
+      tasksAttempted: 0,
+      tasksMastered: 0,
+      lastPracticedAt: null,
+      keyStrategies: ['Декомпозиция факторов', 'Анализ размерностей', 'Разделение переменных'],
+    },
+    creative: {
+      id: 'creative',
+      nameRu: 'Креативное мышление',
+      nameEn: 'Creative Thinking',
+      level: 50,
+      tasksAttempted: 0,
+      tasksMastered: 0,
+      lastPracticedAt: null,
+      keyStrategies: ['Переформулировка задачи', 'Поиск второго метода', 'Нестандартная симметрия'],
+    },
+    scientific: {
+      id: 'scientific',
+      nameRu: 'Научное мышление',
+      nameEn: 'Scientific Thinking',
+      level: 50,
+      tasksAttempted: 0,
+      tasksMastered: 0,
+      lastPracticedAt: null,
+      keyStrategies: ['Фальсифицируемость', 'Контрольный эксперимент', 'Границы применимости'],
+    },
+    metacognition: {
+      id: 'metacognition',
+      nameRu: 'Метапознание',
+      nameEn: 'Metacognition',
+      level: 50,
+      tasksAttempted: 0,
+      tasksMastered: 0,
+      lastPracticedAt: null,
+      keyStrategies: ['Калибровка уверенности', 'Аудит слепых зон', 'Осознанный выбор стратегии'],
     },
   };
 }
@@ -231,16 +308,35 @@ export function getDefaultCapabilityMetrics(): Record<CognitiveCapabilityId, Cog
   };
 }
 
+function enrichModalityEvidence(
+  raw: Record<string, ThinkingModalityScore> | undefined
+): Record<ThinkingModalityId, ThinkingModalityScore> {
+  const defaults = getDefaultModalityScores();
+  const merged = {} as Record<ThinkingModalityId, ThinkingModalityScore>;
+  for (const key of Object.keys(defaults) as ThinkingModalityId[]) {
+    const existing = raw?.[key] || defaults[key];
+    const evidenceCount = existing.tasksAttempted ?? 0;
+    merged[key] = {
+      ...defaults[key],
+      ...existing,
+      evidenceCount,
+      isPreliminary: evidenceCount < 5,
+    };
+  }
+  return merged;
+}
+
 export function getUserThinkingModalityScores(userId: string): Record<ThinkingModalityId, ThinkingModalityScore> {
   const all = readJsonStore<Record<string, Record<ThinkingModalityId, ThinkingModalityScore>>>(
     THINKING_STORE_FILENAME,
     {}
   );
-  if (!all[userId]) {
-    all[userId] = getDefaultModalityScores();
+  const merged = enrichModalityEvidence(all[userId]);
+  if (!all[userId] || Object.keys(all[userId]).length < 9) {
+    all[userId] = merged;
     writeJsonStore(THINKING_STORE_FILENAME, all);
   }
-  return all[userId];
+  return merged;
 }
 
 export function getUserCapabilityMetrics(userId: string): Record<CognitiveCapabilityId, CognitiveCapabilityMetric> {
@@ -278,15 +374,24 @@ export function deleteThinkingAndCapabilitiesData(userId: string): void {
 }
 
 function modalityToCapability(modality: ThinkingModalityId): CognitiveCapabilityId {
-  return modality === 'spatial'
-    ? 'spatial_thinking'
-    : modality === 'critical'
-    ? 'critical_thinking'
-    : modality === 'abstract'
-    ? 'abstract_thinking'
-    : modality === 'logical'
-    ? 'logic'
-    : 'concentration';
+  switch (modality) {
+    case 'spatial':
+      return 'spatial_thinking';
+    case 'critical':
+    case 'scientific':
+      return 'critical_thinking';
+    case 'abstract':
+    case 'creative':
+      return 'abstract_thinking';
+    case 'logical':
+      return 'logic';
+    case 'analytical':
+      return 'attention';
+    case 'metacognition':
+      return 'memory';
+    default:
+      return 'concentration';
+  }
 }
 
 function computeCapabilityTrend(
@@ -359,7 +464,7 @@ export function recordSimulationModalityImpact(
     THINKING_STORE_FILENAME,
     {}
   );
-  const modalities = allModalities[userId] || getDefaultModalityScores();
+  const modalities = enrichModalityEvidence(allModalities[userId]);
   const targetMod = modalities[modality] || getDefaultModalityScores()[modality];
 
   const safeDelta = Math.max(0, Math.min(12, Math.round(delta)));
@@ -367,6 +472,8 @@ export function recordSimulationModalityImpact(
   targetMod.tasksAttempted += 1;
   if (passed) targetMod.tasksMastered += 1;
   targetMod.lastPracticedAt = now;
+  targetMod.evidenceCount = targetMod.tasksAttempted;
+  targetMod.isPreliminary = targetMod.tasksAttempted < 5;
   modalities[modality] = targetMod;
 
   allModalities[userId] = modalities;
@@ -411,7 +518,7 @@ export function processUnifiedCognitiveLoop(input: UnifiedCognitiveLoopInput): U
     THINKING_STORE_FILENAME,
     {}
   );
-  const modalities = allModalities[userId] || getDefaultModalityScores();
+  const modalities = enrichModalityEvidence(allModalities[userId]);
   const currentMod = modalities[modality] || getDefaultModalityScores()[modality];
   currentMod.tasksAttempted += 1;
   currentMod.lastPracticedAt = now;
@@ -425,6 +532,8 @@ export function processUnifiedCognitiveLoop(input: UnifiedCognitiveLoopInput): U
 
   currentMod.level = Math.min(100, currentMod.level + delta);
   if (effectiveSelfMastery) currentMod.tasksMastered += 1;
+  currentMod.evidenceCount = currentMod.tasksAttempted;
+  currentMod.isPreliminary = currentMod.tasksAttempted < 5;
   modalities[modality] = currentMod;
   allModalities[userId] = modalities;
   writeJsonStore(THINKING_STORE_FILENAME, allModalities, { throttleBackupMs: 15_000, compact: true });
@@ -450,13 +559,21 @@ export function processUnifiedCognitiveLoop(input: UnifiedCognitiveLoopInput): U
   allCaps[userId] = capabilities;
   writeJsonStore(capFilename, allCaps, { throttleBackupMs: 15_000, compact: true });
 
-  // 3. Sync directly with primary cognitiveService profile (initializes default if absent in a single pass)
-  const updatedProfile = recordLearningEvent({
+  // 3. Sync directly with primary cognitiveService profile
+  let updatedProfile = recordLearningEvent({
     userId,
     eventType: effectiveSelfMastery ? 'self_attempt' : 'hint_used',
     hasStudentAttempt: substantive,
     hintsUsed: Math.max(0, hintsUsed),
   });
+
+  let calibrationNote: string | undefined;
+  if (reflection && typeof reflection.confidenceScore === 'number') {
+    const actualQuality = !substantive ? 30 : detectedBias ? 55 : isSelfSolved ? 90 : 72;
+    const cal = recordConfidenceCalibration(userId, reflection.confidenceScore, actualQuality);
+    updatedProfile = cal.profile;
+    calibrationNote = cal.calibrationNote;
+  }
 
   // 4. Personal Adaptation recommendation: pick lowest level modality
   const sortedModalities = Object.values(modalities).sort((a, b) => a.level - b.level);
@@ -482,6 +599,7 @@ export function processUnifiedCognitiveLoop(input: UnifiedCognitiveLoopInput): U
     recommendedNextModality,
     independenceRatio: updatedProfile.humanFirst.independenceRatio,
     pedagogicalFeedback: feedback,
+    calibrationNote,
   };
 }
 

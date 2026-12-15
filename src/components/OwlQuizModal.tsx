@@ -138,7 +138,11 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
   const [quizFinished, setQuizFinished] = useState(false);
   const [timeLeft, setTimeLeft] = useState(20);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [isMultiplayerMode, setIsMultiplayerMode] = useState(false);
+  const [quizMode, setQuizMode] = useState<'classic' | 'argue_why'>('argue_why');
+  const [whyArgument, setWhyArgument] = useState('');
+  const [argumentSubmitted, setArgumentSubmitted] = useState(false);
+  const [argumentError, setArgumentError] = useState<string | null>(null);
+  const [reasoningBonusCount, setReasoningBonusCount] = useState(0);
   const [owlEmotion, setOwlEmotion] = useState<OwlEmotion>('idle');
   const [selectedSubject, setSelectedSubject] = useState('Все предметы');
   const [isGeneratingQuiz, setIsGeneratingQuiz] = useState(false);
@@ -193,6 +197,10 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
         setMaxStreak(0);
         setQuizFinished(false);
         setTimeLeft(20);
+        setWhyArgument('');
+        setArgumentSubmitted(false);
+        setArgumentError(null);
+        setReasoningBonusCount(0);
         setOwlEmotion('happy');
       }
     } catch (err) {
@@ -207,6 +215,10 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
       setMaxStreak(0);
       setQuizFinished(false);
       setTimeLeft(20);
+      setWhyArgument('');
+      setArgumentSubmitted(false);
+      setArgumentError(null);
+      setReasoningBonusCount(0);
       setOwlEmotion('idle');
     } finally {
       setIsGeneratingQuiz(false);
@@ -290,8 +302,27 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
       setSelectedOption(null);
       setIsAnswered(false);
       setTimeLeft(20);
+      setWhyArgument('');
+      setArgumentSubmitted(false);
+      setArgumentError(null);
     } else {
       setQuizFinished(true);
+    }
+  };
+
+  const handleSubmitArgument = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = whyArgument.trim().replace(/\s+/g, ' ');
+    const words = cleaned.split(' ').filter((w) => w.length >= 2);
+    if (cleaned.length < 15 || words.length < 3) {
+      setArgumentError('Опишите причину или закон в 1–2 осмысленных предложениях (минимум 3 слова).');
+      return;
+    }
+    setArgumentError(null);
+    if (!argumentSubmitted) {
+      setArgumentSubmitted(true);
+      setScore((s) => s + 250);
+      setReasoningBonusCount((c) => c + 1);
     }
   };
 
@@ -307,6 +338,10 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
     setMaxStreak(0);
     setQuizFinished(false);
     setTimeLeft(20);
+    setWhyArgument('');
+    setArgumentSubmitted(false);
+    setArgumentError(null);
+    setReasoningBonusCount(0);
   };
 
   const handleSpeakText = (text: string) => {
@@ -350,11 +385,11 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                 <h3 className="text-base sm:text-lg font-black text-slate-900 tracking-wide">
                   БИТВА ЗНАТОКОВ: СОВА АРХИ & УЧИТЕЛЬ
                 </h3>
-                <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                  Интеллектуальный Квиз
+                <span className="text-[11px] font-mono text-blue-700">
+                  · Интеллектуальный Квиз
                 </span>
               </div>
-              <p className="text-xs text-slate-500">Школьная викторина с 4 вариантами ответа, таймером и очками скорости</p>
+              <p className="text-xs text-slate-500">Школьная викторина с 4 вариантами, таймером и проверкой аргументации</p>
             </div>
           </div>
 
@@ -379,18 +414,18 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
               )}
             </button>
 
-            {/* Multiplayer Room Prep Toggle */}
+            {/* Argumentation Mode Toggle */}
             <button
-              onClick={() => setIsMultiplayerMode(!isMultiplayerMode)}
+              onClick={() => setQuizMode((m) => (m === 'argue_why' ? 'classic' : 'argue_why'))}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 cursor-pointer ${
-                isMultiplayerMode
+                quizMode === 'argue_why'
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
                   : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
               }`}
-              title="Классный режим викторины"
+              title="Переключить режим объяснения ответа (+250 бонус)"
             >
               <Users className="w-3.5 h-3.5" />
-              <span>{isMultiplayerMode ? 'Режим класса (Онлайн)' : 'Классный режим'}</span>
+              <span>{quizMode === 'argue_why' ? 'Режим аргументации (+250)' : 'Скоростной режим'}</span>
             </button>
 
             <button
@@ -435,13 +470,14 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
         {/* Main Quiz Area */}
         <div className="p-4 sm:p-8 bg-slate-50/70 flex flex-col gap-6 flex-1">
 
-          {isMultiplayerMode && (
-            <div className="p-3 rounded-2xl bg-white border border-slate-200 text-xs text-slate-700 flex items-center justify-between animate-fadeIn">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
-                <span>Комната викторины активна. ПИН-код класса: <strong className="text-slate-900 font-mono tracking-wider">#OWL-8842</strong></span>
-              </div>
-              <span className="text-[10px] text-slate-500">Одиночный и командный раунд</span>
+          {quizMode === 'argue_why' && (
+            <div className="p-3 rounded-2xl bg-white border border-slate-200 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2 animate-fadeIn">
+              <span>
+                <strong>Human First:</strong> после ответа кратко объясните «почему» в 1–2 предложениях и получите <strong className="font-mono text-emerald-700">+250</strong> очков за аргументацию.
+              </span>
+              <span className="text-[11px] font-mono tabular-nums text-slate-500">
+                Аргументов защищено: {reasoningBonusCount}
+              </span>
             </div>
           )}
 
@@ -496,13 +532,13 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                     />
 
                     {/* Live speech bubble from Owl */}
-                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1 rounded-full bg-white border border-blue-200 text-[11px] font-bold text-blue-800 shadow-md pointer-events-none flex items-center gap-1.5 animate-fadeIn">
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1 rounded-xl bg-white border border-blue-200 text-[11px] font-bold text-blue-800 shadow-md pointer-events-none flex items-center gap-1.5 animate-fadeIn">
                       <span>{getOwlDialogue()}</span>
                     </div>
                   </div>
 
                   <div className="mt-1 text-center">
-                    <span className="px-3 py-0.5 rounded-full bg-blue-50 text-[11px] font-black text-blue-800 border border-blue-200">
+                    <span className="text-[11px] font-black text-blue-800">
                       Учитель Архи
                     </span>
                     <p className="text-[10px] text-slate-500 mt-0.5 font-medium">профессор викторины</p>
@@ -609,7 +645,45 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                     </button>
                   </div>
 
-                  <div className="flex justify-end pt-2">
+                  {quizMode === 'argue_why' && (
+                    <form onSubmit={handleSubmitArgument} className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                      <label htmlFor="quiz-why-input" className="block text-xs font-bold text-slate-800">
+                        Объясните почему (1–2 предложения) для бонуса +250:
+                      </label>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          id="quiz-why-input"
+                          type="text"
+                          value={whyArgument}
+                          onChange={(e) => setWhyArgument(e.target.value)}
+                          disabled={argumentSubmitted}
+                          placeholder="Потому что..."
+                          className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                        />
+                        <button
+                          type="submit"
+                          disabled={argumentSubmitted || !whyArgument.trim()}
+                          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                        >
+                          {argumentSubmitted ? 'Засчитано +250' : 'Защитить ответ'}
+                        </button>
+                      </div>
+                      {argumentError && (
+                        <p className="text-[11px] text-rose-600 font-medium">{argumentError}</p>
+                      )}
+                    </form>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+                    {quizMode === 'argue_why' && !argumentSubmitted && (
+                      <button
+                        type="button"
+                        onClick={handleNext}
+                        className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                      >
+                        Пропустить объяснение
+                      </button>
+                    )}
                     <button
                       onClick={handleNext}
                       className="px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm shadow-sm flex items-center gap-2 cursor-pointer transition-all"
@@ -640,8 +714,8 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
 
               <div className="inline-flex flex-col items-center p-6 rounded-3xl bg-white border border-slate-200 shadow-sm">
                 <span className="text-xs uppercase font-extrabold tracking-widest text-slate-500">Набрано очков</span>
-                <span className="text-4xl sm:text-5xl font-black text-blue-700 mt-1">{score}</span>
-                <span className="text-xs text-emerald-700 mt-2 font-semibold">🔥 Максимальная серия: x{maxStreak}</span>
+                <span className="text-4xl sm:text-5xl font-black text-blue-700 mt-1 tabular-nums">{score}</span>
+                <span className="text-xs text-emerald-700 mt-2 font-semibold tabular-nums">🔥 Максимальная серия: x{maxStreak} · Аргументов: {reasoningBonusCount}</span>
               </div>
 
               <div className="flex flex-wrap justify-center gap-4 pt-4">

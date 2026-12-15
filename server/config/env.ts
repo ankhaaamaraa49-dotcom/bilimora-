@@ -4,15 +4,13 @@ import path from 'path';
 let ephemeralServerSecret: string | null = null;
 let warnedAboutEphemeralSecret = false;
 
-export const DEFAULT_ADMIN_EMAIL = 'ankhaaamaraa49@gmail.com';
-
 export function getPort(): number {
   const parsed = Number(process.env.PORT || 3000);
   return Number.isFinite(parsed) && parsed > 0 && parsed < 65536 ? parsed : 3000;
 }
 
 export function getAdminEmail(): string {
-  return (process.env.ADMIN_EMAIL || DEFAULT_ADMIN_EMAIL).trim().toLowerCase();
+  return (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
 }
 
 export function isProductionEnv(): boolean {

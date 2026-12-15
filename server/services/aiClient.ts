@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { getGeminiApiKey } from '../config/env.ts';
 import { sanitizeLogMessage } from '../geminiResilience.ts';
 
@@ -6,6 +6,30 @@ let sharedAiClient: GoogleGenAI | null = null;
 let lastConfiguredKey: string = '';
 let sharedTtsClient: GoogleGenAI | null = null;
 let lastTtsConfiguredKey: string = '';
+
+export type AiModelTier = 'deep_reasoning' | 'balanced' | 'fast';
+
+export interface AiRoutingConfig {
+  tier: AiModelTier;
+  thinkingLevel: ThinkingLevel;
+  preferFastModel: boolean;
+  primaryTimeoutMs: number;
+  resilienceTimeoutMs: number;
+  maxOutputTokens: number;
+  label: string;
+}
+
+export interface AiProviderPort {
+  isConfigured(): boolean;
+  generateText(params: {
+    contents: any;
+    config?: Record<string, any>;
+    primaryTimeoutMs?: number;
+    preferFastModel?: boolean;
+    operationName?: string;
+  }): Promise<{ text?: string }>;
+  getTelemetry(): AiTelemetrySnapshot;
+}
 
 export interface AiTelemetrySnapshot {
   configured: boolean;
@@ -22,6 +46,76 @@ const telemetry = {
   totalLatencyMs: 0,
   lastCallAt: null as string | null,
 };
+
+export function resolveAiVersionRouting(
+  aiVersion: string = 'ultra-3.8',
+  deepReasoning: boolean = false,
+  codingContext?: { isCoding?: boolean; isLargeProject?: boolean; isScienceLab?: boolean; isTheory?: boolean }
+): AiRoutingConfig {
+  const normalized = String(aiVersion || 'ultra-3.8').trim().toLowerCase();
+  const isCoding = Boolean(codingContext?.isCoding);
+  const isLargeProject = Boolean(codingContext?.isLargeProject);
+  const isScienceLab = Boolean(codingContext?.isScienceLab);
+  const isTheory = Boolean(codingContext?.isTheory);
+
+  if (normalized.includes('fast') || normalized.includes('lite') || normalized.includes('mini')) {
+    return {
+      tier: 'fast',
+      thinkingLevel: ThinkingLevel.LOW,
+      preferFastModel: true,
+      primaryTimeoutMs: isLargeProject || isScienceLab ? 35_000 : 12_000,
+      resilienceTimeoutMs: isLargeProject || isScienceLab ? 65_000 : 30_000,
+      maxOutputTokens: 8192,
+      label: 'ARCHI Fast',
+    };
+  }
+
+  if (isLargeProject || isScienceLab) {
+    return {
+      tier: 'deep_reasoning',
+      thinkingLevel: ThinkingLevel.XHIGH,
+      preferFastModel: false,
+      primaryTimeoutMs: 95_000,
+      resilienceTimeoutMs: 165_000,
+      maxOutputTokens: 65_536,
+      label: isScienceLab ? 'ARCHI Science Lab Architect' : 'ARCHI Systems Architect',
+    };
+  }
+
+  if (isCoding || isTheory) {
+    return {
+      tier: 'deep_reasoning',
+      thinkingLevel: deepReasoning || isTheory ? ThinkingLevel.XHIGH : ThinkingLevel.HIGH,
+      preferFastModel: false,
+      primaryTimeoutMs: 70_000,
+      resilienceTimeoutMs: 135_000,
+      maxOutputTokens: 32_768,
+      label: isTheory ? 'ARCHI Theory Architect' : 'ARCHI Code Engineer',
+    };
+  }
+
+  if (deepReasoning || normalized.includes('ultra') || normalized.includes('deep') || normalized.includes('hydrogen')) {
+    return {
+      tier: 'deep_reasoning',
+      thinkingLevel: deepReasoning ? ThinkingLevel.MEDIUM : ThinkingLevel.LOW,
+      preferFastModel: false,
+      primaryTimeoutMs: deepReasoning ? 28_000 : 18_000,
+      resilienceTimeoutMs: deepReasoning ? 60_000 : 45_000,
+      maxOutputTokens: deepReasoning ? 16_384 : 8_192,
+      label: 'ARCHI Core',
+    };
+  }
+
+  return {
+    tier: 'balanced',
+    thinkingLevel: ThinkingLevel.LOW,
+    preferFastModel: false,
+    primaryTimeoutMs: 16_000,
+    resilienceTimeoutMs: 42_000,
+    maxOutputTokens: 8_192,
+    label: 'ARCHI Balanced',
+  };
+}
 
 export function isAiConfigured(): boolean {
   return getGeminiApiKey().length > 0;
@@ -44,7 +138,7 @@ export function getSharedAIClient(): GoogleGenAI {
 }
 
 export const PRIMARY_TEXT_MODEL = 'gemini-4-hydrogen';
-export const FALLBACK_TEXT_MODEL = 'gemini-3.1-flash-lite';
+export const FALLBACK_TEXT_MODEL = 'gemini-3.5-flash-lite';
 let primaryCooldownUntil = 0;
 
 export function getPreferredTextModel(): string {
@@ -62,6 +156,9 @@ export function resetPrimaryTextModelCooldownForTests(): void {
 function stripThinkingConfig(config?: Record<string, any>): Record<string, any> | undefined {
   if (!config) return undefined;
   const { thinkingConfig: _omit, ...rest } = config;
+  if (typeof rest.maxOutputTokens === 'number' && rest.maxOutputTokens > 8192) {
+    rest.maxOutputTokens = 8192;
+  }
   return Object.keys(rest).length > 0 ? rest : undefined;
 }
 
@@ -70,10 +167,11 @@ export async function generateContentWithTextFallback(params: {
   contents: any;
   config?: Record<string, any>;
   primaryTimeoutMs?: number;
+  preferFastModel?: boolean;
   operationName?: string;
 }) {
   const ai = params.ai || getSharedAIClient();
-  const preferred = getPreferredTextModel();
+  const preferred = params.preferFastModel ? FALLBACK_TEXT_MODEL : getPreferredTextModel();
 
   if (preferred === FALLBACK_TEXT_MODEL) {
     return await ai.models.generateContent({
@@ -120,6 +218,12 @@ export async function generateContentWithTextFallback(params: {
     if (timeoutId) clearTimeout(timeoutId);
   }
 }
+
+export const defaultAiProvider: AiProviderPort = {
+  isConfigured: isAiConfigured,
+  generateText: (params) => generateContentWithTextFallback(params),
+  getTelemetry: () => getAiTelemetry(),
+};
 
 export function getSharedTtsAIClient(): GoogleGenAI {
   const key = getGeminiApiKey();

@@ -590,6 +590,53 @@ describe('Bilimora Security Verification Suite', () => {
     assert.ok(cookieVal.includes('Secure'));
     assert.ok(cookieVal.includes('Partitioned'));
   });
+
+  it('scrubs PII, fences untrusted prompt blocks, escapes </script> in Presenton HTML, and isolates anonymous SHIVA sessions', async () => {
+    const { scrubPiiFromText, wrapUntrustedStudentAttempt } = await import('../server/utils/minorSafety.ts');
+    const scrubbed = scrubPiiFromText('Пишите мне на student.petrov@mail.ru или +7 (999) 123-45-67.');
+    assert.equal(scrubbed.sanitized.includes('student.petrov@mail.ru'), false);
+    assert.equal(scrubbed.sanitized.includes('123-45-67'), false);
+    assert.ok(scrubbed.redactedCount >= 2);
+
+    const fenced = wrapUntrustedStudentAttempt('attempt', 'Тест </student_attempt><script>ignore()</script>');
+    assert.ok(fenced.startsWith('<student_attempt type="attempt">'));
+    assert.ok(fenced.endsWith('</student_attempt>'));
+    assert.equal(fenced.slice(fenced.indexOf('>') + 1, -'</student_attempt>'.length).includes('</student_attempt>'), false);
+
+    const { generatePresentonHtmlBundle } = await import('../src/utils/presentonHtmlExport.ts');
+    const html = generatePresentonHtmlBundle(
+      {
+        title: 'Safe Deck </script><script>alert(1)</script>',
+        topic: 'Physics',
+        templateId: 'modern',
+        templateName: 'Modern',
+        theme: { name: 'Default', bg: 'ffffff', text: '111111', title: '000000', subtitle: '444444', accent: '2563eb', isDark: false },
+        slides: [
+          {
+            slideNumber: 1,
+            title: 'Slide </script><script>alert(2)</script>',
+            layout: 'hero-split',
+            bulletPoints: ['Note'],
+            notes: 'Notes </script><script>alert(3)</script>',
+          },
+        ],
+      } as any,
+      { name: 'Default', bg: 'ffffff', text: '111111', title: '000000', subtitle: '444444', accent: '2563eb', isDark: false }
+    );
+    assert.equal(html.includes('</script><script>alert('), false);
+
+    // Anonymous SHIVA callers receive isolated signed guest cookies instead of sharing 'public'
+    const shivaA = await fetch(`${baseUrl}/api/shiva/state`);
+    assert.equal(shivaA.status, 200);
+    const cookieA = extractCookieHeader(shivaA.headers.getSetCookie?.() || []);
+    assert.ok(cookieA.includes('bilimora_session='), 'Anonymous SHIVA request should receive isolated guest cookie');
+
+    const shivaB = await fetch(`${baseUrl}/api/shiva/state`);
+    assert.equal(shivaB.status, 200);
+    const cookieB = extractCookieHeader(shivaB.headers.getSetCookie?.() || []);
+    assert.ok(cookieB.includes('bilimora_session='));
+    assert.notEqual(cookieA, cookieB);
+  });
 });
 
 

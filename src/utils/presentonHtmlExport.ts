@@ -375,7 +375,12 @@ export function generatePresentonHtmlBundle(
   const title = presentation.title || 'Презентация';
   const topic = presentation.topic || '';
   const fontConfig = getFontConfig(presentation.fontFamily);
-  const slidesJson = JSON.stringify(slides);
+  const slidesJson = JSON.stringify(slides)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 
   return `<!DOCTYPE html>
 <html lang="ru">

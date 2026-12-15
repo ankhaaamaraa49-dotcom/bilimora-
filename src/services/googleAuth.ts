@@ -1,4 +1,4 @@
-import { initializeApp } from 'firebase/app';
+import { initializeApp, getApps } from 'firebase/app';
 import {
   getAuth,
   signInWithPopup,
@@ -9,8 +9,8 @@ import {
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
-export const auth = getAuth(app);
+export const firebaseApp = getApps()[0] ?? initializeApp(firebaseConfig);
+export const auth = getAuth(firebaseApp);
 
 // Minimal OpenID Connect / Identity scopes for basic authentication (principle of least privilege)
 export const googleProvider = new GoogleAuthProvider();

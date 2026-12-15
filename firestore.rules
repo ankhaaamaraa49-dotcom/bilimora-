@@ -1,30 +1,85 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Bilimora Security Baseline:
-    // Operational endpoints currently run on authenticated server-side APIs with atomic JSON persistence.
-    // Client Firestore rules enforce strict ownership isolation matching firebase-blueprint.json.
+    // Bilimora Hardened Security Rules:
+    // Strictly isolates /users/{userId} and cognitive summary profiles to the authenticated owner.
 
     function isAuthenticated() {
       return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId && userId.size() <= 128;
     }
 
+    function isValidUserDoc(data, userId) {
+      return data.keys().hasAll(['userId', 'email', 'role', 'plan'])
+        && data.keys().hasOnly(['userId', 'email', 'name', 'role', 'plan', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 180
+        && (!('name' in data) || (data.name is string && data.name.size() <= 120))
+        && data.role == 'user'
+        && data.plan in ['free', 'pro', 'ultra']
+        && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidCognitiveSummary(data, userId) {
+      return data.keys().hasAll(['userId'])
+        && data.keys().hasOnly([
+          'userId',
+          'independenceRatio',
+          'selfSolvedCount',
+          'interests',
+          'calibrationSamples',
+          'calibrationAvgConfidence',
+          'calibrationAvgAccuracy',
+          'updatedAt'
+        ])
+        && data.userId == userId
+        && (!('independenceRatio' in data) || (data.independenceRatio is number && data.independenceRatio >= 0 && data.independenceRatio <= 100))
+        && (!('selfSolvedCount' in data) || (data.selfSolvedCount is number && data.selfSolvedCount >= 0))
+        && (!('interests' in data) || (
+          data.interests is list
+          && data.interests.size() <= 10
+          && (data.interests.size() == 0 || data.interests[0] is string)
+        ))
+        && (!('calibrationSamples' in data) || (data.calibrationSamples is number && data.calibrationSamples >= 0))
+        && (!('calibrationAvgConfidence' in data) || (data.calibrationAvgConfidence is number && data.calibrationAvgConfidence >= 0 && data.calibrationAvgConfidence <= 100))
+        && (!('calibrationAvgAccuracy' in data) || (data.calibrationAvgAccuracy is number && data.calibrationAvgAccuracy >= 0 && data.calibrationAvgAccuracy <= 100))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
     // User document: strictly scoped to the authenticated owner
     match /users/{userId} {
-      allow read, write: if isOwner(userId);
+      allow read: if isOwner(userId) && isValidId(userId);
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUserDoc(request.resource.data, userId);
+      allow update: if isOwner(userId) && isValidId(userId) && isValidUserDoc(request.resource.data, userId)
+        && request.resource.data.userId == resource.data.userId;
+      allow delete: if isOwner(userId) && isValidId(userId);
 
       match /cognitive_profiles/{profileId} {
-        allow read, write: if isOwner(userId) && profileId.size() <= 128;
+        allow read: if isOwner(userId) && isValidId(userId) && isValidId(profileId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(profileId)
+          && isValidCognitiveSummary(request.resource.data, userId);
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(profileId)
+          && isValidCognitiveSummary(request.resource.data, userId)
+          && request.resource.data.userId == resource.data.userId;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(profileId);
       }
     }
 
-    // Legacy cognitive profile path: strictly scoped to the authenticated owner
+    // Legacy cognitive profile path alias: strictly scoped to the authenticated owner
     match /cognitive_profiles/{userId} {
-      allow read, write: if isOwner(userId);
+      allow read: if isOwner(userId) && isValidId(userId);
+      allow create: if isOwner(userId) && isValidId(userId) && isValidCognitiveSummary(request.resource.data, userId);
+      allow update: if isOwner(userId) && isValidId(userId) && isValidCognitiveSummary(request.resource.data, userId)
+        && request.resource.data.userId == resource.data.userId;
+      allow delete: if isOwner(userId) && isValidId(userId);
     }
 
     // Read-only health check probe

@@ -102,13 +102,15 @@ describe('Bilimora Integration Tests — Unified Express API', () => {
 
     // Telemetry succeeds for admin
     const prevAdminSecret = process.env.ADMIN_SECRET;
+    const prevAdminEmail = process.env.ADMIN_EMAIL;
     process.env.ADMIN_SECRET = 'int-admin-telemetry-secret-xyz';
+    process.env.ADMIN_EMAIL = 'admin@bilimora.local';
     try {
       const adminLogin = await fetch(`${baseUrl}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: 'ankhaaamaraa49@gmail.com',
+          email: 'admin@bilimora.local',
           password: 'int-admin-telemetry-secret-xyz',
           mode: 'login',
         }),
@@ -126,6 +128,8 @@ describe('Bilimora Integration Tests — Unified Express API', () => {
     } finally {
       if (prevAdminSecret === undefined) delete process.env.ADMIN_SECRET;
       else process.env.ADMIN_SECRET = prevAdminSecret;
+      if (prevAdminEmail === undefined) delete process.env.ADMIN_EMAIL;
+      else process.env.ADMIN_EMAIL = prevAdminEmail;
     }
   });
 

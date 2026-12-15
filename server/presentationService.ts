@@ -404,7 +404,7 @@ export async function generatePresentation(topic: string, details: any, _request
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    throw new Error('GEMINI_API_KEY не настроен на сервере.');
+    throw new Error('Генератор презентаций сейчас временно недоступен. Попробуйте чуть позже.');
   }
 
   const ai = getAIClient();

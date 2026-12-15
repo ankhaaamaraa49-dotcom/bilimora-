@@ -253,6 +253,18 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
         </div>
       </div>
 
+      {isGenerating && activeTab === 'templates' && (
+        <div className="mb-6 p-4 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-2.5 animate-fadeIn">
+          <div className="flex items-center gap-2 text-xs text-blue-700 font-bold">
+            <RefreshCw className="w-4 h-4 animate-spin text-blue-600 shrink-0" />
+            <span>{`Создаём презентацию (${slidesCount} слайдов)…`}</span>
+          </div>
+          <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
+            <div className="bg-blue-600 h-full rounded-full transition-all duration-500 w-[85%]" />
+          </div>
+        </div>
+      )}
+
       {/* VIEW 1: CATALOG OF TEMPLATES & EXAMPLES */}
       {activeTab === 'templates' && (
         <div className="space-y-5 animate-fadeIn">
@@ -622,12 +634,12 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
           <div className="pt-2">
             {isGenerating ? (
               <div className="p-5 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-3 animate-fadeIn">
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center justify-between text-xs gap-2">
                   <div className="flex items-center gap-2 text-blue-700 font-bold">
-                    <RefreshCw className="w-4 h-4 animate-spin text-blue-600" />
-                    <span>Формируем логику, факты и верстаем {slidesCount} слайдов…</span>
+                    <RefreshCw className="w-4 h-4 animate-spin text-blue-600 shrink-0" />
+                    <span>{`Формируем логику, факты и верстаем ${slidesCount} слайдов…`}</span>
                   </div>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white text-blue-700 border border-blue-200 font-bold">
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white text-blue-700 border border-blue-200 font-bold shrink-0">
                     {stylePreset} · {aspectRatio}
                   </span>
                 </div>
@@ -640,7 +652,9 @@ export const SlidesGenerator: React.FC<SlidesGeneratorProps> = ({
                   <span className="text-blue-800">
                     Подбираем достоверные данные, графики, сравнения и архивные иллюстрации…
                   </span>
-                  <span className="text-[10px] text-slate-500 font-medium">Проверка структуры и макетов</span>
+                  <span className="text-[10px] text-slate-500 font-medium">
+                    Проверка структуры и макетов
+                  </span>
                 </div>
               </div>
             ) : (

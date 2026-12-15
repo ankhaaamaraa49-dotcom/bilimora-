@@ -26,6 +26,7 @@ import { SchoolPresentationsModal } from './components/SchoolPresentationsModal.
 
 import type { BilimoraAgent, Discovery, Lesson, Subject, TeacherMode, UserAccount, UserPlan } from './types.ts';
 import { apiFetch, purgeLegacyAuthStorage } from './services/apiClient.ts';
+import { testFirestoreConnection, syncUserAndCognitiveSnapshot } from './services/firebaseDb.ts';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { ShivaWorkspace } from './components/shiva/ShivaWorkspace.tsx';
 
@@ -42,6 +43,7 @@ export default function App() {
   const [cognitiveRefreshTrigger, setCognitiveRefreshTrigger] = useState<number>(0);
   const [mirrorDraft, setMirrorDraft] = useState<{ problem: string; attempt: string } | null>(null);
   const [activeSimulationLab, setActiveSimulationLab] = useState<SimulationLabId | null>(null);
+  const [userInterests, setUserInterests] = useState<string[]>([]);
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isBookmarksOpen, setIsBookmarksOpen] = useState(false);
@@ -98,6 +100,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    void testFirestoreConnection();
     purgeLegacyAuthStorage();
     const controller = new AbortController();
     apiFetch<{
@@ -326,9 +329,14 @@ export default function App() {
           refreshTrigger={cognitiveRefreshTrigger}
           mirrorDraft={mirrorDraft}
           onOpenAiTeacher={handleOpenAiTeacher}
+          onInterestsUpdated={setUserInterests}
+          onProfileSnapshotSync={(profile) => {
+            void syncUserAndCognitiveSnapshot(currentUser, profile);
+          }}
         />
 
         <KnowledgeGraphSection
+          userInterests={userInterests}
           onOpenAiTeacher={handleOpenAiTeacher}
           onOpenLab={(labId) => {
             setActiveSimulationLab(labId);
@@ -374,6 +382,7 @@ export default function App() {
 
         <MaterialGeneratorSection
           onOpenSchoolPresentations={() => setIsSchoolPresentationsOpen(true)}
+          onOpenAiTeacher={handleOpenAiTeacher}
           userPlan={userPlan}
           requestsRemaining={maxRequests}
           maxRequests={maxRequests}

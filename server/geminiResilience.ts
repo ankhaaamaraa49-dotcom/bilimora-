@@ -16,7 +16,7 @@ export class GeminiQuotaExceededError extends Error {
   public readonly code = 'AI_QUOTA_EXCEEDED';
   public readonly retryAfterSeconds?: number;
 
-  constructor(message: string = 'Лимит ИИ временно исчерпан. Попробуйте позже.', retryAfterSeconds?: number) {
+  constructor(message: string = 'Сервер сейчас перегружен. Попробуйте повторить запрос чуть позже.', retryAfterSeconds?: number) {
     super(message);
     this.name = 'GeminiQuotaExceededError';
     this.retryAfterSeconds = retryAfterSeconds;
@@ -40,6 +40,7 @@ export function sanitizeLogMessage(input: string): string {
   if (!input) return '';
   return input
     .replace(/AIza[0-9A-Za-z-_]{35}/g, '[REDACTED_GEMINI_KEY]')
+    .replace(/\bms_(?:live|test)_[A-Za-z0-9_-]{12,}\b/g, '[REDACTED_JUICE_KEY]')
     .replace(/\bre_[0-9A-Za-z_]{16,}\b/g, '[REDACTED_RESEND_KEY]')
     .replace(/\bblma?\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[REDACTED_SIGNED_TOKEN]')
     .replace(
@@ -197,8 +198,8 @@ export async function executeGeminiWithResilience<T>(
 
               throw new GeminiQuotaExceededError(
                 classification.isZeroLimitPaidModel
-                  ? 'Эта модель требует API-ключ с подключённым биллингом (на бесплатном тарифе лимит равен 0). Выберите платный ключ в Settings > Secrets.'
-                  : 'Лимит ИИ временно исчерпан. Пожалуйста, подождите или проверьте квоту аккаунта.',
+                  ? 'Этот режим сейчас временно недоступен. Попробуйте текстовый запрос или повторите чуть позже.'
+                  : 'Сервер сейчас перегружен. Попробуйте повторить запрос чуть позже.',
                 classification.retryAfterSeconds
               );
             }

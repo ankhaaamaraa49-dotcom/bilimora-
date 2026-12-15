@@ -300,6 +300,34 @@ const EXTENDED_PHASE2_THEMES: Record<
       taskType: 'socratic_inquiry',
     },
   ],
+  analytical: [
+    {
+      title: 'Декомпозиция многофакторной задачи',
+      goal: 'Разделите составное условие на независимые размерные параметры и выделите ведущий фактор.',
+      taskType: 'socratic_inquiry',
+    },
+  ],
+  creative: [
+    {
+      title: 'Поиск второго независимого доказательства',
+      goal: 'Предложите геометрический или физический путь решения для алгебраической задачи.',
+      taskType: 'socratic_inquiry',
+    },
+  ],
+  scientific: [
+    {
+      title: 'План решающего эксперимента (Crucial Experiment)',
+      goal: 'Спроектируйте измерение, способное однозначно опровергнуть альтернативную гипотезу.',
+      taskType: 'mental_simulation',
+    },
+  ],
+  metacognition: [
+    {
+      title: 'Калибровка уверенности и аудит ошибок',
+      goal: 'Оцените, где ваша интуиция разошлась с фактической проверкой, и сформулируйте проверочный шаг.',
+      taskType: 'metacognitive_reflection',
+    },
+  ],
 };
 
 export function buildDefault30DayMissions(): ProgramDayMission[] {

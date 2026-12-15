@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   AlertCircle,
+  Download,
 } from 'lucide-react';
 import type {
   MentalSimulationScenario,
@@ -22,6 +23,100 @@ interface MentalSimulationTabProps {
   onEvaluationComplete?: () => void;
 }
 
+const renderScenarioSchematic = (
+  scenarioId: string,
+  params: Record<string, number>
+): React.ReactNode => {
+  switch (scenarioId) {
+    case 'newton_second_law': {
+      const f = Number(params.force ?? params.F ?? 12);
+      const m = Math.max(0.5, Number(params.mass ?? params.m ?? 4));
+      const a = f / m;
+      const arrowLen = Math.min(100, Math.max(22, (f / 80) * 95));
+      const boxW = Math.min(64, Math.max(28, 24 + (m / 20) * 38));
+      return (
+        <svg viewBox="0 0 320 112" className="w-full h-28 rounded-xl bg-[#F8FAFC] dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33]" role="img" aria-label="Схема ровера и вектора силы">
+          <line x1="20" y1="88" x2="300" y2="88" stroke="currentColor" className="text-[#CBD5E1] dark:text-[#334155]" strokeWidth="2" />
+          <rect x={85 - boxW / 2} y={82 - boxW * 0.65} width={boxW} height={boxW * 0.65} rx="6" className="fill-[#1D4ED8]/15 dark:fill-[#3B82F6]/20 stroke-[#1D4ED8] dark:stroke-[#3B82F6]" strokeWidth="2" />
+          <circle cx={85 - boxW * 0.28} cy="84" r="5" className="fill-[#0F172A] dark:fill-[#F4F1EA]" />
+          <circle cx={85 + boxW * 0.28} cy="84" r="5" className="fill-[#0F172A] dark:fill-[#F4F1EA]" />
+          <text x="85" y={82 - boxW * 0.32} textAnchor="middle" dominantBaseline="middle" className="fill-[#0F172A] dark:fill-[#F4F1EA] text-[10px] font-mono font-bold">
+            m={m}
+          </text>
+          <line x1={85 + boxW / 2 + 4} y1={82 - boxW * 0.32} x2={85 + boxW / 2 + 4 + arrowLen} y2={82 - boxW * 0.32} stroke="#059669" strokeWidth="3" />
+          <polygon points={`${85 + boxW / 2 + 4 + arrowLen},${82 - boxW * 0.32 - 5} ${85 + boxW / 2 + 13 + arrowLen},${82 - boxW * 0.32} ${85 + boxW / 2 + 4 + arrowLen},${82 - boxW * 0.32 + 5}`} fill="#059669" />
+          <text x={85 + boxW / 2 + 8} y={82 - boxW * 0.32 - 10} className="fill-[#059669] dark:fill-[#34D399] text-[10px] font-mono font-bold">
+            F = {f} Н
+          </text>
+          <text x="292" y="24" textAnchor="end" className="fill-[#64748B] dark:fill-[#94A3B8] text-[10px] font-mono">
+            Отклик: a ≈ {a.toFixed(2)} м/с²
+          </text>
+        </svg>
+      );
+    }
+    case 'pendulum_period': {
+      const len = Number(params.length ?? params.L ?? 1);
+      const g = Number(params.gravity ?? params.g ?? 9.81);
+      const ropePx = Math.min(64, Math.max(26, 22 + (len / 16) * 42));
+      return (
+        <svg viewBox="0 0 320 112" className="w-full h-28 rounded-xl bg-[#F8FAFC] dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33]" role="img" aria-label="Схема математического маятника">
+          <line x1="90" y1="14" x2="230" y2="14" stroke="currentColor" className="text-[#94A3B8]" strokeWidth="3" />
+          <line x1="160" y1="14" x2="188" y2={14 + ropePx} stroke="#1D4ED8" strokeWidth="2" />
+          <line x1="160" y1="14" x2="160" y2={14 + ropePx} stroke="currentColor" className="text-[#CBD5E1] dark:text-[#334155]" strokeDasharray="3 3" strokeWidth="1" />
+          <circle cx="188" cy={14 + ropePx} r="9" className="fill-[#1D4ED8] dark:fill-[#3B82F6]" />
+          <text x="16" y="28" className="fill-[#475569] dark:fill-[#94A3B8] text-[10px] font-mono">L = {len} м</text>
+          <text x="16" y="44" className="fill-[#475569] dark:fill-[#94A3B8] text-[10px] font-mono">g = {g} м/с²</text>
+          <text x="304" y="28" textAnchor="end" className="fill-[#1D4ED8] dark:fill-[#3B82F6] text-[10px] font-mono font-semibold">малые углы</text>
+        </svg>
+      );
+    }
+    case 'kepler_third_law': {
+      const r = Number(params.semiMajorAxis ?? params.R ?? 1);
+      const m = Number(params.starMass ?? params.M ?? 1);
+      const rx = Math.min(115, Math.max(36, 32 + (r / 40) * 80));
+      const ry = rx * 0.36;
+      const starR = Math.min(16, Math.max(7, 6 + m * 2.2));
+      return (
+        <svg viewBox="0 0 320 112" className="w-full h-28 rounded-xl bg-[#F8FAFC] dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33]" role="img" aria-label="Схема орбиты планеты вокруг звезды">
+          <ellipse cx="160" cy="56" rx={rx} ry={ry} fill="none" stroke="currentColor" className="text-[#94A3B8]" strokeDasharray="4 3" strokeWidth="1.5" />
+          <circle cx="160" cy="56" r={starR} fill="#F59E0B" />
+          <circle cx={160 + rx} cy="56" r="5.5" className="fill-[#1D4ED8] dark:fill-[#3B82F6]" />
+          <text x="14" y="22" className="fill-[#475569] dark:fill-[#94A3B8] text-[10px] font-mono">a = {r} а.е.</text>
+          <text x="14" y="38" className="fill-[#475569] dark:fill-[#94A3B8] text-[10px] font-mono">M★ = {m} M☉</text>
+        </svg>
+      );
+    }
+    case 'ideal_gas_law': {
+      const t = Number(params.temperature ?? params.T ?? 300);
+      const v = Number(params.volume ?? params.V ?? 0.1);
+      const pistonY = Math.min(72, Math.max(22, 76 - (Math.min(v, 2.0) / 2.0) * 50));
+      return (
+        <svg viewBox="0 0 320 112" className="w-full h-28 rounded-xl bg-[#F8FAFC] dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33]" role="img" aria-label="Схема цилиндра идеального газа под поршнем">
+          <rect x="120" y="16" width="80" height="80" fill="none" stroke="currentColor" className="text-[#64748B]" strokeWidth="2" />
+          <rect x="122" y={pistonY} width="76" height={96 - pistonY - 2} className="fill-[#1D4ED8]/15 dark:fill-[#3B82F6]/20" />
+          <rect x="121" y={pistonY - 6} width="78" height="6" className="fill-[#475569] dark:fill-[#94A3B8]" />
+          <line x1="160" y1="4" x2="160" y2={pistonY - 6} stroke="currentColor" className="text-[#475569]" strokeWidth="3" />
+          <text x="14" y="28" className="fill-[#475569] dark:fill-[#94A3B8] text-[10px] font-mono">T = {t} K</text>
+          <text x="14" y="44" className="fill-[#475569] dark:fill-[#94A3B8] text-[10px] font-mono">V = {v} м³</text>
+        </svg>
+      );
+    }
+    default: {
+      const entries = Object.entries(params).slice(0, 3);
+      return (
+        <svg viewBox="0 0 320 96" className="w-full h-24 rounded-xl bg-[#F8FAFC] dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33]" role="img" aria-label="Схема экспериментальных параметров">
+          <path d="M 24 72 Q 110 22, 195 54 T 296 28" fill="none" stroke="#1D4ED8" strokeWidth="2.2" />
+          <circle cx="110" cy="40" r="4.5" fill="#1D4ED8" />
+          <circle cx="195" cy="54" r="4.5" fill="#059669" />
+          <text x="16" y="20" className="fill-[#64748B] dark:fill-[#94A3B8] text-[10px] font-mono">
+            {entries.map(([k, v]) => `${k}=${v}`).join(' · ') || 'Параметры модели'}
+          </text>
+        </svg>
+      );
+    }
+  }
+};
+
 export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
   scenarios,
   onOpenAiTeacher,
@@ -34,10 +129,12 @@ export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
     scenarios.find((s) => s.id === selectedScenarioId) || scenarios[0];
 
   const [paramValues, setParamValues] = useState<Record<string, number>>({});
+  const [noisySensors, setNoisySensors] = useState(false);
   const [observationHistory, setObservationHistory] = useState<SimulationDataPoint[]>([]);
   const [studentHypothesis, setStudentHypothesis] = useState('');
   const [derivedFormula, setDerivedFormula] = useState('');
   const [reasoningTrace, setReasoningTrace] = useState('');
+  const [confidencePercent, setConfidencePercent] = useState(65);
   const [showPatternHint, setShowPatternHint] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
   const [evalResult, setEvalResult] = useState<MentalSimulationEvaluation | null>(null);
@@ -55,6 +152,7 @@ export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
       setStudentHypothesis('');
       setDerivedFormula('');
       setReasoningTrace('');
+      setConfidencePercent(65);
       setShowPatternHint(false);
       setErrorMsg(null);
     }
@@ -69,14 +167,36 @@ export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
         body: {
           scenarioId: activeScenario.id,
           inputs: paramValues,
+          noisySensors,
         },
       });
       if (data.result) {
-        setObservationHistory((prev) => [data.result, ...prev.slice(0, 9)]);
+        setObservationHistory((prev) => [data.result, ...prev.slice(0, 14)]);
       }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Ошибка симуляции');
     }
+  };
+
+  const handleExportCsv = () => {
+    if (!activeScenario || observationHistory.length === 0) return;
+    const inputKeys = Object.keys(observationHistory[0]?.inputs || {});
+    const outputKeys = Object.keys(observationHistory[0]?.outputs || {});
+    const header = [...inputKeys, ...outputKeys, 'note'].join(',');
+    const rows = observationHistory.map((row) => {
+      const ins = inputKeys.map((k) => row.inputs[k] ?? '');
+      const outs = outputKeys.map((k) => row.outputs[k] ?? '');
+      const note = `"${String(row.note || '').replace(/"/g, '""')}"`;
+      return [...ins, ...outs, note].join(',');
+    });
+    const csv = [header, ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `bilimora-${activeScenario.id}-observations.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleEvaluateHypothesis = async (e: React.FormEvent) => {
@@ -94,6 +214,8 @@ export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
             studentHypothesis: studentHypothesis.trim(),
             derivedFormulaCandidate: derivedFormula.trim() || undefined,
             reasoningTrace: reasoningTrace.trim() || studentHypothesis.trim(),
+            confidencePercent,
+            observations: observationHistory,
           },
         }
       );
@@ -108,9 +230,13 @@ export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
     }
   };
 
+  const formulaCheck = evalResult?.verification?.formulaCheck;
+  const formulaContradicted =
+    Boolean(formulaCheck) && (!formulaCheck?.validSyntax || !formulaCheck?.matchesAllObservations);
   const canRevealCanonicalFormula =
     Boolean(evalResult?.patternRecognitionPassed) &&
-    evalResult?.formulaDerivationQuality !== 'needs_revision';
+    evalResult?.formulaDerivationQuality !== 'needs_revision' &&
+    !formulaContradicted;
 
   return (
     <div className="space-y-8 animate-fadeIn">
@@ -118,13 +244,13 @@ export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
       <div className="p-6 rounded-2xl border border-[#E2E8F0] dark:border-[#262A33] bg-gradient-to-br from-white via-white to-[#F6F4EE] dark:from-[#121418] dark:via-[#121418] dark:to-[#171A21] space-y-3">
         <div className="flex items-center gap-2 text-[#1D4ED8] dark:text-[#3B82F6] font-mono text-xs uppercase tracking-wider">
           <Compass className="w-4 h-4" />
-          <span>Mental Simulation Engine · Самостоятельный вывод законов</span>
+          <span>Discovery Lab · Самостоятельный вывод законов</span>
         </div>
         <h3 className="font-serif text-2xl font-bold text-[#0F172A] dark:text-[#F4F1EA]">
           Открывай формулы самостоятельно, а не заучивай готовые
         </h3>
         <p className="text-xs sm:text-sm text-[#475569] dark:text-[#B8B3A8] max-w-3xl leading-relaxed">
-          Научный метод начинается с наблюдения и мысленного эксперимента. Изменяйте входные параметры, наблюдайте за поведением системы, формулируйте гипотезу и самостоятельно выводите математический закон природы.
+          Научный метод начинается с наблюдения и проверки гипотез. Меняйте параметры среды, собирайте таблицу замеров, выводите формулу и проверяйте её фальсификатором — программа найдёт контрпример, если формула не сходится с экспериментом.
         </p>
       </div>
 
@@ -155,8 +281,8 @@ export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
                 <span className="text-xs font-mono uppercase tracking-wider text-[#64748B] dark:text-[#848077]">
                   Лаборатория параметров
                 </span>
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#1D4ED8]/10 text-[#1D4ED8] dark:text-[#3B82F6] font-semibold">
-                  {activeScenario.domain.toUpperCase()}
+                <span className="text-[11px] font-mono uppercase tracking-wider text-[#1D4ED8] dark:text-[#3B82F6] font-semibold">
+                  {activeScenario.domain}
                 </span>
               </div>
 
@@ -168,6 +294,9 @@ export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
                   {activeScenario.description}
                 </p>
               </div>
+
+              {/* Live SVG Physical Schematic */}
+              {renderScenarioSchematic(activeScenario.id, paramValues)}
 
               <div className="p-3.5 rounded-xl bg-[#F6F4EE] dark:bg-[#171A21] text-xs text-[#1D4ED8] dark:text-[#3B82F6] font-semibold">
                 Вопрос исследования: {activeScenario.coreQuestion}
@@ -187,7 +316,7 @@ export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
                         >
                           {param.label}
                         </label>
-                        <span className="font-mono font-bold text-[#1D4ED8] dark:text-[#3B82F6]">
+                        <span className="font-mono font-bold tabular-nums text-[#1D4ED8] dark:text-[#3B82F6]">
                           {val} {param.unit || ''}
                         </span>
                       </div>
@@ -211,6 +340,16 @@ export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
                   );
                 })}
 
+                <label className="flex items-center gap-2 text-xs text-[#475569] dark:text-[#B8B3A8] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={noisySensors}
+                    onChange={(e) => setNoisySensors(e.target.checked)}
+                    className="accent-[#1D4ED8]"
+                  />
+                  <span>Реалистичные датчики (±1.8% погрешность прибора)</span>
+                </label>
+
                 <button
                   type="button"
                   onClick={handleRunSimulation}
@@ -224,13 +363,24 @@ export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
 
             {/* Observation Table */}
             <div className="p-6 rounded-2xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h5 className="font-serif text-sm font-bold text-[#0F172A] dark:text-[#F4F1EA]">
                   Журнал наблюдений
                 </h5>
-                <span className="text-[11px] text-[#64748B] dark:text-[#848077]">
-                  {observationHistory.length} записей
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="text-[11px] font-mono tabular-nums text-[#64748B] dark:text-[#848077]">
+                    {observationHistory.length} записей
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    disabled={observationHistory.length === 0}
+                    className="text-[11px] font-medium text-[#1D4ED8] dark:text-[#3B82F6] hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>CSV</span>
+                  </button>
+                </div>
               </div>
 
               <div className="overflow-x-auto max-h-56 overflow-y-auto border border-[#E2E8F0]/60 dark:border-[#262A33] rounded-xl">
@@ -241,7 +391,7 @@ export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
                       <th className="p-2.5">Результат</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E2E8F0]/60 dark:divide-[#262A33]">
+                  <tbody className="divide-y divide-[#E2E8F0]/60 dark:divide-[#262A33] tabular-nums">
                     {observationHistory.map((obs, idx) => (
                       <tr key={idx} className="hover:bg-[#FBF9F5] dark:hover:bg-[#16181D]">
                         <td className="p-2.5 font-mono text-[11px] text-[#475569] dark:text-[#B8B3A8]">
@@ -308,7 +458,7 @@ export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
                     id="sim-hypothesis-input"
                     value={studentHypothesis}
                     onChange={(e) => setStudentHypothesis(e.target.value)}
-                    placeholder="Например: Я заметил, что при увеличении длины в 4 раза период удваивается, а масса груза вообще не влияет..."
+                    placeholder="Например: При удвоении силы ускорение удваивается, а при росте массы оно уменьшается обратно пропорционально..."
                     rows={3}
                     className="w-full p-3 text-xs rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-[#FBF9F5] dark:bg-[#1A1D23] text-[#0F172A] dark:text-[#F4F1EA] focus:outline-none focus:ring-1 focus:ring-[#1D4ED8]"
                   />
@@ -319,14 +469,14 @@ export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
                     htmlFor="sim-formula-input"
                     className="block text-xs font-semibold text-[#0F172A] dark:text-[#F4F1EA] mb-1"
                   >
-                    2. Выведенная вами формула (кандидат математического закона):
+                    2. Выведенная вами формула (AST-проверка против таблицы наблюдений):
                   </label>
                   <input
                     id="sim-formula-input"
                     type="text"
                     value={derivedFormula}
                     onChange={(e) => setDerivedFormula(e.target.value)}
-                    placeholder="Например: T = 2 * pi * sqrt(L / g) или S = n*(n+1)/2"
+                    placeholder="Например: a = F / m или T = 2 * pi * sqrt(L / g)"
                     className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-[#FBF9F5] dark:bg-[#1A1D23] text-[#0F172A] dark:text-[#F4F1EA] focus:outline-none focus:ring-1 focus:ring-[#1D4ED8]"
                   />
                 </div>
@@ -348,7 +498,29 @@ export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
                   />
                 </div>
 
-                <div className="flex items-center justify-between pt-2">
+                {/* Metacognitive Confidence Calibration Slider */}
+                <div className="p-3.5 rounded-xl bg-[#F8FAFC] dark:bg-[#171A21] border border-[#E2E8F0]/80 dark:border-[#262A33] space-y-1.5">
+                  <div className="flex justify-between text-xs">
+                    <label htmlFor="sim-confidence-slider" className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
+                      4. Уверенность в вашей гипотезе до проверки (калибровка мышления)
+                    </label>
+                    <span className="font-mono font-bold tabular-nums text-[#1D4ED8] dark:text-[#3B82F6]">
+                      {confidencePercent}%
+                    </span>
+                  </div>
+                  <input
+                    id="sim-confidence-slider"
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={confidencePercent}
+                    onChange={(e) => setConfidencePercent(Number(e.target.value))}
+                    className="w-full accent-[#1D4ED8] dark:accent-[#3B82F6] cursor-pointer"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                   <button
                     type="button"
                     onClick={() =>
@@ -387,9 +559,9 @@ export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
                       : 'border-amber-500/40 bg-amber-500/5'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div
-                      className={`flex items-center gap-2 font-bold text-sm ${
+                      className={`flex items-center gap-2 font-bold text-sm tabular-nums ${
                         canRevealCanonicalFormula
                           ? 'text-emerald-700 dark:text-emerald-400'
                           : 'text-amber-700 dark:text-amber-400'
@@ -406,6 +578,30 @@ export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
                       Качество: {evalResult.formulaDerivationQuality.toUpperCase()}
                     </span>
                   </div>
+
+                  {/* Deterministic Counterexample Callout */}
+                  {formulaCheck && !formulaCheck.matchesAllObservations && (
+                    <div className="p-3.5 rounded-xl bg-white dark:bg-[#121418] border border-red-500/40 text-xs space-y-1">
+                      <div className="font-semibold text-red-700 dark:text-red-400">
+                        Фальсификация формулы по данным лаборатории
+                      </div>
+                      {formulaCheck.counterexample ? (
+                        <p className="text-[#475569] dark:text-[#B8B3A8] font-mono tabular-nums">
+                          В точке ({Object.entries(formulaCheck.counterexample.inputs).map(([k, v]) => `${k}=${v}`).join(', ')}) формула дала {formulaCheck.counterexample.predicted}, а наблюдение = {formulaCheck.counterexample.observed} (расхождение {formulaCheck.counterexample.relativeErrorPct}%).
+                        </p>
+                      ) : (
+                        <p className="text-[#475569] dark:text-[#B8B3A8]">
+                          {formulaCheck.parseError || 'Формула не прошла проверку на таблице наблюдений.'}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {evalResult.verification?.calibrationNote && (
+                    <div className="p-3 rounded-xl bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] text-[11px] text-[#475569] dark:text-[#B8B3A8]">
+                      <strong>Калибровка уверенности:</strong> {evalResult.verification.calibrationNote}
+                    </div>
+                  )}
 
                   <div className="space-y-1.5">
                     <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">

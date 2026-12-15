@@ -38,7 +38,19 @@ interface CognitiveEngineSectionProps {
   refreshTrigger: number;
   mirrorDraft?: { problem: string; attempt: string } | null;
   onOpenAiTeacher: (presetPrompt?: string) => void;
+  onInterestsUpdated?: (interests: string[]) => void;
+  onProfileSnapshotSync?: (profile: UserCognitiveProfile) => void;
 }
+
+const INTEREST_OPTIONS = [
+  'Космонавтика',
+  'Робототехника',
+  'Экология',
+  'Алгоритмы и ИИ',
+  'Энергетика',
+  'Биомедицина',
+  'Физика частиц',
+];
 
 const ROADMAP_MODULES: EcosystemModuleRoadmapStatus[] = [
   {
@@ -75,6 +87,8 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
   refreshTrigger,
   mirrorDraft,
   onOpenAiTeacher,
+  onInterestsUpdated,
+  onProfileSnapshotSync,
 }) => {
   const [activeTab, setActiveTab] = useState<
     'thinking' | 'simulation' | 'programs' | 'amar_lab' | 'protocol' | 'map' | 'mirror' | 'error_dna' | 'decay'
@@ -156,6 +170,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
         setProfile(data.profile);
         setNowMs(Date.now());
         setPersonalForm(data.profile.personalProfile);
+        onInterestsUpdated?.(data.profile.personalProfile.interests || []);
         if (!mirrorHydratedRef.current && data.profile.mirrorHistory?.length > 0) {
           mirrorHydratedRef.current = true;
           setLatestMirror(data.profile.mirrorHistory[0]);
@@ -168,7 +183,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [onInterestsUpdated]);
 
   const fetchThinkingAndPrograms = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -341,7 +356,11 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
         method: 'PUT',
         body: { personalProfile: personalForm },
       });
-      if (data.profile) setProfile(data.profile);
+      if (data.profile) {
+        setProfile(data.profile);
+        onInterestsUpdated?.(data.profile.personalProfile.interests || []);
+        onProfileSnapshotSync?.(data.profile);
+      }
       setProfileSavedNotice(true);
       setTimeout(() => setProfileSavedNotice(false), 2500);
     } catch (err: any) {
@@ -493,8 +512,8 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
         <div className="border-b border-[#E2E8F0] dark:border-[#262A33] flex items-center gap-5 overflow-x-auto no-scrollbar">
           {(
             [
-              { id: 'thinking', label: 'Universal Thinking (5 модальностей)' },
-              { id: 'simulation', label: 'Mental Simulation Lab' },
+              { id: 'thinking', label: 'Universal Thinking (9 модальностей)' },
+              { id: 'simulation', label: 'Discovery Lab · Симуляции' },
               { id: 'programs', label: 'Программы развития (30 / 90)' },
               { id: 'amar_lab', label: 'AMAR LABORATORY' },
               { id: 'protocol', label: 'Human First & Зависимость' },
@@ -529,23 +548,31 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
           </div>
         )}
 
-        {/* TAB 0A: UNIVERSAL THINKING ENGINE (5 MODALITIES & METRIC DYNAMICS) */}
+        {/* TAB 0A: UNIVERSAL THINKING ENGINE (9 MODALITIES & METRIC DYNAMICS) */}
         {activeTab === 'thinking' && (
           <UniversalThinkingTab
             modalities={modalities}
             capabilities={capabilities}
             challenges={challenges}
-            onRefresh={() => fetchThinkingAndPrograms()}
+            ageCategory={profile?.personalProfile.ageCategory}
+            confidenceCalibration={profile?.confidenceCalibration}
+            onRefresh={() => {
+              fetchProfile();
+              fetchThinkingAndPrograms();
+            }}
             onOpenAiTeacher={onOpenAiTeacher}
           />
         )}
 
-        {/* TAB 0B: MENTAL SIMULATION ENGINE & HYPOTHESIS FORMULATION */}
+        {/* TAB 0B: DISCOVERY LAB & FORMULA FALSIFICATION */}
         {activeTab === 'simulation' && (
           <MentalSimulationTab
             scenarios={scenarios}
             onOpenAiTeacher={onOpenAiTeacher}
-            onEvaluationComplete={() => fetchThinkingAndPrograms()}
+            onEvaluationComplete={() => {
+              fetchProfile();
+              fetchThinkingAndPrograms();
+            }}
           />
         )}
 
@@ -1483,6 +1510,44 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                     className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E]"
                   />
                 </div>
+
+                {/* Interest Graph Selector */}
+                <div className="space-y-1.5">
+                  <label className="font-semibold text-[#475569] dark:text-[#B8B3A8] block">
+                    Граф интересов (для подсветки тем и формул)
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {INTEREST_OPTIONS.map((tag) => {
+                      const active = (personalForm.interests || []).includes(tag);
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => {
+                            const current = personalForm.interests || [];
+                            const next = active
+                              ? current.filter((i) => i !== tag)
+                              : [...current, tag].slice(0, 10);
+                            setPersonalForm({ ...personalForm, interests: next });
+                          }}
+                          className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white border-transparent'
+                              : 'border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC] dark:bg-[#1A1D23] text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
+                          }`}
+                        >
+                          {tag}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {profile.confidenceCalibration && profile.confidenceCalibration.samples > 0 && (
+                  <div className="p-2.5 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-mono tabular-nums text-[#475569] dark:text-[#B8B3A8]">
+                    Калибровка уверенности ({profile.confidenceCalibration.samples} замеров): уверенность {profile.confidenceCalibration.avgConfidence ?? profile.confidenceCalibration.lastSelfConfidence ?? 0}% vs точность {profile.confidenceCalibration.avgAccuracy ?? profile.confidenceCalibration.lastActualScore ?? 0}%
+                  </div>
+                )}
 
                 <button
                   type="submit"

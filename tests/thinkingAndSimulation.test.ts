@@ -49,20 +49,25 @@ describe('Universal Thinking Engine — 5 Modalities & 7 Capabilities', () => {
     deleteThinkingAndCapabilitiesData(testUserId);
   });
 
-  it('should retrieve all 5 thinking modalities with initial healthy scores', () => {
+  it('should retrieve all 9 thinking modalities with initial healthy scores and preliminary evidence metadata', () => {
     const modalities = getUserThinkingModalityScores(testUserId);
     assert.ok(modalities);
-    assert.strictEqual(Object.keys(modalities).length, 5);
+    assert.strictEqual(Object.keys(modalities).length, 9);
     assert.ok(modalities.abstract);
     assert.ok(modalities.critical);
     assert.ok(modalities.logical);
     assert.ok(modalities.spatial);
     assert.ok(modalities.systems);
+    assert.ok(modalities.analytical);
+    assert.ok(modalities.creative);
+    assert.ok(modalities.scientific);
+    assert.ok(modalities.metacognition);
 
     assert.strictEqual(modalities.abstract.id, 'abstract');
     assert.ok(modalities.abstract.level > 0);
     assert.ok(modalities.spatial.level > 0);
     assert.ok(modalities.systems.level > 0);
+    assert.strictEqual(modalities.scientific.isPreliminary, true);
   });
 
   it('should retrieve 7 cognitive capability metrics and track dynamic progress', () => {
@@ -194,8 +199,8 @@ describe('Universal Thinking Engine — 5 Modalities & 7 Capabilities', () => {
 });
 
 describe('Mental Simulation Engine — Math Accuracy, Edge Cases & Anti-Cheat Evaluation', () => {
-  it('should list all 6 physical and mathematical simulation scenarios', () => {
-    assert.strictEqual(MENTAL_SIMULATION_SCENARIOS.length, 6);
+  it('should list all 7 physical and mathematical simulation scenarios', () => {
+    assert.strictEqual(MENTAL_SIMULATION_SCENARIOS.length, 7);
     const ids = MENTAL_SIMULATION_SCENARIOS.map((s) => s.id);
     assert.deepStrictEqual(ids, [
       'pendulum_period',
@@ -204,6 +209,7 @@ describe('Mental Simulation Engine — Math Accuracy, Edge Cases & Anti-Cheat Ev
       'ideal_gas_law',
       'binary_search_steps',
       'feedback_loop_stability',
+      'newton_second_law',
     ]);
   });
 
@@ -323,6 +329,66 @@ describe('Mental Simulation Engine — Math Accuracy, Edge Cases & Anti-Cheat Ev
     });
     assert.strictEqual(gaussPass.patternRecognitionPassed, true);
     assert.strictEqual(gaussPass.formulaDerivationQuality, 'exact');
+  });
+
+  it('should evaluate Newton 2nd law math, noisySensors uncertainty, and AST formula falsification counterexamples', async () => {
+    const { verifyFormulaAgainstObservations } = await import('../shared/formulaAst.ts');
+
+    const exact = executeSimulationScenarioRun('newton_second_law', { force: 20, mass: 4 }, false);
+    assert.strictEqual(exact.outputs.acceleration, 5);
+
+    const noisy = executeSimulationScenarioRun('newton_second_law', { force: 20, mass: 4 }, true);
+    assert.ok(Number.isFinite(noisy.outputs.acceleration as number));
+    assert.ok(Math.abs((noisy.outputs.acceleration as number) - 5) <= 0.15);
+    assert.ok(String(noisy.note).includes('погрешность'));
+
+    const astObservations = [
+      { env: { F: 10, m: 2, a: 5 }, expectedValue: 5 },
+      { env: { F: 24, m: 6, a: 4 }, expectedValue: 4 },
+    ];
+
+    const falseCheck = verifyFormulaAgainstObservations({
+      formulaText: 'a = F + m',
+      observations: astObservations,
+    });
+    assert.strictEqual(falseCheck.validSyntax, true);
+    assert.strictEqual(falseCheck.matchesAllObservations, false);
+    assert.ok(falseCheck.counterexample);
+    assert.strictEqual(falseCheck.counterexample?.observed, 5);
+    assert.strictEqual(falseCheck.counterexample?.predicted, 12);
+
+    const validCheck = verifyFormulaAgainstObservations({
+      formulaText: 'a = F / m',
+      observations: astObservations,
+    });
+    assert.strictEqual(validCheck.validSyntax, true);
+    assert.strictEqual(validCheck.matchesAllObservations, true);
+
+    const eqCheck = verifyFormulaAgainstObservations({
+      formulaText: 'F = m * a',
+      observations: astObservations,
+    });
+    assert.strictEqual(eqCheck.validSyntax, true);
+    assert.strictEqual(eqCheck.matchesAllObservations, true);
+
+    const observations = [
+      { inputs: { force: 10, mass: 2 }, outputs: { acceleration: 5 } },
+      { inputs: { force: 24, mass: 6 }, outputs: { acceleration: 4 } },
+    ];
+
+    const rejected = await evaluateMentalSimulationHypothesis({
+      scenarioId: 'newton_second_law',
+      studentHypothesis: 'Ускорение равно сумме силы и массы объекта.',
+      derivedFormulaCandidate: 'a = F + m',
+      reasoningTrace: 'Если увеличить силу, сумма растёт.',
+      confidencePercent: 90,
+      observations,
+    });
+    assert.strictEqual(rejected.patternRecognitionPassed, false);
+    assert.strictEqual(rejected.formulaDerivationQuality, 'needs_revision');
+    assert.ok(rejected.hypothesisSoundnessScore <= 38);
+    assert.ok(rejected.verification?.formulaCheck?.counterexample);
+    assert.ok(rejected.verification?.calibrationNote?.includes('Переоценка'));
   });
 });
 

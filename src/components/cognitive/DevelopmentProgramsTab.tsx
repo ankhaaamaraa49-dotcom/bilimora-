@@ -31,6 +31,10 @@ const MODALITY_LABELS: Record<ThinkingModalityId, { name: string; color: string;
   logical: { name: 'Логическое', color: 'text-blue-600 dark:text-blue-400', icon: '⚖️' },
   spatial: { name: 'Пространственное', color: 'text-emerald-600 dark:text-emerald-400', icon: '📐' },
   systems: { name: 'Системное', color: 'text-rose-600 dark:text-rose-400', icon: '🕸️' },
+  analytical: { name: 'Аналитическое', color: 'text-indigo-600 dark:text-indigo-400', icon: '🧮' },
+  creative: { name: 'Креативное', color: 'text-orange-600 dark:text-orange-400', icon: '💡' },
+  scientific: { name: 'Научное', color: 'text-teal-600 dark:text-teal-400', icon: '🔬' },
+  metacognition: { name: 'Метапознание', color: 'text-slate-600 dark:text-slate-400', icon: '🧭' },
 };
 
 export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
@@ -268,12 +272,12 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                     </p>
                   </div>
                   <span
-                    className={`text-xs font-mono px-2.5 py-1 rounded-full ${
+                    className={`text-xs font-mono ${
                       isBaseline
-                        ? 'bg-[#1D4ED8]/10 text-[#1D4ED8] dark:text-[#3B82F6] font-semibold'
+                        ? 'text-[#1D4ED8] dark:text-[#3B82F6] font-semibold'
                         : isPassed
-                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold'
-                        : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                        ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                        : 'text-amber-600 dark:text-amber-400'
                     }`}
                   >
                     {isBaseline ? 'Точка отсчёта' : isPassed ? 'Срез подтверждён' : 'Ожидает выполнения'}
@@ -337,7 +341,7 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
               Ежедневные образовательные миссии
             </h4>
             <p className="text-xs text-[#475569] dark:text-[#B8B3A8]">
-              Каждое задание развивает одну из 5 модальностей мышления и требует собственного рассуждения.
+              Каждое задание развивает одну из 9 модальностей мышления и требует собственного рассуждения.
             </p>
           </div>
 

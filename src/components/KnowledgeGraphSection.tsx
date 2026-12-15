@@ -20,6 +20,7 @@ import { ScientificMarkdown } from './ScientificMarkdown.tsx';
 
 interface KnowledgeGraphSectionProps {
   knowledgeDecayTopics?: KnowledgeDecayTopic[];
+  userInterests?: string[];
   onOpenAiTeacher: (presetPrompt?: string) => void;
   onOpenLab?: (labId: 'pendulum' | 'surface3d' | 'bohr' | 'gradient') => void;
   onAddDecayTopic?: (subject: string, topic: string) => void;
@@ -50,6 +51,7 @@ const VERIFICATION_PRESETS = [
 
 export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
   knowledgeDecayTopics = [],
+  userInterests = [],
   onOpenAiTeacher,
   onOpenLab,
   onAddDecayTopic,
@@ -336,6 +338,11 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                       const isSelected = node.id === selectedNode.id;
                       const isPrereq = selectedNode.prerequisites.includes(node.id);
                       const isUnlock = selectedNode.unlocks.includes(node.id);
+                      const matchesInterest =
+                        userInterests.length > 0 &&
+                        Boolean(
+                          node.relatedInterests?.some((tag) => userInterests.includes(tag))
+                        );
                       const boxW = 148;
                       const boxH = 50;
 
@@ -355,10 +362,15 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                                 ? 'fill-[#1D4ED8] stroke-[#1E40AF]'
                                 : isPrereq || isUnlock
                                 ? 'fill-[#EFF6FF] dark:fill-[#172554]/50 stroke-[#1D4ED8] dark:stroke-[#3B82F6]'
+                                : matchesInterest
+                                ? 'fill-[#ECFDF5] dark:fill-[#064E3B]/35 stroke-[#059669] dark:stroke-[#34D399]'
                                 : 'fill-[#FFFFFF] dark:fill-[#1A1D23] stroke-[#E2E8F0] dark:stroke-[#2E3440] group-hover:stroke-[#1D4ED8]'
                             }
-                            strokeWidth={isSelected ? 2 : 1.2}
+                            strokeWidth={isSelected ? 2 : matchesInterest ? 1.6 : 1.2}
                           />
+                          {matchesInterest && !isSelected && (
+                            <circle cx={boxW - 10} cy={10} r={3.5} fill="#059669" />
+                          )}
                           <text
                             x={10}
                             y={17}
@@ -413,6 +425,18 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                   </div>
 
                   {/* Core Law Formula */}
+                  {(() => {
+                    const matchedTags = (selectedNode.relatedInterests || []).filter((t) =>
+                      userInterests.includes(t)
+                    );
+                    if (matchedTags.length === 0) return null;
+                    return (
+                      <div className="p-3 rounded-lg bg-[#ECFDF5] dark:bg-[#064E3B]/25 border border-[#059669]/30 text-xs text-[#065F46] dark:text-[#6EE7B7]">
+                        <strong>Почему это важно для твоих интересов:</strong> напрямую связано с твоими темами ({matchedTags.join(', ')}).
+                      </div>
+                    );
+                  })()}
+
                   <div className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] text-sm text-[#0F172A] dark:text-[#F4F1EA] overflow-x-auto">
                     <div className="text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#848077] mb-1">
                       Математическая формулировка

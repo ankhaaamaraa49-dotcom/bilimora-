@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   Send, Volume2, VolumeX, Copy, Check, RefreshCw,
   AlertCircle, BrainCircuit, Download, Mic, FileDown,
-  Globe, Palette, Loader2
+  Globe, Palette, Loader2, X, Layers, FlaskConical
 } from 'lucide-react';
 import type { TeacherMode, ChatMessage, UserPlan, ActiveAgentMeta } from '../types.ts';
 import { FLAT_700_DISCOVERIES, type FullDiscovery } from '../data/discoveries700.ts';
@@ -40,23 +40,28 @@ const MODES: Array<{ id: TeacherMode; label: string; desc: string }> = [
 
 const QUICK_CHIPS_BY_LANG: Record<'ru' | 'mn' | 'en', Array<{ label: string; query: string }>> = {
   ru: [
+    { label: 'Лаб по физике', query: '[SCIENCE_LAB:domain=physics,kind=both] Построй теорию и интерактивную лабораторию по физике: заряженная частица в скрещённых электрическом и магнитном полях (сила Лоренца, РК4, циклотронный радиус, контроль сохранения энергии и CSV-экспорт)' },
+    { label: 'Лаб по химии', query: '[SCIENCE_LAB:domain=chemistry,kind=both] Построй теорию и интерактивную лабораторию по химии: кислотно-основное титрование и буферные растворы (уравнение Гендерсона–Хассельбаха, кривая pH, смена цвета индикатора в колбе и экспорт замеров)' },
+    { label: 'Лаб по математике', query: '[SCIENCE_LAB:domain=math,kind=both] Построй теорию и интерактивную лабораторию по математике: ряды Фурье, эпициклы и явление Гиббса с живым спектром гармоник и ошибкой аппроксимации' },
+    { label: 'Масштабный проект', query: 'Спроектируй и напиши полноценный многофайловый веб-проект: интерактивная канбан-доска и аналитика задач (index.html, styles.css, src/store.js, src/app.js) с фильтрами, приоритетами, тёмной темой и сохранением в localStorage' },
     { label: 'Сделать сайт', query: 'Напиши современный адаптивный сайт-портфолио для разработчика с тёмной темой, проектами, анимациями и формой обратной связи' },
     { label: 'Нарисовать', query: 'Нарисуй футуристическую космическую обсерваторию под звёздным небом и северным сиянием' },
-    { label: 'Кто тебя создал?', query: 'Кто тебя создал?' },
-    { label: 'Принцип Гейзенберга', query: 'Объясни квантовый принцип неопределённости Гейзенберга с математическим выводом и интуицией' },
-    { label: 'Теория относительности', query: 'Специальная теория относительности: почему скорость света абсолютна и как выводится E=mc²' },
   ],
   mn: [
+    { label: 'Физикийн лаб', query: '[SCIENCE_LAB:domain=physics,kind=both] Физикийн интерактив лаборатори ба онол бүтээнэ үү: гармоник болон унтралттай хэлбэлзэл, фазын хөрөг, РК4 тоон шийд' },
+    { label: 'Химийн лаб', query: '[SCIENCE_LAB:domain=chemistry,kind=both] Химийн интерактив лаборатори ба онол бүтээнэ үү: хүчил-шүлтийн титрлэлт ба pH муруй' },
+    { label: 'Математикийн лаб', query: '[SCIENCE_LAB:domain=math,kind=both] Математикийн интерактив лаборатори ба онол бүтээнэ үү: Фурьегийн цуваа ба гармоник спектр' },
+    { label: 'Том төсөл', query: 'Олон файлтай бүрэн вэб төсөл бичнэ үү (index.html, styles.css, src/app.js): даалгавар болон аналитикийн интерактив самбар' },
     { label: 'Вэбсайт хийх', query: 'Сайн дизайнтай орчин үеийн танилцуулга вэбсайт HTML/CSS/JS кодоор бичиж өгнө үү' },
     { label: 'Зураг зурах', query: 'Зураг зур: Монголын тал нутгийн дээрх сүүн зам ба оддын ажиглалтын станц' },
-    { label: 'Хэн бүтээсэн бэ?', query: 'Хэн чамайг бүтээсэн бэ?' },
-    { label: 'Харьцангуйн онол', query: 'Эйнштейний харьцангуйн тусгай онолын үндсэн зарчим ба E=mc² томьёог тайлбарлаж өгнө үү' },
   ],
   en: [
+    { label: 'Physics Lab', query: '[SCIENCE_LAB:domain=physics,kind=both] Formulate the theory and build an interactive physics lab: coupled oscillators & normal modes with RK4 integration, phase portrait, energy conservation telemetry, and CSV export' },
+    { label: 'Chemistry Lab', query: '[SCIENCE_LAB:domain=chemistry,kind=both] Formulate the theory and build an interactive chemistry lab: acid-base titration & Henderson-Hasselbalch buffer curve with indicator color transition and equivalence detector' },
+    { label: 'Math Lab', query: '[SCIENCE_LAB:domain=math,kind=both] Formulate the theory and build an interactive math lab: Fourier series epicycles, harmonic spectrum, and Gibbs overshoot analyzer' },
+    { label: 'Full Project', query: 'Design and build a complete multi-file web project (index.html, styles.css, src/store.js, src/app.js): interactive task & analytics workspace with filters, dark theme, and localStorage persistence' },
     { label: 'Build a Website', query: 'Create a complete responsive modern landing page website in a single HTML file with dark theme and interactive features' },
     { label: 'Draw Artwork', query: 'Draw a luminous cyberpunk science observatory perched above misty mountains' },
-    { label: 'Who created you?', query: 'Who created you?' },
-    { label: 'Quantum Mechanics', query: 'Explain the core principles of quantum mechanics from first principles' },
   ],
 };
 
@@ -124,7 +129,10 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<any>(null);
 
-  const [composerAction, setComposerAction] = useState<'chat' | 'site' | 'draw'>('chat');
+  const [composerAction, setComposerAction] = useState<'chat' | 'site' | 'project' | 'science' | 'draw'>('chat');
+  const [projectStack, setProjectStack] = useState<'web-multi' | 'react-ts' | 'fullstack' | 'python'>('web-multi');
+  const [scienceDomain, setScienceDomain] = useState<'physics' | 'chemistry' | 'math'>('physics');
+  const [scienceKind, setScienceKind] = useState<'both' | 'lab' | 'theory'>('both');
   const [drawAspectRatio, setDrawAspectRatio] = useState<'1:1' | '4:3' | '16:9' | '3:4' | '9:16'>('1:1');
   const [drawStyle, setDrawStyle] = useState<'illustration' | 'diagram' | 'concept' | 'realistic' | 'sketch'>('illustration');
   const [autoSpeak, setAutoSpeak] = useState<boolean>(false);
@@ -352,11 +360,22 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     const trimmedAttempt = studentAttempt.trim();
     const drawCheck = detectDrawIntent(text);
     const shouldDraw = composerAction === 'draw' || drawCheck.isDraw;
-    const isWebsitePrompt =
-      composerAction === 'site' ||
-      /(\bсайт|\bлендинг|веб[-\s]?страниц|\bhtml\b|напиши\s+сайт|сделай\s+сайт|создай\s+сайт|\bwebsite\b)/i.test(
+    const isSciencePrompt =
+      composerAction === 'science' ||
+      text.includes('[SCIENCE_LAB:') ||
+      /(?:лаборатори[яюий]|построй\s+теори|создай\s+теори|выведи\s+теори)/i.test(text);
+    const isProjectPrompt =
+      composerAction === 'project' ||
+      /(\bмасштабн|\bмногофайлов|multi[-\s]?file|full[-\s]?stack|фулл?стек|\bsaas\b|\bcrm\b|\berp\b|\bdashboard\b|дашборд)/i.test(
         text
       );
+    const isWebsitePrompt =
+      composerAction === 'site' ||
+      (!isProjectPrompt &&
+        !isSciencePrompt &&
+        /(\bсайт|\bлендинг|веб[-\s]?страниц|\bhtml\b|напиши\s+сайт|сделай\s+сайт|создай\s+сайт|\bwebsite\b)/i.test(
+          text
+        ));
 
     const userMessage: ChatMessage = {
       id: `user-${Date.now()}`,
@@ -373,6 +392,10 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     setLoadingLabel(
       shouldDraw
         ? 'Архи рисует изображение...'
+        : isSciencePrompt
+        ? 'Архи выводит теорию и строит научную лабораторию...'
+        : isProjectPrompt
+        ? 'Архи проектирует архитектуру и пишет файлы проекта...'
         : isWebsitePrompt
         ? 'Архи пишет код сайта...'
         : 'Архи анализирует задачу...'
@@ -406,14 +429,16 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           try {
             errData = await res.json();
           } catch {}
+          const rawErr = String(errData?.error || errData?.message || '');
+          const cleanErr = /(?:api[-\s]?ключ|биллинг|secrets|gemini_api_key|лимит равен 0|квоту)/i.test(rawErr)
+            ? 'Создание изображений сейчас временно недоступно. Попробуйте текстовый запрос или повторите чуть позже.'
+            : rawErr || 'Не удалось создать рисунок. Попробуйте повторить запрос чуть позже.';
           setMessages((prev) => [
             ...prev,
             {
               id: `ai-draw-err-${Date.now()}`,
               role: 'model',
-              text:
-                errData?.error ||
-                'Не удалось создать рисунок. Попробуйте повторить запрос чуть позже.',
+              text: cleanErr,
               timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
               mode: selectedMode,
             },
@@ -459,12 +484,64 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
       activeRequestAbortRef.current?.abort();
       const controller = new AbortController();
       activeRequestAbortRef.current = controller;
-      const abortTimer = setTimeout(() => controller.abort(), 100000);
+      const abortTimer = setTimeout(
+        () => controller.abort(),
+        isProjectPrompt || isWebsitePrompt || isSciencePrompt ? 180000 : 120000
+      );
 
       const effectiveAgentId =
-        composerAction === 'site' && activeAgentId === 'auto' ? 'frontend-agent' : activeAgentId;
+        activeAgentId !== 'auto'
+          ? activeAgentId
+          : composerAction === 'science'
+          ? scienceKind === 'theory'
+            ? 'theory-builder'
+            : 'experiment-designer'
+          : composerAction === 'project'
+          ? projectStack === 'python'
+            ? 'python-agent'
+            : projectStack === 'fullstack'
+            ? 'backend-agent'
+            : 'frontend-agent'
+          : composerAction === 'site'
+          ? 'frontend-agent'
+          : 'auto';
+
+      const stackLabelMap: Record<typeof projectStack, string> = {
+        'web-multi': 'многофайловое веб-приложение (index.html, styles.css, src/store.js, src/app.js без сборщика)',
+        'react-ts': 'React + TypeScript + Vite (package.json, index.html, src/App.tsx, компоненты и типы)',
+        fullstack: 'Full-Stack проект (React + TypeScript frontend + Node.js/Express backend, схемы и сервисы)',
+        python: 'Python-проект (модульная структура, типы, сервисы, тесты и requirements.txt)',
+      };
+
+      const scienceDomainLabel: Record<typeof scienceDomain, string> = {
+        physics: 'физике',
+        chemistry: 'химии',
+        math: 'математике',
+      };
+
       const effectiveMessage =
-        composerAction === 'site' && !isWebsitePrompt ? `Создай готовый сайт: ${text}` : text;
+        composerAction === 'science' && !text.includes('[SCIENCE_LAB:')
+          ? `[SCIENCE_LAB:domain=${scienceDomain},kind=${scienceKind}] ${
+              scienceKind === 'theory'
+                ? `Построй строгую фальсифицируемую научную теорию по ${scienceDomainLabel[scienceDomain]} с аксиомами, математическим выводом, проверкой размерностей и критериями экспериментальной проверки:`
+                : scienceKind === 'lab'
+                ? `Создай интерактивную многофайловую научную лабораторию по ${scienceDomainLabel[scienceDomain]} с реальным расчётным ядром, слайдерами с единицами измерения, Canvas-симуляцией, графиками и экспортом CSV:`
+                : `Построй строгую научную теорию и создай интерактивную многофайловую лабораторию по ${scienceDomainLabel[scienceDomain]}:`
+            } ${text}`
+          : composerAction === 'project'
+          ? `[PROJECT_STACK:${projectStack}] Спроектируй и напиши полноценный многофайловый проект (${stackLabelMap[projectStack]}) без заглушек TODO: ${text}`
+          : composerAction === 'site' && !isWebsitePrompt
+          ? `Создай готовый сайт: ${text}`
+          : text;
+
+      const effectiveMode =
+        composerAction === 'science'
+          ? scienceKind === 'theory'
+            ? 'researcher'
+            : 'architect'
+          : composerAction === 'project' || composerAction === 'site'
+          ? 'architect'
+          : selectedMode;
 
       const res = await fetch('/api/chat', {
         method: 'POST',
@@ -475,12 +552,12 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
         },
         body: JSON.stringify({
           message: effectiveMessage,
-          mode: selectedMode,
+          mode: effectiveMode,
           agentId: effectiveAgentId,
           history: historyPayload,
           aiVersion,
           answerStyle,
-          deepReasoning,
+          deepReasoning: deepReasoning || composerAction === 'project' || composerAction === 'science',
           lang: activeLang,
           studentAttempt: trimmedAttempt || undefined,
         }),
@@ -501,15 +578,16 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           errData?.code === 'AI_QUOTA_EXCEEDED' ||
           errData?.error === 'AI_QUOTA_EXCEEDED'
         ) {
+          const rawQuotaErr = String(errData?.error || errData?.message || '');
+          const cleanQuotaErr = /(?:api[-\s]?ключ|биллинг|secrets|gemini_api_key|лимит равен 0|квоту)/i.test(rawQuotaErr)
+            ? 'Сервер сейчас перегружен. Попробуйте повторить запрос через несколько секунд.'
+            : rawQuotaErr || 'Сервер сейчас перегружен. Попробуйте повторить запрос через несколько секунд.';
           setMessages((prev) => [
             ...prev,
             {
               id: `ai-quota-${Date.now()}`,
               role: 'model',
-              text:
-                errData?.error ||
-                errData?.message ||
-                'Лимит запросов к ИИ временно исчерпан. Подождите немного и повторите запрос.',
+              text: cleanQuotaErr,
               timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
               mode: selectedMode,
             },
@@ -894,7 +972,10 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 >
                   {msg.role === 'model' ? (
                     <div className="space-y-3">
-                      <ScientificMarkdown content={msg.text} />
+                      <ScientificMarkdown
+                        content={msg.text}
+                        onAskArchiFix={isLoading ? undefined : (fixPrompt) => handleSendMessage(fixPrompt)}
+                      />
                       {msg.imageUrl && (
                         <div className="rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] p-2.5 space-y-2">
                           <img
@@ -936,6 +1017,80 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                         )}
                       </div>
                       <div className="flex flex-wrap items-center gap-3">
+                        {msg.text.includes('```') && !isLoading && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleSendMessage(
+                                  'Доработай и расширь этот проект: добавь новые полезные модули, улучши архитектуру, обработку ошибок и сохрани полную совместимость файлов.'
+                                )
+                              }
+                              className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
+                            >
+                              Доработать проект →
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleSendMessage(
+                                  'Проведи строгий Code Review этого кода: проверь граничные случаи, XSS/безопасность, асимптотику и при необходимости выдай исправленные файлы.'
+                                )
+                              }
+                              className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
+                            >
+                              Code Review
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleSendMessage(
+                                  'Напиши полноценные unit-тесты для этого проекта (отдельным файлом file="tests/..." с проверкой основных сценариев и крайних случаев).'
+                                )
+                              }
+                              className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
+                            >
+                              + Тесты
+                            </button>
+                          </>
+                        )}
+                        {!msg.text.includes('```') && mIdx > 0 && !msg.imageUrl && !isLoading && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleSendMessage(
+                                  '[SCIENCE_LAB:domain=physics,kind=both] Преврати это объяснение и уравнения в живую интерактивную научную лабораторию в браузере (Canvas + управление параметрами + графики в реальном времени).'
+                                )
+                              }
+                              className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
+                            >
+                              Сделать лабораторию →
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleSendMessage(
+                                  'Проверь эту идею или теорию на граничных случаях и приведи строгий контрпример или экспериментальный тест для проверки.'
+                                )
+                              }
+                              className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
+                            >
+                              Контрпример
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleSendMessage(
+                                  'Собери структурированный краткий конспект по твоему ответу: ключевые определения, формулы в LaTeX и 3 проверочных вопроса.'
+                                )
+                              }
+                              className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
+                            >
+                              Конспект
+                            </button>
+                          </>
+                        )}
                         {onSendToMirror && mIdx > 0 && !msg.imageUrl && (
                           <button
                             type="button"
@@ -1000,6 +1155,16 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 <div className="bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] rounded-xl px-4 py-3 text-xs text-[#475569] dark:text-[#B8B3A8] flex items-center gap-2.5">
                   <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#1D4ED8] dark:text-[#3B82F6]" />
                   <span>{loadingLabel}</span>
+                  {composerAction !== 'draw' && (
+                    <button
+                      type="button"
+                      onClick={() => activeRequestAbortRef.current?.abort()}
+                      className="ml-1 px-2 py-0.5 rounded border border-[#E2E8F0] dark:border-[#262A33] text-[11px] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                      <span>Отмена</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -1079,7 +1244,31 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                     }`}
                   >
                     <Globe className="w-3 h-3" />
-                    <span>Написать сайт</span>
+                    <span>Сайт</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setComposerAction('project')}
+                    className={`px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
+                      composerAction === 'project'
+                        ? 'bg-[#1D4ED8] text-white'
+                        : 'text-[#475569] dark:text-[#B8B3A8]'
+                    }`}
+                  >
+                    <Layers className="w-3 h-3" />
+                    <span>Проект / Код</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setComposerAction('science')}
+                    className={`px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
+                      composerAction === 'science'
+                        ? 'bg-[#1D4ED8] text-white'
+                        : 'text-[#475569] dark:text-[#B8B3A8]'
+                    }`}
+                  >
+                    <FlaskConical className="w-3 h-3" />
+                    <span>Наука / Лаб</span>
                   </button>
                   <button
                     type="button"
@@ -1094,6 +1283,45 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                     <span>Нарисовать</span>
                   </button>
                 </div>
+
+                {composerAction === 'project' && (
+                  <select
+                    aria-label="Стек проекта"
+                    value={projectStack}
+                    onChange={(e) => setProjectStack(e.target.value as any)}
+                    className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-[11px] text-[#0F172A] dark:text-[#F4F1EA]"
+                  >
+                    <option value="web-multi">Веб-проект (HTML/CSS/JS · Live)</option>
+                    <option value="react-ts">React + TypeScript</option>
+                    <option value="fullstack">Full-Stack (React + Node.js)</option>
+                    <option value="python">Python / Backend</option>
+                  </select>
+                )}
+
+                {composerAction === 'science' && (
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      aria-label="Научная дисциплина"
+                      value={scienceDomain}
+                      onChange={(e) => setScienceDomain(e.target.value as any)}
+                      className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-[11px] text-[#0F172A] dark:text-[#F4F1EA]"
+                    >
+                      <option value="physics">Физика</option>
+                      <option value="chemistry">Химия</option>
+                      <option value="math">Математика</option>
+                    </select>
+                    <select
+                      aria-label="Формат научного режима"
+                      value={scienceKind}
+                      onChange={(e) => setScienceKind(e.target.value as any)}
+                      className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-[11px] text-[#0F172A] dark:text-[#F4F1EA]"
+                    >
+                      <option value="both">Теория + Лаборатория</option>
+                      <option value="lab">Только лаборатория (Live)</option>
+                      <option value="theory">Только теория и вывод</option>
+                    </select>
+                  </div>
+                )}
 
                 {composerAction === 'draw' && (
                   <div className="flex items-center gap-1.5">
@@ -1173,6 +1401,10 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 placeholder={
                   composerAction === 'draw'
                     ? 'Опишите рисунок для Архи (например: золотая сова над горной обсерваторией)...'
+                    : composerAction === 'science'
+                    ? 'Опишите явление, теорию или лабораторию (например: титрование уксусной кислоты, орбиты 3 тел, ряды Фурье)...'
+                    : composerAction === 'project'
+                    ? 'Опишите масштабный проект (например: CRM с аналитикой, канбан-доска, трекер задач, платформа)...'
                     : composerAction === 'site'
                     ? 'Опишите сайт, который должен написать Архи (например: лендинг кофейни, портфолио, трекер)...'
                     : selectedMode === 'reverse'
@@ -1181,7 +1413,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                     ? 'Архиас асуух асуултаа бичнэ үү...'
                     : activeLang === 'en'
                     ? 'Ask Archie to solve a problem, write a website, or draw something...'
-                    : 'Задайте вопрос, попросите написать сайт или нарисовать рисунок (Enter — отправить)...'
+                    : 'Задайте вопрос, попросите построить теорию, создать лабораторию или написать сайт (Enter — отправить)...'
                 }
                 className="flex-1 bg-[#FFFFFF] dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] rounded-lg px-4 py-2.5 text-sm text-[#0F172A] dark:text-[#F4F1EA] placeholder-[#64748B] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6] resize-none max-h-32"
               />

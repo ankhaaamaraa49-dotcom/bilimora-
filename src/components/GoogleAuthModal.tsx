@@ -725,7 +725,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
       });
       setGmailMessages(data.messages || []);
     } catch (err: any) {
-      setGmailError(err.message || 'Ошибка подключения к Gmail API');
+      setGmailError(err.message || 'Ошибка подключения к Gmail');
     } finally {
       setLoadingGmail(false);
     }
@@ -1022,7 +1022,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
                     <form onSubmit={handleSendEmail} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
                       <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                         <Send className="w-3.5 h-3.5 text-blue-600" />
-                        <span>Отправить email через Gmail API</span>
+                        <span>Отправить письмо через Gmail</span>
                       </div>
                       <input
                         type="email"

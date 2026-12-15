@@ -76,7 +76,7 @@ export const INTERACTIVE_STEP_LABELS = [
   '4. Переход к безопасному пеньку',
   '5. Посадка на пенёк у поляны',
   '6. Вычисление ответа в 3D-мозге',
-  '7. Получение реального ответа API',
+  '7. Формирование осознанного ответа',
   '8. Публикация и озвучка ответа',
   '9. Возврат к автономному обходу',
 ];
@@ -92,7 +92,7 @@ function buildFallbackInitialState(): ShivaPersistedState {
         ruName: 'Арчи',
         roleTitle: 'Автономный агент выживания, инженерии и исследований',
         apiIntegrationStatus: 'live_api_connected',
-        integrationNote: 'Подключён к живому backend API Bilimora (/api/chat, /api/tts, /api/shiva/*).',
+        integrationNote: 'Интегрирован с интеллектуальным ядром Bilimora и голосовым модулем.',
         accentHex: '#38BDF8',
         secondaryHex: '#A855F7',
         position: { x: -3.2, y: 0, z: 2.8 },
@@ -174,7 +174,7 @@ export function useShivaSimulation() {
   const [interactionMode, setInteractionMode] = useState<ShivaInteractionMode>('interaction');
   const [simulationSpeed, setSimulationSpeed] = useState<1 | 2 | 4>(1);
   const [isLiveAiComputing, setIsLiveAiComputing] = useState(false);
-  const [lastExecutionLabel, setLastExecutionLabel] = useState<string>('Ожидание реального запроса');
+  const [lastExecutionLabel, setLastExecutionLabel] = useState<string>('Готов к диалогу');
   const [interactiveSteps, setInteractiveSteps] = useState<ShivaInteractiveStepStatus[]>(() => makeSteps(0));
   const [isQueryRunning, setIsQueryRunning] = useState(false);
   const [loadingInitial, setLoadingInitial] = useState(true);

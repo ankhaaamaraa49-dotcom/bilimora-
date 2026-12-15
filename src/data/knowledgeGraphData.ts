@@ -15,6 +15,7 @@ export interface KnowledgeNode {
   misconception: string;
   openQuestion: string;
   labId?: 'pendulum' | 'surface3d' | 'bohr' | 'gradient';
+  relatedInterests?: string[];
 }
 
 export const KNOWLEDGE_GRAPH_NODES: KnowledgeNode[] = [
@@ -96,6 +97,7 @@ export const KNOWLEDGE_GRAPH_NODES: KnowledgeNode[] = [
     misconception: 'Условие $\\nabla f = 0$ ещё не гарантирует минимум: точка может оказаться седловой или максимумом.',
     openQuestion: 'Эффективная оптимизация недифференцируемых и дискретных структур на больших размерностях.',
     labId: 'surface3d',
+    relatedInterests: ['Алгоритмы и ИИ', 'Робототехника', 'Энергетика'],
   },
   {
     id: 'newton2',
@@ -112,6 +114,7 @@ export const KNOWLEDGE_GRAPH_NODES: KnowledgeNode[] = [
     misconception: 'Запись $F = ma$ неверна при переменной массе (ракета с вытекающим топливом) — там базовой формой остаётся $F = dp/dt$.',
     openQuestion: 'Модифицированная ньютоновская динамика (MOND) против гипотезы тёмной материи на галактических масштабах.',
     labId: 'pendulum',
+    relatedInterests: ['Космонавтика', 'Робототехника', 'Физика частиц'],
   },
   {
     id: 'conservation',
@@ -176,6 +179,7 @@ export const KNOWLEDGE_GRAPH_NODES: KnowledgeNode[] = [
     boundaryConditions: 'Классическая термодинамика описывает равновесные макросистемы с $N \\sim 10^{23}$; в наносистемах флуктуации сопоставимы со средним.',
     misconception: 'Второе начало запрещает убывание энтропии лишь в замкнутой системе; открытая живая клетка понижает внутреннюю энтропию за счёт потока энергии.',
     openQuestion: 'Термодинамика квантовой запутанности и предельно малых молекулярных машин.',
+    relatedInterests: ['Энергетика', 'Экология', 'Физика частиц'],
   },
   {
     id: 'bohr-effect',
@@ -192,6 +196,7 @@ export const KNOWLEDGE_GRAPH_NODES: KnowledgeNode[] = [
     misconception: 'Эффект Бора не «увеличивает запас кислорода в крови», а оптимизирует долю кислорода, отдаваемого тканям в капиллярах.',
     openQuestion: 'Тонкая регуляция аллостерического перехода $T \\leftrightarrow R$ на уровне субмикросекундной динамики гема.',
     labId: 'bohr',
+    relatedInterests: ['Биомедицина', 'Экология'],
   },
   {
     id: 'loss-functions',
@@ -208,6 +213,7 @@ export const KNOWLEDGE_GRAPH_NODES: KnowledgeNode[] = [
     misconception: 'Нулевая ошибка на тренировке не означает понимание — важна обобщающая способность на невиданных примерах.',
     openQuestion: 'Почему перепараметризованные нейросети с миллионами лишних весов обобщают лучше классической теории ВК-размерности.',
     labId: 'gradient',
+    relatedInterests: ['Алгоритмы и ИИ', 'Робототехника'],
   },
 
   // Tier 4: Synthesis & Simulations
@@ -226,6 +232,7 @@ export const KNOWLEDGE_GRAPH_NODES: KnowledgeNode[] = [
     misconception: 'Пересечение траекторий автономной системы на фазовом портрете невозможно — это означало бы неоднозначность будущего из одного состояния.',
     openQuestion: 'Предсказание критических переходов (tipping points) сложных климатических и биологических аттракторов.',
     labId: 'pendulum',
+    relatedInterests: ['Космонавтика', 'Робототехника', 'Экология'],
   },
   {
     id: 'gradient-descent',
@@ -242,5 +249,6 @@ export const KNOWLEDGE_GRAPH_NODES: KnowledgeNode[] = [
     misconception: 'Большой шаг обучения не просто «быстрее учит» — он может перепрыгнуть узкий минимум и разрушить сходимость.',
     openQuestion: 'Теоретическое объяснение неявного смещения (implicit bias) стохастического градиентного спуска.',
     labId: 'gradient',
+    relatedInterests: ['Алгоритмы и ИИ', 'Робототехника'],
   },
 ];

@@ -181,6 +181,11 @@ export function createResearchAndKnowledgeRouter(): Router {
   router.post('/api/predictive/query', labAiLimiter, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(predictiveQuerySchema, req.body);
+      const quota = validateAndConsumeQuota(req.auth?.rawToken, 'chat');
+      if (!quota.allowed) {
+        res.status(quota.statusCode || 429).json({ error: quota.reason, quota });
+        return;
+      }
       const result = await predictiveEngine.resolveQuery(payload.query, {
         bypassCache: payload.strategy === 'A_REALTIME_LLM',
         forceRealtime: payload.strategy === 'A_REALTIME_LLM',
@@ -211,6 +216,11 @@ export function createResearchAndKnowledgeRouter(): Router {
   router.post('/api/predictive/benchmark', labAiLimiter, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(predictiveBenchmarkSchema, req.body || {});
+      const quota = validateAndConsumeQuota(req.auth?.rawToken, 'chat');
+      if (!quota.allowed) {
+        res.status(quota.statusCode || 429).json({ error: quota.reason, quota });
+        return;
+      }
       const results = await predictiveEngine.runComparativeBenchmark(payload.queries);
       res.json({ metrics: results, results });
     } catch (err: any) {

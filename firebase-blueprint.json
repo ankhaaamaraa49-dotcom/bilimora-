@@ -1,54 +1,52 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Bilimora Firebase Blueprint",
-  "description": "Schema and ownership contract for Firebase Auth integration. Active server persistence uses encrypted/atomic local stores unless Firestore sync is enabled.",
+  "description": "Schema and ownership contract for Firebase Auth integration and compact cognitive profile cloud snapshots.",
   "entities": {
     "User": {
+      "title": "User",
+      "description": "Private learner account metadata.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string" },
-        "email": { "type": "string", "format": "email" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
         "name": { "type": "string", "maxLength": 120 },
         "role": { "type": "string", "enum": ["user", "admin"] },
         "plan": { "type": "string", "enum": ["free", "pro", "ultra"] },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
       "required": ["userId", "email", "role", "plan"]
     },
     "CognitiveProfile": {
+      "title": "CognitiveProfile",
+      "description": "Compact summary of learner independence, Interest Graph tags, and confidence calibration.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "independenceRatio": { "type": "number", "minimum": 0, "maximum": 100 },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "selfSolvedCount": { "type": "number", "minimum": 0 },
+        "interests": { "type": "array" },
+        "calibrationSamples": { "type": "number", "minimum": 0 },
+        "calibrationAvgConfidence": { "type": "number", "minimum": 0, "maximum": 100 },
+        "calibrationAvgAccuracy": { "type": "number", "minimum": 0, "maximum": 100 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
       "required": ["userId"]
     }
   },
   "firestore": {
     "/users/{userId}": {
-      "schema": "User",
-      "description": "Private user account profile",
-      "rules": {
-        "read": "request.auth != null && request.auth.uid == userId",
-        "write": "request.auth != null && request.auth.uid == userId"
-      }
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user account profile strictly scoped to its owner."
     },
     "/users/{userId}/cognitive_profiles/{profileId}": {
-      "schema": "CognitiveProfile",
-      "description": "User cognitive development profile (primary blueprint path)",
-      "rules": {
-        "read": "request.auth != null && request.auth.uid == userId",
-        "write": "request.auth != null && request.auth.uid == userId"
-      }
+      "schema": { "$ref": "#/entities/CognitiveProfile" },
+      "description": "User cognitive development profile summary scoped to its owner."
     },
     "/cognitive_profiles/{userId}": {
-      "schema": "CognitiveProfile",
-      "description": "User cognitive development profile (legacy alias path)",
-      "rules": {
-        "read": "request.auth != null && request.auth.uid == userId",
-        "write": "request.auth != null && request.auth.uid == userId"
-      }
+      "schema": { "$ref": "#/entities/CognitiveProfile" },
+      "description": "Legacy alias path for user cognitive development profile."
     }
   }
 }

@@ -3,6 +3,7 @@ import {
   executeGeminiWithResilience,
   GeminiQuotaExceededError,
   GeminiUnavailableError,
+  sanitizeLogMessage,
 } from '../geminiResilience.ts';
 import { getSharedAIClient, getSharedTtsAIClient, recordAiCallMetric } from './aiClient.ts';
 
@@ -42,7 +43,7 @@ export async function generateArchiDrawing(params: {
   const apiKey = getGeminiApiKey();
   if (!apiKey) {
     throw new GeminiUnavailableError(
-      'Для создания рисунков требуется настроенный ключ GEMINI_API_KEY на сервере.'
+      'Сервис создания изображений сейчас временно недоступен. Попробуйте чуть позже.'
     );
   }
 
@@ -120,7 +121,10 @@ export async function generateArchiDrawing(params: {
       throw err;
     }
     const msg = err instanceof Error ? err.message : String(err || 'Image generation failed');
-    throw new GeminiUnavailableError(`Не удалось сгенерировать рисунок: ${msg}`);
+    console.warn('[ArchiDrawing Error]', sanitizeLogMessage(msg));
+    throw new GeminiUnavailableError(
+      'Не удалось сгенерировать рисунок. Попробуйте уточнить описание или повторить чуть позже.'
+    );
   }
 }
 
@@ -168,7 +172,7 @@ export async function generateArchiSpeech(params: {
 }): Promise<GeneratedSpeechResult> {
   const apiKey = getGeminiApiKey();
   if (!apiKey) {
-    throw new GeminiUnavailableError('Для серверной озвучки Gemini TTS требуется GEMINI_API_KEY.');
+    throw new GeminiUnavailableError('Голосовая озвучка сейчас временно недоступна. Попробуйте чуть позже.');
   }
 
   const startMs = Date.now();
@@ -249,6 +253,7 @@ export async function generateArchiSpeech(params: {
       throw err;
     }
     const msg = err instanceof Error ? err.message : String(err || 'TTS generation failed');
-    throw new GeminiUnavailableError(`Ошибка генерации голоса: ${msg}`);
+    console.warn('[ArchiTTS Error]', sanitizeLogMessage(msg));
+    throw new GeminiUnavailableError('Не удалось озвучить текст. Попробуйте повторить чуть позже.');
   }
 }

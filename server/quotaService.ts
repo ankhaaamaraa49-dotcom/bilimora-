@@ -323,6 +323,7 @@ export function createGuestSessionWithToken(): { session: UserSessionData; token
 
 export function verifyAdminPassword(password: string): boolean {
   const adminEmail = getAdminEmail();
+  if (!adminEmail) return false;
   const existingAdmin = findSessionByEmail(adminEmail);
   if (existingAdmin?.passwordHash && verifyPassword(password, existingAdmin.passwordHash)) {
     return true;
@@ -362,7 +363,7 @@ export function handleLogin(params: {
 } {
   const normalized = params.email.trim().toLowerCase();
   const adminEmail = getAdminEmail();
-  const isAdminTarget = normalized === adminEmail;
+  const isAdminTarget = Boolean(adminEmail) && normalized === adminEmail;
   const map = getSessionMap();
   const existing = findSessionByEmail(normalized);
 
@@ -598,7 +599,7 @@ export function createAccountRegistration(params: {
 } {
   const normalized = params.email.trim().toLowerCase();
   const adminEmail = getAdminEmail();
-  if (normalized === adminEmail && !verifyAdminEnvSecret(params.password)) {
+  if (adminEmail && normalized === adminEmail && !verifyAdminEnvSecret(params.password)) {
     return {
       success: false,
       statusCode: 403,
