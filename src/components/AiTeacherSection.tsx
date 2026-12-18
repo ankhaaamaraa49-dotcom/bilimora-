@@ -6,11 +6,17 @@ import {
 } from 'lucide-react';
 import type { TeacherMode, ChatMessage, UserPlan, ActiveAgentMeta } from '../types.ts';
 import { FLAT_700_DISCOVERIES, type FullDiscovery } from '../data/discoveries700.ts';
+import { SUBJECTS, TOTAL_LESSONS_COUNT } from '../data/subjects.ts';
+import { KNOWLEDGE_GRAPH_NODES } from '../data/knowledgeGraphData.ts';
 import { AGENT_DIVISIONS, BILIMORA_AGENTS, AGENT_BY_ID } from '../data/agentsCatalog.ts';
 import { ScientificMarkdown } from './ScientificMarkdown.tsx';
+import { notifyAuthRequired } from '../services/apiClient.ts';
+import { buildChatPdfDocument, downloadStructuredPdf } from '../utils/pdfExport.ts';
 
 interface AiTeacherSectionProps {
   initialPrompt?: string;
+  presetToken?: number;
+  presetAttempt?: string;
   selectedAgentId?: string;
   onSelectAgentId?: (agentId: string) => void;
   selectedModeOverride?: TeacherMode;
@@ -102,6 +108,8 @@ const MODE_STARTERS: Partial<Record<TeacherMode, Array<{ label: string; query: s
 
 export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
   initialPrompt,
+  presetToken,
+  presetAttempt,
   selectedAgentId,
   onSelectAgentId,
   selectedModeOverride,
@@ -150,6 +158,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [loadingLabel, setLoadingLabel] = useState('Архи анализирует задачу...');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [exportingPdfId, setExportingPdfId] = useState<string | null>(null);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [ttsLoadingId, setTtsLoadingId] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -159,13 +168,23 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     if (initialPrompt) {
       setInputValue(initialPrompt);
     }
-  }, [initialPrompt]);
+  }, [initialPrompt, presetToken]);
+
+  useEffect(() => {
+    if (presetToken && presetToken > 0) {
+      setComposerAction('chat');
+      if (presetAttempt !== undefined) {
+        setStudentAttempt(presetAttempt);
+        setShowAttemptBox(true);
+      }
+    }
+  }, [presetToken, presetAttempt]);
 
   useEffect(() => {
     if (selectedModeOverride) {
       setSelectedMode(selectedModeOverride);
     }
-  }, [selectedModeOverride]);
+  }, [selectedModeOverride, presetToken]);
 
   useEffect(() => {
     if (selectedAgentId !== undefined) {
@@ -307,6 +326,28 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
       return `### Решение квадратного уравнения $2x^2 + 5x - 3 = 0$\n\n1. **Дискриминант:**\n$$D = b^2 - 4ac = 5^2 - 4 \\cdot 2 \\cdot (-3) = 49 = 7^2$$\n\n2. **Корни:**\n$$x_{1,2} = \\frac{-5 \\pm 7}{4} \\Rightarrow x_1 = 0.5,\\; x_2 = -3$$`;
     }
 
+    const graphMatch = KNOWLEDGE_GRAPH_NODES.find(
+      (n) =>
+        n.title.toLowerCase().includes(q) ||
+        (q.length > 4 && n.essence.toLowerCase().includes(q))
+    );
+    if (graphMatch) {
+      return `### 🧭 Справка из Графа знаний Bilimora: ${graphMatch.title}\n\n**Ключевая формула:** ${graphMatch.coreFormula}\n\n**Суть:** ${graphMatch.essence}\n\n**Границы:** ${graphMatch.boundaryConditions}`;
+    }
+
+    for (const sub of SUBJECTS) {
+      const lesson = sub.sampleLessons.find(
+        (l) => l.title.toLowerCase().includes(q) || (q.length > 4 && l.summary.toLowerCase().includes(q))
+      );
+      if (lesson) {
+        return `### 📚 Урок из базы Bilimora (${TOTAL_LESSONS_COUNT} уроков): ${lesson.title}\n\n**Предмет:** ${sub.name} (${lesson.gradeLevel})\n\n${lesson.summary}\n\n${lesson.theory.map((t) => `- ${t}`).join('\n')}`;
+      }
+      const mod = sub.modules.find((m) => m.toLowerCase().includes(q) || (q.length > 4 && sub.name.toLowerCase().includes(q)));
+      if (mod) {
+        return `### 📖 Курс «${sub.name}» (база ${TOTAL_LESSONS_COUNT} уроков): ${mod}\n\n${sub.description}\n\n**Модули:** ${sub.modules.join(' · ')}`;
+      }
+    }
+
     const match = FLAT_700_DISCOVERIES.find((d: FullDiscovery) =>
       d.discovery.toLowerCase().includes(q) ||
       d.who.toLowerCase().includes(q) ||
@@ -429,6 +470,22 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           try {
             errData = await res.json();
           } catch {}
+          if (res.status === 401) {
+            const authMsg =
+              errData?.error || 'Войдите в аккаунт, чтобы создавать изображения с помощью ИИ.';
+            notifyAuthRequired(authMsg);
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: `ai-draw-auth-${Date.now()}`,
+                role: 'model',
+                text: authMsg,
+                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                mode: selectedMode,
+              },
+            ]);
+            return;
+          }
           const rawErr = String(errData?.error || errData?.message || '');
           const cleanErr = /(?:api[-\s]?ключ|биллинг|secrets|gemini_api_key|лимит равен 0|квоту)/i.test(rawErr)
             ? 'Создание изображений сейчас временно недоступно. Попробуйте текстовый запрос или повторите чуть позже.'
@@ -476,7 +533,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
         return;
       }
 
-      const historyPayload = messages.slice(-10).map((m) => ({
+      const historyPayload = messages.slice(-24).map((m) => ({
         role: m.role,
         parts: m.text,
       }));
@@ -543,12 +600,19 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           ? 'architect'
           : selectedMode;
 
-      const res = await fetch('/api/chat', {
+      const streamMsgId = `ai-${Date.now()}`;
+      const streamTimestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      let streamBubbleCreated = false;
+      let accumulatedText = '';
+      let streamResolvedAgent: ActiveAgentMeta | undefined;
+
+      const res = await fetch('/api/chat/stream', {
         method: 'POST',
         credentials: 'include',
         signal: controller.signal,
         headers: {
           'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
         },
         body: JSON.stringify({
           message: effectiveMessage,
@@ -563,15 +627,32 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
         }),
       });
       clearTimeout(abortTimer);
-      if (activeRequestAbortRef.current === controller) {
-        activeRequestAbortRef.current = null;
-      }
 
       if (!res.ok) {
+        if (activeRequestAbortRef.current === controller) {
+          activeRequestAbortRef.current = null;
+        }
         let errData: any = null;
         try {
           errData = await res.json();
         } catch {}
+
+        if (res.status === 401) {
+          const authMsg =
+            errData?.error || 'Войдите в аккаунт, чтобы задавать вопросы ИИ-учителю Архи.';
+          notifyAuthRequired(authMsg);
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `ai-auth-${Date.now()}`,
+              role: 'model',
+              text: authMsg,
+              timestamp: streamTimestamp,
+              mode: selectedMode,
+            },
+          ]);
+          return;
+        }
 
         if (
           res.status === 429 ||
@@ -588,7 +669,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
               id: `ai-quota-${Date.now()}`,
               role: 'model',
               text: cleanQuotaErr,
-              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              timestamp: streamTimestamp,
               mode: selectedMode,
             },
           ]);
@@ -602,33 +683,153 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
             id: `ai-fb-${Date.now()}`,
             role: 'model',
             text: fallbackReply,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            timestamp: streamTimestamp,
             mode: selectedMode,
           },
         ]);
         return;
       }
 
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('text/event-stream') && res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let sseBuffer = '';
+
+        const upsertStreamingBubble = (nextText: string, agentMeta?: ActiveAgentMeta, done?: boolean) => {
+          if (!streamBubbleCreated) {
+            streamBubbleCreated = true;
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: streamMsgId,
+                role: 'model',
+                text: nextText,
+                timestamp: streamTimestamp,
+                mode: selectedMode,
+                activeAgent: agentMeta,
+                isStreaming: !done,
+              },
+            ]);
+          } else {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === streamMsgId
+                  ? {
+                      ...m,
+                      text: nextText,
+                      activeAgent: agentMeta || m.activeAgent,
+                      isStreaming: !done,
+                    }
+                  : m
+              )
+            );
+          }
+        };
+
+        const processSseFrame = (rawFrame: string) => {
+          const lines = rawFrame.split(/\r?\n/);
+          let eventName = 'message';
+          const dataLines: string[] = [];
+          for (const line of lines) {
+            if (line.startsWith('event:')) {
+              eventName = line.slice(6).trim();
+            } else if (line.startsWith('data:')) {
+              dataLines.push(line.slice(5).trim());
+            }
+          }
+          if (dataLines.length === 0) return;
+          let parsed: any;
+          try {
+            parsed = JSON.parse(dataLines.join('\n'));
+          } catch {
+            return;
+          }
+
+          if (eventName === 'meta' && parsed?.activeAgent) {
+            streamResolvedAgent = parsed.activeAgent;
+            upsertStreamingBubble(accumulatedText, streamResolvedAgent, false);
+          } else if (eventName === 'delta' && typeof parsed?.text === 'string') {
+            accumulatedText += parsed.text;
+            upsertStreamingBubble(accumulatedText, streamResolvedAgent, false);
+          } else if (eventName === 'done') {
+            const finalText = typeof parsed?.text === 'string' && parsed.text.length > 0 ? parsed.text : accumulatedText || 'Ответ сформирован.';
+            accumulatedText = finalText;
+            streamResolvedAgent = parsed?.activeAgent || streamResolvedAgent;
+            upsertStreamingBubble(finalText, streamResolvedAgent, true);
+          } else if (eventName === 'error') {
+            if (!accumulatedText) {
+              const fb = generateSmartFallbackAnswer(text);
+              accumulatedText = fb;
+              upsertStreamingBubble(fb, streamResolvedAgent, true);
+            } else {
+              upsertStreamingBubble(accumulatedText, streamResolvedAgent, true);
+            }
+          }
+        };
+
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            sseBuffer += decoder.decode(value, { stream: true });
+            const frames = sseBuffer.split(/\r?\n\r?\n/);
+            sseBuffer = frames.pop() || '';
+            for (const frame of frames) {
+              if (frame.trim()) {
+                processSseFrame(frame);
+              }
+            }
+          }
+          const tail = decoder.decode();
+          if (tail) sseBuffer += tail;
+          if (sseBuffer.trim()) {
+            processSseFrame(sseBuffer);
+          }
+        } catch (readErr: any) {
+          if (readErr?.name !== 'AbortError' && !accumulatedText) {
+            accumulatedText = generateSmartFallbackAnswer(text);
+          }
+        } finally {
+          if (activeRequestAbortRef.current === controller) {
+            activeRequestAbortRef.current = null;
+          }
+          const finalizedText = accumulatedText || generateSmartFallbackAnswer(text);
+          upsertStreamingBubble(finalizedText, streamResolvedAgent, true);
+          if (autoSpeak && finalizedText) {
+            void handleSpeak(finalizedText, streamMsgId);
+          }
+          onCognitiveUpdated?.();
+        }
+        return;
+      }
+
+      if (activeRequestAbortRef.current === controller) {
+        activeRequestAbortRef.current = null;
+      }
       const data = await res.json();
       const resolvedAgent: ActiveAgentMeta | undefined = data.activeAgent;
-      const msgId = `ai-${Date.now()}`;
       const replyText = data.text || 'Ответ сформирован.';
       setMessages((prev) => [
         ...prev,
         {
-          id: msgId,
+          id: streamMsgId,
           role: 'model',
           text: replyText,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          timestamp: streamTimestamp,
           mode: selectedMode,
           activeAgent: resolvedAgent,
         },
       ]);
       if (autoSpeak) {
-        void handleSpeak(replyText, msgId);
+        void handleSpeak(replyText, streamMsgId);
       }
       onCognitiveUpdated?.();
-    } catch {
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        setMessages((prev) => prev.map((m) => (m.isStreaming ? { ...m, isStreaming: false } : m)));
+        return;
+      }
       const fallbackReply = generateSmartFallbackAnswer(text);
       setMessages((prev) => [
         ...prev,
@@ -659,6 +860,36 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     a.download = `bilimora-note-${Date.now()}.md`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadNotePdf = async (text: string, msgId: string, promptHint?: string) => {
+    if (exportingPdfId) return;
+    setExportingPdfId(msgId);
+    try {
+      const modeObj = MODES.find((m) => m.id === selectedMode);
+      const title = promptHint
+        ? promptHint.slice(0, 90)
+        : 'Конспект урока с Архи';
+      const doc = buildChatPdfDocument(title, modeObj?.label || 'Учитель', text);
+      await downloadStructuredPdf(doc);
+    } finally {
+      setExportingPdfId(null);
+    }
+  };
+
+  const handleExportFullChatPdf = async () => {
+    if (exportingPdfId) return;
+    setExportingPdfId('full-chat');
+    try {
+      const compiled = messages
+        .map((m) => `### ${m.role === 'user' ? 'Ученик' : 'Архи'} (${m.timestamp})\n\n${m.text}`)
+        .join('\n\n---\n\n');
+      const modeObj = MODES.find((m) => m.id === selectedMode);
+      const doc = buildChatPdfDocument('Конспект диалога с ИИ-учителем Архи', modeObj?.label || 'Учитель', compiled);
+      await downloadStructuredPdf(doc);
+    } finally {
+      setExportingPdfId(null);
+    }
   };
 
   const stopAllSpeech = () => {
@@ -771,15 +1002,15 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
   return (
     <section
       id="ai-teacher"
-      className="py-16 lg:py-24 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC]/45 dark:bg-[#0B0C0E]"
+      className="py-16 lg:py-24 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E]"
     >
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#64748B] dark:text-[#848077] mb-2">
-              04 · Образовательный наставник · Bilimora
+            <p className="text-xs font-mono tracking-[0.08em] text-[#64748B] dark:text-[#848077] mb-2">
+              05 · Образовательный наставник · Bilimora
             </p>
-            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight">
+            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight text-balance">
               ИИ-наставник Архи
             </h2>
             <p className="mt-2 text-base text-[#475569] dark:text-[#B8B3A8]">
@@ -787,7 +1018,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
             </p>
           </div>
 
-          <div className="text-xs font-mono text-[#64748B] dark:text-[#848077] tabular-nums">
+          <div className="text-xs font-mono text-[#64748B] dark:text-[#848077] tabular-nums whitespace-nowrap shrink-0">
             Лимит: <strong className="text-[#0F172A] dark:text-[#F4F1EA]">{requestsRemaining}</strong> / {maxRequests}
           </div>
         </div>
@@ -918,11 +1149,26 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
 
               <button
                 type="button"
+                onClick={handleExportFullChatPdf}
+                disabled={exportingPdfId === 'full-chat'}
+                className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                title="Скачать весь диалог в PDF для офлайн-изучения"
+              >
+                {exportingPdfId === 'full-chat' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <FileDown className="w-3.5 h-3.5" />
+                )}
+                <span className="hidden sm:inline">PDF</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={handleExportFullChat}
                 className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
               >
                 <FileDown className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Экспорт</span>
+                <span className="hidden sm:inline">.md</span>
               </button>
 
               <button
@@ -1007,6 +1253,19 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                     <div className="mt-4 pt-3 border-t border-[#E2E8F0] dark:border-[#262A33] flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#64748B] dark:text-[#848077]">
                       <div className="flex flex-wrap items-center gap-2 font-mono">
                         <span>{msg.timestamp}</span>
+                        {msg.isStreaming && (
+                          <span className="inline-flex items-center gap-1.5 text-[#1D4ED8] dark:text-[#3B82F6]">
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            <span>Печатает...</span>
+                            <button
+                              type="button"
+                              onClick={() => activeRequestAbortRef.current?.abort()}
+                              className="ml-1 px-2 py-0.5 rounded border border-[#E2E8F0] dark:border-[#262A33] text-[11px] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
+                            >
+                              Стоп
+                            </button>
+                          </span>
+                        )}
                         {msg.activeAgent && (
                           <>
                             <span>·</span>
@@ -1143,6 +1402,26 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                           <Download className="w-3.5 h-3.5" />
                           <span>.md</span>
                         </button>
+                        <button
+                          type="button"
+                          disabled={exportingPdfId === msg.id}
+                          onClick={() => {
+                            const prevUser = [...messages]
+                              .slice(0, mIdx)
+                              .reverse()
+                              .find((m) => m.role === 'user');
+                            handleDownloadNotePdf(msg.text, msg.id, prevUser?.text);
+                          }}
+                          className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] flex items-center gap-1 cursor-pointer font-semibold disabled:opacity-60"
+                          title="Скачать ответ как PDF-конспект"
+                        >
+                          {exportingPdfId === msg.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <FileDown className="w-3.5 h-3.5" />
+                          )}
+                          <span>PDF</span>
+                        </button>
                       </div>
                     </div>
                   )}
@@ -1150,7 +1429,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
               </div>
             ))}
 
-            {isLoading && (
+            {isLoading && !messages.some((m) => m.isStreaming) && (
               <div className="flex justify-start animate-fadeIn">
                 <div className="bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] rounded-xl px-4 py-3 text-xs text-[#475569] dark:text-[#B8B3A8] flex items-center gap-2.5">
                   <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#1D4ED8] dark:text-[#3B82F6]" />

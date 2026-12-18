@@ -637,6 +637,397 @@ describe('Bilimora Security Verification Suite', () => {
     assert.ok(cookieB.includes('bilimora_session='));
     assert.notEqual(cookieA, cookieB);
   });
+
+  it('guarantees strict Vite/Express secret isolation, mandatory AI authentication, and dual IP+user rate limiting', async () => {
+    // 1. Verify vite.config.ts, .env.example, and src/ never expose secrets via VITE_ or define
+    const viteCfg = fs.readFileSync(path.resolve(process.cwd(), 'vite.config.ts'), 'utf-8');
+    assert.equal(/\bdefine\s*:/.test(viteCfg), false, 'vite.config.ts must not inject env via define');
+    assert.equal(viteCfg.includes('GEMINI_API_KEY'), false);
+    assert.equal(viteCfg.includes('SERVER_SECRET'), false);
+    assert.equal(viteCfg.includes('ADMIN_SECRET'), false);
+
+    const envExample = fs.readFileSync(path.resolve(process.cwd(), '.env.example'), 'utf-8');
+    assert.equal(envExample.includes('VITE_GEMINI_API_KEY'), false);
+    assert.equal(envExample.includes('VITE_SERVER_SECRET'), false);
+    assert.equal(envExample.includes('VITE_ADMIN_SECRET'), false);
+
+    // 2. Verify ALL Gemini AI endpoints reject anonymous callers AND signed guest cookies with 401
+    const guestState = await fetch(`${baseUrl}/api/shiva/state`);
+    const guestCookie = extractCookieHeader(guestState.headers.getSetCookie?.() || []);
+    assert.ok(guestCookie.includes('bilimora_session='));
+
+    const aiEndpoints: Array<{ path: string; body: Record<string, unknown> }> = [
+      { path: '/api/chat', body: { message: 'Привет' } },
+      { path: '/api/generate-material', body: { topic: 'Физика', format: 'summary' } },
+      { path: '/api/regenerate-slide', body: { topic: 'Физика', slideNumber: 1 } },
+      { path: '/api/refine-slide', body: { topic: 'Физика', slide: { title: 'Test' }, instruction: 'Лучше' } },
+      { path: '/api/solve-problem', body: { problemText: '2+2=?' } },
+      { path: '/api/generate-quiz', body: { subject: 'Физика', count: 3 } },
+      { path: '/api/draw', body: { prompt: 'Схема атома водорода' } },
+      { path: '/api/tts', body: { text: 'Привет' } },
+      { path: '/api/pedagogy/socratic-step', body: { problemText: 'F=ma' } },
+      { path: '/api/pedagogy/compare', body: { topic: 'Физика', problem: 'F=ma' } },
+      { path: '/api/predictive/query', body: { query: 'закон ньютона' } },
+      { path: '/api/predictive/benchmark', body: {} },
+      { path: '/api/knowledge/verify', body: { claim: 'Энергия сохраняется' } },
+      { path: '/api/cognitive/mirror', body: { subject: 'Физика', problemText: 'F=ma', studentSolution: 'a=F/m' } },
+      { path: '/api/cognitive/error-drill', body: { subject: 'Физика', errorCategory: 'units' } },
+      { path: '/api/cognitive/transfer/generate', body: { subject: 'Физика', sourceTopic: 'Механика' } },
+      { path: '/api/cognitive/transfer/evaluate', body: { sourceConcept: 'F=ma', problemText: 'F=10', studentSolution: 'a=5' } },
+      { path: '/api/cognitive/reverse/evaluate', body: { topic: 'Импульс', studentExplanation: 'p = mv' } },
+      { path: '/api/simulation/evaluate', body: { scenarioId: 'pendulum_period', studentHypothesis: 'T ~ sqrt(L)' } },
+      { path: '/api/shiva/proactive', body: { agentId: 'archi', force: true } },
+      { path: '/api/shiva/experiment', body: { experiment: { id: '1', title: 't', hypothesis: 'h', ingredients: [], predictedOutcome: 'p', actualOutcome: 'a', success: true, insightGained: 'i', timestamp: new Date().toISOString() } } },
+      { path: '/api/shiva/converse', body: { agentId: 'archi', message: 'Кто тебя создал?' } },
+    ];
+
+    for (const ep of aiEndpoints) {
+      const anonRes = await fetch(`${baseUrl}${ep.path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(ep.body),
+      });
+      assert.equal(anonRes.status, 401, `Anonymous POST ${ep.path} must return 401`);
+
+      const guestRes = await fetch(`${baseUrl}${ep.path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: guestCookie },
+        body: JSON.stringify(ep.body),
+      });
+      assert.equal(guestRes.status, 401, `Guest cookie POST ${ep.path} must return 401`);
+    }
+
+    // 3. Dedicated express-rate-limit verification on an isolated app instance
+    const prevKey = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    const rlApp = createApiApp();
+    let rlServer: Server | undefined;
+    try {
+      const rlBase = await new Promise<string>((resolve) => {
+        rlServer = rlApp.listen(0, '127.0.0.1', () => {
+          const addr = rlServer!.address();
+          resolve(addr && typeof addr === 'object' ? `http://127.0.0.1:${addr.port}` : '');
+        });
+      });
+
+      const u1Res = await fetch(`${rlBase}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'ratelimit.user1@example.com',
+          password: 'RateLimitUser123!',
+          mode: 'register',
+        }),
+      });
+      const u1Cookie = extractCookieHeader(u1Res.headers.getSetCookie?.() || []);
+
+      const u2Res = await fetch(`${rlBase}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'ratelimit.user2@example.com',
+          password: 'RateLimitUser123!',
+          mode: 'register',
+        }),
+      });
+      const u2Cookie = extractCookieHeader(u2Res.headers.getSetCookie?.() || []);
+
+      // User 1 hits per-user limit (10/min) on 11th request even when X-Forwarded-For IP rotates
+      for (let i = 1; i <= 10; i++) {
+        const res = await fetch(`${rlBase}/api/chat`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: u1Cookie,
+            'x-forwarded-for': `192.0.2.${i}`,
+          },
+          body: JSON.stringify({ message: 'Кто тебя создал?' }),
+        });
+        assert.notEqual(res.status, 429, `Request #${i} for user1 should not be rate-limited yet`);
+      }
+
+      const u1OverLimit = await fetch(`${rlBase}/api/chat`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: u1Cookie,
+          'x-forwarded-for': '192.0.2.99',
+        },
+        body: JSON.stringify({ message: 'Кто тебя создал?' }),
+      });
+      assert.equal(u1OverLimit.status, 429, '11th request for same user must trigger per-user 429 limit');
+      const overJson = (await u1OverLimit.json()) as any;
+      assert.equal(overJson.code, 'RATE_LIMIT_EXCEEDED');
+
+      // Shared IP ceiling (15 req/min) stops User 2 + User 3 sharing the same IP once total IP hits reach 16
+      const u3Res = await fetch(`${rlBase}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'ratelimit.user3@example.com',
+          password: 'RateLimitUser123!',
+          mode: 'register',
+        }),
+      });
+      const u3Cookie = extractCookieHeader(u3Res.headers.getSetCookie?.() || []);
+
+      for (let i = 1; i <= 8; i++) {
+        const r = await fetch(`${rlBase}/api/chat`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: u2Cookie,
+            'x-forwarded-for': '198.51.100.77',
+          },
+          body: JSON.stringify({ message: 'Кто тебя создал?' }),
+        });
+        assert.notEqual(r.status, 429);
+      }
+      for (let i = 1; i <= 7; i++) {
+        const r = await fetch(`${rlBase}/api/chat`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: u3Cookie,
+            'x-forwarded-for': '198.51.100.77',
+          },
+          body: JSON.stringify({ message: 'Кто тебя создал?' }),
+        });
+        assert.notEqual(r.status, 429);
+      }
+      const ipOverLimit = await fetch(`${rlBase}/api/chat`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: u3Cookie,
+          'x-forwarded-for': '198.51.100.77',
+        },
+        body: JSON.stringify({ message: 'Кто тебя создал?' }),
+      });
+      assert.equal(ipOverLimit.status, 429, '16th request from shared IP must trigger per-IP 429 limit');
+      const ipOverJson = (await ipOverLimit.json()) as any;
+      assert.equal(ipOverJson.code, 'RATE_LIMIT_EXCEEDED');
+    } finally {
+      if (prevKey !== undefined) {
+        process.env.GEMINI_API_KEY = prevKey;
+      }
+      rlServer?.closeAllConnections?.();
+      if (rlServer) {
+        await new Promise<void>((resolve) => rlServer!.close(() => resolve()));
+      }
+    }
+  });
+
+  it('supports one-time first-run admin bootstrap claim, locks permanently after claim, and lets ADMIN_SECRET override', async () => {
+    const { resetQuotaMemoryCache } = await import('../server/quotaService.ts');
+    const savedDataDir = process.env.BILIMORA_DATA_DIR;
+    const savedAdminSecret = process.env.ADMIN_SECRET;
+    const savedAdminEmail = process.env.ADMIN_EMAIL;
+
+    const claimDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bilimora-claim-'));
+    let claimServer: Server | undefined;
+
+    try {
+      process.env.BILIMORA_DATA_DIR = claimDataDir;
+      delete process.env.ADMIN_SECRET;
+      delete process.env.ADMIN_EMAIL;
+      resetQuotaMemoryCache();
+
+      const claimApp = createApiApp();
+      const claimBase = await new Promise<string>((resolve) => {
+        claimServer = claimApp.listen(0, '127.0.0.1', () => {
+          const addr = claimServer!.address();
+          resolve(addr && typeof addr === 'object' ? `http://127.0.0.1:${addr.port}` : '');
+        });
+      });
+
+      // 1. Bootstrap capability should be advertised when ADMIN_SECRET is unset & no admin exists
+      const initialSessionRes = await fetch(`${claimBase}/api/auth/session`);
+      assert.equal(initialSessionRes.status, 200);
+      const initialSession = (await initialSessionRes.json()) as any;
+      assert.equal(initialSession.capabilities?.adminBootstrapAvailable, true);
+
+      // 2. Weak password rejected
+      const weakClaimRes = await fetch(`${claimBase}/api/auth/admin-claim`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'owner.bootstrap@bilimora.edu',
+          password: 'short',
+          confirmPassword: 'short',
+        }),
+      });
+      assert.equal(weakClaimRes.status, 400);
+
+      // 3. First claim succeeds and grants admin session
+      const claimRes = await fetch(`${claimBase}/api/auth/admin-claim`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'owner.bootstrap@bilimora.edu',
+          password: 'OwnerBootstrap99!',
+          confirmPassword: 'OwnerBootstrap99!',
+          name: 'Platform Owner',
+        }),
+      });
+      assert.equal(claimRes.status, 201);
+      const claimJson = (await claimRes.json()) as any;
+      assert.equal(claimJson.success, true);
+      assert.equal(claimJson.user?.role, 'admin');
+      assert.equal(claimJson.user?.plan, 'ultra');
+      assert.equal(claimJson.adminBootstrapAvailable, false);
+      const claimCookie = extractCookieHeader(claimRes.headers.getSetCookie?.() || []);
+      assert.ok(claimCookie.includes('bilimora_session='), 'Admin claim must set signed session cookie');
+
+      // 4. Admin status endpoint accepts claimed admin session
+      const adminStatusRes = await fetch(`${claimBase}/api/admin/status`, {
+        headers: { Cookie: claimCookie },
+      });
+      assert.equal(adminStatusRes.status, 200);
+
+      // 5. Bootstrap capability is now false and second claim is rejected with 403
+      const afterSessionRes = await fetch(`${claimBase}/api/auth/session`);
+      const afterSession = (await afterSessionRes.json()) as any;
+      assert.equal(afterSession.capabilities?.adminBootstrapAvailable, false);
+
+      const secondClaimRes = await fetch(`${claimBase}/api/auth/admin-claim`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'attacker@example.com',
+          password: 'AttackerPassword123!',
+          confirmPassword: 'AttackerPassword123!',
+        }),
+      });
+      assert.equal(secondClaimRes.status, 403);
+      const secondClaimJson = (await secondClaimRes.json()) as any;
+      assert.equal(secondClaimJson.code, 'ADMIN_ALREADY_CLAIMED');
+
+      // 6. Standard login with claimed email & password succeeds and retains admin role
+      const reloginRes = await fetch(`${claimBase}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'owner.bootstrap@bilimora.edu',
+          password: 'OwnerBootstrap99!',
+          mode: 'login',
+        }),
+      });
+      assert.equal(reloginRes.status, 200);
+      const reloginJson = (await reloginRes.json()) as any;
+      assert.equal(reloginJson.user?.role, 'admin');
+
+      // 7. Configured ADMIN_SECRET overrides claimed fallback password
+      process.env.ADMIN_EMAIL = 'owner.bootstrap@bilimora.edu';
+      process.env.ADMIN_SECRET = 'OverrideEnvSecret#999';
+
+      const oldPassLoginRes = await fetch(`${claimBase}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'owner.bootstrap@bilimora.edu',
+          password: 'OwnerBootstrap99!',
+          mode: 'login',
+        }),
+      });
+      assert.equal(oldPassLoginRes.status, 401);
+
+      const envSecretLoginRes = await fetch(`${claimBase}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'owner.bootstrap@bilimora.edu',
+          password: 'OverrideEnvSecret#999',
+          mode: 'login',
+        }),
+      });
+      assert.equal(envSecretLoginRes.status, 200);
+      const envSecretJson = (await envSecretLoginRes.json()) as any;
+      assert.equal(envSecretJson.user?.role, 'admin');
+
+      // 8. When ADMIN_SECRET is configured and ADMIN_EMAIL is unset in a fresh store,
+      //    first login with ADMIN_SECRET binds that account as admin, while a second account is rejected.
+      const envOnlyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bilimora-env-only-'));
+      try {
+        process.env.BILIMORA_DATA_DIR = envOnlyDir;
+        delete process.env.ADMIN_EMAIL;
+        process.env.ADMIN_SECRET = 'EnvOnlySecret#2026!';
+        resetQuotaMemoryCache();
+
+        const firstAdminRes = await fetch(`${claimBase}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: 'first.owner@bilimora.edu',
+            password: 'EnvOnlySecret#2026!',
+            mode: 'login',
+          }),
+        });
+        assert.equal(firstAdminRes.status, 200);
+        const firstAdminJson = (await firstAdminRes.json()) as any;
+        assert.equal(firstAdminJson.user?.role, 'admin');
+
+        const secondUserAttempt = await fetch(`${claimBase}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: 'second.attacker@bilimora.edu',
+            password: 'EnvOnlySecret#2026!',
+            mode: 'login',
+          }),
+        });
+        assert.equal(secondUserAttempt.status, 401);
+      } finally {
+        fs.rmSync(envOnlyDir, { recursive: true, force: true });
+      }
+    } finally {
+      claimServer?.closeAllConnections?.();
+      if (claimServer) {
+        await new Promise<void>((resolve) => claimServer!.close(() => resolve()));
+      }
+      if (savedDataDir === undefined) delete process.env.BILIMORA_DATA_DIR;
+      else process.env.BILIMORA_DATA_DIR = savedDataDir;
+
+      if (savedAdminSecret === undefined) delete process.env.ADMIN_SECRET;
+      else process.env.ADMIN_SECRET = savedAdminSecret;
+
+      if (savedAdminEmail === undefined) delete process.env.ADMIN_EMAIL;
+      else process.env.ADMIN_EMAIL = savedAdminEmail;
+
+      resetQuotaMemoryCache();
+      fs.rmSync(claimDataDir, { recursive: true, force: true });
+    }
+  });
+
+  it('requires authentication and validates payloads on POST /api/jury/answer', async () => {
+    const anonRes = await fetch(`${baseUrl}/api/jury/answer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: 'Чем Bilimora отличается от ChatGPT?' }),
+    });
+    assert.equal(anonRes.status, 401);
+
+    const regRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'jury.tester@example.com',
+        password: 'JuryTesterPassword123!',
+        mode: 'register',
+      }),
+    });
+    assert.equal(regRes.status, 200);
+    const cookie = extractCookieHeader(regRes.headers.getSetCookie?.() || []);
+
+    const tooShortRes = await fetch(`${baseUrl}/api/jury/answer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ question: 'hi' }),
+    });
+    assert.equal(tooShortRes.status, 400);
+  });
 });
+
+
 
 

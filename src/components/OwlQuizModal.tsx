@@ -371,25 +371,25 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/45 backdrop-blur-sm animate-fadeIn overflow-y-auto">
-      <div className="relative w-full max-w-4xl rounded-3xl bg-white border border-slate-200 shadow-2xl overflow-hidden flex flex-col my-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/50 dark:bg-black/70 backdrop-blur-sm animate-fadeIn overflow-y-auto">
+      <div className="relative w-full max-w-4xl rounded-3xl bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] shadow-2xl overflow-hidden flex flex-col my-auto text-slate-900 dark:text-[#F4F1EA]">
 
         {/* Quiz Modal Header */}
-        <div className="px-6 py-4 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-4">
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-[#262A33] bg-white dark:bg-[#121418] flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-amber-500 flex items-center justify-center shadow-sm text-white font-black text-xl">
               🦉
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-base sm:text-lg font-black text-slate-900 tracking-wide">
+                <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-[#F4F1EA] tracking-wide">
                   БИТВА ЗНАТОКОВ: СОВА АРХИ & УЧИТЕЛЬ
                 </h3>
-                <span className="text-[11px] font-mono text-blue-700">
+                <span className="text-[11px] font-mono text-blue-700 dark:text-[#60A5FA]">
                   · Интеллектуальный Квиз
                 </span>
               </div>
-              <p className="text-xs text-slate-500">Школьная викторина с 4 вариантами, таймером и проверкой аргументации</p>
+              <p className="text-xs text-slate-500 dark:text-[#848077]">Школьная викторина с 4 вариантами, таймером и проверкой аргументации</p>
             </div>
           </div>
 
@@ -419,8 +419,8 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
               onClick={() => setQuizMode((m) => (m === 'argue_why' ? 'classic' : 'argue_why'))}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 cursor-pointer ${
                 quizMode === 'argue_why'
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                  : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-[#34D399] border-emerald-300 dark:border-emerald-800/60'
+                  : 'bg-slate-100 dark:bg-[#1A1D23] text-slate-700 dark:text-[#B8B3A8] border-slate-200 dark:border-[#262A33] hover:bg-slate-200 dark:hover:bg-[#262A33]'
               }`}
               title="Переключить режим объяснения ответа (+250 бонус)"
             >
@@ -433,7 +433,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                 if ('speechSynthesis' in window) window.speechSynthesis.cancel();
                 onClose();
               }}
-              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
+              className="p-2 rounded-xl bg-slate-100 dark:bg-[#1A1D23] hover:bg-slate-200 dark:hover:bg-[#262A33] text-slate-500 dark:text-[#848077] hover:text-slate-900 dark:hover:text-[#F4F1EA] transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -441,9 +441,9 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
         </div>
 
         {/* Subject Filter Bar */}
-        <div className="px-6 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center gap-2 overflow-x-auto text-xs no-scrollbar">
-          <span className="text-[11px] font-bold text-slate-500 shrink-0 flex items-center gap-1">
-            <BookOpen className="w-3.5 h-3.5 text-blue-600" /> Предмет:
+        <div className="px-6 py-2.5 bg-slate-50 dark:bg-[#0B0C0E] border-b border-slate-200 dark:border-[#262A33] flex items-center gap-2 overflow-x-auto text-xs no-scrollbar">
+          <span className="text-[11px] font-bold text-slate-500 dark:text-[#848077] shrink-0 flex items-center gap-1">
+            <BookOpen className="w-3.5 h-3.5 text-blue-600 dark:text-[#3B82F6]" /> Предмет:
           </span>
           {QUIZ_SUBJECTS.map((subj) => {
             const isSel = selectedSubject === subj;
@@ -458,7 +458,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                 className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${
                   isSel
                     ? 'bg-blue-600 text-white shadow-xs'
-                    : 'bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200'
+                    : 'bg-white dark:bg-[#121418] text-slate-600 dark:text-[#B8B3A8] hover:text-slate-900 dark:hover:text-[#F4F1EA] hover:bg-slate-100 dark:hover:bg-[#1A1D23] border border-slate-200 dark:border-[#262A33]'
                 }`}
               >
                 {subj}
@@ -468,14 +468,14 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
         </div>
 
         {/* Main Quiz Area */}
-        <div className="p-4 sm:p-8 bg-slate-50/70 flex flex-col gap-6 flex-1">
+        <div className="p-4 sm:p-8 bg-slate-50/70 dark:bg-[#0B0C0E]/60 flex flex-col gap-6 flex-1">
 
           {quizMode === 'argue_why' && (
-            <div className="p-3 rounded-2xl bg-white border border-slate-200 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2 animate-fadeIn">
+            <div className="p-3 rounded-2xl bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] text-xs text-slate-700 dark:text-[#B8B3A8] flex flex-wrap items-center justify-between gap-2 animate-fadeIn">
               <span>
-                <strong>Human First:</strong> после ответа кратко объясните «почему» в 1–2 предложениях и получите <strong className="font-mono text-emerald-700">+250</strong> очков за аргументацию.
+                <strong>Human First:</strong> после ответа кратко объясните «почему» в 1–2 предложениях и получите <strong className="font-mono text-emerald-700 dark:text-[#34D399]">+250</strong> очков за аргументацию.
               </span>
-              <span className="text-[11px] font-mono tabular-nums text-slate-500">
+              <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-[#848077]">
                 Аргументов защищено: {reasoningBonusCount}
               </span>
             </div>
@@ -485,42 +485,42 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
             <>
               {/* Top Stats Bar: Progress, Timer, Score, Streak */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="bg-white border border-slate-200 rounded-2xl p-3 flex items-center justify-between shadow-xs">
-                  <span className="text-xs text-slate-500 font-medium">Вопрос</span>
-                  <span className="text-sm font-black text-slate-900">{currentIndex + 1} / {questions.length}</span>
+                <div className="bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] rounded-2xl p-3 flex items-center justify-between shadow-xs">
+                  <span className="text-xs text-slate-500 dark:text-[#848077] font-medium">Вопрос</span>
+                  <span className="text-sm font-black font-mono tabular-nums text-slate-900 dark:text-[#F4F1EA]">{currentIndex + 1} / {questions.length}</span>
                 </div>
 
-                <div className={`bg-white border rounded-2xl p-3 flex items-center justify-between transition-all shadow-xs ${
-                  timeLeft <= 5 ? 'border-rose-500 animate-pulse bg-rose-50' : 'border-slate-200'
+                <div className={`bg-white dark:bg-[#121418] border rounded-2xl p-3 flex items-center justify-between transition-all shadow-xs ${
+                  timeLeft <= 5 ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/30' : 'border-slate-200 dark:border-[#262A33]'
                 }`}>
-                  <span className="text-xs text-slate-500 font-medium flex items-center gap-1">
+                  <span className="text-xs text-slate-500 dark:text-[#848077] font-medium flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5 text-amber-500" />
                     <span>Таймер</span>
                   </span>
-                  <span className={`text-sm font-black font-mono ${timeLeft <= 5 ? 'text-rose-600' : 'text-amber-600'}`}>
+                  <span className={`text-sm font-black font-mono tabular-nums ${timeLeft <= 5 ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'}`}>
                     00:{timeLeft < 10 ? `0${timeLeft}` : timeLeft}
                   </span>
                 </div>
 
-                <div className="bg-white border border-slate-200 rounded-2xl p-3 flex items-center justify-between shadow-xs">
-                  <span className="text-xs text-slate-500 font-medium flex items-center gap-1">
+                <div className="bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] rounded-2xl p-3 flex items-center justify-between shadow-xs">
+                  <span className="text-xs text-slate-500 dark:text-[#848077] font-medium flex items-center gap-1">
                     <Trophy className="w-3.5 h-3.5 text-amber-500" />
                     <span>Очки</span>
                   </span>
-                  <span className="text-sm font-black text-blue-700">{score}</span>
+                  <span className="text-sm font-black font-mono tabular-nums text-blue-700 dark:text-blue-400">{score}</span>
                 </div>
 
-                <div className="bg-white border border-slate-200 rounded-2xl p-3 flex items-center justify-between shadow-xs">
-                  <span className="text-xs text-slate-500 font-medium flex items-center gap-1">
+                <div className="bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] rounded-2xl p-3 flex items-center justify-between shadow-xs">
+                  <span className="text-xs text-slate-500 dark:text-[#848077] font-medium flex items-center gap-1">
                     <Flame className="w-3.5 h-3.5 text-orange-500" />
                     <span>Серия</span>
                   </span>
-                  <span className="text-sm font-black text-orange-600">x{streak}</span>
+                  <span className="text-sm font-black font-mono tabular-nums text-orange-600 dark:text-orange-400">x{streak}</span>
                 </div>
               </div>
 
               {/* Teacher Prompt Card & Animated Owl Teacher Section */}
-              <div className="relative rounded-3xl bg-white border-2 border-blue-200 p-5 shadow-sm flex flex-col md:flex-row items-center gap-5">
+              <div className="relative rounded-3xl bg-white dark:bg-[#121418] border border-blue-200 dark:border-blue-500/30 p-5 shadow-sm flex flex-col md:flex-row items-center gap-5">
                 {/* Owl Character */}
                 <div className="relative shrink-0 flex flex-col items-center">
                   <div className="relative">
@@ -532,41 +532,41 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                     />
 
                     {/* Live speech bubble from Owl */}
-                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1 rounded-xl bg-white border border-blue-200 text-[11px] font-bold text-blue-800 shadow-md pointer-events-none flex items-center gap-1.5 animate-fadeIn">
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1 rounded-xl bg-white dark:bg-[#1A1D23] border border-blue-200 dark:border-blue-500/40 text-[11px] font-bold text-blue-800 dark:text-blue-300 shadow-md pointer-events-none flex items-center gap-1.5 animate-fadeIn">
                       <span>{getOwlDialogue()}</span>
                     </div>
                   </div>
 
                   <div className="mt-1 text-center">
-                    <span className="text-[11px] font-black text-blue-800">
+                    <span className="text-[11px] font-black text-blue-800 dark:text-blue-300">
                       Учитель Архи
                     </span>
-                    <p className="text-[10px] text-slate-500 mt-0.5 font-medium">профессор викторины</p>
+                    <p className="text-[10px] text-slate-500 dark:text-[#848077] mt-0.5 font-medium">профессор викторины</p>
                   </div>
                 </div>
 
                 {/* Question Board */}
-                <div className="flex-1 bg-slate-50 border border-slate-200 rounded-2xl p-5 text-slate-900 relative">
+                <div className="flex-1 bg-slate-50 dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] rounded-2xl p-5 text-slate-900 dark:text-[#F4F1EA] relative">
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-lg border border-blue-200">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 px-2.5 py-0.5 rounded-lg border border-blue-200 dark:border-blue-500/30">
                         {currentQ.subject}
                       </span>
-                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200">
+                      <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-lg border border-emerald-200 dark:border-emerald-500/30">
                         Сложность: {currentQ.difficulty}
                       </span>
                     </div>
                     <button
                       onClick={() => handleSpeakText(currentQ.question)}
-                      className="p-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 transition-colors cursor-pointer flex items-center gap-1 text-xs"
+                      className="p-1.5 rounded-lg bg-white dark:bg-[#121418] hover:bg-slate-100 dark:hover:bg-[#1A1D23] border border-slate-200 dark:border-[#262A33] text-slate-700 dark:text-[#B8B3A8] transition-colors cursor-pointer flex items-center gap-1 text-xs"
                       title="Озвучить вопрос"
                     >
-                      {isSpeaking ? <VolumeX className="w-4 h-4 text-blue-600 animate-pulse" /> : <Volume2 className="w-4 h-4" />}
+                      {isSpeaking ? <VolumeX className="w-4 h-4 text-blue-600 dark:text-blue-400" /> : <Volume2 className="w-4 h-4" />}
                       <span>Читать</span>
                     </button>
                   </div>
 
-                  <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">
+                  <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-[#F4F1EA] leading-snug">
                     {currentQ.question}
                   </h2>
                 </div>
@@ -580,13 +580,13 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
 
                   if (isAnswered) {
                     if (idx === currentQ.correctIndex) {
-                      btnColorClass = 'bg-emerald-600 text-white border-emerald-300 shadow-lg scale-[1.02]';
-                      ringEffect = 'ring-4 ring-emerald-400';
+                      btnColorClass = 'bg-emerald-600 text-white border-emerald-300 dark:border-emerald-400 shadow-lg scale-[1.02]';
+                      ringEffect = 'ring-4 ring-emerald-400/70';
                     } else if (idx === selectedOption) {
-                      btnColorClass = 'bg-rose-600 text-white border-rose-300 shadow-lg opacity-90';
-                      ringEffect = 'ring-4 ring-rose-400';
+                      btnColorClass = 'bg-rose-600 text-white border-rose-300 dark:border-rose-400 shadow-lg opacity-90';
+                      ringEffect = 'ring-4 ring-rose-400/70';
                     } else {
-                      btnColorClass = 'bg-slate-100 text-slate-400 border-slate-200 opacity-60';
+                      btnColorClass = 'bg-slate-100 dark:bg-[#121418] text-slate-400 dark:text-[#66635B] border-slate-200 dark:border-[#262A33] opacity-65';
                     }
                   }
 
@@ -604,7 +604,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                         {opt}
                       </span>
                       {isAnswered && idx === currentQ.correctIndex && (
-                        <CheckCircle2 className="w-6 h-6 text-white shrink-0 animate-bounce" />
+                        <CheckCircle2 className="w-6 h-6 text-white shrink-0" />
                       )}
                       {isAnswered && idx === selectedOption && idx !== currentQ.correctIndex && (
                         <AlertCircle className="w-6 h-6 text-white shrink-0" />
@@ -616,38 +616,38 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
 
               {/* Explanation & Next Step Banner after answering */}
               {isAnswered && (
-                <div className="p-5 rounded-3xl bg-white border border-slate-200 animate-fadeIn space-y-3 shadow-md">
+                <div className="p-5 rounded-3xl bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] animate-fadeIn space-y-3 shadow-md">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 font-black text-sm">
                       {selectedOption === currentQ.correctIndex ? (
-                        <span className="text-emerald-700 flex items-center gap-1.5">
-                          <CheckCircle2 className="w-5 h-5 text-emerald-600" /> Правильно! +Бонус за скорость! 🎉
+                        <span className="text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                          <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" /> Правильно! Бонус за скорость начислен.
                         </span>
                       ) : (
-                        <span className="text-rose-700 flex items-center gap-1.5">
-                          <AlertCircle className="w-5 h-5 text-rose-600" /> Время вышло или ответ неверный. Правильный — зелёный!
+                        <span className="text-rose-700 dark:text-rose-400 flex items-center gap-1.5">
+                          <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400" /> Время вышло или ответ неверный. Правильный — зелёный.
                         </span>
                       )}
                     </div>
                   </div>
 
-                  <p className="text-xs sm:text-sm text-slate-800 leading-relaxed font-medium">
+                  <p className="text-xs sm:text-sm text-slate-800 dark:text-[#D5D0C5] leading-relaxed font-medium">
                     {currentQ.explanation}
                   </p>
 
-                  <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 italic flex items-center justify-between">
-                    <span>🦉 Шутка учителя Архи: {currentQ.joke}</span>
+                  <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] text-xs font-semibold text-slate-700 dark:text-[#B8B3A8] italic flex items-center justify-between gap-3">
+                    <span>Комментарий Архи: {currentQ.joke}</span>
                     <button
                       onClick={() => handleSpeakText(currentQ.explanation + '. ' + currentQ.joke)}
-                      className="px-2 py-1 rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 text-[10px] cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#1A1D23] border border-slate-200 dark:border-[#262A33] hover:bg-slate-100 dark:hover:bg-[#232730] text-slate-800 dark:text-[#F4F1EA] text-[10px] not-italic cursor-pointer shrink-0"
                     >
-                      🔊 Слушать
+                      Озвучить
                     </button>
                   </div>
 
                   {quizMode === 'argue_why' && (
-                    <form onSubmit={handleSubmitArgument} className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-                      <label htmlFor="quiz-why-input" className="block text-xs font-bold text-slate-800">
+                    <form onSubmit={handleSubmitArgument} className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] space-y-2">
+                      <label htmlFor="quiz-why-input" className="block text-xs font-bold text-slate-800 dark:text-[#F4F1EA]">
                         Объясните почему (1–2 предложения) для бонуса +250:
                       </label>
                       <div className="flex flex-col sm:flex-row gap-2">
@@ -658,7 +658,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                           onChange={(e) => setWhyArgument(e.target.value)}
                           disabled={argumentSubmitted}
                           placeholder="Потому что..."
-                          className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                          className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-[#262A33] bg-white dark:bg-[#121418] text-xs text-slate-900 dark:text-[#F4F1EA] placeholder-slate-400 dark:placeholder-[#66635B] focus:outline-none focus:ring-1 focus:ring-blue-600"
                         />
                         <button
                           type="submit"
@@ -669,7 +669,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                         </button>
                       </div>
                       {argumentError && (
-                        <p className="text-[11px] text-rose-600 font-medium">{argumentError}</p>
+                        <p className="text-[11px] text-rose-600 dark:text-rose-400 font-medium">{argumentError}</p>
                       )}
                     </form>
                   )}
@@ -679,7 +679,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                       <button
                         type="button"
                         onClick={handleNext}
-                        className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                        className="text-xs font-semibold text-slate-500 dark:text-[#848077] hover:text-slate-800 dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
                         Пропустить объяснение
                       </button>
@@ -700,28 +700,28 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
             <div className="py-8 text-center space-y-6 animate-fadeIn">
               <div className="flex items-center justify-center gap-4">
                 <CuteOwlMascot emotion="happy" size={130} />
-                <div className="w-20 h-20 rounded-3xl bg-amber-50 border border-amber-200 flex items-center justify-center shadow-sm text-4xl animate-bounce text-slate-900">
-                  🏆
+                <div className="w-20 h-20 rounded-3xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/30 flex items-center justify-center shadow-sm text-amber-600 dark:text-amber-400">
+                  <Trophy className="w-9 h-9" />
                 </div>
               </div>
 
               <div className="space-y-2">
-                <h2 className="text-2xl sm:text-3xl font-black text-slate-900">Викторина завершена!</h2>
-                <p className="text-sm text-slate-600 max-w-md mx-auto">
-                  Сова Архи в восторге от ваших знаний! Ваш итоговый результат в интеллектуальной битве:
+                <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-[#F4F1EA]">Викторина завершена!</h2>
+                <p className="text-sm text-slate-600 dark:text-[#B8B3A8] max-w-md mx-auto">
+                  Итоги интеллектуальной сессии с профессором Архи:
                 </p>
               </div>
 
-              <div className="inline-flex flex-col items-center p-6 rounded-3xl bg-white border border-slate-200 shadow-sm">
-                <span className="text-xs uppercase font-extrabold tracking-widest text-slate-500">Набрано очков</span>
-                <span className="text-4xl sm:text-5xl font-black text-blue-700 mt-1 tabular-nums">{score}</span>
-                <span className="text-xs text-emerald-700 mt-2 font-semibold tabular-nums">🔥 Максимальная серия: x{maxStreak} · Аргументов: {reasoningBonusCount}</span>
+              <div className="inline-flex flex-col items-center p-6 rounded-3xl bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] shadow-sm">
+                <span className="text-xs uppercase font-extrabold tracking-widest text-slate-500 dark:text-[#848077]">Набрано очков</span>
+                <span className="text-4xl sm:text-5xl font-black font-mono text-blue-700 dark:text-blue-400 mt-1 tabular-nums">{score}</span>
+                <span className="text-xs text-emerald-700 dark:text-emerald-400 mt-2 font-semibold tabular-nums">Максимальная серия: x{maxStreak} · Аргументов: {reasoningBonusCount}</span>
               </div>
 
               <div className="flex flex-wrap justify-center gap-4 pt-4">
                 <button
                   onClick={restartQuiz}
-                  className="px-6 py-3.5 rounded-2xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 font-extrabold text-sm flex items-center gap-2 cursor-pointer"
+                  className="px-6 py-3.5 rounded-2xl bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] hover:bg-slate-100 dark:hover:bg-[#1A1D23] text-slate-800 dark:text-[#F4F1EA] font-extrabold text-sm flex items-center gap-2 cursor-pointer"
                 >
                   <RefreshCw className="w-4 h-4" />
                   <span>Переиграть эти вопросы</span>
@@ -740,7 +740,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
                     onClose();
                   }}
-                  className="px-6 py-3.5 rounded-2xl bg-slate-100 border border-slate-200 hover:bg-slate-200 text-slate-700 font-extrabold text-sm cursor-pointer"
+                  className="px-6 py-3.5 rounded-2xl bg-slate-100 dark:bg-[#1A1D23] border border-slate-200 dark:border-[#262A33] hover:bg-slate-200 dark:hover:bg-[#232730] text-slate-700 dark:text-[#D5D0C5] font-extrabold text-sm cursor-pointer"
                 >
                   Вернуться на сайт
                 </button>

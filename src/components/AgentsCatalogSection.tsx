@@ -35,6 +35,7 @@ export const AgentsCatalogSection: React.FC<AgentsCatalogSectionProps> = ({
 }) => {
   const [activeDivision, setActiveDivision] = useState<'all' | AgentDivisionId>('featured');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [showAllAgents, setShowAllAgents] = useState<boolean>(false);
 
   const divisionCounts = useMemo(() => {
     const counts: Record<string, number> = { all: BILIMORA_AGENTS.length };
@@ -67,20 +68,20 @@ export const AgentsCatalogSection: React.FC<AgentsCatalogSectionProps> = ({
   return (
     <section
       id="agents-catalog"
-      className="py-16 lg:py-24 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E]"
+      className="py-16 lg:py-24 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC]/60 dark:bg-[#0F1115]"
     >
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
         {/* Section Header */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-3xl">
-            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#64748B] dark:text-[#848077] mb-2">
-              04A · ARCHI Central Intelligence · {BILIMORA_AGENTS.length} специализаций
+            <p className="text-xs font-mono tracking-[0.08em] text-[#64748B] dark:text-[#848077] mb-2">
+              06 · Центральный интеллект Архи · {BILIMORA_AGENTS.length} специализаций
             </p>
-            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight">
+            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight text-balance">
               Каталог AI-агентов Bilimora
             </h2>
             <p className="mt-2 text-base text-[#475569] dark:text-[#B8B3A8]">
-              Не {BILIMORA_AGENTS.length} разрозненных моделей, а единый центральный интеллект Архи (ARCHI), динамически конфигурируемый по 9 функциональным дивизионам и 8 особенным исследовательским режимам.
+              Не {BILIMORA_AGENTS.length} разрозненных моделей, а единый центральный интеллект Архи (ARCHI), динамически конфигурируемый по 9 функциональным дивизионам и 8 исследовательским режимам.
             </p>
           </div>
 
@@ -171,9 +172,26 @@ export const AgentsCatalogSection: React.FC<AgentsCatalogSectionProps> = ({
                 className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-xs sm:text-sm text-[#0F172A] dark:text-[#F4F1EA] placeholder-[#64748B] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6]"
               />
             </div>
-            <div className="text-xs font-mono text-[#64748B] dark:text-[#848077] tabular-nums flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5" />
-              <span>Показано: {filteredAgents.length} из {BILIMORA_AGENTS.length}</span>
+            <div className="text-xs font-mono text-[#64748B] dark:text-[#848077] tabular-nums flex items-center gap-3">
+              <span className="flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5" />
+                <span>
+                  Показано:{' '}
+                  {showAllAgents || filteredAgents.length <= 9
+                    ? filteredAgents.length
+                    : 9}{' '}
+                  из {filteredAgents.length}
+                </span>
+              </span>
+              {filteredAgents.length > 9 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllAgents((prev) => !prev)}
+                  className="text-[#1D4ED8] dark:text-[#60A5FA] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  {showAllAgents ? 'Свернуть до 9' : `Показать все (${filteredAgents.length})`}
+                </button>
+              )}
             </div>
           </div>
 
@@ -232,7 +250,7 @@ export const AgentsCatalogSection: React.FC<AgentsCatalogSectionProps> = ({
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredAgents.map((agent) => {
+            {(showAllAgents ? filteredAgents : filteredAgents.slice(0, 9)).map((agent) => {
               const division = DIVISION_BY_ID[agent.divisionId];
               const isPinned = selectedAgentId === agent.id;
               return (
@@ -241,15 +259,15 @@ export const AgentsCatalogSection: React.FC<AgentsCatalogSectionProps> = ({
                   className={`p-5 rounded-xl border bg-white dark:bg-[#121418] flex flex-col justify-between gap-4 transition-colors ${
                     isPinned
                       ? 'border-[#1D4ED8] dark:border-[#3B82F6]'
-                      : 'border-[#E2E8F0] dark:border-[#262A33]'
+                      : 'border-[#E2E8F0] dark:border-[#262A33] hover:border-[#1D4ED8]/60 dark:hover:border-[#3B82F6]/60'
                   }`}
                 >
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#848077]">
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#64748B] dark:text-[#848077]">
                       <span>
                         {division.code} · {division.titleEn}
                       </span>
-                      <span className="text-[#1D4ED8] dark:text-[#3B82F6]">
+                      <span className="text-[#1D4ED8] dark:text-[#3B82F6] font-medium">
                         {MODE_LABELS[agent.defaultMode]}
                       </span>
                     </div>
@@ -271,7 +289,7 @@ export const AgentsCatalogSection: React.FC<AgentsCatalogSectionProps> = ({
                     <button
                       type="button"
                       onClick={() => onActivateAgent(agent)}
-                      className={`text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0 transition-colors ${
+                      className={`text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0 transition-colors whitespace-nowrap ${
                         isPinned
                           ? 'text-[#059669] dark:text-[#34D399]'
                           : 'text-[#1D4ED8] dark:text-[#3B82F6] hover:underline'

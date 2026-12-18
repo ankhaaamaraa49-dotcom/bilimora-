@@ -170,7 +170,7 @@ describe('Bilimora Unit Tests — Security Crypto, SSRF, AtomicStore, Orchestrat
   });
 
   it('validates production environment secrets, rejects weak placeholders/wildcards, and locks down CORS in production', async () => {
-    const { validateProductionEnv } = await import('../server/config/env.ts');
+    const { validateProductionEnv, getServerSecret, getAdminSecret } = await import('../server/config/env.ts');
     const { isOriginAllowed } = await import('../server/middleware/security.ts');
 
     const prevNodeEnv = process.env.NODE_ENV;
@@ -180,7 +180,7 @@ describe('Bilimora Unit Tests — Security Crypto, SSRF, AtomicStore, Orchestrat
     const prevPreview = process.env.ALLOW_CLOUD_RUN_PREVIEW;
 
     try {
-      // Weak/missing secrets in strict mode MUST fail
+      // Weak/missing secrets in strict mode MUST fail validation AND never be used at runtime
       process.env.NODE_ENV = 'production';
       process.env.SERVER_SECRET = 'test-secret-not-for-prod';
       process.env.ADMIN_SECRET = 'admin123';
@@ -189,6 +189,11 @@ describe('Bilimora Unit Tests — Security Crypto, SSRF, AtomicStore, Orchestrat
       const badEnv = validateProductionEnv({ strict: true });
       assert.equal(badEnv.valid, false);
       assert.ok(badEnv.errors.length >= 3);
+
+      const safeRuntimeServerSecret = getServerSecret();
+      assert.notEqual(safeRuntimeServerSecret, 'test-secret-not-for-prod');
+      assert.ok(safeRuntimeServerSecret.length >= 64);
+      assert.equal(getAdminSecret(), null);
 
       // In production, wildcard .run.app and localhost MUST NOT be allowed implicitly
       process.env.CORS_ORIGIN = 'https://bilimora.edu';
@@ -205,6 +210,8 @@ describe('Bilimora Unit Tests — Security Crypto, SSRF, AtomicStore, Orchestrat
       const okEnv = validateProductionEnv({ strict: true });
       assert.equal(okEnv.valid, true);
       assert.equal(okEnv.errors.length, 0);
+      assert.equal(getServerSecret(), process.env.SERVER_SECRET);
+      assert.equal(getAdminSecret(), process.env.ADMIN_SECRET);
     } finally {
       if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
       else process.env.NODE_ENV = prevNodeEnv;
@@ -609,6 +616,204 @@ describe('Bilimora Unit Tests — Security Crypto, SSRF, AtomicStore, Orchestrat
     });
     assert.equal(oversized.success, false);
   });
+
+  it('builds structured offline PDF lesson specs and formats LaTeX math cleanly for print', async () => {
+    const {
+      formatMathForPrint,
+      buildLessonPdfDocument,
+      buildMaterialPdfDocument,
+      buildDiscoveryPdfDocument,
+      buildChatPdfDocument,
+    } = await import('../src/utils/pdfExport.ts');
+    const { SUBJECTS } = await import('../src/data/subjects.ts');
+    const { DISCOVERIES } = await import('../src/data/discoveries.ts');
+
+    // 1. LaTeX math formatting preserves Cyrillic and normalizes operators/fractions/scripts
+    const formatted = formatMathForPrint(
+      'Кинетическая энергия $$E_k = \\frac{m v^2}{2}$$ и $\\Delta G \\leq 0$, $H_2O$'
+    );
+    assert.ok(formatted.includes('Eₖ'));
+    assert.ok(formatted.includes('(m v²)/(2)'));
+    assert.ok(formatted.includes('Δ G ≤ 0'));
+    assert.ok(formatted.includes('H₂O'));
+
+    // 2. Lesson PDF spec contains theory, formula, example steps, and self-check key
+    const physics = SUBJECTS.find((s) => s.sampleLessons.length > 0)!;
+    const lesson = physics.sampleLessons[0];
+    const lessonDoc = buildLessonPdfDocument(physics, lesson);
+    assert.ok(lessonDoc.filename.endsWith('.pdf'));
+    assert.ok(lessonDoc.kicker.includes(physics.name));
+    assert.ok(lessonDoc.blocks.some((b) => b.type === 'heading' && b.text.includes('Теоретическая часть')));
+    assert.ok(lessonDoc.blocks.some((b) => b.type === 'steps' && b.steps.length > 0));
+    assert.ok(lessonDoc.blocks.some((b) => b.type === 'quiz'));
+    assert.ok(lessonDoc.blocks.some((b) => b.type === 'callout' && b.title?.includes('Ключ и пояснение')));
+
+    // 3. Generated materials (test, flashcards, presentation, lesson)
+    const testDoc = buildMaterialPdfDocument('test', 'Кинематика', {
+      testTitle: 'Тест по кинематике',
+      questions: [
+        { question: 'Единица ускорения?', options: ['м/с', 'м/с²', 'Н'], correctIndex: 1, explanation: 'a = Δv/Δt' },
+      ],
+    });
+    assert.ok(testDoc.blocks.some((b) => b.type === 'quiz'));
+    assert.ok(testDoc.blocks.some((b) => b.type === 'bullets' && b.items[0].includes('1. B)')));
+
+    const cardsDoc = buildMaterialPdfDocument('flashcards', 'Термодинамика', {
+      deckTitle: 'Карточки по термодинамике',
+      cards: [{ front: 'Что такое энтропия?', back: 'Мера числа микросостояний', hint: 'Формула Больцмана' }],
+    });
+    assert.ok(cardsDoc.blocks.some((b) => b.type === 'card' && b.front.includes('энтропия')));
+
+    const chatDoc = buildChatPdfDocument('Второй закон Ньютона', 'Сократ', '## Вывод\n\n$F = m \\cdot a$\n\n- Масса $m$');
+    assert.ok(chatDoc.filename.endsWith('.pdf'));
+    assert.ok(chatDoc.blocks.some((b) => b.type === 'heading' && b.text === 'Вывод'));
+    assert.ok(chatDoc.blocks.some((b) => b.type === 'bullets' && b.items[0].includes('Масса')));
+
+    const discDoc = buildDiscoveryPdfDocument(DISCOVERIES[0]);
+    assert.ok(discDoc.filename.endsWith('.pdf'));
+    assert.ok(discDoc.blocks.some((b) => b.type === 'heading' && b.text.includes('Суть открытия')));
+  });
+
+  it('matches arbitrary jury defense questions accurately and interpolates live session telemetry without fake scores', async () => {
+    const { BILIMORA_DOSSIER_FACTS, matchJuryKnowledgeBase } = await import(
+      '../src/data/juryKnowledgeBase.ts'
+    );
+
+    assert.ok(BILIMORA_DOSSIER_FACTS.includes('Амаржаргал'));
+    assert.ok(BILIMORA_DOSSIER_FACTS.includes('AST'));
+
+    const vsGpt = matchJuryKnowledgeBase('Почему бы просто не использовать ChatGPT вместо вашего проекта?');
+    assert.equal(vsGpt.id, 'vs-chatgpt');
+    assert.equal(vsGpt.source, 'knowledge_base');
+    assert.equal(vsGpt.evidencePoints.length, 3);
+    assert.equal(vsGpt.proofAction?.key, 'act2_naive');
+
+    const offline = matchJuryKnowledgeBase('А что если в аудитории отключат Wi-Fi и API перестанет отвечать?');
+    assert.equal(offline.id, 'offline-resilience');
+    assert.equal(offline.proofAction?.key, 'lab_pendulum');
+
+    const liveMetrics = matchJuryKnowledgeBase(
+      'Откуда берутся цифры в профиле? Какие сейчас реальные показатели сессии?',
+      'methodology',
+      null,
+      {
+        totalSessions: 4,
+        selfSolvedCount: 3,
+        independenceRatio: 82,
+        errorsFoundCount: 2,
+        calibrationSamples: 1,
+      }
+    );
+    assert.equal(liveMetrics.id, 'metrics-honesty');
+    assert.ok(liveMetrics.evidencePoints.some((p) => p.includes('действий=4') && p.includes('индекс=82%')));
+
+    const limitations = matchJuryKnowledgeBase('Какие есть недостатки и ограничения у текущей версии?');
+    assert.equal(limitations.id, 'limitations-roadmap');
+  });
+
+  it('compresses long chat history into a bounded active window and structured summary without context overflow', async () => {
+    const { compressHistoryWithSlidingWindow } = await import('../server/geminiService.ts');
+
+    const longHistory: Array<{ role: 'user' | 'model'; parts: string }> = [];
+    for (let i = 1; i <= 10; i++) {
+      longHistory.push({ role: 'user', parts: `Вопрос ученика №${i}: объясни тему ${i}` });
+      longHistory.push({ role: 'model', parts: `Ответ Архи №${i}: подробный разбор темы ${i}. ` + 'x'.repeat(200) });
+    }
+
+    const compressed = compressHistoryWithSlidingWindow(longHistory, 'Текущий вопрос №11', {
+      activeWindowTurns: 6,
+      maxTotalChars: 12_000,
+    });
+
+    assert.equal(compressed.archivedCount, 14);
+    assert.ok(compressed.summaryText.includes('СЖАТАЯ СВОДКА РАННЕГО ДИАЛОГА'));
+    // 6 active historical turns + 1 current turn = 7 turns max
+    assert.ok(compressed.contents.length <= 7);
+    assert.equal(compressed.contents[0].role, 'user');
+    assert.ok(compressed.contents[0].parts[0].text.includes('СЖАТАЯ СВОДКА РАННЕГО ДИАЛОГА'));
+    assert.equal(compressed.contents[compressed.contents.length - 1].parts[0].text, 'Текущий вопрос №11');
+
+    // Enforce strict character budget on oversized historical messages
+    const hugeTurnHistory = [
+      { role: 'user' as const, parts: 'Первый вопрос ' + 'a'.repeat(6000) },
+      { role: 'model' as const, parts: 'Огромный ответ ' + 'b'.repeat(6000) },
+      { role: 'user' as const, parts: 'Второй вопрос' },
+      { role: 'model' as const, parts: 'Короткий ответ' },
+    ];
+    const budgeted = compressHistoryWithSlidingWindow(hugeTurnHistory, 'Финал', {
+      activeWindowTurns: 6,
+      maxTurnChars: 1200,
+      maxTotalChars: 4000,
+    });
+    const totalChars = budgeted.contents.reduce((acc, t) => acc + t.parts[0].text.length, 0);
+    assert.ok(totalChars <= 4500, `Expected bounded context <= 4500 chars, got ${totalChars}`);
+  });
+
+  it('provides rich structured fallback from the 2,280-lesson curriculum and Knowledge Graph', async () => {
+    const { lookupLocalKnowledgeReference } = await import('../server/services/localKnowledgeFallback.ts');
+
+    const graphHit = lookupLocalKnowledgeReference('Расскажи про эффект Бора и отдачу кислорода');
+    assert.ok(graphHit);
+    assert.equal(graphHit?.sourceType, 'knowledge_graph');
+    assert.ok(graphHit?.markdown.includes('Графа знаний Bilimora'));
+    assert.ok(graphHit?.markdown.includes('Связи в графе знаний'));
+
+    const lessonHit = lookupLocalKnowledgeReference('Как работает тектоника плит и субдукция?');
+    assert.ok(lessonHit);
+    assert.equal(lessonHit?.sourceType, 'curriculum_lesson');
+    assert.ok(lessonHit?.markdown.includes('2 280 уроков') || lessonHit?.markdown.includes('2\u00a0280 уроков'));
+    assert.ok(lessonHit?.markdown.includes('Разбор примера'));
+  });
+
+  it('streams chat tokens via Server-Sent Events (SSE) on POST /api/chat/stream', async () => {
+    const express = (await import('express')).default;
+    const http = await import('node:http');
+    const { createAiRouter } = await import('../server/routes/aiRoutes.ts');
+
+    const app = express();
+    app.use(express.json());
+    // Pass permissive test guard and temporarily bypass external API to verify deterministic SSE streaming
+    const prevKey = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+
+    app.use(
+      createAiRouter([
+        (_req, _res, next) => {
+          next();
+        },
+      ])
+    );
+
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+
+    try {
+      const addr = server.address() as { port: number };
+      const resp = await fetch(`http://127.0.0.1:${addr.port}/api/chat/stream`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: 'Объясни эффект Бора',
+          mode: 'teacher',
+          lang: 'ru',
+        }),
+      });
+
+      assert.equal(resp.status, 200);
+      assert.ok(resp.headers.get('content-type')?.includes('text/event-stream'));
+
+      const rawSse = await resp.text();
+      assert.ok(rawSse.includes('event: meta'));
+      assert.ok(rawSse.includes('event: delta'));
+      assert.ok(rawSse.includes('event: done'));
+      assert.ok(rawSse.includes('Эффект Бора'));
+    } finally {
+      if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
 });
+
+
 
 

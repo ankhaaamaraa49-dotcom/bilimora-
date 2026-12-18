@@ -1,7 +1,26 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { Discovery } from '../data/discoveries.ts';
-import { X, Calendar, User, Award, Zap, Bookmark, BookmarkCheck, Sparkles, ArrowRight, ExternalLink } from 'lucide-react';
+import {
+  X,
+  Calendar,
+  User,
+  Award,
+  Zap,
+  Bookmark,
+  BookmarkCheck,
+  Sparkles,
+  ArrowRight,
+  ExternalLink,
+  FileDown,
+  Printer,
+  Loader2,
+} from 'lucide-react';
 import { ScientificMarkdown } from './ScientificMarkdown.tsx';
+import {
+  buildDiscoveryPdfDocument,
+  downloadStructuredPdf,
+  printStructuredDocument,
+} from '../utils/pdfExport.ts';
 
 interface DiscoveryDetailModalProps {
   discovery: Discovery | null;
@@ -18,77 +37,112 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
   onToggleSave,
   onAskAi,
 }) => {
+  const [exportingPdf, setExportingPdf] = useState(false);
+
   if (!discovery) return null;
 
   const wikiUrl = `https://ru.wikipedia.org/wiki/${encodeURIComponent(discovery.title.replace(/—.*$/, '').trim())}`;
 
+  const handleDownloadPdf = async () => {
+    if (exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      await downloadStructuredPdf(buildDiscoveryPdfDocument(discovery));
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-sm animate-fadeIn">
-      <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 sm:p-8 space-y-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fadeIn">
+      <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] shadow-2xl p-6 sm:p-8 space-y-6">
         {/* Top Header */}
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200">
+        <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200 dark:border-[#262A33]">
           <div>
-            <div className="flex items-center flex-wrap gap-2 mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded border border-blue-200">
+            <div className="flex items-center flex-wrap gap-2 text-xs text-slate-500 dark:text-[#848077] mb-2">
+              <span className="font-semibold text-blue-700 dark:text-blue-400">
                 {discovery.category}
               </span>
-              <span className="text-xs font-mono text-slate-500 flex items-center gap-1">
-                <Calendar className="w-3.5 h-3.5 text-slate-400" /> {discovery.year}
+              <span aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums flex items-center gap-1">
+                <Calendar className="w-3.5 h-3.5" /> {discovery.year}
               </span>
               {discovery.nobelPrize && (
-                <span className="text-xs font-medium text-amber-800 flex items-center gap-1 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                  <Award className="w-3.5 h-3.5 text-amber-600" /> Nobel: {discovery.nobelPrize}
-                </span>
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-medium text-amber-700 dark:text-amber-400 flex items-center gap-1">
+                    <Award className="w-3.5 h-3.5" /> Nobel: {discovery.nobelPrize}
+                  </span>
+                </>
               )}
             </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 leading-tight">
+            <h2 className="font-editorial text-2xl sm:text-3xl font-bold text-slate-900 dark:text-[#F4F1EA] leading-tight">
               {discovery.title}
             </h2>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => printStructuredDocument(buildDiscoveryPdfDocument(discovery))}
+              className="p-2 rounded-xl bg-slate-50 dark:bg-[#1A1D23] hover:bg-slate-100 dark:hover:bg-[#232730] text-slate-600 dark:text-[#B8B3A8] border border-slate-200 dark:border-[#262A33] transition-colors cursor-pointer"
+              title="Распечатать материал"
+            >
+              <Printer className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={exportingPdf}
+              className="px-2.5 py-2 rounded-xl bg-slate-900 dark:bg-[#F4F1EA] hover:bg-slate-800 dark:hover:bg-white text-white dark:text-[#0B0C0E] text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+              title="Скачать материал в PDF для офлайн-изучения"
+            >
+              {exportingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5" />}
+              <span>PDF</span>
+            </button>
             <button
               onClick={() => onToggleSave(discovery.id)}
               className={`p-2 rounded-xl transition-colors cursor-pointer border ${
                 isSaved
-                  ? 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'
-                  : 'bg-slate-50 hover:bg-slate-100 text-slate-500 hover:text-slate-900 border-slate-200'
+                  ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-500/40 text-blue-700 dark:text-blue-300'
+                  : 'bg-slate-50 dark:bg-[#1A1D23] hover:bg-slate-100 dark:hover:bg-[#232730] text-slate-500 dark:text-[#848077] hover:text-slate-900 dark:hover:text-[#F4F1EA] border-slate-200 dark:border-[#262A33]'
               }`}
               title={isSaved ? 'Удалить из сохранённых' : 'Сохранить открытие'}
             >
-              {isSaved ? <BookmarkCheck className="w-5 h-5" /> : <Bookmark className="w-5 h-5" />}
+              {isSaved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
             </button>
             <button
               onClick={onClose}
-              className="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-500 hover:text-slate-900 transition-colors cursor-pointer border border-slate-200"
+              aria-label="Закрыть"
+              className="p-2 rounded-xl bg-slate-50 dark:bg-[#1A1D23] hover:bg-slate-100 dark:hover:bg-[#232730] text-slate-500 dark:text-[#848077] hover:text-slate-900 dark:hover:text-[#F4F1EA] transition-colors cursor-pointer border border-slate-200 dark:border-[#262A33]"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
         {/* Scientists info */}
-        <div className="flex items-center gap-2 text-sm text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-200">
-          <User className="w-4 h-4 text-blue-600" />
-          <span className="font-semibold text-slate-900">Первооткрыватель:</span>
+        <div className="flex items-center gap-2 text-sm text-slate-700 dark:text-[#D5D0C5] bg-slate-50 dark:bg-[#0B0C0E] p-3 rounded-xl border border-slate-200 dark:border-[#262A33]">
+          <User className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+          <span className="font-semibold text-slate-900 dark:text-[#F4F1EA]">Первооткрыватель:</span>
           <span>{discovery.scientists.join(', ')}</span>
         </div>
 
-        {/* Short Summary / Суть открытия */}
-        <div className="text-sm leading-relaxed text-slate-800 bg-slate-50 border border-slate-200 p-4 rounded-xl">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
+        {/* Short Summary */}
+        <div className="text-sm leading-relaxed text-slate-800 dark:text-[#D5D0C5] bg-slate-50 dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] p-4 rounded-xl">
+          <h4 className="text-xs font-bold text-slate-500 dark:text-[#848077] mb-1.5">
             Суть открытия
           </h4>
           <ScientificMarkdown content={discovery.summary} />
         </div>
 
-        {/* Full Historical Deep Dive / Значение */}
+        {/* Full Historical Deep Dive */}
         {discovery.fullStory && (
           <div className="space-y-2">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            <h4 className="text-xs font-bold text-slate-500 dark:text-[#848077]">
               История и значение для науки
             </h4>
-            <div className="text-sm text-slate-700 leading-relaxed">
+            <div className="text-sm text-slate-700 dark:text-[#D5D0C5] leading-relaxed">
               <ScientificMarkdown content={discovery.fullStory} />
             </div>
           </div>
@@ -96,11 +150,11 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
 
         {/* Key formula or principle */}
         {discovery.keyFactOrFormula && (
-          <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-200 space-y-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
-              Формула / Фундаментальный принцип
+          <div className="p-4 rounded-xl bg-blue-50/60 dark:bg-blue-950/25 border border-blue-200 dark:border-blue-500/30 space-y-1">
+            <span className="text-xs font-semibold text-blue-700 dark:text-blue-300">
+              Формула и фундаментальный принцип
             </span>
-            <div className="text-base sm:text-lg font-bold text-slate-900 tracking-wide">
+            <div className="text-base sm:text-lg font-bold text-slate-900 dark:text-[#F4F1EA] tracking-wide">
               <ScientificMarkdown content={discovery.keyFactOrFormula} />
             </div>
           </div>
@@ -108,11 +162,11 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
 
         {/* Practical Application */}
         {discovery.practicalApplication && (
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-700">
-              <Zap className="w-3.5 h-3.5 text-blue-600" /> Практическое применение сегодня
+          <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] space-y-1">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-[#F4F1EA]">
+              <Zap className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" /> Практическое применение сегодня
             </div>
-            <div className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+            <div className="text-xs sm:text-sm text-slate-700 dark:text-[#B8B3A8] leading-relaxed">
               <ScientificMarkdown content={discovery.practicalApplication} />
             </div>
           </div>
@@ -124,27 +178,25 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
             href={wikiUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs text-slate-600 hover:text-blue-700 bg-slate-50 hover:bg-blue-50 px-3 py-1.5 rounded-lg border border-slate-200 transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-[#B8B3A8] hover:text-blue-700 dark:hover:text-blue-400 bg-slate-50 dark:bg-[#0B0C0E] hover:bg-blue-50 dark:hover:bg-[#1A1D23] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#262A33] transition-colors"
           >
-            <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
+            <ExternalLink className="w-3.5 h-3.5 text-slate-500 dark:text-[#848077]" />
             <span>Читать в Википедии</span>
           </a>
 
-          {/* Tags */}
-          <div className="flex flex-wrap gap-1.5">
+          {/* Tags as quiet unboxed metadata */}
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-[#848077] font-mono">
             {discovery.tags.map((tag, idx) => (
-              <span
-                key={idx}
-                className="text-xs px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 border border-slate-200"
-              >
-                #{tag}
-              </span>
+              <React.Fragment key={idx}>
+                {idx > 0 && <span aria-hidden="true">·</span>}
+                <span>#{tag}</span>
+              </React.Fragment>
             ))}
           </div>
         </div>
 
         {/* Modal Actions */}
-        <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row gap-3 justify-end">
+        <div className="pt-4 border-t border-slate-200 dark:border-[#262A33] flex flex-col sm:flex-row gap-3 justify-end">
           <button
             onClick={() => {
               onClose();

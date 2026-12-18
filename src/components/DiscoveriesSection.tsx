@@ -1,8 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { DISCOVERIES, type Discovery } from '../data/discoveries.ts';
 import {
   Search, Bookmark, BookmarkCheck, ArrowRight,
-  LayoutGrid, Table as TableIcon, ArrowUpDown, Download, Check
+  LayoutGrid, Table as TableIcon, ArrowUpDown, Download, Check, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext.tsx';
 
@@ -45,9 +45,15 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc' | 'default'>('default');
   const [downloaded, setDownloaded] = useState(false);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [showAllRows, setShowAllRows] = useState<boolean>(false);
 
   const effectiveCategory =
     selectedCategoryFilter || (activeTab === 'Все' || activeTab === 'Бүгд' ? null : activeTab);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [effectiveCategory, searchQuery, sortOrder, viewMode]);
 
   const filteredDiscoveries = useMemo(() => {
     let list = DISCOVERIES.filter((d) => {
@@ -88,6 +94,21 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
     return list;
   }, [effectiveCategory, searchQuery, sortOrder]);
 
+  const pageSize = viewMode === 'table' ? 15 : 9;
+  const totalPages = Math.max(1, Math.ceil(filteredDiscoveries.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const visibleDiscoveries = useMemo(() => {
+    if (showAllRows) return filteredDiscoveries;
+    const start = (safePage - 1) * pageSize;
+    return filteredDiscoveries.slice(start, start + pageSize);
+  }, [filteredDiscoveries, showAllRows, safePage, pageSize]);
+
+  const rangeStart = filteredDiscoveries.length === 0 ? 0 : showAllRows ? 1 : (safePage - 1) * pageSize + 1;
+  const rangeEnd = showAllRows
+    ? filteredDiscoveries.length
+    : Math.min(safePage * pageSize, filteredDiscoveries.length);
+
   const handleExportData = () => {
     const jsonStr = JSON.stringify(DISCOVERIES, null, 2);
     const blob = new Blob([jsonStr], { type: 'application/json' });
@@ -104,16 +125,16 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
   return (
     <section
       id="discoveries"
-      className="py-16 lg:py-24 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC]/45 dark:bg-[#0B0C0E]"
+      className="py-16 lg:py-24 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Editorial Header */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8">
           <div className="max-w-2xl">
-            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#64748B] dark:text-[#848077] mb-2">
-              {isMn ? '02 · Шинжлэх ухааны архив' : '02 · Архив открытий'}
+            <p className="text-xs font-mono tracking-[0.08em] text-[#64748B] dark:text-[#848077] mb-2">
+              {isMn ? '03 · Шинжлэх ухааны архив' : '03 · Архив открытий'}
             </p>
-            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight">
+            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight text-balance">
               {t.discoveriesTitle}
             </h2>
             <p className="mt-2 text-base text-[#475569] dark:text-[#B8B3A8]">
@@ -136,8 +157,9 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
 
             <div className="flex items-center border border-[#E2E8F0] dark:border-[#262A33] rounded-lg bg-white dark:bg-[#121418] p-0.5">
               <button
+                type="button"
                 onClick={() => setViewMode('grid')}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors ${
+                className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                   viewMode === 'grid'
                     ? 'bg-[#0F172A] dark:bg-[#F4F1EA] text-[#FFFFFF] dark:text-[#0B0C0E]'
                     : 'text-[#475569] dark:text-[#B8B3A8]'
@@ -147,8 +169,9 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                 <span className="hidden sm:inline">{isMn ? 'Хүснэгт' : 'Каталог'}</span>
               </button>
               <button
+                type="button"
                 onClick={() => setViewMode('table')}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors ${
+                className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                   viewMode === 'table'
                     ? 'bg-[#0F172A] dark:bg-[#F4F1EA] text-[#FFFFFF] dark:text-[#0B0C0E]'
                     : 'text-[#475569] dark:text-[#B8B3A8]'
@@ -160,12 +183,13 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
             </div>
 
             <button
+              type="button"
               onClick={() => {
                 if (sortOrder === 'default') setSortOrder('asc');
                 else if (sortOrder === 'asc') setSortOrder('desc');
                 else setSortOrder('default');
               }}
-              className="px-3 py-2 rounded-lg bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-2 rounded-lg bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <ArrowUpDown className="w-3.5 h-3.5" />
               <span className="font-mono">
@@ -174,8 +198,9 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
             </button>
 
             <button
+              type="button"
               onClick={handleExportData}
-              className="px-3 py-2 rounded-lg bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-2 rounded-lg bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               title="JSON"
             >
               {downloaded ? <Check className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" /> : <Download className="w-3.5 h-3.5" />}
@@ -185,7 +210,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
         </div>
 
         {/* Category Filter Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-4 no-scrollbar mb-6 border-b border-[#E2E8F0] dark:border-[#262A33]">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-4 no-scrollbar mb-5 border-b border-[#E2E8F0] dark:border-[#262A33]">
           {CATEGORY_TABS.map((tab) => {
             const isSelected =
               (effectiveCategory === null && tab === 'Все') ||
@@ -194,14 +219,15 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
             return (
               <button
                 key={tab}
+                type="button"
                 onClick={() => {
                   onClearCategoryFilter();
                   setActiveTab(tab);
                 }}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white'
-                    : 'text-[#475569] dark:text-[#B8B3A8] hover:bg-white dark:hover:bg-[#121418]'
+                    : 'text-[#475569] dark:text-[#B8B3A8] hover:bg-[#F8FAFC] dark:hover:bg-[#121418]'
                 }`}
               >
                 {tab}
@@ -210,20 +236,43 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
           })}
         </div>
 
-        {/* Accession Count */}
-        <div className="flex items-center justify-between text-xs font-mono text-[#64748B] dark:text-[#848077] mb-6">
-          <span>
-            {isMn ? 'Нийт олдсон:' : 'Записей в выборке:'}{' '}
-            <strong className="text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
-              {filteredDiscoveries.length}
-            </strong>
-          </span>
-          {effectiveCategory && (
+        {/* Accession & Pagination Summary */}
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-mono text-[#64748B] dark:text-[#848077] mb-6">
+          <div className="flex flex-wrap items-center gap-3">
+            <span>
+              {isMn ? 'Харагдаж буй:' : 'Показано'}{' '}
+              <strong className="text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
+                {rangeStart}–{rangeEnd}
+              </strong>{' '}
+              {isMn ? 'нийт' : 'из'}{' '}
+              <strong className="text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
+                {filteredDiscoveries.length}
+              </strong>
+            </span>
+            {effectiveCategory && (
+              <button
+                type="button"
+                onClick={onClearCategoryFilter}
+                className="text-[#1D4ED8] dark:text-[#3B82F6] hover:underline cursor-pointer"
+              >
+                {effectiveCategory} ×
+              </button>
+            )}
+          </div>
+
+          {filteredDiscoveries.length > pageSize && (
             <button
-              onClick={onClearCategoryFilter}
-              className="text-[#1D4ED8] dark:text-[#3B82F6] hover:underline cursor-pointer"
+              type="button"
+              onClick={() => setShowAllRows((prev) => !prev)}
+              className="text-[#1D4ED8] dark:text-[#60A5FA] hover:underline cursor-pointer whitespace-nowrap shrink-0"
             >
-              {effectiveCategory} ×
+              {showAllRows
+                ? isMn
+                  ? 'Хуудсаар харах'
+                  : 'Свернуть постранично'
+                : isMn
+                ? `Бүгдийг харах (${filteredDiscoveries.length})`
+                : `Показать весь список (${filteredDiscoveries.length})`}
             </button>
           )}
         </div>
@@ -232,7 +281,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
         {viewMode === 'table' ? (
           <div className="overflow-x-auto rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418]">
             <table className="w-full text-left text-xs sm:text-sm">
-              <thead className="bg-[#F8FAFC]/70 dark:bg-[#1A1D23] text-[#64748B] dark:text-[#848077] font-mono text-[11px] uppercase tracking-wider border-b border-[#E2E8F0] dark:border-[#262A33]">
+              <thead className="bg-[#F8FAFC] dark:bg-[#1A1D23] text-[#64748B] dark:text-[#848077] font-mono text-[11px] tracking-wider border-b border-[#E2E8F0] dark:border-[#262A33]">
                 <tr>
                   <th className="py-3 px-4 font-semibold">Открытие</th>
                   <th className="py-3 px-4 font-semibold">Автор</th>
@@ -242,11 +291,11 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#262A33]">
-                {filteredDiscoveries.map((discovery) => (
+                {visibleDiscoveries.map((discovery) => (
                   <tr
                     key={discovery.id}
                     onClick={() => onSelectDiscovery(discovery)}
-                    className="hover:bg-[#F8FAFC]/50 dark:hover:bg-[#1A1D23]/60 cursor-pointer transition-colors group"
+                    className="hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23]/70 cursor-pointer transition-colors group"
                   >
                     <td className="py-3.5 px-4 font-semibold text-[#0F172A] dark:text-[#F4F1EA] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6]">
                       <div>{discovery.title}</div>
@@ -274,7 +323,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
         ) : (
           /* Editorial Grid View */
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {filteredDiscoveries.map((discovery) => {
+            {visibleDiscoveries.map((discovery) => {
               const isSaved = savedDiscoveryIds.includes(discovery.id);
 
               return (
@@ -284,18 +333,22 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                   className="group rounded-xl p-6 bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] transition-colors cursor-pointer flex flex-col justify-between"
                 >
                   <div>
-                    {/* Unboxed Metadata Line */}
                     <div className="flex items-center justify-between gap-2 mb-3">
-                      <span className="text-[11px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#848077]">
-                        {discovery.category} · <span className="tabular-nums text-[#1D4ED8] dark:text-[#3B82F6]">{discovery.year}</span>
+                      <span className="text-[11px] font-mono text-[#64748B] dark:text-[#848077]">
+                        {discovery.category} ·{' '}
+                        <span className="tabular-nums text-[#1D4ED8] dark:text-[#3B82F6] font-medium">
+                          {discovery.year}
+                        </span>
                       </span>
                       <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           onToggleSave(discovery.id);
                         }}
                         className="p-1 text-[#64748B] dark:text-[#848077] hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] transition-colors cursor-pointer"
                         title={isSaved ? 'Удалить из закладок' : 'Сохранить'}
+                        aria-label={isSaved ? 'Удалить из закладок' : 'Сохранить'}
                       >
                         {isSaved ? (
                           <BookmarkCheck className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6]" />
@@ -319,7 +372,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                       {discovery.scientists.join(', ')}
                     </span>
                     <span className="font-medium text-[#0F172A] dark:text-[#F4F1EA] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6] flex items-center gap-1 shrink-0 ml-2">
-                      Подробнее <ArrowRight className="w-3.5 h-3.5" />
+                      Подробнее <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                     </span>
                   </div>
                 </article>
@@ -328,10 +381,42 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
           </div>
         )}
 
+        {/* Pagination Bar */}
+        {!showAllRows && totalPages > 1 && (
+          <div className="mt-8 pt-6 border-t border-[#E2E8F0] dark:border-[#262A33] flex flex-wrap items-center justify-between gap-4">
+            <div className="text-xs font-mono text-[#64748B] dark:text-[#848077] tabular-nums">
+              {isMn ? `Хуудас ${safePage} / ${totalPages}` : `Страница ${safePage} из ${totalPages}`}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] disabled:opacity-40 disabled:cursor-not-allowed hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>{isMn ? 'Өмнөх' : 'Назад'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] disabled:opacity-40 disabled:cursor-not-allowed hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span>{isMn ? 'Дараах' : 'Вперёд'}</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {filteredDiscoveries.length === 0 && (
           <div className="text-center py-16 text-[#64748B] dark:text-[#848077] space-y-3">
             <p className="text-base">По вашему запросу ничего не найдено.</p>
             <button
+              type="button"
               onClick={() => {
                 setSearchQuery('');
                 setActiveTab('Все');

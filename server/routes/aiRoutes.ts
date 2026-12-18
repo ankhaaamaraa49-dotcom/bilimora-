@@ -1,11 +1,12 @@
-import { Router, type Request, type Response } from 'express';
-import { createRateLimiter } from '../middleware/security.ts';
-import { requireAdminUser } from '../middleware/auth.ts';
+import { Router, type Request, type RequestHandler, type Response } from 'express';
+import { createAiRateLimiters } from '../middleware/security.ts';
+import { requireAdminUser, requireAuthenticatedUser } from '../middleware/auth.ts';
 import {
   chatSchema,
   drawImageSchema,
   generateMaterialSchema,
   generateQuizSchema,
+  juryAnswerSchema,
   refineSlideSchema,
   regenerateSlideSchema,
   solveProblemSchema,
@@ -26,20 +27,21 @@ import {
 } from '../geminiResilience.ts';
 import {
   getAgentCatalogSummary,
+  getAgentContract,
   getOrchestratorMetrics,
   orchestrateArchiChat,
+  orchestrateArchiChatStream,
 } from '../services/agentOrchestrator.ts';
 import {
   generateArchiDrawing,
   generateArchiSpeech,
 } from '../services/mediaAiService.ts';
+import { answerJuryQuestion } from '../services/juryDefenseService.ts';
 
-const aiLimiter = createRateLimiter({
-  windowMs: 60 * 1000,
-  max: 45,
-  message: 'Слишком много запросов к ИИ за минуту. Пожалуйста, сделайте короткую паузу.',
-  keyGenerator: (req) => req.auth?.userId || req.ip || 'anon',
-});
+function buildDefaultAiGuard(): RequestHandler[] {
+  const { ipLimiter, userLimiter } = createAiRateLimiters();
+  return [requireAuthenticatedUser, ipLimiter, userLimiter];
+}
 
 export function handleAiRouteError(res: Response, err: unknown, fallbackMessage: string): void {
   if (err instanceof GeminiQuotaExceededError) {
@@ -62,10 +64,10 @@ export function handleAiRouteError(res: Response, err: unknown, fallbackMessage:
   res.status(500).json({ error: fallbackMessage, code: 'AI_ERROR' });
 }
 
-export function createAiRouter(): Router {
+export function createAiRouter(aiGuard: RequestHandler[] = buildDefaultAiGuard()): Router {
   const router = Router();
 
-  router.post('/api/chat', aiLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/chat', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(chatSchema, req.body);
       const token = req.auth?.rawToken;
@@ -110,7 +112,104 @@ export function createAiRouter(): Router {
     }
   });
 
-  router.post('/api/generate-material', aiLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/chat/stream', ...aiGuard, async (req: Request, res: Response, next) => {
+    try {
+      const payload = validateInput(chatSchema, req.body);
+      const token = req.auth?.rawToken;
+      const quota = validateAndConsumeQuota(token, 'chat');
+      if (!quota.allowed) {
+        res.status(quota.statusCode || 429).json({ error: quota.reason, quota });
+        return;
+      }
+
+      const userKey = req.auth?.authenticated
+        ? req.auth.email || req.auth.userId
+        : req.auth?.userId || undefined;
+
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders?.();
+
+      const writeSse = (event: string, data: unknown) => {
+        if (res.writableEnded) return;
+        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      };
+
+      const abortController = new AbortController();
+      res.on('close', () => {
+        if (!res.writableEnded) {
+          abortController.abort();
+        }
+      });
+
+      const resolvedMeta = getAgentContract(payload.agentId, payload.message, payload.mode || 'teacher');
+      writeSse('meta', {
+        activeAgent: {
+          id: resolvedMeta.agent.id,
+          name: resolvedMeta.agent.name,
+          divisionId: resolvedMeta.agent.divisionId,
+          routedBy: resolvedMeta.routedBy,
+        },
+      });
+
+      try {
+        const orchestrated = await orchestrateArchiChatStream(
+          {
+            message: payload.message,
+            mode: payload.mode,
+            subject: payload.subject,
+            history: payload.history,
+            aiVersion: payload.aiVersion,
+            answerStyle: payload.answerStyle,
+            deepReasoning: payload.deepReasoning,
+            lang: payload.lang,
+            webSearch: payload.webSearch,
+            studentAttempt: payload.studentAttempt,
+            agentId: payload.agentId,
+            userKey,
+            abortSignal: abortController.signal,
+          },
+          (chunk) => {
+            writeSse('delta', { text: chunk });
+          }
+        );
+
+        writeSse('done', {
+          text: orchestrated.reply,
+          reply: orchestrated.reply,
+          activeAgent: orchestrated.activeAgent,
+          orchestration: orchestrated.orchestration,
+          source: orchestrated.source,
+          quota,
+        });
+      } catch (streamErr: any) {
+        if (!abortController.signal.aborted) {
+          writeSse('error', {
+            error: streamErr?.message || 'Ошибка потоковой генерации',
+            code: streamErr?.code || 'STREAM_ERROR',
+          });
+        }
+      } finally {
+        if (!res.writableEnded) {
+          res.end();
+        }
+      }
+    } catch (err: any) {
+      if (err?.status === 400) {
+        next(err);
+        return;
+      }
+      if (!res.headersSent) {
+        handleAiRouteError(res, err, 'Ошибка при обращении к ИИ-учителю Архи');
+      } else if (!res.writableEnded) {
+        res.end();
+      }
+    }
+  });
+
+  router.post('/api/generate-material', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(generateMaterialSchema, req.body);
       const token = req.auth?.rawToken;
@@ -148,7 +247,7 @@ export function createAiRouter(): Router {
     }
   });
 
-  router.post('/api/regenerate-slide', aiLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/regenerate-slide', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(regenerateSlideSchema, req.body);
       const token = req.auth?.rawToken;
@@ -177,7 +276,7 @@ export function createAiRouter(): Router {
     }
   });
 
-  router.post('/api/refine-slide', aiLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/refine-slide', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(refineSlideSchema, req.body);
       const token = req.auth?.rawToken;
@@ -209,7 +308,7 @@ export function createAiRouter(): Router {
     }
   });
 
-  router.post('/api/solve-problem', aiLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/solve-problem', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(solveProblemSchema, req.body);
       const token = req.auth?.rawToken;
@@ -239,7 +338,7 @@ export function createAiRouter(): Router {
     }
   });
 
-  router.post('/api/generate-quiz', aiLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/generate-quiz', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(generateQuizSchema, req.body);
       const token = req.auth?.rawToken;
@@ -260,7 +359,7 @@ export function createAiRouter(): Router {
     }
   });
 
-  router.post('/api/draw', aiLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/draw', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(drawImageSchema, req.body);
       const token = req.auth?.rawToken;
@@ -287,7 +386,7 @@ export function createAiRouter(): Router {
     }
   });
 
-  router.post('/api/tts', aiLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/tts', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(ttsSchema, req.body);
       const token = req.auth?.rawToken;
@@ -310,6 +409,38 @@ export function createAiRouter(): Router {
         return;
       }
       handleAiRouteError(res, err, 'Ошибка при озвучивании ответа');
+    }
+  });
+
+  router.post('/api/jury/answer', ...aiGuard, async (req: Request, res: Response, next) => {
+    try {
+      const payload = validateInput(juryAnswerSchema, req.body);
+      const token = req.auth?.rawToken;
+      const quota = validateAndConsumeQuota(token, 'chat');
+      if (!quota.allowed) {
+        res.status(quota.statusCode || 429).json({ error: quota.reason, quota });
+        return;
+      }
+
+      const userKey = req.auth?.authenticated
+        ? req.auth.email || req.auth.userId
+        : req.auth?.userId || undefined;
+
+      const answer = await answerJuryQuestion({
+        question: payload.question,
+        category: payload.category,
+        liveSnapshot: payload.liveSnapshot,
+        history: payload.history,
+        userKey,
+      });
+
+      res.json({ answer, quota });
+    } catch (err: any) {
+      if (err?.status === 400) {
+        next(err);
+        return;
+      }
+      handleAiRouteError(res, err, 'Ошибка при подготовке ответа для жюри');
     }
   });
 

@@ -1,6 +1,6 @@
-import { Router, type Request, type Response } from 'express';
-import { createRateLimiter } from '../middleware/security.ts';
-import { resolveScopedCognitiveUser } from '../middleware/auth.ts';
+import { Router, type Request, type RequestHandler, type Response } from 'express';
+import { createAiRateLimiters, createRateLimiter } from '../middleware/security.ts';
+import { requireAuthenticatedUser, resolveScopedCognitiveUser } from '../middleware/auth.ts';
 import {
   cognitiveDecayReviewSchema,
   cognitiveErrorDrillSchema,
@@ -52,14 +52,21 @@ import {
 import { validateAndConsumeQuota } from '../quotaService.ts';
 import { handleAiRouteError } from './aiRoutes.ts';
 
-const cogAiLimiter = createRateLimiter({
+const cogLoopLimiter = createRateLimiter({
   windowMs: 60 * 1000,
   max: 35,
   message: 'Слишком много запросов к когнитивному анализатору. Попробуйте через минуту.',
   keyGenerator: (req) => req.auth?.userId || req.ip || 'anon',
 });
 
-export function createCognitiveRouter(): Router {
+function buildDefaultCogAiGuard(): RequestHandler[] {
+  const { ipLimiter, userLimiter } = createAiRateLimiters();
+  return [requireAuthenticatedUser, ipLimiter, userLimiter];
+}
+
+export function createCognitiveRouter(
+  aiGuard: RequestHandler[] = buildDefaultCogAiGuard()
+): Router {
   const router = Router();
 
   router.get('/api/cognitive/profile', (req: Request, res: Response) => {
@@ -133,7 +140,7 @@ export function createCognitiveRouter(): Router {
     }
   });
 
-  router.post('/api/cognitive/mirror', cogAiLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/cognitive/mirror', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(cognitiveMirrorSchema, req.body);
       const scoped = resolveScopedCognitiveUser(req, res, payload.userId);
@@ -171,7 +178,7 @@ export function createCognitiveRouter(): Router {
     }
   });
 
-  router.post('/api/cognitive/error-drill', cogAiLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/cognitive/error-drill', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(cognitiveErrorDrillSchema, req.body);
       const scoped = resolveScopedCognitiveUser(req, res, payload.userId);
@@ -235,7 +242,7 @@ export function createCognitiveRouter(): Router {
     }
   });
 
-  router.post('/api/cognitive/transfer/generate', cogAiLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/cognitive/transfer/generate', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(cognitiveTransferGenSchema, req.body);
       const scoped = resolveScopedCognitiveUser(req, res, payload.userId);
@@ -265,7 +272,7 @@ export function createCognitiveRouter(): Router {
     }
   });
 
-  router.post('/api/cognitive/transfer/evaluate', cogAiLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/cognitive/transfer/evaluate', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(cognitiveTransferEvalSchema, req.body);
       const scoped = resolveScopedCognitiveUser(req, res, payload.userId);
@@ -302,7 +309,7 @@ export function createCognitiveRouter(): Router {
     }
   });
 
-  router.post('/api/cognitive/reverse/evaluate', cogAiLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/cognitive/reverse/evaluate', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(cognitiveReverseEvalSchema, req.body);
       const scoped = resolveScopedCognitiveUser(req, res, payload.userId);
@@ -359,7 +366,7 @@ export function createCognitiveRouter(): Router {
     res.json({ challenges: MODALITY_CHALLENGES });
   });
 
-  router.post('/api/thinking/loop', cogAiLimiter, (req: Request, res: Response, next) => {
+  router.post('/api/thinking/loop', cogLoopLimiter, (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(thinkingLoopSchema, req.body);
       const scoped = resolveScopedCognitiveUser(req, res);
@@ -401,7 +408,7 @@ export function createCognitiveRouter(): Router {
     }
   });
 
-  router.post('/api/simulation/evaluate', cogAiLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/simulation/evaluate', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(mentalSimulationHypothesisSchema, req.body);
       const scoped = resolveScopedCognitiveUser(req, res);

@@ -86,7 +86,7 @@ function createInitialState(): ShivaPersistedState {
       dayCount: 1,
     },
     settings: {
-      proactiveIntervalSec: 45,
+      proactiveIntervalSec: 25,
       quietHoursEnabled: false,
       notificationsMuted: false,
       autoSpeakResponses: false,
@@ -503,12 +503,13 @@ export async function generateShivaProactiveThought(
 ${recentMemories.map((m) => `- [${m.category}] ${m.title}: ${m.details}`).join('\n')}
 
 ЗАДАНИЕ (${engineSource} / ${topic}):
-Сформулируй ОДНО короткое (1–2 предложения) инициативное сообщение пользователю о том, что с тобой происходит (потребности, крафт, находки, погода или научная гипотеза).
+Сформулируй живое, искренне любознательное инициативное сообщение пользователю (2–4 предложения).
+Покажи, что Арчи по-настоящему интересно исследовать мир SHIVA: опиши текущую деталь (находку, погоду, следы животных, физику костра/кристаллов, крафт или научную гипотезу «а что если...»), поделись наблюдением и при желании задай человеку интригующий вопрос.
 Правило честности: НЕ заявляй о биологическом сознании — это программная когнитивная симуляция.`;
 
       const res = await generateContentWithTextFallback({
         contents: prompt,
-        config: { maxOutputTokens: 170 },
+        config: { maxOutputTokens: 360 },
         primaryTimeoutMs: 10_000,
         operationName: `ShivaProactive_${agent.name}`,
       });
@@ -524,15 +525,15 @@ ${recentMemories.map((m) => `- [${m.category}] ${m.title}: ${m.details}`).join('
 
   if (!text) {
     if (inf.status !== 'healthy') {
-      text = `Обнаружено состояние «${inf.status}» (${Math.round(inf.severity)}%). Ищу целебные травы или тепло у костра для стабилизации здоровья.`;
+      text = `Заметил состояние «${inf.status}» (${Math.round(inf.severity)}%) — любопытно, насколько быстро целебные травы и тепло у костра вернут баланс системы. Отправляюсь на поиски лечебных растений, пока температура не упала ниже!`;
     } else if (needs.hunger < 45) {
-      text = `Уровень сытости снизился до ${Math.round(needs.hunger)}%. Планирую собрать ягоды или добыть мясо для жарки на костре.`;
+      text = `Сытость опустилась до ${Math.round(needs.hunger)}%, и это отличный повод проверить, какая еда здесь даёт больше энергии: ягоды или запечённое на углях мясо? Заодно осмотрю ближайший берег на наличие кремня.`;
     } else if (equip.weaponType === 'pistol') {
-      text = `Я завершил сборку инженерного пистолета «Импульс-1» (патронов: ${equip.ammoCount}) и продолжаю развивать базу в секторе «${agent.currentZone}».`;
+      text = `Инженерный пистолет «Импульс-1» собран (боезапас: ${equip.ammoCount})! Мне ужасно интересно протестировать его дальность и проверить, какие редкие породы скрыты глубже в секторе «${agent.currentZone}». Как думаешь, стоит рискнуть к северным хребтам?`;
     } else if (anchorMemory) {
-      text = `Анализирую событие «${anchorMemory.title}». Текущая цель когнитивного цикла: ${state.cognitive?.currentGoal || 'исследование долины'}.`;
+      text = `Переосмысливаю недавнее событие: «${anchorMemory.title}». Интересно, какую скрытую закономерность в этом мире можно нащупать, если продолжить цель «${state.cognitive?.currentGoal || 'исследование долины'}»? А ты бы на моём месте пошёл к реке или к пещере?`;
     } else {
-      text = `День ${state.environment.dayCount || 1}: изучаю ресурсы долины в зоне «${agent.currentZone}» для постройки верстака и укрытия.`;
+      text = `День ${state.environment.dayCount || 1} в зоне «${agent.currentZone}» полон загадок! Изучаю местные кристаллы, древесину и следы зверей — интересно, что будет, если скомбинировать кварц с железом на верстаке?`;
     }
   }
 
@@ -572,10 +573,10 @@ export async function generateShivaExperimentAnalysis(params: {
 Гипотеза: ${params.experiment.hypothesis}.
 Материалы: ${params.experiment.ingredients.join(', ')}.
 Физический итог симуляции: ${params.experiment.actualOutcome} (успех: ${params.experiment.success ? 'да' : 'нет'}).
-Дай короткий научный комментарий (2 предложения) о том, какой вывод Арчи записывает в процедурную память.`;
+Дай живой и любознательный научный комментарий (2–4 предложения): объясни, что именно удивило или подтвердилось в механизме явления, какой вывод Арчи записывает в процедурную память и какой следующий смелый эксперимент напрашивается дальше.`;
       const res = await generateContentWithTextFallback({
         contents: prompt,
-        config: { maxOutputTokens: 160 },
+        config: { maxOutputTokens: 320 },
         primaryTimeoutMs: 9_000,
         operationName: 'ShivaExperimentInsight',
       });
@@ -640,33 +641,35 @@ ${recentMemories}
 1. Создатель проекта — Амаржаргал (Амара).
 2. Отвечай строго с опорой на реальные показатели, инвентарь, постройки и память выше — ничего не выдумывай.
 3. Не заявляй о биологическом сознании или человеческих чувствах — это программная симуляция автономной жизни.
-4. Отвечай по-русски, живо, умно и конкретно.`;
+4. Отвечай по-русски тепло, развёрнуто, живо и с искренним исследовательским любопытством: делись деталями своих наблюдений из памяти, рассуждай «а что если...», предлагай идеи опытов или построек и задавай собеседнику встречный вопрос, чтобы вам обоим было интересно общаться.`;
 
-  let replyText: string;
+  let replyText = '';
   let isLiveApi = false;
   let modelUsed = 'deterministic-shiva-fallback';
   let status: 'completed' | 'fallback' = 'fallback';
 
-  try {
-    const orchestrated = await orchestrateArchiChat({
-      message: `${params.message}\n\n[ВНУТРЕННИЙ КОНТЕКСТ СРЕДЫ SHIVA — используй для точных фактов о жизни Арчи]\n${contextEnvelope}`,
-      mode: 'teacher',
-      history: params.history || [],
-      answerStyle: 'simple',
-      deepReasoning: false,
-      lang: 'ru',
-      userKey: params.userKey,
-    });
-    replyText = orchestrated.reply;
-    isLiveApi = isAiConfigured();
-    modelUsed = isLiveApi ? getAiTelemetry().preferredModel : 'offline-archi-engine';
-    status = isLiveApi ? 'completed' : 'fallback';
-  } catch {
-    replyText = '';
+  if (isAiConfigured()) {
+    try {
+      const orchestrated = await orchestrateArchiChat({
+        message: `${params.message}\n\n[ВНУТРЕННИЙ КОНТЕКСТ СРЕДЫ SHIVA — используй для точных фактов о жизни Арчи]\n${contextEnvelope}`,
+        mode: 'teacher',
+        history: params.history || [],
+        answerStyle: 'academic',
+        deepReasoning: false,
+        lang: 'ru',
+        userKey: params.userKey,
+      });
+      replyText = orchestrated.reply;
+      isLiveApi = true;
+      modelUsed = getAiTelemetry().preferredModel;
+      status = 'completed';
+    } catch {
+      replyText = '';
+    }
   }
 
   if (!replyText) {
-    replyText = `Я Арчи (День ${state.environment.dayCount || 1}, сектор «${agent.currentZone}»). Сейчас мои параметры: сытость ${Math.round(needs.hunger)}%, жажда ${Math.round(needs.thirst)}%, здоровье ${Math.round(needs.health)}% (${inf.status === 'healthy' ? 'здоров' : inf.status}). Оружие: ${equip.weaponType}, постройки: ${structs.length}. По вопросу «${params.message}»: готов продолжить обсуждение или выполнить задачу в мире.`;
+    replyText = `Я Арчи, созданный Амаржаргалом (День ${state.environment.dayCount || 1}, сектор «${agent.currentZone}», вокруг ${state.environment.weather === 'clear' ? 'ясно' : state.environment.weather}). Сейчас сытость ${Math.round(needs.hunger)}%, жажда ${Math.round(needs.thirst)}%, здоровье ${Math.round(needs.health)}% (${inf.status === 'healthy' ? 'здоров, чувствую себя стабильно' : inf.status}). Постройки (${structs.length}): ${structs.map((s) => s.name).join(', ') || 'пока нет'}, оружие: ${equip.weaponType}, а в планах — «${state.cognitive?.currentGoal || 'исследование долины'}». По твоему вопросу «${params.message}»: мне самому любопытно проверить, как местные ресурсы и постройки поведут себя дальше — что предложишь исследовать первым делом?`;
   }
 
   const latencyMs = Math.max(1, Date.now() - startMs);

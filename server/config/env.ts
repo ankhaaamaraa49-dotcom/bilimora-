@@ -3,6 +3,7 @@ import path from 'path';
 
 let ephemeralServerSecret: string | null = null;
 let warnedAboutEphemeralSecret = false;
+let warnedAboutWeakAdminSecret = false;
 
 export function getPort(): number {
   const parsed = Number(process.env.PORT || 3000);
@@ -24,12 +25,13 @@ export function getDataDir(): string {
 
 /**
  * Returns the HMAC signing key for session tokens and OTP digests.
- * Never falls back to a public static string. If SERVER_SECRET is unset,
- * generates a cryptographically random ephemeral 256-bit key for this process.
+ * Never falls back to a public static string, and ignores weak/short values.
+ * If SERVER_SECRET is unset or weak, generates a cryptographically random ephemeral 256-bit key for this process.
  */
 export function getServerSecret(): string {
   const configured = process.env.SERVER_SECRET?.trim();
-  if (configured && configured.length >= 16) {
+  const minLen = isProductionEnv() ? 32 : 16;
+  if (configured && configured.length >= minLen && !isWeakSecretValue(configured)) {
     return configured;
   }
   if (!ephemeralServerSecret) {
@@ -37,7 +39,7 @@ export function getServerSecret(): string {
     if (!warnedAboutEphemeralSecret && process.env.NODE_ENV !== 'test') {
       warnedAboutEphemeralSecret = true;
       console.warn(
-        '[Security Config] SERVER_SECRET is not set or too short. Using an ephemeral 256-bit secret for this process.'
+        '[Security Config] SERVER_SECRET is unset, too short, or weak. Using an ephemeral 256-bit secret for this process.'
       );
     }
   }
@@ -46,7 +48,17 @@ export function getServerSecret(): string {
 
 export function getAdminSecret(): string | null {
   const secret = process.env.ADMIN_SECRET?.trim();
-  return secret && secret.length > 0 ? secret : null;
+  if (!secret) return null;
+  if (isProductionEnv() && (secret.length < 16 || isWeakSecretValue(secret))) {
+    if (!warnedAboutWeakAdminSecret) {
+      warnedAboutWeakAdminSecret = true;
+      console.warn(
+        '[Security Config] ADMIN_SECRET is too short or weak (< 16 strong chars); ignoring insecure ADMIN_SECRET in production.'
+      );
+    }
+    return null;
+  }
+  return secret;
 }
 
 export function getConfiguredCorsOrigins(): string[] {

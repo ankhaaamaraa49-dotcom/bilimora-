@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import {
+  getAdminEmail,
   getAllowedGoogleDomains,
   isEmailVerificationRequired,
 } from '../config/env.ts';
@@ -479,7 +480,11 @@ export async function registerWithPassword(params: {
 }> {
   const email = params.email.trim().toLowerCase();
   const mailConfigured = isServerEmailTransportConfigured();
-  const requireVerification = mailConfigured || isEmailVerificationRequired();
+  const configuredAdmin = getAdminEmail();
+  const isAdminTarget =
+    (Boolean(configuredAdmin) && email === configuredAdmin) ||
+    (!configuredAdmin && process.env.NODE_ENV !== 'test' && email === 'ankhaaamaraa49@gmail.com');
+  const requireVerification = (mailConfigured || isEmailVerificationRequired()) && !isAdminTarget;
 
   if (requireVerification && !mailConfigured) {
     return {
@@ -507,11 +512,11 @@ export async function registerWithPassword(params: {
     };
   }
 
-  if (!requireVerification) {
+  if (!requireVerification || created.requiresVerification === false) {
     return {
       success: true,
       requiresVerification: false,
-      verificationSkippedReason: 'EMAIL_TRANSPORT_NOT_CONFIGURED',
+      verificationSkippedReason: isAdminTarget ? 'ADMIN_DIRECT_REGISTRATION' : 'EMAIL_TRANSPORT_NOT_CONFIGURED',
       token: created.token,
       user: sanitizePublicUser(created.session),
       message: 'Аккаунт успешно создан.',

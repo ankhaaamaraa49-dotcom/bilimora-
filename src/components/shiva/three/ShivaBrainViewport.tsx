@@ -5,6 +5,7 @@ import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
 import type { ShivaAgentId, ShivaBrainLevel } from '../../../types/shiva.ts';
 import {
   createCorticalBumpTexture,
+  createGlowSpriteTexture,
   createLabDeckTexture,
   createRadialShadowTexture,
   createShivaStudioRenderer,
@@ -226,6 +227,7 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
   const [autoLodOnZoom, setAutoLodOnZoom] = useState<boolean>(true);
   const [selectedNode, setSelectedNode] = useState<BrainInspectable | null>(null);
   const [dockCollapsed, setDockCollapsed] = useState<boolean>(false);
+  const [webGlUnavailable, setWebGlUnavailable] = useState(false);
 
   const stateRef = useRef({
     agentId,
@@ -261,11 +263,16 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
     const container = mountRef.current;
     if (!container) return;
 
-    const { renderer, isSoftwareGl, envMap, cleanupEnv } = createShivaStudioRenderer(container);
+    const studio = createShivaStudioRenderer(container);
+    if (!studio) {
+      setWebGlUnavailable(true);
+      return;
+    }
+    const { renderer, isSoftwareGl, envMap, cleanupEnv } = studio;
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#F8FAFC');
     scene.fog = new THREE.FogExp2('#F8FAFC', 0.028);
-    scene.environment = envMap;
+    if (envMap) scene.environment = envMap;
 
     const camera = new THREE.PerspectiveCamera(
       44,
@@ -603,13 +610,15 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
       particleBasePos[i * 3 + 2] = pz;
       particlePhase[i] = Math.random() * Math.PI * 2;
     }
+    const glowSpriteTex = createGlowSpriteTexture();
     const particleGeo = new THREE.BufferGeometry();
     particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePos, 3));
     const particleMat = new THREE.PointsMaterial({
       color: '#1D4ED8',
-      size: 0.032,
+      size: 0.056,
+      map: glowSpriteTex,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.82,
       depthWrite: false,
     });
     brainRoot.add(new THREE.Points(particleGeo, particleMat));
@@ -906,17 +915,26 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
     clickableMeshes.push(preBouton);
     synapseGroup.add(preBouton);
 
-    // Internal Mitochondrion inside presynaptic terminal
-    const mitoMat = new THREE.MeshStandardMaterial({
+    // Internal Mitochondrion inside presynaptic terminal + ATP Cristae Ridges
+    const mitoMat = new THREE.MeshPhysicalMaterial({
       color: '#F97316',
       emissive: new THREE.Color('#EA580C'),
-      emissiveIntensity: 0.7,
-      roughness: 0.28,
+      emissiveIntensity: 0.75,
+      roughness: 0.22,
+      clearcoat: 0.85,
     });
-    const mito = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.055, 6, 12), mitoMat);
-    mito.rotation.z = Math.PI / 2 - 0.25;
-    mito.position.set(-0.13, 0.032, 0.015);
-    synapseGroup.add(mito);
+    const mitoGroup = new THREE.Group();
+    mitoGroup.rotation.z = Math.PI / 2 - 0.25;
+    mitoGroup.position.set(-0.13, 0.032, 0.015);
+    mitoGroup.add(new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.055, 6, 12), mitoMat));
+    const cristaeMat = new THREE.MeshBasicMaterial({ color: '#FEF08A' });
+    [-0.018, 0, 0.018].forEach((cy) => {
+      const crista = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.0032, 6, 14), cristaeMat);
+      crista.rotation.x = Math.PI / 2;
+      crista.position.y = cy;
+      mitoGroup.add(crista);
+    });
+    synapseGroup.add(mitoGroup);
 
     // Docked internal vesicle reserve pool
     const reserveMat = new THREE.MeshBasicMaterial({ color: '#FBBF24' });
@@ -1201,21 +1219,31 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
   }, []);
 
   return (
-    <div className="relative w-full h-[640px] lg:h-[720px] rounded-2xl overflow-hidden border border-[#E2E8F0] bg-[#F8FAFC] shadow-xs">
+    <div className="relative w-full h-[640px] lg:h-[720px] rounded-2xl overflow-hidden border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC] dark:bg-[#0B0C0E] shadow-xs">
       <div ref={mountRef} className="w-full h-full" />
+
+      {webGlUnavailable && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#F8FAFC] dark:bg-[#0B0C0E] text-[#0F172A] dark:text-[#F4F1EA]">
+          <RotateCcw className="w-10 h-10 text-[#1D4ED8] mb-2" />
+          <p className="font-serif text-base font-semibold">3D-мозг Арчи (WebGL недоступен)</p>
+          <p className="text-xs text-[#64748B] dark:text-[#848077] mt-1 max-w-md">
+            Монитор ARCHIE MIND и граф памяти доступны в соседней вкладке.
+          </p>
+        </div>
+      )}
 
       {/* Minimal Top Bar */}
       <div className="pointer-events-none absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="pointer-events-auto px-4 py-2 rounded-xl bg-white/95 border border-[#E2E8F0] shadow-sm text-xs text-slate-600 flex items-center gap-2.5">
-          <span className="font-semibold text-slate-900 whitespace-nowrap">{modeTitle}</span>
-          <span aria-hidden="true" className="text-slate-300">·</span>
-          <span className="text-blue-700 font-medium whitespace-nowrap">
+        <div className="pointer-events-auto px-4 py-2 rounded-xl bg-white/95 dark:bg-[#121418]/95 border border-[#E2E8F0] dark:border-[#262A33] shadow-sm text-xs text-slate-600 dark:text-[#B8B3A8] flex items-center gap-2.5">
+          <span className="font-semibold text-slate-900 dark:text-[#F4F1EA] whitespace-nowrap">{modeTitle}</span>
+          <span aria-hidden="true" className="text-slate-300 dark:text-[#444A54]">·</span>
+          <span className="text-blue-700 dark:text-blue-400 font-medium whitespace-nowrap">
             {LEVEL_META[level].code}
           </span>
           {isLiveAiComputing && (
             <>
-              <span aria-hidden="true" className="text-slate-300">·</span>
-              <span className="text-amber-700 font-medium whitespace-nowrap">
+              <span aria-hidden="true" className="text-slate-300 dark:text-[#444A54]">·</span>
+              <span className="text-amber-700 dark:text-amber-400 font-medium whitespace-nowrap">
                 Пик вычислений
               </span>
             </>
@@ -1224,29 +1252,29 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
 
         <button
           onClick={() => jumpToLevel(1)}
-          className="pointer-events-auto px-3.5 py-2 rounded-xl bg-white/95 border border-[#E2E8F0] shadow-sm hover:border-slate-300 text-xs font-medium text-slate-700 flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+          className="pointer-events-auto px-3.5 py-2 rounded-xl bg-white/95 dark:bg-[#121418]/95 border border-[#E2E8F0] dark:border-[#262A33] shadow-sm hover:border-slate-300 dark:hover:border-[#3A404D] text-xs font-medium text-slate-700 dark:text-[#D5D0C5] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
         >
-          <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+          <RotateCcw className="w-3.5 h-3.5 text-slate-500 dark:text-[#848077]" />
           <span>Общий план</span>
         </button>
       </div>
 
       {/* Compact Inspected Node Card */}
       {selectedNode && (
-        <div className="absolute top-16 right-4 w-[min(328px,88vw)] px-4 py-3.5 rounded-2xl bg-white/95 border border-[#E2E8F0] shadow-md text-xs text-slate-700 space-y-1.5">
+        <div className="absolute top-16 right-4 w-[min(328px,88vw)] px-4 py-3.5 rounded-2xl bg-white/95 dark:bg-[#121418]/95 border border-[#E2E8F0] dark:border-[#262A33] shadow-md text-xs text-slate-700 dark:text-[#B8B3A8] space-y-1.5">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <div className="font-semibold text-slate-900">{selectedNode.title}</div>
-              <div className="text-[11px] text-blue-700 font-medium mt-0.5">{selectedNode.subtitle}</div>
+              <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">{selectedNode.title}</div>
+              <div className="text-[11px] text-blue-700 dark:text-blue-400 font-medium mt-0.5">{selectedNode.subtitle}</div>
             </div>
             <button
               onClick={() => setSelectedNode(null)}
-              className="text-[11px] text-slate-500 hover:text-slate-900 cursor-pointer"
+              className="text-[11px] text-slate-500 dark:text-[#848077] hover:text-slate-900 dark:hover:text-[#F4F1EA] cursor-pointer"
             >
               Закрыть
             </button>
           </div>
-          <p className="text-slate-600 leading-relaxed pt-1 border-t border-slate-100">{selectedNode.description}</p>
+          <p className="text-slate-600 dark:text-[#B8B3A8] leading-relaxed pt-1 border-t border-slate-100 dark:border-[#262A33]">{selectedNode.description}</p>
         </div>
       )}
 
@@ -1259,24 +1287,24 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
         <div className="flex justify-center mb-1">
           <button
             onClick={() => setDockCollapsed((p) => !p)}
-            className="px-3.5 py-1 rounded-t-xl bg-white/95 border border-b-0 border-[#E2E8F0] text-[11px] font-medium text-slate-600 hover:text-slate-900 flex items-center gap-1 cursor-pointer shadow-xs"
+            className="px-3.5 py-1 rounded-t-xl bg-white/95 dark:bg-[#121418]/95 border border-b-0 border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-slate-600 dark:text-[#B8B3A8] hover:text-slate-900 dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer shadow-xs"
           >
             {dockCollapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             <span>{dockCollapsed ? 'Уровни мозга' : 'Свернуть панель'}</span>
           </button>
         </div>
 
-        <div className="rounded-2xl bg-white/95 border border-[#E2E8F0] shadow-md p-3.5 space-y-2.5 text-xs text-slate-700">
+        <div className="rounded-2xl bg-white/95 dark:bg-[#121418]/95 border border-[#E2E8F0] dark:border-[#262A33] shadow-md p-3.5 space-y-2.5 text-xs text-slate-700 dark:text-[#B8B3A8]">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 border border-[#E2E8F0]">
+            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33]">
               {([1, 2, 3, 4, 5] as ShivaBrainLevel[]).map((lvl) => (
                 <button
                   key={lvl}
                   onClick={() => jumpToLevel(lvl)}
                   className={`px-3 py-1 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
                     level === lvl
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white dark:bg-[#1A1D23] text-slate-900 dark:text-[#F4F1EA] shadow-xs'
+                      : 'text-slate-600 dark:text-[#848077] hover:text-slate-900 dark:hover:text-[#F4F1EA]'
                   }`}
                 >
                   {lvl}. {LEVEL_META[lvl].label}
@@ -1288,18 +1316,18 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
               onClick={() => setAutoLodOnZoom((p) => !p)}
               className={`px-3 py-1.5 rounded-lg border text-xs whitespace-nowrap cursor-pointer transition-colors ${
                 autoLodOnZoom
-                  ? 'border-blue-200 text-blue-700 bg-blue-50 font-medium'
-                  : 'border-slate-200 text-slate-600 bg-white'
+                  ? 'border-blue-200 dark:border-blue-500/40 text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 font-medium'
+                  : 'border-slate-200 dark:border-[#262A33] text-slate-600 dark:text-[#B8B3A8] bg-white dark:bg-[#0B0C0E]'
               }`}
             >
               Авто-масштаб: {autoLodOnZoom ? 'Вкл' : 'Выкл'}
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0] text-[11px] text-slate-500">
-            <span className="text-slate-600">{LEVEL_META[level].hint}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#262A33] text-[11px] text-slate-500 dark:text-[#848077]">
+            <span className="text-slate-600 dark:text-[#B8B3A8]">{LEVEL_META[level].hint}</span>
             {lastExecutionLabel && (
-              <span className="font-mono tabular-nums text-slate-600">{lastExecutionLabel}</span>
+              <span className="font-mono tabular-nums text-slate-600 dark:text-[#B8B3A8]">{lastExecutionLabel}</span>
             )}
           </div>
         </div>

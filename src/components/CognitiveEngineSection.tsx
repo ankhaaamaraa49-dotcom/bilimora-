@@ -29,17 +29,32 @@ import type {
 } from '../types.ts';
 import { ScientificMarkdown } from './ScientificMarkdown.tsx';
 import { UniversalThinkingTab } from './cognitive/UniversalThinkingTab.tsx';
-import { MentalSimulationTab } from './cognitive/MentalSimulationTab.tsx';
+import { MentalSimulationTab, type SimulationPreset } from './cognitive/MentalSimulationTab.tsx';
 import { DevelopmentProgramsTab } from './cognitive/DevelopmentProgramsTab.tsx';
 import { AmarLaboratoryTab } from './cognitive/AmarLaboratoryTab.tsx';
+
+export type CognitiveSectionTab =
+  | 'thinking'
+  | 'simulation'
+  | 'programs'
+  | 'amar_lab'
+  | 'protocol'
+  | 'map'
+  | 'mirror'
+  | 'error_dna'
+  | 'decay';
 
 interface CognitiveEngineSectionProps {
   currentUser: UserAccount | null;
   refreshTrigger: number;
   mirrorDraft?: { problem: string; attempt: string } | null;
+  activeTabOverride?: CognitiveSectionTab;
+  tabOverrideToken?: number;
+  simulationPreset?: SimulationPreset | null;
   onOpenAiTeacher: (presetPrompt?: string) => void;
   onInterestsUpdated?: (interests: string[]) => void;
   onProfileSnapshotSync?: (profile: UserCognitiveProfile) => void;
+  onProfileLoaded?: (profile: UserCognitiveProfile) => void;
 }
 
 const INTEREST_OPTIONS = [
@@ -86,13 +101,15 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
   currentUser: _currentUser,
   refreshTrigger,
   mirrorDraft,
+  activeTabOverride,
+  tabOverrideToken,
+  simulationPreset,
   onOpenAiTeacher,
   onInterestsUpdated,
   onProfileSnapshotSync,
+  onProfileLoaded,
 }) => {
-  const [activeTab, setActiveTab] = useState<
-    'thinking' | 'simulation' | 'programs' | 'amar_lab' | 'protocol' | 'map' | 'mirror' | 'error_dna' | 'decay'
-  >('thinking');
+  const [activeTab, setActiveTab] = useState<CognitiveSectionTab>(activeTabOverride || 'thinking');
   const [profile, setProfile] = useState<UserCognitiveProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -171,6 +188,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
         setNowMs(Date.now());
         setPersonalForm(data.profile.personalProfile);
         onInterestsUpdated?.(data.profile.personalProfile.interests || []);
+        onProfileLoaded?.(data.profile);
         if (!mirrorHydratedRef.current && data.profile.mirrorHistory?.length > 0) {
           mirrorHydratedRef.current = true;
           setLatestMirror(data.profile.mirrorHistory[0]);
@@ -183,7 +201,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [onInterestsUpdated]);
+  }, [onInterestsUpdated, onProfileLoaded]);
 
   const fetchThinkingAndPrograms = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -247,6 +265,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
       }
       if (data.profile) {
         setProfile(data.profile);
+        onProfileLoaded?.(data.profile);
       }
       // Re-fetch modalities to reflect checkpoint updates
       const modRes = await apiFetch<{ modalities: Record<ThinkingModalityId, ThinkingModalityScore> }>('/api/thinking/modalities');
@@ -267,6 +286,12 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
       setActiveTab('mirror');
     }
   }, [mirrorDraft]);
+
+  useEffect(() => {
+    if (activeTabOverride && tabOverrideToken && tabOverrideToken > 0) {
+      setActiveTab(activeTabOverride);
+    }
+  }, [activeTabOverride, tabOverrideToken]);
 
   const handleRunMirror = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -290,7 +315,10 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
         mirrorHydratedRef.current = true;
         setLatestMirror(data.report);
       }
-      if (data.profile) setProfile(data.profile);
+      if (data.profile) {
+        setProfile(data.profile);
+        onProfileLoaded?.(data.profile);
+      }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Не удалось выполнить анализ');
     } finally {
@@ -334,7 +362,10 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
           body: { topicOrId, subject, qualityScore },
         }
       );
-      if (data.profile) setProfile(data.profile);
+      if (data.profile) {
+        setProfile(data.profile);
+        onProfileLoaded?.(data.profile);
+      }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Ошибка повторения темы');
     }
@@ -360,6 +391,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
         setProfile(data.profile);
         onInterestsUpdated?.(data.profile.personalProfile.interests || []);
         onProfileSnapshotSync?.(data.profile);
+        onProfileLoaded?.(data.profile);
       }
       setProfileSavedNotice(true);
       setTimeout(() => setProfileSavedNotice(false), 2500);
@@ -380,6 +412,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
         mirrorHydratedRef.current = false;
         setLatestMirror(null);
         setActiveDrill(null);
+        onProfileLoaded?.(data.profile);
       }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Не удалось удалить данные');
@@ -437,7 +470,10 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
         }
       );
       if (data.evaluation) setTransferResult(data.evaluation);
-      if (data.profile) setProfile(data.profile);
+      if (data.profile) {
+        setProfile(data.profile);
+        onProfileLoaded?.(data.profile);
+      }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Ошибка проверки переноса знаний');
     } finally {
@@ -462,7 +498,10 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
         }
       );
       if (data.evaluation) setReverseResult(data.evaluation);
-      if (data.profile) setProfile(data.profile);
+      if (data.profile) {
+        setProfile(data.profile);
+        onProfileLoaded?.(data.profile);
+      }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Не удалось оценить объяснение');
     } finally {
@@ -482,14 +521,14 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
       id="cognitive-engine"
       className="py-16 lg:py-24 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E]"
     >
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         {/* Section Header */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div>
-            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#64748B] dark:text-[#848077] mb-2">
-              05 · Human First. AI Second · Cognitive Engine
+            <p className="text-xs font-mono tracking-[0.08em] text-[#64748B] dark:text-[#848077] mb-2">
+              07 · Human First · AI Second · Cognitive Engine
             </p>
-            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight">
+            <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight text-balance">
               Когнитивный профиль и самостоятельность мышления
             </h2>
             <p className="mt-2 text-base text-[#475569] dark:text-[#B8B3A8] max-w-2xl">
@@ -501,7 +540,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
             type="button"
             onClick={() => fetchProfile()}
             disabled={loading}
-            className="self-start lg:self-auto px-3.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="self-start lg:self-auto px-3.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Обновить данные</span>
@@ -568,6 +607,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
         {activeTab === 'simulation' && (
           <MentalSimulationTab
             scenarios={scenarios}
+            simulationPreset={simulationPreset}
             onOpenAiTeacher={onOpenAiTeacher}
             onEvaluationComplete={() => {
               fetchProfile();

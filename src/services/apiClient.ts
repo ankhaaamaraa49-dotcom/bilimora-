@@ -26,16 +26,30 @@ export function purgeLegacyAuthStorage(): void {
   }
 }
 
+export const AUTH_REQUIRED_EVENT = 'bilimora:auth-required';
+
+export function notifyAuthRequired(message?: string): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent(AUTH_REQUIRED_EVENT, {
+      detail: {
+        message: message || 'Войдите в аккаунт, чтобы использовать ИИ-инструменты Bilimora.',
+      },
+    })
+  );
+}
+
 export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown;
   timeoutMs?: number;
+  skipAuthPrompt?: boolean;
 }
 
 export async function apiFetch<T = any>(
   url: string,
   options: ApiRequestOptions = {}
 ): Promise<T> {
-  const { body, timeoutMs = 45000, headers, signal, ...rest } = options;
+  const { body, timeoutMs = 45000, headers, signal, skipAuthPrompt, ...rest } = options;
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
 
@@ -81,11 +95,11 @@ export async function apiFetch<T = any>(
 
     if (!res.ok) {
       const errObj = typeof data === 'object' && data !== null ? (data as Record<string, any>) : {};
-      throw new ApiClientError(
-        res.status,
-        String(errObj.message || errObj.error || `Ошибка сервера (${res.status})`),
-        String(errObj.code || 'HTTP_ERROR')
-      );
+      const errMsg = String(errObj.message || errObj.error || `Ошибка сервера (${res.status})`);
+      if (res.status === 401 && !skipAuthPrompt) {
+        notifyAuthRequired(errMsg);
+      }
+      throw new ApiClientError(res.status, errMsg, String(errObj.code || 'HTTP_ERROR'));
     }
 
     return data as T;

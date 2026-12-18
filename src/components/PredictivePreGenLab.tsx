@@ -4,6 +4,7 @@ import {
   Clock, Coins, BarChart2, Search
 } from 'lucide-react';
 import { ScientificMarkdown } from './ScientificMarkdown.tsx';
+import { notifyAuthRequired } from '../services/apiClient.ts';
 
 interface BenchmarkMetric {
   strategy: 'A_REALTIME_LLM' | 'B_EXACT_CACHE' | 'C_HYBRID_PREGEN';
@@ -63,6 +64,9 @@ export const PredictivePreGenLab: React.FC = () => {
         body: JSON.stringify({ query: q }),
       });
       const data = await res.json();
+      if (res.status === 401) {
+        notifyAuthRequired(data?.error);
+      }
       setQueryResult(data);
       fetchStats();
     } catch (err: any) {
@@ -102,6 +106,9 @@ export const PredictivePreGenLab: React.FC = () => {
         body: JSON.stringify({}),
       });
       const data = await res.json();
+      if (res.status === 401) {
+        notifyAuthRequired(data?.error);
+      }
       if (data.metrics) setBenchmarkMetrics(data.metrics);
     } catch (err) {
       console.error('Benchmark failed', err);

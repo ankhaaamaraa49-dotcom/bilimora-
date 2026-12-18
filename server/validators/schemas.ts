@@ -60,6 +60,21 @@ export const authRegisterSchema = z
     path: ['confirmPassword'],
   });
 
+export const authAdminClaimSchema = z
+  .object({
+    email: trimmedEmail,
+    password: strongPasswordSchema,
+    confirmPassword: z.string().min(1, 'Подтвердите пароль').max(128).optional(),
+    name: z.string().trim().max(120).optional(),
+  })
+  .refine(
+    (data) => data.confirmPassword === undefined || data.password === data.confirmPassword,
+    {
+      message: 'Пароли не совпадают',
+      path: ['confirmPassword'],
+    }
+  );
+
 export const authVerifyEmailSchema = z
   .object({
     email: trimmedEmail.optional(),
@@ -209,6 +224,38 @@ export const generateQuizSchema = z.object({
   subject: z.string().trim().max(200).optional().default('Общие знания'),
   count: z.number().int().min(1).max(25).optional().default(6),
   difficulty: z.string().trim().max(40).optional().default('средний'),
+});
+
+export const juryAnswerSchema = z.object({
+  question: z
+    .string()
+    .trim()
+    .min(3, 'Введите вопрос жюри (минимум 3 символа)')
+    .max(1200, 'Вопрос слишком длинный (макс. 1200 символов)'),
+  category: z
+    .enum(['all', 'pedagogy', 'ai_tech', 'science_math', 'methodology', 'security', 'impact'])
+    .optional()
+    .default('all'),
+  liveSnapshot: z
+    .object({
+      totalSessions: z.number().int().min(0).max(100000).optional(),
+      selfSolvedCount: z.number().int().min(0).max(100000).optional(),
+      independenceRatio: z.number().min(0).max(100).optional(),
+      errorsFoundCount: z.number().int().min(0).max(100000).optional(),
+      calibrationSamples: z.number().int().min(0).max(100000).optional(),
+      activeSection: z.string().trim().max(80).optional(),
+    })
+    .optional(),
+  history: z
+    .array(
+      z.object({
+        question: z.string().max(400),
+        thesis: z.string().max(500),
+      })
+    )
+    .max(5)
+    .optional()
+    .default([]),
 });
 
 export const gmailSendSchema = z.object({

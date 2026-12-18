@@ -12,6 +12,7 @@ import {
   requireAuthenticatedUser,
 } from '../middleware/auth.ts';
 import {
+  authAdminClaimSchema,
   authForgotPasswordSchema,
   authLoginSchema,
   authRegisterSchema,
@@ -37,11 +38,13 @@ import {
 } from '../services/authService.ts';
 import { isServerEmailTransportConfigured } from '../services/emailService.ts';
 import {
+  claimInitialAdminAccount,
   deleteUserAccount,
   exportUserAccountData,
   findSessionByUserId,
   getSessionQuotaInfo,
   handleUpgradeSubscription,
+  isAdminBootstrapAvailable,
   sanitizePublicUser,
 } from '../quotaService.ts';
 import {
@@ -104,8 +107,38 @@ export function createAuthRouter(): Router {
       capabilities: {
         emailDeliveryConfigured: isServerEmailTransportConfigured(),
         googleAllowedDomainsConfigured: getAllowedGoogleDomains().length > 0,
+        adminBootstrapAvailable: isAdminBootstrapAvailable(),
       },
     });
+  });
+
+  router.post('/api/auth/admin-claim', authLimiter, (req: Request, res: Response, next) => {
+    try {
+      const payload = validateInput(authAdminClaimSchema, req.body);
+      const result = claimInitialAdminAccount({
+        email: payload.email,
+        password: payload.password,
+        name: payload.name,
+      });
+
+      if (!result.success || !result.token || !result.session) {
+        res.status(result.statusCode || 403).json({
+          error: result.error || 'Первичная настройка администратора недоступна',
+          code: result.errorCode || 'ADMIN_CLAIM_UNAVAILABLE',
+        });
+        return;
+      }
+
+      setSessionCookie(req, res, result.token);
+      res.status(201).json({
+        success: true,
+        token: result.token,
+        user: sanitizePublicUser(result.session),
+        adminBootstrapAvailable: false,
+      });
+    } catch (err) {
+      next(err);
+    }
   });
 
   router.post('/api/auth/login', authLimiter, async (req: Request, res: Response, next) => {

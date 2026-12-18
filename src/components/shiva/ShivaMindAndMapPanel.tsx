@@ -42,17 +42,17 @@ export const ShivaArchiMindMonitor: React.FC<{
   return (
     <div className="space-y-6">
       {/* 8-Step Cognitive Cycle Strip */}
-      <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3.5">
+      <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] dark:border-[#262A33] pb-3.5">
           <div>
-            <h3 className="text-base font-semibold text-slate-900">
+            <h3 className="text-base font-semibold text-slate-900 dark:text-[#F4F1EA]">
               ARCHIE MIND — Когнитивный цикл агента (8 фаз)
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-[#848077] mt-0.5">
               Прозрачная трассировка восприятия, памяти, планирования и адаптации без имитации человеческих эмоций.
             </p>
           </div>
-          <span className="font-mono text-xs text-slate-600 tabular-nums">
+          <span className="font-mono text-xs text-slate-600 dark:text-[#B8B3A8] tabular-nums">
             Цикл #{cog.cycleCount} · Горизонт: {HORIZON_RU[cog.goalHorizon] || cog.goalHorizon}
           </span>
         </div>
@@ -65,11 +65,11 @@ export const ShivaArchiMindMonitor: React.FC<{
                 key={ph}
                 className={`p-3 rounded-xl border text-xs transition-colors ${
                   active
-                    ? 'border-blue-600 bg-blue-50/70 text-blue-900 font-semibold shadow-xs'
-                    : 'border-[#E2E8F0] bg-slate-50/60 text-slate-600'
+                    ? 'border-blue-600 dark:border-[#3B82F6] bg-blue-50/70 dark:bg-blue-950/30 text-blue-900 dark:text-[#93C5FD] font-semibold shadow-xs'
+                    : 'border-[#E2E8F0] dark:border-[#262A33] bg-slate-50/60 dark:bg-[#171A21] text-slate-600 dark:text-[#B8B3A8]'
                 }`}
               >
-                <div className={`font-mono text-[10px] tabular-nums mb-1 ${active ? 'text-blue-600' : 'text-slate-400'}`}>
+                <div className={`font-mono text-[10px] tabular-nums mb-1 ${active ? 'text-blue-600 dark:text-[#60A5FA]' : 'text-slate-400 dark:text-[#64748B]'}`}>
                   0{idx + 1}
                 </div>
                 <div className="truncate">{PHASE_LABELS[ph]}</div>
@@ -80,26 +80,26 @@ export const ShivaArchiMindMonitor: React.FC<{
 
         <div className="grid lg:grid-cols-12 gap-5 pt-1 text-xs">
           <div className="lg:col-span-6 space-y-4">
-            <div className="p-4 rounded-xl bg-slate-50/80 border border-[#E2E8F0] space-y-2">
-              <div className="text-slate-500 font-medium">Текущая цель Арчи</div>
-              <div className="text-sm font-semibold text-slate-900 leading-snug">{cog.currentGoal}</div>
-              <div className="text-slate-600 pt-1 border-t border-slate-200/70 leading-relaxed">
-                <span className="font-medium text-slate-800">Активная гипотеза:</span>{' '}
+            <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-[#171A21] border border-[#E2E8F0] dark:border-[#262A33] space-y-2">
+              <div className="text-slate-500 dark:text-[#848077] font-medium">Текущая цель Арчи</div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-[#F4F1EA] leading-snug">{cog.currentGoal}</div>
+              <div className="text-slate-600 dark:text-[#B8B3A8] pt-1 border-t border-slate-200/70 dark:border-[#262A33] leading-relaxed">
+                <span className="font-medium text-slate-800 dark:text-[#F4F1EA]">Активная гипотеза:</span>{' '}
                 {cog.currentHypothesis}
               </div>
             </div>
 
-            <div className="p-4 rounded-xl border border-[#E2E8F0] space-y-2.5">
-              <div className="font-semibold text-slate-900">Текущий план действий</div>
-              <ol className="space-y-2 text-slate-700">
+            <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] space-y-2.5">
+              <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">Текущий план действий</div>
+              <ol className="space-y-2 text-slate-700 dark:text-[#B8B3A8]">
                 {cog.planSteps.map((step, i) => (
                   <li
                     key={`${step}-${i}`}
                     className={`flex items-start gap-2.5 ${
-                      i === cog.activeStepIndex ? 'font-semibold text-blue-700' : 'text-slate-600'
+                      i === cog.activeStepIndex ? 'font-semibold text-blue-700 dark:text-[#60A5FA]' : 'text-slate-600 dark:text-[#B8B3A8]'
                     }`}
                   >
-                    <span className="font-mono text-[11px] tabular-nums mt-0.5 text-slate-400">
+                    <span className="font-mono text-[11px] tabular-nums mt-0.5 text-slate-400 dark:text-[#64748B]">
                       0{i + 1}
                     </span>
                     <span className="leading-relaxed">{step}</span>
@@ -110,18 +110,18 @@ export const ShivaArchiMindMonitor: React.FC<{
           </div>
 
           <div className="lg:col-span-6 space-y-4">
-            <div className="p-4 rounded-xl border border-[#E2E8F0] space-y-2">
-              <div className="font-semibold text-slate-900">Восприятие среды (сенсоры)</div>
-              <ul className="space-y-1.5 text-slate-700 list-disc pl-4">
+            <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] space-y-2">
+              <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">Восприятие среды (сенсоры)</div>
+              <ul className="space-y-1.5 text-slate-700 dark:text-[#B8B3A8] list-disc pl-4">
                 {cog.perceptions.map((p, idx) => (
                   <li key={`${idx}-${p.slice(0, 12)}`}>{p}</li>
                 ))}
               </ul>
             </div>
 
-            <div className="p-4 rounded-xl border border-[#E2E8F0] space-y-2">
-              <div className="font-semibold text-slate-900">Извлечённые ориентиры памяти</div>
-              <ul className="space-y-1.5 text-slate-600 list-disc pl-4">
+            <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] space-y-2">
+              <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">Извлечённые ориентиры памяти</div>
+              <ul className="space-y-1.5 text-slate-600 dark:text-[#B8B3A8] list-disc pl-4">
                 {cog.retrievedMemories.length === 0 ? (
                   <li>Базовые правила инициализации</li>
                 ) : (
@@ -130,17 +130,17 @@ export const ShivaArchiMindMonitor: React.FC<{
               </ul>
             </div>
 
-            <div className="p-4 rounded-xl border border-[#E2E8F0] bg-slate-50/70 space-y-2.5">
-              <div className="font-semibold text-slate-900">Адаптивные веса стратегий</div>
+            <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-slate-50/70 dark:bg-[#171A21] space-y-2.5">
+              <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">Адаптивные веса стратегий</div>
               <div className="grid grid-cols-2 gap-x-5 gap-y-2">
                 {weightMetrics.map((wm) => (
                   <div key={wm.label} className="space-y-1">
                     <div className="flex justify-between text-[11px]">
-                      <span className="text-slate-600">{wm.label}</span>
-                      <span className="font-mono font-semibold text-slate-900 tabular-nums">{wm.value}%</span>
+                      <span className="text-slate-600 dark:text-[#B8B3A8]">{wm.label}</span>
+                      <span className="font-mono font-semibold text-slate-900 dark:text-[#F4F1EA] tabular-nums">{wm.value}%</span>
                     </div>
-                    <div className="h-1 rounded-full bg-slate-200/80 overflow-hidden">
-                      <div className="h-full rounded-full" style={{ width: `${wm.value}%`, backgroundColor: wm.color }} />
+                    <div className="h-1 rounded-sm bg-slate-200/80 dark:bg-[#262A33] overflow-hidden">
+                      <div className="h-full" style={{ width: `${wm.value}%`, backgroundColor: wm.color }} />
                     </div>
                   </div>
                 ))}
@@ -155,18 +155,18 @@ export const ShivaArchiMindMonitor: React.FC<{
             e.preventDefault();
             onSetDirective(directiveDraft.trim() || null);
           }}
-          className="pt-4 border-t border-[#E2E8F0] flex flex-col sm:flex-row gap-2.5 text-xs"
+          className="pt-4 border-t border-[#E2E8F0] dark:border-[#262A33] flex flex-col sm:flex-row gap-2.5 text-xs"
         >
           <input
             type="text"
             value={directiveDraft}
             onChange={(e) => setDirectiveDraft(e.target.value)}
             placeholder="Дать Арчи долгосрочный ориентир (например: собрать ресурсы и сделать пистолет)..."
-            className="flex-1 bg-slate-50 border border-[#E2E8F0] rounded-lg px-3.5 py-2.5 text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600"
+            className="flex-1 bg-slate-50 dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] rounded-lg px-3.5 py-2.5 text-slate-900 dark:text-[#F4F1EA] focus:bg-white dark:focus:bg-[#121418] focus:outline-none focus:border-blue-600"
           />
           <button
             type="submit"
-            className="px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer transition-colors whitespace-nowrap"
+            className="px-4 py-2.5 rounded-lg bg-slate-900 dark:bg-[#1D4ED8] hover:bg-slate-800 dark:hover:bg-[#1E40AF] text-white font-semibold cursor-pointer transition-colors whitespace-nowrap"
           >
             Назначить ориентир
           </button>
@@ -177,7 +177,7 @@ export const ShivaArchiMindMonitor: React.FC<{
                 setDirectiveDraft('');
                 onSetDirective(null);
               }}
-              className="px-3.5 py-2.5 rounded-lg border border-[#E2E8F0] hover:bg-slate-50 text-slate-600 cursor-pointer whitespace-nowrap"
+              className="px-3.5 py-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] hover:bg-slate-50 dark:hover:bg-[#1A1D23] text-slate-600 dark:text-[#B8B3A8] cursor-pointer whitespace-nowrap"
             >
               Сбросить
             </button>
@@ -186,21 +186,21 @@ export const ShivaArchiMindMonitor: React.FC<{
       </div>
 
       {/* Learning from Outcomes & Failures */}
-      <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-3">
-        <h3 className="text-sm font-semibold text-slate-900">
+      <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] p-6 space-y-3">
+        <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F4F1EA]">
           Журнал обучения и адаптации на ошибках ({cog.learningEvents.length})
         </h3>
         {cog.learningEvents.length === 0 ? (
-          <p className="text-xs text-slate-500 leading-relaxed">
+          <p className="text-xs text-slate-500 dark:text-[#848077] leading-relaxed">
             При возникновении травм, нехватки тепла или неудачных экспериментов Арчи сохранит вывод здесь и скорректирует веса поведения.
           </p>
         ) : (
-          <div className="divide-y divide-[#E2E8F0] text-xs">
+          <div className="divide-y divide-[#E2E8F0] dark:divide-[#262A33] text-xs">
             {cog.learningEvents.map((ev) => (
               <div key={ev.id} className="py-3 space-y-1">
-                <div className="font-semibold text-slate-900">{ev.lesson}</div>
-                <div className="text-slate-600">Причина: {ev.cause}</div>
-                <div className="text-blue-700 font-medium">Коррекция: {ev.adjustment}</div>
+                <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">{ev.lesson}</div>
+                <div className="text-slate-600 dark:text-[#B8B3A8]">Причина: {ev.cause}</div>
+                <div className="text-blue-700 dark:text-[#60A5FA] font-medium">Коррекция: {ev.adjustment}</div>
               </div>
             ))}
           </div>
@@ -246,33 +246,33 @@ export const ShivaSpatialMap2D: React.FC<{
   }
 
   return (
-    <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-4">
+    <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] p-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-base font-semibold text-slate-900">
+          <h3 className="text-base font-semibold text-slate-900 dark:text-[#F4F1EA]">
             Пространственная топографическая карта долины SHIVA
           </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 dark:text-[#848077] mt-0.5">
             Открытых зон: {(state.discoveredZones || []).length}/5 · Построек: {(state.structures || []).length} · Координаты Арчи: ({archiPos.x.toFixed(1)}, {archiPos.z.toFixed(1)})
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-600">
+        <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-600 dark:text-[#B8B3A8]">
           <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block" /> Арчи
+            <span className="w-2.5 h-2.5 rounded-xs bg-blue-600 inline-block" /> Арчи
           </span>
           <span className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-xs bg-amber-600 inline-block" /> Постройки
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block" /> Ресурсы
+            <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600 inline-block" /> Ресурсы
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-600 inline-block" /> Хищники
+            <span className="w-2.5 h-2.5 rounded-xs bg-rose-600 inline-block" /> Хищники
           </span>
         </div>
       </div>
 
-      <div className="w-full overflow-hidden rounded-xl border border-[#E2E8F0] bg-[#FAFBFD]">
+      <div className="w-full overflow-hidden rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-[#FAFBFD] dark:bg-[#0B0C0E]">
         <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-80 select-none">
           <defs>
             <radialGradient id="shivaLakeGrad" cx="50%" cy="50%" r="50%">

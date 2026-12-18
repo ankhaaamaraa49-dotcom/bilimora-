@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Check, Plus, Trash2, Edit3, Sparkles, Wand2, RefreshCw } from 'lucide-react';
 import type { PresentationSlide, SlideLayoutType } from '../../types.ts';
 import { ScientificMarkdown } from '../ScientificMarkdown.tsx';
+import { notifyAuthRequired } from '../../services/apiClient.ts';
 
 interface SlideEditModalProps {
   isOpen: boolean;
@@ -129,7 +130,12 @@ export const SlideEditModal: React.FC<SlideEditModalProps> = ({
       if (!res.ok) {
         let errJson: any = null;
         try { errJson = await res.json(); } catch {}
-        throw new Error(errJson?.message || 'Не удалось улучшить слайд');
+        if (res.status === 401) {
+          const authMsg = errJson?.error || 'Войдите в аккаунт, чтобы улучшать слайды с ИИ.';
+          notifyAuthRequired(authMsg);
+          throw new Error(authMsg);
+        }
+        throw new Error(errJson?.error || errJson?.message || 'Не удалось улучшить слайд');
       }
 
       const data = await res.json();

@@ -274,9 +274,21 @@ describe('Bilimora Integration Tests — Unified Express API', () => {
     const stats = (await statsRes.json()) as any;
     assert.ok(stats.totalUnits >= 4);
 
-    const queryRes = await fetch(`${baseUrl}/api/predictive/query`, {
+    const aiStarterReg = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'predictive.starter@example.com',
+        password: 'PredictiveUser123!',
+        mode: 'register',
+      }),
+    });
+    assert.equal(aiStarterReg.status, 200);
+    const aiStarterCookie = extractCookieHeader(aiStarterReg.headers.getSetCookie?.() || []);
+
+    const queryRes = await fetch(`${baseUrl}/api/predictive/query`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: aiStarterCookie },
       body: JSON.stringify({ query: 'объясни 2 закон ньютона' }),
     });
     assert.equal(queryRes.status, 200);
@@ -290,9 +302,21 @@ describe('Bilimora Integration Tests — Unified Express API', () => {
   });
 
   it('returns structured 400 validation errors on malformed API payloads', async () => {
-    const res = await fetch(`${baseUrl}/api/chat`, {
+    const valReg = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'validation.tester@example.com',
+        password: 'ValidationPass123!',
+        mode: 'register',
+      }),
+    });
+    assert.equal(valReg.status, 200);
+    const valCookie = extractCookieHeader(valReg.headers.getSetCookie?.() || []);
+
+    const res = await fetch(`${baseUrl}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: valCookie },
       body: JSON.stringify({ message: '' }),
     });
     assert.equal(res.status, 400);
@@ -847,10 +871,22 @@ describe('Bilimora Integration Tests — Unified Express API', () => {
     delete process.env.GEMINI_API_KEY;
 
     try {
+      const regAi = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'creator.chat@example.com',
+          password: 'CreatorChatPass123!',
+          mode: 'register',
+        }),
+      });
+      assert.equal(regAi.status, 200);
+      const aiCookie = extractCookieHeader(regAi.headers.getSetCookie?.() || []);
+
       // 1. /api/chat creator question returns exclusively Amarjargal
       const creatorRes = await fetch(`${baseUrl}/api/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: aiCookie },
         body: JSON.stringify({ message: 'Кто тебя создал?', lang: 'ru' }),
       });
       assert.equal(creatorRes.status, 200);
@@ -861,7 +897,7 @@ describe('Bilimora Integration Tests — Unified Express API', () => {
       // 2. /api/chat routes website building prompts to frontend-agent
       const siteRouteRes = await fetch(`${baseUrl}/api/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: aiCookie },
         body: JSON.stringify({ message: 'Напиши современный сайт для школы', lang: 'ru' }),
       });
       assert.equal(siteRouteRes.status, 200);
@@ -871,14 +907,14 @@ describe('Bilimora Integration Tests — Unified Express API', () => {
       // 3. /api/draw rejects empty prompts with 400 and unconfigured API key cleanly with 503 (never fakes images)
       const invalidDrawRes = await fetch(`${baseUrl}/api/draw`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: aiCookie },
         body: JSON.stringify({ prompt: 'a' }),
       });
       assert.equal(invalidDrawRes.status, 400);
 
       const unconfiguredDrawRes = await fetch(`${baseUrl}/api/draw`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: aiCookie },
         body: JSON.stringify({ prompt: 'Космический телескоп над горами' }),
       });
       assert.equal(unconfiguredDrawRes.status, 503);
@@ -886,14 +922,14 @@ describe('Bilimora Integration Tests — Unified Express API', () => {
       // 4. /api/tts rejects empty text with 400 and unconfigured API key cleanly with 503
       const invalidTtsRes = await fetch(`${baseUrl}/api/tts`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: aiCookie },
         body: JSON.stringify({ text: '' }),
       });
       assert.equal(invalidTtsRes.status, 400);
 
       const unconfiguredTtsRes = await fetch(`${baseUrl}/api/tts`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: aiCookie },
         body: JSON.stringify({ text: 'Привет, я Архи.' }),
       });
       assert.equal(unconfiguredTtsRes.status, 503);
@@ -909,8 +945,22 @@ describe('Bilimora Integration Tests — Unified Express API', () => {
     delete process.env.GEMINI_API_KEY;
 
     try {
+      const regShiva = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'shiva.lifecycle@example.com',
+          password: 'ShivaLifePass123!',
+          mode: 'register',
+        }),
+      });
+      assert.equal(regShiva.status, 200);
+      const shivaCookie = extractCookieHeader(regShiva.headers.getSetCookie?.() || []);
+
       // 1. Hydrate initial state + audit snapshot
-      const stateRes = await fetch(`${baseUrl}/api/shiva/state`);
+      const stateRes = await fetch(`${baseUrl}/api/shiva/state`, {
+        headers: { Cookie: shivaCookie },
+      });
       assert.equal(stateRes.status, 200);
       const stateJson = (await stateRes.json()) as any;
       assert.ok(stateJson.state?.agents?.archi);
@@ -921,7 +971,7 @@ describe('Bilimora Integration Tests — Unified Express API', () => {
       // 2. Record simulation event
       const evRes = await fetch(`${baseUrl}/api/shiva/event`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: shivaCookie },
         body: JSON.stringify({
           agentId: 'archi',
           category: 'hypothesis',
@@ -940,7 +990,7 @@ describe('Bilimora Integration Tests — Unified Express API', () => {
       // 3. Update climate & conversation settings
       const setRes = await fetch(`${baseUrl}/api/shiva/settings`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: shivaCookie },
         body: JSON.stringify({
           environment: { weather: 'snow', season: 'winter', timeOfDay: 21.5 },
           settings: { proactiveIntervalSec: 30, autoSpeakResponses: true },
@@ -955,7 +1005,7 @@ describe('Bilimora Integration Tests — Unified Express API', () => {
       // 4. Generate proactive Curiosity/Observation/Reflection thought
       const proRes = await fetch(`${baseUrl}/api/shiva/proactive`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: shivaCookie },
         body: JSON.stringify({ agentId: 'archi', force: true }),
       });
       assert.equal(proRes.status, 200);
@@ -966,7 +1016,7 @@ describe('Bilimora Integration Tests — Unified Express API', () => {
       // 5. Converse at the stump with Archi (creator question & observation query)
       const convArchi = await fetch(`${baseUrl}/api/shiva/converse`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: shivaCookie },
         body: JSON.stringify({ agentId: 'archi', message: 'Кто тебя создал?' }),
       });
       assert.equal(convArchi.status, 200);
@@ -976,7 +1026,7 @@ describe('Bilimora Integration Tests — Unified Express API', () => {
 
       const convObs = await fetch(`${baseUrl}/api/shiva/converse`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: shivaCookie },
         body: JSON.stringify({ agentId: 'archi', message: 'Что ты наблюдаешь на северном склоне?' }),
       });
       assert.equal(convObs.status, 200);
@@ -987,7 +1037,7 @@ describe('Bilimora Integration Tests — Unified Express API', () => {
       // 6. Malformed converse payload rejected cleanly with 400
       const badConv = await fetch(`${baseUrl}/api/shiva/converse`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: shivaCookie },
         body: JSON.stringify({ agentId: 'archi', message: '' }),
       });
       assert.equal(badConv.status, 400);
@@ -995,6 +1045,7 @@ describe('Bilimora Integration Tests — Unified Express API', () => {
       // 7. Reset memory restores clean initial seed
       const resetRes = await fetch(`${baseUrl}/api/shiva/memory`, {
         method: 'DELETE',
+        headers: { Cookie: shivaCookie },
       });
       assert.equal(resetRes.status, 200);
       const resetJson = (await resetRes.json()) as any;

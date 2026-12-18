@@ -17,10 +17,21 @@ import {
 } from '../data/knowledgeGraphData.ts';
 import type { ClaimVerificationReport, KnowledgeDecayTopic } from '../types.ts';
 import { ScientificMarkdown } from './ScientificMarkdown.tsx';
+import { notifyAuthRequired } from '../services/apiClient.ts';
+
+export interface KnowledgePresetAction {
+  token: number;
+  tab: 'graph' | 'verify';
+  nodeId?: string;
+  domainFilter?: 'Все' | GraphDomain;
+  claim?: string;
+  claimDomain?: string;
+}
 
 interface KnowledgeGraphSectionProps {
   knowledgeDecayTopics?: KnowledgeDecayTopic[];
   userInterests?: string[];
+  presetAction?: KnowledgePresetAction | null;
   onOpenAiTeacher: (presetPrompt?: string) => void;
   onOpenLab?: (labId: 'pendulum' | 'surface3d' | 'bohr' | 'gradient') => void;
   onAddDecayTopic?: (subject: string, topic: string) => void;
@@ -52,6 +63,7 @@ const VERIFICATION_PRESETS = [
 export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
   knowledgeDecayTopics = [],
   userInterests = [],
+  presetAction,
   onOpenAiTeacher,
   onOpenLab,
   onAddDecayTopic,
@@ -67,6 +79,25 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
   const [verifyLoading, setVerifyLoading] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const [verifyReport, setVerifyReport] = useState<ClaimVerificationReport | null>(null);
+
+  React.useEffect(() => {
+    if (!presetAction || presetAction.token <= 0) return;
+    setActiveTab(presetAction.tab);
+    if (presetAction.domainFilter) {
+      setSelectedDomain(presetAction.domainFilter);
+    }
+    if (presetAction.nodeId) {
+      setSelectedNodeId(presetAction.nodeId);
+    }
+    if (presetAction.claim !== undefined) {
+      setClaimText(presetAction.claim);
+      setVerifyReport(null);
+      setVerifyError(null);
+    }
+    if (presetAction.claimDomain !== undefined) {
+      setClaimDomain(presetAction.claimDomain);
+    }
+  }, [presetAction]);
 
   const nodeMap = useMemo(() => {
     const map = new Map<string, KnowledgeNode>();
@@ -127,7 +158,11 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data?.message || data?.error || 'Не удалось выполнить верификацию');
+        const msg = data?.error || data?.message || 'Не удалось выполнить верификацию';
+        if (res.status === 401) {
+          notifyAuthRequired(msg);
+        }
+        throw new Error(msg);
       }
       if (data.report) setVerifyReport(data.report);
     } catch (err: any) {
@@ -169,14 +204,14 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
   return (
     <section
       id="knowledge-graph"
-      className="py-16 lg:py-24 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E]"
+      className="py-16 lg:py-24 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC]/60 dark:bg-[#0F1115]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         {/* Section Header */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-2xl">
-            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#64748B] dark:text-[#848077] mb-2">
-              06 · Knowledge Engine & Verification
+            <p className="text-xs font-mono tracking-[0.08em] text-[#64748B] dark:text-[#848077] mb-2">
+              08 · Knowledge Engine & Verification
             </p>
             <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight font-editorial">
               Граф зависимостей знаний и проверка утверждений

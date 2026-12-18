@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { ProblemSolution } from '../types.ts';
 import { ScientificMarkdown, KaTeXMath } from './ScientificMarkdown.tsx';
+import { notifyAuthRequired } from '../services/apiClient.ts';
 
 interface CameraSolverModalProps {
   isOpen: boolean;
@@ -155,6 +156,13 @@ export const CameraSolverModal: React.FC<CameraSolverModalProps> = ({
         try {
           errJson = await res.json();
         } catch {}
+        if (res.status === 401) {
+          const authMsg =
+            errJson?.error || 'Войдите в аккаунт, чтобы решать задачи по фото и тексту.';
+          notifyAuthRequired(authMsg);
+          setCameraError(authMsg);
+          return;
+        }
         if (res.status === 429 || errJson?.error === 'AI_QUOTA_EXCEEDED' || errJson?.code === 'AI_QUOTA_EXCEEDED') {
           setSolution({
             originalProblem: text || 'Фотография задачи',

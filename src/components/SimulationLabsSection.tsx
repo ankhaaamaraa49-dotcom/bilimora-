@@ -1667,14 +1667,14 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
   return (
     <section
       id="simulation-labs"
-      className="py-16 lg:py-24 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC]/45 dark:bg-[#0B0C0E]"
+      className="py-16 lg:py-24 border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         {/* Header */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-2xl">
-            <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#64748B] dark:text-[#848077] mb-2">
-              07 · Phase 4 Interactive Labs · Предметные симуляции
+            <p className="text-xs font-mono tracking-[0.08em] text-[#64748B] dark:text-[#848077] mb-2">
+              09 · Interactive Labs · Предметные симуляции
             </p>
             <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight font-editorial">
               Интерактивные научные лаборатории в реальном времени
@@ -1949,7 +1949,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
             <div className="p-6 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4">
               {/* Formula Card */}
               <div className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] text-xs text-[#0F172A] dark:text-[#F4F1EA] overflow-x-auto">
-                <div className="text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#848077] mb-1">
+                <div className="text-[11px] font-mono text-[#64748B] dark:text-[#848077] mb-1">
                   Уравнение модели
                 </div>
                 {activeLab === 'pendulum' && (
@@ -1977,7 +1977,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
 
               {/* Scenario Quick-Presets */}
               <div className="space-y-1.5">
-                <div className="text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#848077]">
+                <div className="text-[11px] font-mono text-[#64748B] dark:text-[#848077]">
                   Быстрые сценарии
                 </div>
                 <div className="flex flex-wrap gap-1.5">

@@ -108,7 +108,7 @@ function buildFallbackInitialState(): ShivaPersistedState {
     },
     environment: { timeOfDay: 9.5, autoCycleTime: true, weather: 'clear', season: 'autumn', dayCount: 1 },
     settings: {
-      proactiveIntervalSec: 45,
+      proactiveIntervalSec: 25,
       quietHoursEnabled: false,
       notificationsMuted: false,
       autoSpeakResponses: false,
@@ -378,7 +378,7 @@ export function useShivaSimulation() {
         notificationsMuted: cur.settings.notificationsMuted,
         lastProactiveTimestampMs: lastProactiveCheckRef.current,
         nowMs,
-        minIntervalSec: cur.settings.proactiveIntervalSec || 45,
+        minIntervalSec: cur.settings.proactiveIntervalSec || 25,
       });
 
       if (decision.shouldNotify) {
@@ -1102,6 +1102,7 @@ export function useShivaSimulation() {
         const aiRes = await apiFetch<{ aiInsight: string }>('/api/shiva/experiment', {
           method: 'POST',
           body: { experiment: res.record },
+          skipAuthPrompt: true,
         });
         if (aiRes?.aiInsight) {
           cur.experiments = cur.experiments.map((e) =>
@@ -1189,7 +1190,7 @@ export function useShivaSimulation() {
     try {
       const res = await apiFetch<{ state: ShivaPersistedState; message: ShivaProactiveMessage | null }>(
         '/api/shiva/proactive',
-        { method: 'POST', body: { agentId, force } }
+        { method: 'POST', body: { agentId, force }, skipAuthPrompt: true }
       );
       if (res?.state) {
         stateRef.current.proactiveFeed = res.state.proactiveFeed;

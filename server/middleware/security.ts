@@ -1,4 +1,5 @@
-import type { NextFunction, Request, Response } from 'express';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import {
   getConfiguredCorsOrigins,
   isAllowCloudRunPreviewEnabled,
@@ -122,11 +123,11 @@ export function isOriginAllowed(origin: string | undefined, hostHeader?: string)
     return true;
   }
 
-  // Cloud Run preview wildcard is disabled in production unless explicitly opted in
+  // Cloud Run preview wildcard and AI Studio preview domains are allowed
   if (
-    (!inProd || isAllowCloudRunPreviewEnabled()) &&
+    (!inProd || isAllowCloudRunPreviewEnabled() || hostname.endsWith('.ai.studio')) &&
     parsed.protocol === 'https:' &&
-    hostname.endsWith('.run.app')
+    (hostname.endsWith('.run.app') || hostname.endsWith('.ai.studio'))
   ) {
     return true;
   }
@@ -286,6 +287,53 @@ export function createRateLimiter(options: {
     res.setHeader('X-RateLimit-Remaining', String(Math.max(0, options.max - bucket.timestamps.length)));
     next();
   };
+}
+
+/**
+ * Dual rate-limiter powered by express-rate-limit:
+ * 1) Strict per-IP ceiling (15 req/min) across all Gemini endpoints.
+ * 2) Strict per-authenticated-user ceiling (12 req/min) across all Gemini endpoints.
+ */
+export function createAiRateLimiters(): {
+  ipLimiter: RequestHandler;
+  userLimiter: RequestHandler;
+} {
+  const ipLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 15,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      res.status(429).json({
+        error:
+          'Слишком много запросов к ИИ с вашего IP-адреса (лимит 15 запросов/мин). Пожалуйста, подождите минуту.',
+        code: 'RATE_LIMIT_EXCEEDED',
+        retryAfter: 60,
+      });
+    },
+  });
+
+  const userLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 10,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    validate: { keyGeneratorIpFallback: false },
+    keyGenerator: (req: Request) =>
+      req.auth?.authenticated && req.auth.userId
+        ? `user:${req.auth.userId}`
+        : `anon:${req.ip || req.socket?.remoteAddress || 'unknown'}`,
+    handler: (_req, res) => {
+      res.status(429).json({
+        error:
+          'Превышен персональный лимит запросов к ИИ (10 запросов/мин). Пожалуйста, сделайте короткую паузу.',
+        code: 'RATE_LIMIT_EXCEEDED',
+        retryAfter: 60,
+      });
+    },
+  });
+
+  return { ipLimiter, userLimiter };
 }
 
 export class HttpError extends Error {

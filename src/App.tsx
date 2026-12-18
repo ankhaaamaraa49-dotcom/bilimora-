@@ -1,34 +1,91 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useCallback } from 'react';
 import { Navbar } from './components/Navbar.tsx';
 import { HeroSection } from './components/HeroSection.tsx';
+import { ObservatoryIndexBar } from './components/ObservatoryIndexBar.tsx';
 import { CategoriesSection } from './components/CategoriesSection.tsx';
-import { DiscoveriesSection } from './components/DiscoveriesSection.tsx';
-import { SubjectsSection } from './components/SubjectsSection.tsx';
-import { AiTeacherSection } from './components/AiTeacherSection.tsx';
-import { AgentsCatalogSection } from './components/AgentsCatalogSection.tsx';
-import { CognitiveEngineSection } from './components/CognitiveEngineSection.tsx';
-import { KnowledgeGraphSection } from './components/KnowledgeGraphSection.tsx';
-import { SimulationLabsSection, type SimulationLabId } from './components/SimulationLabsSection.tsx';
-import { ResearchLabSection } from './components/ResearchLabSection.tsx';
-import { MaterialGeneratorSection } from './components/MaterialGeneratorSection.tsx';
 import { FeaturesSection } from './components/FeaturesSection.tsx';
 import { Footer } from './components/Footer.tsx';
 
-import { DiscoveryDetailModal } from './components/DiscoveryDetailModal.tsx';
-import { BookmarksModal } from './components/BookmarksModal.tsx';
-import { LessonModal } from './components/LessonModal.tsx';
-import { CameraSolverModal } from './components/CameraSolverModal.tsx';
-import { SearchModal } from './components/SearchModal.tsx';
-import { AboutModal } from './components/AboutModal.tsx';
-import { GoogleAuthModal, type AuthModalInitialAction } from './components/GoogleAuthModal.tsx';
-import { OwlQuizModal } from './components/OwlQuizModal.tsx';
-import { SchoolPresentationsModal } from './components/SchoolPresentationsModal.tsx';
+import type { CognitiveSectionTab } from './components/CognitiveEngineSection.tsx';
+import type { KnowledgePresetAction } from './components/KnowledgeGraphSection.tsx';
+import type { SimulationLabId } from './components/SimulationLabsSection.tsx';
+import type { AuthModalInitialAction } from './components/GoogleAuthModal.tsx';
+import type { SimulationPreset } from './components/cognitive/MentalSimulationTab.tsx';
 
-import type { BilimoraAgent, Discovery, Lesson, Subject, TeacherMode, UserAccount, UserPlan } from './types.ts';
-import { apiFetch, purgeLegacyAuthStorage } from './services/apiClient.ts';
-import { testFirestoreConnection, syncUserAndCognitiveSnapshot } from './services/firebaseDb.ts';
+import type {
+  BilimoraAgent,
+  Discovery,
+  Lesson,
+  Subject,
+  TeacherMode,
+  UserAccount,
+  UserCognitiveProfile,
+  UserPlan,
+} from './types.ts';
+import { AUTH_REQUIRED_EVENT, apiFetch, purgeLegacyAuthStorage } from './services/apiClient.ts';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
-import { ShivaWorkspace } from './components/shiva/ShivaWorkspace.tsx';
+
+const ShivaWorkspace = lazy(() =>
+  import('./components/shiva/ShivaWorkspace.tsx').then((m) => ({ default: m.ShivaWorkspace }))
+);
+const DiscoveriesSection = lazy(() =>
+  import('./components/DiscoveriesSection.tsx').then((m) => ({ default: m.DiscoveriesSection }))
+);
+const SubjectsSection = lazy(() =>
+  import('./components/SubjectsSection.tsx').then((m) => ({ default: m.SubjectsSection }))
+);
+const AiTeacherSection = lazy(() =>
+  import('./components/AiTeacherSection.tsx').then((m) => ({ default: m.AiTeacherSection }))
+);
+const AgentsCatalogSection = lazy(() =>
+  import('./components/AgentsCatalogSection.tsx').then((m) => ({ default: m.AgentsCatalogSection }))
+);
+const CognitiveEngineSection = lazy(() =>
+  import('./components/CognitiveEngineSection.tsx').then((m) => ({ default: m.CognitiveEngineSection }))
+);
+const KnowledgeGraphSection = lazy(() =>
+  import('./components/KnowledgeGraphSection.tsx').then((m) => ({ default: m.KnowledgeGraphSection }))
+);
+const SimulationLabsSection = lazy(() =>
+  import('./components/SimulationLabsSection.tsx').then((m) => ({ default: m.SimulationLabsSection }))
+);
+const ResearchLabSection = lazy(() =>
+  import('./components/ResearchLabSection.tsx').then((m) => ({ default: m.ResearchLabSection }))
+);
+const MaterialGeneratorSection = lazy(() =>
+  import('./components/MaterialGeneratorSection.tsx').then((m) => ({ default: m.MaterialGeneratorSection }))
+);
+
+const DiscoveryDetailModal = lazy(() =>
+  import('./components/DiscoveryDetailModal.tsx').then((m) => ({ default: m.DiscoveryDetailModal }))
+);
+const BookmarksModal = lazy(() =>
+  import('./components/BookmarksModal.tsx').then((m) => ({ default: m.BookmarksModal }))
+);
+const LessonModal = lazy(() =>
+  import('./components/LessonModal.tsx').then((m) => ({ default: m.LessonModal }))
+);
+const CameraSolverModal = lazy(() =>
+  import('./components/CameraSolverModal.tsx').then((m) => ({ default: m.CameraSolverModal }))
+);
+const SearchModal = lazy(() =>
+  import('./components/SearchModal.tsx').then((m) => ({ default: m.SearchModal }))
+);
+const AboutModal = lazy(() =>
+  import('./components/AboutModal.tsx').then((m) => ({ default: m.AboutModal }))
+);
+const GoogleAuthModal = lazy(() =>
+  import('./components/GoogleAuthModal.tsx').then((m) => ({ default: m.GoogleAuthModal }))
+);
+const OwlQuizModal = lazy(() =>
+  import('./components/OwlQuizModal.tsx').then((m) => ({ default: m.OwlQuizModal }))
+);
+const SchoolPresentationsModal = lazy(() =>
+  import('./components/SchoolPresentationsModal.tsx').then((m) => ({ default: m.SchoolPresentationsModal }))
+);
+const JuryDemoDock = lazy(() =>
+  import('./components/JuryDemoDock.tsx').then((m) => ({ default: m.JuryDemoDock }))
+);
 
 export default function App() {
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string | null>(null);
@@ -37,6 +94,8 @@ export default function App() {
   const [selectedLesson, setSelectedLesson] = useState<Lesson | null>(null);
 
   const [aiPresetPrompt, setAiPresetPrompt] = useState<string | undefined>(undefined);
+  const [aiPresetAttempt, setAiPresetAttempt] = useState<string | undefined>(undefined);
+  const [aiPresetToken, setAiPresetToken] = useState<number>(0);
   const [selectedAgentId, setSelectedAgentId] = useState<string>('auto');
   const [presetTeacherMode, setPresetTeacherMode] = useState<TeacherMode | undefined>(undefined);
   const [presentationPresetTopic, setPresentationPresetTopic] = useState<string | null>(null);
@@ -44,6 +103,14 @@ export default function App() {
   const [mirrorDraft, setMirrorDraft] = useState<{ problem: string; attempt: string } | null>(null);
   const [activeSimulationLab, setActiveSimulationLab] = useState<SimulationLabId | null>(null);
   const [userInterests, setUserInterests] = useState<string[]>([]);
+  const [liveCognitiveProfile, setLiveCognitiveProfile] = useState<UserCognitiveProfile | null>(null);
+
+  // Jury Demo Dock orchestration state
+  const [isJuryDemoOpen, setIsJuryDemoOpen] = useState(false);
+  const [cognitiveTabOverride, setCognitiveTabOverride] = useState<CognitiveSectionTab>('thinking');
+  const [cognitiveTabToken, setCognitiveTabToken] = useState(0);
+  const [simulationPreset, setSimulationPreset] = useState<SimulationPreset | null>(null);
+  const [knowledgePreset, setKnowledgePreset] = useState<KnowledgePresetAction | null>(null);
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isBookmarksOpen, setIsBookmarksOpen] = useState(false);
@@ -65,7 +132,17 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => {
     try {
       const stored = localStorage.getItem('ai_current_user');
-      return stored ? JSON.parse(stored) : null;
+      if (!stored) return null;
+      const parsed = JSON.parse(stored);
+      if (!parsed || typeof parsed !== 'object' || typeof parsed.email !== 'string') {
+        return null;
+      }
+      return {
+        email: parsed.email,
+        name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : parsed.email.split('@')[0],
+        role: parsed.role === 'admin' ? 'admin' : 'user',
+        plan: parsed.plan || 'free',
+      };
     } catch {
       return null;
     }
@@ -100,14 +177,18 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    void testFirestoreConnection();
+    void import('./services/firebaseDb.ts')
+      .then((m) => m.testFirestoreConnection())
+      .catch(() => {});
     purgeLegacyAuthStorage();
     const controller = new AbortController();
     apiFetch<{
       authenticated: boolean;
       user: any;
       quota?: { userPlan?: UserPlan };
-      capabilities?: { emailDeliveryConfigured?: boolean };
+      capabilities?: {
+        emailDeliveryConfigured?: boolean;
+      };
     }>('/api/auth/session', { signal: controller.signal })
       .then((res) => {
         if (typeof res.capabilities?.emailDeliveryConfigured === 'boolean') {
@@ -146,7 +227,11 @@ export default function App() {
   const [savedDiscoveryIds, setSavedDiscoveryIds] = useState<string[]>(() => {
     try {
       const stored = localStorage.getItem('saved_discoveries');
-      return stored ? JSON.parse(stored) : ['relativity-1905', 'dna-1953'];
+      if (!stored) return ['relativity-1905', 'dna-1953'];
+      const parsed = JSON.parse(stored);
+      return Array.isArray(parsed)
+        ? parsed.filter((id): id is string => typeof id === 'string')
+        : ['relativity-1905', 'dna-1953'];
     } catch {
       return ['relativity-1905', 'dna-1953'];
     }
@@ -181,8 +266,15 @@ export default function App() {
         setIsSearchOpen((prev) => !prev);
       }
     };
+    const handleAuthRequired = () => {
+      setIsAuthOpen(true);
+    };
     window.addEventListener('keydown', handleGlobalKey);
-    return () => window.removeEventListener('keydown', handleGlobalKey);
+    window.addEventListener(AUTH_REQUIRED_EVENT, handleAuthRequired);
+    return () => {
+      window.removeEventListener('keydown', handleGlobalKey);
+      window.removeEventListener(AUTH_REQUIRED_EVENT, handleAuthRequired);
+    };
   }, []);
 
   const scrollToSection = useCallback((sectionId: string) => {
@@ -250,23 +342,26 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-white dark:bg-[#0B0C0E] text-[#0F172A] dark:text-[#F4F1EA] transition-colors">
-      <Navbar
-        onNavigate={scrollToSection}
-        onOpenSearch={() => setIsSearchOpen(true)}
-        onOpenCameraSolver={() => setIsCameraSolverOpen(true)}
-        onOpenOwlQuiz={() => setIsOwlQuizOpen(true)}
-        bookmarksCount={savedDiscoveryIds.length}
-        onOpenBookmarks={() => setIsBookmarksOpen(true)}
-        onOpenAbout={() => setIsAboutOpen(true)}
-        isDarkMode={isDarkMode}
-        onToggleTheme={() => setIsDarkMode((prev) => !prev)}
-        onOpenPricing={() => setIsAboutOpen(true)}
-        userPlan={userPlan}
-        requestsRemaining={maxRequests}
-        maxRequests={maxRequests}
-        currentUser={currentUser}
-        onOpenAuth={() => setIsAuthOpen(true)}
-      />
+      <ErrorBoundary fallbackTitle="Ошибка отображения навигации">
+        <Navbar
+          onNavigate={scrollToSection}
+          onOpenSearch={() => setIsSearchOpen(true)}
+          onOpenCameraSolver={() => setIsCameraSolverOpen(true)}
+          onOpenOwlQuiz={() => setIsOwlQuizOpen(true)}
+          onOpenJuryDemo={() => setIsJuryDemoOpen(true)}
+          bookmarksCount={savedDiscoveryIds.length}
+          onOpenBookmarks={() => setIsBookmarksOpen(true)}
+          onOpenAbout={() => setIsAboutOpen(true)}
+          isDarkMode={isDarkMode}
+          onToggleTheme={() => setIsDarkMode((prev) => !prev)}
+          onOpenPricing={() => setIsAboutOpen(true)}
+          userPlan={userPlan}
+          requestsRemaining={maxRequests}
+          maxRequests={maxRequests}
+          currentUser={currentUser}
+          onOpenAuth={() => setIsAuthOpen(true)}
+        />
+      </ErrorBoundary>
 
       <main className="flex-1">
         <ErrorBoundary fallbackTitle="Ошибка отображения секции">
@@ -274,12 +369,20 @@ export default function App() {
           onStartLearning={() => scrollToSection('categories')}
           onOpenAiTeacher={handleOpenAiTeacher}
           onOpenShivaLab={() => scrollToSection('shiva-lab')}
+          onOpenJuryDemo={() => setIsJuryDemoOpen(true)}
           onSelectCategory={handleSelectCategory}
           isDarkMode={isDarkMode}
         />
 
+        <ObservatoryIndexBar
+          onNavigate={scrollToSection}
+          onOpenJuryDemo={() => setIsJuryDemoOpen(true)}
+        />
+
         <ErrorBoundary fallbackTitle="Ошибка отображения 3D среды SHIVA">
-          <ShivaWorkspace isEmbeddedSection />
+          <Suspense fallback={<div id="shiva-lab" className="py-16 min-h-[420px]" />}>
+            <ShivaWorkspace isEmbeddedSection />
+          </Suspense>
         </ErrorBoundary>
 
         <CategoriesSection
@@ -287,198 +390,346 @@ export default function App() {
           onSelectCategory={handleSelectCategory}
         />
 
-        <DiscoveriesSection
-          onSelectDiscovery={(d) => setSelectedDiscovery(d)}
-          savedDiscoveryIds={savedDiscoveryIds}
-          onToggleSave={toggleSaveDiscovery}
-          selectedCategoryFilter={selectedCategoryFilter}
-          onClearCategoryFilter={() => setSelectedCategoryFilter(null)}
-        />
+        <Suspense fallback={<div id="discoveries" className="py-16 min-h-[320px]" />}>
+          <DiscoveriesSection
+            onSelectDiscovery={(d) => setSelectedDiscovery(d)}
+            savedDiscoveryIds={savedDiscoveryIds}
+            onToggleSave={toggleSaveDiscovery}
+            selectedCategoryFilter={selectedCategoryFilter}
+            onClearCategoryFilter={() => setSelectedCategoryFilter(null)}
+          />
+        </Suspense>
 
-        <SubjectsSection onOpenLesson={handleOpenLesson} />
+        <Suspense fallback={<div id="subjects" className="py-16 min-h-[320px]" />}>
+          <SubjectsSection onOpenLesson={handleOpenLesson} />
+        </Suspense>
 
-        <AiTeacherSection
-          initialPrompt={aiPresetPrompt}
-          selectedAgentId={selectedAgentId}
-          onSelectAgentId={setSelectedAgentId}
-          selectedModeOverride={presetTeacherMode}
-          userPlan={userPlan}
-          requestsRemaining={maxRequests}
-          maxRequests={maxRequests}
-          onOpenPricing={() => setIsAboutOpen(true)}
-          onCognitiveUpdated={() => setCognitiveRefreshTrigger((n) => n + 1)}
-          onSendToMirror={(problem, attempt) => {
-            setMirrorDraft({ problem, attempt });
-            scrollToSection('cognitive-engine');
-          }}
-        />
+        <Suspense fallback={<div id="ai-teacher" className="py-16 min-h-[320px]" />}>
+          <AiTeacherSection
+            initialPrompt={aiPresetPrompt}
+            presetToken={aiPresetToken}
+            presetAttempt={aiPresetAttempt}
+            selectedAgentId={selectedAgentId}
+            onSelectAgentId={setSelectedAgentId}
+            selectedModeOverride={presetTeacherMode}
+            userPlan={userPlan}
+            requestsRemaining={maxRequests}
+            maxRequests={maxRequests}
+            onOpenPricing={() => setIsAboutOpen(true)}
+            onCognitiveUpdated={() => setCognitiveRefreshTrigger((n) => n + 1)}
+            onSendToMirror={(problem, attempt) => {
+              setMirrorDraft({ problem, attempt });
+              scrollToSection('cognitive-engine');
+            }}
+          />
+        </Suspense>
 
-        <AgentsCatalogSection
-          selectedAgentId={selectedAgentId}
-          onActivateAgent={(agent: BilimoraAgent) => {
-            setSelectedAgentId(agent.id);
-            setPresetTeacherMode(agent.defaultMode);
-            setAiPresetPrompt(agent.starterPrompt);
-            scrollToSection('ai-teacher');
-          }}
-          onResetAutoRouter={() => setSelectedAgentId('auto')}
-        />
+        <Suspense fallback={<div id="agents" className="py-16 min-h-[240px]" />}>
+          <AgentsCatalogSection
+            selectedAgentId={selectedAgentId}
+            onActivateAgent={(agent: BilimoraAgent) => {
+              setSelectedAgentId(agent.id);
+              setPresetTeacherMode(agent.defaultMode);
+              setAiPresetPrompt(agent.starterPrompt);
+              setAiPresetAttempt(undefined);
+              setAiPresetToken((t) => t + 1);
+              scrollToSection('ai-teacher');
+            }}
+            onResetAutoRouter={() => setSelectedAgentId('auto')}
+          />
+        </Suspense>
 
-        <CognitiveEngineSection
-          currentUser={currentUser}
-          refreshTrigger={cognitiveRefreshTrigger}
-          mirrorDraft={mirrorDraft}
-          onOpenAiTeacher={handleOpenAiTeacher}
-          onInterestsUpdated={setUserInterests}
-          onProfileSnapshotSync={(profile) => {
-            void syncUserAndCognitiveSnapshot(currentUser, profile);
-          }}
-        />
+        <Suspense fallback={<div id="cognitive-engine" className="py-16 min-h-[320px]" />}>
+          <CognitiveEngineSection
+            currentUser={currentUser}
+            refreshTrigger={cognitiveRefreshTrigger}
+            mirrorDraft={mirrorDraft}
+            activeTabOverride={cognitiveTabOverride}
+            tabOverrideToken={cognitiveTabToken}
+            simulationPreset={simulationPreset}
+            onOpenAiTeacher={handleOpenAiTeacher}
+            onInterestsUpdated={setUserInterests}
+            onProfileLoaded={setLiveCognitiveProfile}
+            onProfileSnapshotSync={(profile) => {
+              setLiveCognitiveProfile(profile);
+              void import('./services/firebaseDb.ts')
+                .then((m) => m.syncUserAndCognitiveSnapshot(currentUser, profile))
+                .catch(() => {});
+            }}
+          />
+        </Suspense>
 
-        <KnowledgeGraphSection
-          userInterests={userInterests}
-          onOpenAiTeacher={handleOpenAiTeacher}
-          onOpenLab={(labId) => {
-            setActiveSimulationLab(labId);
-            scrollToSection('simulation-labs');
-          }}
-          onAddDecayTopic={(subject, topic) => {
-            apiFetch('/api/cognitive/decay/review', {
-              method: 'POST',
-              body: {
-                topicOrId: topic,
-                subject,
-                qualityScore: 70,
-              },
-            })
-              .then(() => setCognitiveRefreshTrigger((n) => n + 1))
-              .catch(() => {});
-          }}
-        />
+        <Suspense fallback={<div id="knowledge-graph" className="py-16 min-h-[320px]" />}>
+          <KnowledgeGraphSection
+            knowledgeDecayTopics={liveCognitiveProfile?.knowledgeDecay}
+            userInterests={userInterests}
+            presetAction={knowledgePreset}
+            onOpenAiTeacher={handleOpenAiTeacher}
+            onOpenLab={(labId) => {
+              setActiveSimulationLab(labId);
+              scrollToSection('simulation-labs');
+            }}
+            onAddDecayTopic={(subject, topic) => {
+              apiFetch('/api/cognitive/decay/review', {
+                method: 'POST',
+                body: {
+                  topicOrId: topic,
+                  subject,
+                  qualityScore: 70,
+                },
+              })
+                .then(() => setCognitiveRefreshTrigger((n) => n + 1))
+                .catch(() => {});
+            }}
+          />
+        </Suspense>
 
-        <SimulationLabsSection
-          activeLabOverride={activeSimulationLab}
-          onOpenAiTeacher={handleOpenAiTeacher}
-          onRecordSelfAttempt={(subject, topic) => {
-            apiFetch('/api/cognitive/record-event', {
-              method: 'POST',
-              body: {
-                eventType: 'self_attempt',
-                subject,
-                topic,
-                hasStudentAttempt: true,
-              },
-            })
-              .then(() => setCognitiveRefreshTrigger((n) => n + 1))
-              .catch(() => {});
-          }}
-        />
+        <Suspense fallback={<div id="simulation-labs" className="py-16 min-h-[320px]" />}>
+          <SimulationLabsSection
+            activeLabOverride={activeSimulationLab}
+            onOpenAiTeacher={handleOpenAiTeacher}
+            onRecordSelfAttempt={(subject, topic) => {
+              apiFetch('/api/cognitive/record-event', {
+                method: 'POST',
+                body: {
+                  eventType: 'self_attempt',
+                  subject,
+                  topic,
+                  hasStudentAttempt: true,
+                },
+              })
+                .then(() => setCognitiveRefreshTrigger((n) => n + 1))
+                .catch(() => {});
+            }}
+          />
+        </Suspense>
 
-        <ResearchLabSection
-          currentUser={currentUser}
-          onOpenAiTeacher={handleOpenAiTeacher}
-          onCognitiveUpdated={() => setCognitiveRefreshTrigger((n) => n + 1)}
-        />
+        <Suspense fallback={<div id="research-lab" className="py-16 min-h-[320px]" />}>
+          <ResearchLabSection
+            currentUser={currentUser}
+            onOpenAiTeacher={handleOpenAiTeacher}
+            onCognitiveUpdated={() => setCognitiveRefreshTrigger((n) => n + 1)}
+          />
+        </Suspense>
 
-        <MaterialGeneratorSection
-          onOpenSchoolPresentations={() => setIsSchoolPresentationsOpen(true)}
-          onOpenAiTeacher={handleOpenAiTeacher}
-          userPlan={userPlan}
-          requestsRemaining={maxRequests}
-          maxRequests={maxRequests}
-          onOpenPricing={() => setIsAboutOpen(true)}
-          presetTopic={presentationPresetTopic}
-        />
+        <Suspense fallback={<div id="generator" className="py-16 min-h-[320px]" />}>
+          <MaterialGeneratorSection
+            onOpenSchoolPresentations={() => setIsSchoolPresentationsOpen(true)}
+            onOpenAiTeacher={handleOpenAiTeacher}
+            userPlan={userPlan}
+            requestsRemaining={maxRequests}
+            maxRequests={maxRequests}
+            onOpenPricing={() => setIsAboutOpen(true)}
+            presetTopic={presentationPresetTopic}
+          />
+        </Suspense>
 
         <FeaturesSection />
         </ErrorBoundary>
       </main>
 
-      <Footer onNavigate={scrollToSection} onOpenAbout={() => setIsAboutOpen(true)} />
+      <ErrorBoundary fallbackTitle="Ошибка отображения нижней панели">
+        <Footer onNavigate={scrollToSection} onOpenAbout={() => setIsAboutOpen(true)} />
+      </ErrorBoundary>
 
-      {/* Modals */}
-      <DiscoveryDetailModal
-        discovery={selectedDiscovery}
-        onClose={() => setSelectedDiscovery(null)}
-        isSaved={selectedDiscovery ? savedDiscoveryIds.includes(selectedDiscovery.id) : false}
-        onToggleSave={toggleSaveDiscovery}
-        onAskAi={(title) => {
-          setSelectedDiscovery(null);
-          handleOpenAiTeacher(`Объясни подробно научное открытие «${title}» от Первых Принципов.`);
-        }}
-      />
+      <ErrorBoundary fallbackTitle="Ошибка диалогового окна">
+        <Suspense fallback={null}>
+          {selectedDiscovery && (
+            <DiscoveryDetailModal
+              discovery={selectedDiscovery}
+              onClose={() => setSelectedDiscovery(null)}
+              isSaved={savedDiscoveryIds.includes(selectedDiscovery.id)}
+              onToggleSave={toggleSaveDiscovery}
+              onAskAi={(title) => {
+                setSelectedDiscovery(null);
+                handleOpenAiTeacher(`Объясни подробно научное открытие «${title}» от Первых Принципов.`);
+              }}
+            />
+          )}
 
-      <BookmarksModal
-        isOpen={isBookmarksOpen}
-        onClose={() => setIsBookmarksOpen(false)}
-        savedIds={savedDiscoveryIds}
-        onSelectDiscovery={(d) => setSelectedDiscovery(d)}
-        onToggleSave={toggleSaveDiscovery}
-      />
+          {isBookmarksOpen && (
+            <BookmarksModal
+              isOpen={isBookmarksOpen}
+              onClose={() => setIsBookmarksOpen(false)}
+              savedIds={savedDiscoveryIds}
+              onSelectDiscovery={(d) => setSelectedDiscovery(d)}
+              onToggleSave={toggleSaveDiscovery}
+            />
+          )}
 
-      <LessonModal
-        subject={selectedSubject}
-        lesson={selectedLesson}
-        onClose={() => {
-          setSelectedSubject(null);
-          setSelectedLesson(null);
-        }}
-        onAskAi={(query) => {
-          setSelectedSubject(null);
-          setSelectedLesson(null);
-          handleOpenAiTeacher(query);
-        }}
-      />
+          {selectedSubject && (
+            <LessonModal
+              subject={selectedSubject}
+              lesson={selectedLesson}
+              onClose={() => {
+                setSelectedSubject(null);
+                setSelectedLesson(null);
+              }}
+              onAskAi={(query) => {
+                setSelectedSubject(null);
+                setSelectedLesson(null);
+                handleOpenAiTeacher(query);
+              }}
+            />
+          )}
 
-      <CameraSolverModal
-        isOpen={isCameraSolverOpen}
-        onClose={() => setIsCameraSolverOpen(false)}
-        onAskAiTutor={(problem) => {
-          setIsCameraSolverOpen(false);
-          handleOpenAiTeacher(problem);
-        }}
-      />
+          {isCameraSolverOpen && (
+            <CameraSolverModal
+              isOpen={isCameraSolverOpen}
+              onClose={() => setIsCameraSolverOpen(false)}
+              onAskAiTutor={(problem) => {
+                setIsCameraSolverOpen(false);
+                handleOpenAiTeacher(problem);
+              }}
+            />
+          )}
 
-      <SearchModal
-        isOpen={isSearchOpen}
-        onClose={() => setIsSearchOpen(false)}
-        onSelectDiscovery={(d) => setSelectedDiscovery(d)}
-        onSelectSubject={(s) => handleOpenLesson(s)}
-      />
+          {isSearchOpen && (
+            <SearchModal
+              isOpen={isSearchOpen}
+              onClose={() => setIsSearchOpen(false)}
+              onSelectDiscovery={(d) => setSelectedDiscovery(d)}
+              onSelectSubject={(s) => handleOpenLesson(s)}
+            />
+          )}
 
-      <AboutModal
-        isOpen={isAboutOpen}
-        onClose={() => setIsAboutOpen(false)}
-        onOpenPricing={() => setIsAboutOpen(false)}
-      />
+          {isAboutOpen && (
+            <AboutModal
+              isOpen={isAboutOpen}
+              onClose={() => setIsAboutOpen(false)}
+              onOpenPricing={() => setIsAboutOpen(false)}
+              cognitiveProfile={liveCognitiveProfile}
+              onNavigateSection={scrollToSection}
+            />
+          )}
 
-      <GoogleAuthModal
-        isOpen={isAuthOpen}
-        onClose={() => setIsAuthOpen(false)}
-        currentUser={currentUser}
-        onLogin={handleLogin}
-        onLogout={handleLogout}
-        emailDeliveryConfigured={emailDeliveryConfigured}
-        initialAction={initialAuthAction}
-        onClearInitialAction={() => setInitialAuthAction(null)}
-      />
+          {isJuryDemoOpen && (
+            <JuryDemoDock
+              isOpen={isJuryDemoOpen}
+              onClose={() => setIsJuryDemoOpen(false)}
+              cognitiveProfile={liveCognitiveProfile}
+              isAuthenticated={Boolean(currentUser)}
+              onRunAct1Socrates={() => {
+                setSelectedAgentId('auto');
+                setPresetTeacherMode('socrates');
+                setAiPresetPrompt(
+                  'Почему лёгкая тележка разгоняется быстрее тяжёлой, если толкать одинаково? Сразу скажи формулу, мне некогда.'
+                );
+                setAiPresetAttempt(
+                  'Наверное, сила равна массе плюс ускорение (F = m + a), потому что чем тяжелее и быстрее, тем больше силы.'
+                );
+                setAiPresetToken((t) => t + 1);
+                scrollToSection('ai-teacher');
+              }}
+              onRunAct2OpenStand={() => {
+                setCognitiveTabOverride('simulation');
+                setCognitiveTabToken((t) => t + 1);
+                setSimulationPreset({
+                  token: Date.now(),
+                  scenarioId: 'newton_second_law',
+                  confidencePercent: 75,
+                });
+                scrollToSection('cognitive-engine');
+              }}
+              onRunAct2NaiveFormula={() => {
+                setCognitiveTabOverride('simulation');
+                setCognitiveTabToken((t) => t + 1);
+                setSimulationPreset({
+                  token: Date.now(),
+                  scenarioId: 'newton_second_law',
+                  hypothesis: 'Сила складывается из массы и ускорения: чем больше масса и ускорение, тем больше сумма.',
+                  formula: 'F = m + a',
+                  reasoning: 'По ощущениям массы и ускорения складываются, но размерности я ещё не проверял.',
+                  confidencePercent: 75,
+                });
+                scrollToSection('cognitive-engine');
+              }}
+              onRunAct2CorrectFormula={() => {
+                setCognitiveTabOverride('simulation');
+                setCognitiveTabToken((t) => t + 1);
+                setSimulationPreset({
+                  token: Date.now(),
+                  scenarioId: 'newton_second_law',
+                  hypothesis: 'При удвоении силы ускорение удваивается, а при удвоении массы уменьшается вдвое: ускорение прямо пропорционально силе и обратно пропорционально массе.',
+                  formula: 'F = m * a',
+                  reasoning: 'При F = 0 ускорение равно нулю (тело движется по инерции); размерность кг * м / с^2 = Н; модель верна при постоянной массе и скоростях много меньше скорости света.',
+                  confidencePercent: 85,
+                });
+                scrollToSection('cognitive-engine');
+              }}
+              onRunAct3VerifyMyth={() => {
+                setKnowledgePreset({
+                  token: Date.now(),
+                  tab: 'verify',
+                  claimDomain: 'Физика',
+                  claim: 'Если на тело действует постоянная сила, оно всегда движется с постоянной скоростью.',
+                });
+                scrollToSection('knowledge-graph');
+              }}
+              onRunAct3KnowledgeGraph={() => {
+                setKnowledgePreset({
+                  token: Date.now(),
+                  tab: 'graph',
+                  domainFilter: 'Физика',
+                  nodeId: 'newton2',
+                });
+                scrollToSection('knowledge-graph');
+              }}
+              onOpenSimulationLab={(labId) => {
+                setActiveSimulationLab(labId);
+                scrollToSection('simulation-labs');
+              }}
+              onRunAct4AmarLab={() => {
+                setCognitiveTabOverride('amar_lab');
+                setCognitiveTabToken((t) => t + 1);
+                scrollToSection('cognitive-engine');
+              }}
+              onRunAct4Profile={() => {
+                setCognitiveTabOverride('protocol');
+                setCognitiveTabToken((t) => t + 1);
+                scrollToSection('cognitive-engine');
+              }}
+              onRunAct4Shiva={() => {
+                scrollToSection('shiva-lab');
+              }}
+            />
+          )}
 
-      <OwlQuizModal isOpen={isOwlQuizOpen} onClose={() => setIsOwlQuizOpen(false)} />
+          {isAuthOpen && (
+            <GoogleAuthModal
+              isOpen={isAuthOpen}
+              onClose={() => setIsAuthOpen(false)}
+              currentUser={currentUser}
+              onLogin={handleLogin}
+              onLogout={handleLogout}
+              emailDeliveryConfigured={emailDeliveryConfigured}
+              initialAction={initialAuthAction}
+              onClearInitialAction={() => setInitialAuthAction(null)}
+            />
+          )}
 
-      <SchoolPresentationsModal
-        isOpen={isSchoolPresentationsOpen}
-        onClose={() => setIsSchoolPresentationsOpen(false)}
-        onSelectTopic={(topicItem, stylePreset) => {
-          if (stylePreset) {
-            try {
-              localStorage.setItem('ai_preferred_slide_template', stylePreset);
-            } catch {}
-          }
-          setPresentationPresetTopic(topicItem.prompt);
-          setIsSchoolPresentationsOpen(false);
-          scrollToSection('generator');
-        }}
-      />
+          {isOwlQuizOpen && (
+            <OwlQuizModal isOpen={isOwlQuizOpen} onClose={() => setIsOwlQuizOpen(false)} />
+          )}
+
+          {isSchoolPresentationsOpen && (
+            <SchoolPresentationsModal
+              isOpen={isSchoolPresentationsOpen}
+              onClose={() => setIsSchoolPresentationsOpen(false)}
+              onSelectTopic={(topicItem, stylePreset) => {
+                if (stylePreset) {
+                  try {
+                    localStorage.setItem('ai_preferred_slide_template', stylePreset);
+                  } catch {}
+                }
+                setPresentationPresetTopic(topicItem.prompt);
+                setIsSchoolPresentationsOpen(false);
+                scrollToSection('generator');
+              }}
+            />
+          )}
+        </Suspense>
+      </ErrorBoundary>
     </div>
   );
 }

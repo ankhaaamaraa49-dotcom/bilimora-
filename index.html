@@ -3,19 +3,41 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Энциклопедия знаний · Мэдлэгийн нэвтэрхий толь · Автор: Амаржаргал</title>
-    <meta name="description" content="Интеллектуальная научно-образовательная платформа нового поколения, созданная Амаржаргалом. Мэдлэгийн нэвтэрхий толь: 700+ фундаментальных научных открытий, 18 предметов и сверхточный ИИ-наставник." />
-    <meta property="og:title" content="Энциклопедия знаний · Мэдлэгийн нэвтэрхий толь · Зохиогч: Амаржаргал" />
-    <meta property="og:description" content="Интеллектуальная научно-образовательная платформа нового поколения, созданная Амаржаргалом. 700+ фундаментальных научных открытий, 18 предметов и сверхточный ИИ-наставник." />
+    <title>Bilimora — Научная обсерватория, 3D-лаборатория и ИИ-наставник · Автор: Амаржаргал</title>
+    <meta name="description" content="Научно-образовательная обсерватория Bilimora, созданная Амаржаргалом: 700+ научных открытий, 2 280 уроков с KaTeX, 3D-экосистема SHIVA и наставник от Первых Принципов Архи." />
+    <meta property="og:title" content="Bilimora — Научная обсерватория и ИИ-наставник · Автор: Амаржаргал" />
+    <meta property="og:description" content="700+ фундаментальных открытий, 2 280 уроков, 7 живых симуляций, 3D-мир SHIVA и ИИ-наставник Архи по принципу Human First." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&family=Montserrat:wght@500;600;700;800;900&family=Oswald:wght@500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;0,900;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Source+Serif+4:ital,wght@0,600;0,700;1,600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&family=Source+Serif+4:ital,opsz,wght@0,8..60,600;0,8..60,700;1,8..60,600&display=swap" rel="stylesheet">
   </head>
-  <body class="antialiased bg-white text-[#0F172A] selection:bg-[#2563EB] selection:text-white">
+  <body class="antialiased bg-[#FFFFFF] dark:bg-[#0B0C0E] text-[#0F172A] dark:text-[#F4F1EA] selection:bg-[#1D4ED8] selection:text-white">
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/src/main.tsx" onerror="window.__bilimoraBootFailed && window.__bilimoraBootFailed()"></script>
+    <script>
+      (function () {
+        function showBootFallback() {
+          if (window.__bilimoraBooted) return;
+          var root = document.getElementById('root');
+          if (!root || root.childElementCount > 0) return;
+          root.innerHTML =
+            '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Manrope,system-ui,sans-serif;text-align:center;">' +
+            '<div style="max-width:420px;border:1px solid #E2E8F0;border-radius:16px;padding:28px;background:#FFFFFF;color:#0F172A;">' +
+            '<h2 style="margin:0 0 8px;font-size:18px;font-weight:700;">Не удалось загрузить интерфейс Bilimora</h2>' +
+            '<p style="margin:0 0 18px;font-size:13px;color:#475569;">Возможно, браузер использует устаревший кэш после обновления.</p>' +
+            '<button type="button" onclick="window.location.reload()" style="padding:10px 18px;border-radius:8px;border:0;background:#1D4ED8;color:#FFFFFF;font-size:13px;font-weight:600;cursor:pointer;">Обновить страницу</button>' +
+            '</div></div>';
+        }
+        window.__bilimoraBootFailed = showBootFallback;
+        var timer = window.setTimeout(showBootFallback, 28000);
+        window.addEventListener('bilimora:mounted', function () {
+          window.__bilimoraBooted = true;
+          window.clearTimeout(timer);
+        }, { once: true });
+      })();
+    </script>
   </body>
 </html>
 

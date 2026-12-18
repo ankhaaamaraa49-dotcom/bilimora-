@@ -83,23 +83,23 @@ export const CuteOwlMascot: React.FC<CuteOwlMascotProps> = ({
         }`}
       />
 
-      {/* Floating Sparkles & Hearts for Happy / Waving / Thinking */}
+      {/* Floating Indicators for Happy / Waving / Thinking */}
       {(emotion === 'happy' || activeWaving) && (
         <>
           <div className="absolute -top-3 -right-2 text-amber-500 text-lg animate-bounce pointer-events-none drop-shadow-sm">
             ✨
           </div>
-          <div className="absolute top-2 -left-3 text-amber-500 text-base animate-pulse pointer-events-none" style={{ animationDelay: '0.3s' }}>
+          <div className="absolute top-2 -left-3 text-amber-500 text-base pointer-events-none">
             💡
           </div>
-          <div className="absolute -bottom-1 -right-2 text-amber-500 text-sm animate-ping pointer-events-none">
+          <div className="absolute -bottom-1 -right-2 text-amber-500 text-sm pointer-events-none">
             ⭐
           </div>
         </>
       )}
 
       {emotion === 'thinking' && (
-        <div className="absolute -top-5 -right-2 flex items-center gap-1 animate-pulse pointer-events-none">
+        <div className="absolute -top-5 -right-2 flex items-center gap-1 pointer-events-none">
           <span className="text-amber-500 text-xl font-bold drop-shadow-xs">💡</span>
           <span className="text-xs text-slate-900 font-extrabold bg-white/95 px-2 py-0.5 rounded-full border border-slate-200 shadow-sm">
             ?
@@ -108,7 +108,7 @@ export const CuteOwlMascot: React.FC<CuteOwlMascotProps> = ({
       )}
 
       {emotion === 'sad' && (
-        <div className="absolute top-0 right-1 text-blue-400 text-sm animate-pulse pointer-events-none">
+        <div className="absolute top-0 right-1 text-blue-400 text-sm pointer-events-none">
           💧
         </div>
       )}
@@ -193,8 +193,8 @@ export const CuteOwlMascot: React.FC<CuteOwlMascotProps> = ({
           </radialGradient>
         </defs>
 
-        {/* --- SHADOW AT BASE WITH PULSE --- */}
-        <ellipse cx="70" cy="154" rx="42" ry="7" fill="#020617" opacity="0.5" className="animate-pulse" />
+        {/* --- SHADOW AT BASE --- */}
+        <ellipse cx="70" cy="154" rx="42" ry="7" fill="#020617" opacity="0.35" />
 
         {/* --- LITTLE ORANGE FEET (DETAILED TALONS) --- */}
         <g id="owl-feet">

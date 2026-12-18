@@ -174,7 +174,11 @@ export async function executeGeminiWithResilience<T>(
             if (willRetryQuota || willRetryTransient) {
               console.info(
                 `[Gemini Resilience] ${operationName} retry ${attempt}/${maxRetries + 1} scheduled (${
-                  classification.isTimeout ? 'slow response' : classification.isQuota ? 'rate burst' : 'transient error'
+                  classification.isTimeout
+                    ? 'slow upstream response'
+                    : classification.isQuota
+                    ? 'rate burst'
+                    : 'upstream busy - recovering'
                 })`
               );
             } else if (classification.isZeroLimitPaidModel) {
@@ -210,7 +214,7 @@ export async function executeGeminiWithResilience<T>(
                 const backoff = Math.min(1000 * Math.pow(2, attempt - 1), 4000);
                 const jitter = Math.floor(Math.random() * 350);
                 const totalWait = backoff + jitter;
-                console.info(`[Gemini Resilience] Transient error. Backoff retry in ${totalWait}ms...`);
+                console.info(`[Gemini Resilience] Upstream temporarily busy. Backoff retry in ${totalWait}ms...`);
                 await sleep(totalWait);
                 continue;
               }

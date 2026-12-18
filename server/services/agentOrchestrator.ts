@@ -7,6 +7,7 @@ import {
 import type { ActiveAgentMeta, BilimoraAgent, TeacherMode } from '../../src/types.ts';
 import { getOrCreateProfile, type CognitiveSkillId } from '../cognitiveService.ts';
 import {
+  handleTeacherChatStreamWithRouting,
   handleTeacherChatWithRouting,
   type AnswerDepth,
 } from '../geminiService.ts';
@@ -371,6 +372,116 @@ export async function orchestrateArchiChat(params: OrchestratedChatParams): Prom
   return {
     reply: validation.text,
     activeAgent: result.activeAgent,
+    orchestration: {
+      stepsExecuted: Math.min(stepsExecuted, MAX_EXECUTION_STEPS),
+      delegationDepth: depth,
+      toolsInvoked,
+      validationPassed: validation.valid,
+      warnings: validation.warnings,
+      latencyMs,
+    },
+    evaluation,
+  };
+}
+
+export async function orchestrateArchiChatStream(
+  params: OrchestratedChatParams & { abortSignal?: AbortSignal },
+  onToken: (chunk: string) => void
+): Promise<OrchestratedChatResult & { source: 'ai' | 'local_knowledge_fallback' }> {
+  const startMs = Date.now();
+  const depth = params.delegationDepth ?? 0;
+
+  if (depth > MAX_DELEGATION_DEPTH) {
+    stats.rejectedLoops += 1;
+    throw new Error('AGENT_LOOP_GUARD: Превышена максимальная глубина делегирования агентов');
+  }
+
+  stats.orchestratedCalls += 1;
+  const toolsInvoked: AgentToolId[] = [];
+  let stepsExecuted = 0;
+
+  stepsExecuted += 1;
+  const mode: TeacherMode = params.mode || 'teacher';
+  const { contract } = getAgentContract(params.agentId, params.message, mode);
+
+  stepsExecuted += 1;
+  let enrichedSubject = params.subject;
+
+  if (contract.allowedTools.includes('cognitive_profile_context') && params.userKey) {
+    const cogNote = buildCognitiveContextSnippet(params.userKey);
+    if (cogNote) {
+      toolsInvoked.push('cognitive_profile_context');
+      stats.activeToolsUsed.cognitive_profile_context += 1;
+      enrichedSubject = enrichedSubject ? `${enrichedSubject} | ${cogNote}` : cogNote;
+    }
+  }
+
+  if (
+    contract.allowedTools.includes('grounded_discovery_lookup') &&
+    params.message.length >= 16 &&
+    stepsExecuted < contract.maxSteps
+  ) {
+    const grounded = searchGroundedSources(params.message, 2);
+    if (grounded.sources.length > 0) {
+      toolsInvoked.push('grounded_discovery_lookup');
+      stats.activeToolsUsed.grounded_discovery_lookup += 1;
+      const refs = grounded.sources.map((s) => `${s.title} (${s.year})`).join(', ');
+      enrichedSubject = enrichedSubject ? `${enrichedSubject} | База знаний: ${refs}` : `База знаний: ${refs}`;
+    }
+  }
+
+  stepsExecuted += 1;
+  let streamedRaw = '';
+  let result: { text: string; activeAgent: ActiveAgentMeta; source: 'ai' | 'local_knowledge_fallback' };
+  try {
+    result = await handleTeacherChatStreamWithRouting({
+      message: params.message,
+      mode,
+      subject: enrichedSubject,
+      history: params.history || [],
+      aiVersion: params.aiVersion || 'ultra-3.8',
+      answerStyle: params.answerStyle || 'simple',
+      deepReasoning: Boolean(params.deepReasoning),
+      lang: params.lang || 'auto',
+      webSearch: Boolean(params.webSearch),
+      studentAttempt: params.studentAttempt,
+      agentId: contract.id,
+      abortSignal: params.abortSignal,
+      onToken: (delta) => {
+        streamedRaw += delta;
+        onToken(delta);
+      },
+    });
+    recordAiCallMetric(Date.now() - startMs, true);
+  } catch (err) {
+    recordAiCallMetric(Date.now() - startMs, false);
+    throw err;
+  }
+
+  stepsExecuted += 1;
+  toolsInvoked.push('symbolic_formula_check');
+  stats.activeToolsUsed.symbolic_formula_check += 1;
+
+  const baseText = result.text || streamedRaw;
+  const validation = validateAgentOutput(baseText);
+  if (validation.text.length > streamedRaw.length && validation.text.startsWith(streamedRaw)) {
+    const fixupSuffix = validation.text.slice(streamedRaw.length);
+    if (fixupSuffix) onToken(fixupSuffix);
+  }
+
+  const evaluation = evaluateEducationalResponse(validation.text, {
+    mode,
+    studentAttempt: params.studentAttempt,
+    subject: enrichedSubject,
+  });
+
+  const latencyMs = Math.max(1, Date.now() - startMs);
+  stats.totalLatencyMs += latencyMs;
+
+  return {
+    reply: validation.text,
+    activeAgent: result.activeAgent,
+    source: result.source,
     orchestration: {
       stepsExecuted: Math.min(stepsExecuted, MAX_EXECUTION_STEPS),
       delegationDepth: depth,

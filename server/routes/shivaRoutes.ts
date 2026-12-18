@@ -1,7 +1,7 @@
-import { Router, type Request, type Response } from 'express';
+import { Router, type Request, type RequestHandler, type Response } from 'express';
 import { z } from 'zod';
-import { createRateLimiter } from '../middleware/security.ts';
-import { resolveScopedCognitiveUser } from '../middleware/auth.ts';
+import { createAiRateLimiters, createRateLimiter } from '../middleware/security.ts';
+import { requireAuthenticatedUser, resolveScopedCognitiveUser } from '../middleware/auth.ts';
 import { validateInput } from '../validators/schemas.ts';
 import {
   converseWithShivaAgent,
@@ -184,7 +184,14 @@ function resolveScopedShivaUser(req: Request, res: Response): string {
   return scoped.targetKey;
 }
 
-export function createShivaRouter(): Router {
+function buildDefaultShivaAiGuard(): RequestHandler[] {
+  const { ipLimiter, userLimiter } = createAiRateLimiters();
+  return [requireAuthenticatedUser, ipLimiter, userLimiter];
+}
+
+export function createShivaRouter(
+  aiGuard: RequestHandler[] = buildDefaultShivaAiGuard()
+): Router {
   const router = Router();
 
   router.get('/api/shiva/state', shivaLimiter, (req: Request, res: Response) => {
@@ -231,7 +238,7 @@ export function createShivaRouter(): Router {
     }
   });
 
-  router.post('/api/shiva/proactive', shivaLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/shiva/proactive', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(shivaProactiveSchema, req.body);
       const userKey = resolveScopedShivaUser(req, res);
@@ -242,7 +249,7 @@ export function createShivaRouter(): Router {
     }
   });
 
-  router.post('/api/shiva/experiment', shivaLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/shiva/experiment', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(shivaExperimentAiSchema, req.body);
       const userKey = resolveScopedShivaUser(req, res);
@@ -256,7 +263,7 @@ export function createShivaRouter(): Router {
     }
   });
 
-  router.post('/api/shiva/converse', shivaLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/shiva/converse', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(shivaConverseSchema, req.body);
       const userKey = resolveScopedShivaUser(req, res);

@@ -2,6 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Sparkles, Compass, RotateCw, ArrowRight } from 'lucide-react';
 import {
+  createDegreeDialTexture,
+  createGlowSpriteTexture,
+  createRoomEnvironmentMap,
   detectSoftwareWebGL,
   disposeObjectTree,
   scheduleNextLoopFrame,
@@ -98,6 +101,7 @@ const CELESTIAL_STARS: ConstellationStar[] = [
 const _originVec = new THREE.Vector3(0, 0, 0);
 const _starRayMouse = new THREE.Vector2();
 const _starRaycaster = new THREE.Raycaster();
+const _constTmp = new THREE.Vector3();
 
 interface CelestialMap3DProps {
   onSelectCategory?: (category: string) => void;
@@ -117,7 +121,7 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
 
   const celestialGroupRef = useRef<THREE.Group | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
-  const starMeshesRef = useRef<Array<{ mesh: THREE.Mesh; star: ConstellationStar }>>([]);
+  const starMeshesRef = useRef<Array<{ obj: THREE.Object3D; star: ConstellationStar }>>([]);
   const isDraggingRef = useRef(false);
   const pointerDownPosRef = useRef({ x: 0, y: 0 });
   const previousMousePositionRef = useRef({ x: 0, y: 0 });
@@ -132,19 +136,30 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
     const height = container.clientHeight || 390;
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
-    camera.position.set(0, 0, 4.15);
+    const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 100);
+    camera.position.set(0, 0.2, 4.45);
     cameraRef.current = camera;
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      alpha: true,
-      powerPreference: 'high-performance',
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        alpha: true,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      setContextLost(true);
+      return;
+    }
     renderer.setSize(width, height);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
     container.appendChild(renderer.domElement);
+
+    const { envMap, cleanupEnv } = createRoomEnvironmentMap(renderer);
+    if (envMap) scene.environment = envMap;
 
     const onContextLost = (e: Event) => {
       e.preventDefault();
@@ -156,25 +171,30 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.0);
-    scene.add(ambientLight);
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.4);
-    keyLight.position.set(3, 4, 5);
+    // 3-Point Studio Lighting Rig for Brass & Crystal Reflections
+    const hemiLight = new THREE.HemisphereLight('#E0F2FE', '#1E293B', 0.9);
+    scene.add(hemiLight);
+    const keyLight = new THREE.DirectionalLight('#FFFBEB', 2.0);
+    keyLight.position.set(3.5, 4.5, 5);
     scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight('#38BDF8', 1.3);
+    rimLight.position.set(-4, -2.5, -3.5);
+    scene.add(rimLight);
 
     const celestialGroup = new THREE.Group();
     scene.add(celestialGroup);
     celestialGroupRef.current = celestialGroup;
 
-    // 1,600 Starfield
+    // 1. 1,600 Crisp Circular Glow Starfield
     const starCount = 1600;
     const starPositions = new Float32Array(starCount * 3);
     const starColors = new Float32Array(starCount * 3);
     const colorPalette = [
-      new THREE.Color(0x0f172a),
-      new THREE.Color(0x2563eb),
-      new THREE.Color(0x0284c7),
-      new THREE.Color(0xd97706),
+      new THREE.Color('#1E293B'),
+      new THREE.Color('#2563EB'),
+      new THREE.Color('#0284C7'),
+      new THREE.Color('#D97706'),
+      new THREE.Color('#7C3AED'),
     ];
 
     for (let i = 0; i < starCount; i++) {
@@ -182,7 +202,7 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
       const v = Math.random();
       const theta = u * 2.0 * Math.PI;
       const phi = Math.acos(2.0 * v - 1.0);
-      const r = 2.1 + Math.random() * 2.8;
+      const r = 2.15 + Math.random() * 2.9;
 
       starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
       starPositions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
@@ -194,96 +214,224 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
       starColors[i * 3 + 2] = c.b;
     }
 
+    const glowTex = createGlowSpriteTexture();
     const starGeometry = new THREE.BufferGeometry();
     starGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
     starGeometry.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
     const starMaterial = new THREE.PointsMaterial({
-      size: 0.036,
+      size: 0.068,
+      map: glowTex,
       vertexColors: true,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.85,
+      depthWrite: false,
       blending: THREE.NormalBlending,
     });
     celestialGroup.add(new THREE.Points(starGeometry, starMaterial));
 
-    // Armillary Torus Rings
-    const armillaryRings: THREE.Mesh[] = [];
-    [1.48, 1.78, 2.08].forEach((rad, idx) => {
-      const ringGeo = new THREE.TorusGeometry(rad, 0.008, 8, 84);
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: idx === 0 ? 0x2563eb : 0x64748b,
-        transparent: true,
-        opacity: 0.34 - idx * 0.06,
-      });
-      const ringMesh = new THREE.Mesh(ringGeo, ringMat);
-      ringMesh.rotation.x = Math.PI / 2 + idx * 0.35;
-      ringMesh.rotation.y = idx * 0.45;
-      celestialGroup.add(ringMesh);
-      armillaryRings.push(ringMesh);
+    // 2. Observatory Brass & Titanium Armillary Gimbal Assembly
+    const dialTex = createDegreeDialTexture(renderer, '#D97706', '#451A03');
+    const brushedGoldMat = new THREE.MeshPhysicalMaterial({
+      color: '#F59E0B',
+      metalness: 0.92,
+      roughness: 0.2,
+      clearcoat: 0.45,
+    });
+    const engravedBrassBandMat = new THREE.MeshPhysicalMaterial({
+      map: dialTex,
+      color: '#FEF3C7',
+      metalness: 0.86,
+      roughness: 0.24,
+      clearcoat: 0.4,
+      side: THREE.DoubleSide,
+    });
+    const anodizedTitaniumMat = new THREE.MeshPhysicalMaterial({
+      color: '#475569',
+      metalness: 0.9,
+      roughness: 0.22,
+      clearcoat: 0.5,
+    });
+    const sapphireRingMat = new THREE.MeshPhysicalMaterial({
+      color: '#2563EB',
+      emissive: new THREE.Color('#1D4ED8'),
+      emissiveIntensity: 0.28,
+      metalness: 0.78,
+      roughness: 0.16,
+      clearcoat: 0.8,
     });
 
-    // Smooth Constellation Spline Tube
+    // Outer Ecliptic Engraved Brass Band + Rim Borders
+    const eclipticGroup = new THREE.Group();
+    eclipticGroup.rotation.set(0.32, 0.2, 0.18);
+    const eclipticBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.92, 1.92, 0.11, 72, 1, true),
+      engravedBrassBandMat
+    );
+    eclipticGroup.add(eclipticBand);
+    [-0.056, 0.056].forEach((ry) => {
+      const edge = new THREE.Mesh(new THREE.TorusGeometry(1.92, 0.011, 10, 84), brushedGoldMat);
+      edge.rotation.x = Math.PI / 2;
+      edge.position.y = ry;
+      eclipticGroup.add(edge);
+    });
+    celestialGroup.add(eclipticGroup);
+
+    // Gimbal Meridian Rings + Trunnion Pivot Bearings
+    const innerGimbal = new THREE.Mesh(new THREE.TorusGeometry(1.56, 0.016, 12, 84), sapphireRingMat);
+    innerGimbal.rotation.set(Math.PI / 2 + 0.25, 0.4, 0);
+    celestialGroup.add(innerGimbal);
+
+    const midGimbal = new THREE.Mesh(new THREE.TorusGeometry(1.74, 0.018, 12, 84), brushedGoldMat);
+    midGimbal.rotation.set(-Math.PI / 3.4, -0.35, 0.25);
+    celestialGroup.add(midGimbal);
+
+    const polarFrame = new THREE.Group();
+    const polarRing = new THREE.Mesh(new THREE.TorusGeometry(2.04, 0.018, 12, 96), anodizedTitaniumMat);
+    polarFrame.add(polarRing);
+
+    // Axis Rod + Finials + Equatorial Trunnions on Polar Frame
+    const axisRod = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 4.18, 12), brushedGoldMat);
+    polarFrame.add(axisRod);
+    [-1, 1].forEach((dir) => {
+      const trunnion = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.06, 16), brushedGoldMat);
+      trunnion.position.y = dir * 2.04;
+      polarFrame.add(trunnion);
+      const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.048, 0), sapphireRingMat);
+      finial.position.y = dir * 2.13;
+      polarFrame.add(finial);
+
+      const eqClamp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.08), brushedGoldMat);
+      eqClamp.position.x = dir * 2.04;
+      polarFrame.add(eqClamp);
+    });
+    celestialGroup.add(polarFrame);
+
+    // 3. Smooth Luminous Constellation Spline Tube + 12 Traveling Light Pulses
     const splinePoints = CELESTIAL_STARS.map((s) => new THREE.Vector3(s.x, s.y, s.z));
     const constellationCurve = new THREE.CatmullRomCurve3(splinePoints, true);
-    const tubeGeo = new THREE.TubeGeometry(constellationCurve, 72, 0.011, 8, true);
-    const tubeMat = new THREE.MeshBasicMaterial({
-      color: 0x2563eb,
+    const tubeGeo = new THREE.TubeGeometry(constellationCurve, 84, 0.012, 8, true);
+    const tubeMat = new THREE.MeshPhysicalMaterial({
+      color: '#2563EB',
+      emissive: new THREE.Color('#38BDF8'),
+      emissiveIntensity: 0.6,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.56,
+      roughness: 0.2,
     });
     celestialGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
 
-    // Interactive Star Nodes + Pulsing Halos
+    const constellationPulses: Array<{ orb: THREE.Mesh; phase: number; speed: number }> = [];
+    const pulseOrbGeo = new THREE.SphereGeometry(0.022, 10, 10);
+    const pulseOrbMat = new THREE.MeshBasicMaterial({ color: '#FDE047' });
+    for (let p = 0; p < 12; p++) {
+      const orb = new THREE.Mesh(pulseOrbGeo, pulseOrbMat);
+      celestialGroup.add(orb);
+      constellationPulses.push({ orb, phase: p / 12, speed: 0.14 });
+    }
+
+    // 4. Multi-Part Spectral Star Beacons (Crystal Core + Corona Halo + Accretion Ring + Moonlet)
     starMeshesRef.current = [];
     const starHalos: Array<{ mesh: THREE.Mesh; phase: number }> = [];
+    const starMoonlets: Array<{ pivot: THREE.Group; speed: number }> = [];
+
     CELESTIAL_STARS.forEach((s, idx) => {
-      const starGeo = new THREE.OctahedronGeometry(0.078, 1);
-      const starMat = new THREE.MeshStandardMaterial({
+      const starGroup = new THREE.Group();
+      starGroup.position.set(s.x, s.y, s.z);
+
+      const starMat = new THREE.MeshPhysicalMaterial({
         color: s.color,
         emissive: new THREE.Color(s.color),
-        emissiveIntensity: 0.7,
-        roughness: 0.2,
+        emissiveIntensity: 0.85,
+        roughness: 0.14,
+        metalness: 0.25,
+        clearcoat: 1.0,
       });
-      const starMesh = new THREE.Mesh(starGeo, starMat);
-      starMesh.position.set(s.x, s.y, s.z);
-      celestialGroup.add(starMesh);
-      starMeshesRef.current.push({ mesh: starMesh, star: s });
+      const starMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.082, 0), starMat);
+      starGroup.add(starMesh);
 
-      const haloGeo = new THREE.RingGeometry(0.095, 0.132, 24);
-      const haloMat = new THREE.MeshBasicMaterial({
-        color: s.color,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.65,
-        blending: THREE.NormalBlending,
-      });
-      const haloMesh = new THREE.Mesh(haloGeo, haloMat);
-      haloMesh.position.set(s.x, s.y, s.z);
+      // Tilted miniature planetary / spectral ring
+      const orbRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.125, 0.008, 8, 28),
+        brushedGoldMat
+      );
+      orbRing.rotation.set(Math.PI / 2.6 + idx * 0.3, idx * 0.5, 0);
+      starGroup.add(orbRing);
+
+      // Orbiting moonlet
+      const moonPivot = new THREE.Group();
+      moonPivot.rotation.copy(orbRing.rotation);
+      const moonlet = new THREE.Mesh(
+        new THREE.SphereGeometry(0.02, 10, 10),
+        new THREE.MeshBasicMaterial({ color: '#FFFFFF' })
+      );
+      moonlet.position.set(0.125, 0, 0);
+      moonPivot.add(moonlet);
+      starGroup.add(moonPivot);
+      starMoonlets.push({ pivot: moonPivot, speed: 1.3 + idx * 0.18 });
+
+      // Radial halo disc
+      const haloMesh = new THREE.Mesh(
+        new THREE.RingGeometry(0.095, 0.145, 28),
+        new THREE.MeshBasicMaterial({
+          color: s.color,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.62,
+        })
+      );
       haloMesh.lookAt(_originVec);
-      celestialGroup.add(haloMesh);
+      starGroup.add(haloMesh);
       starHalos.push({ mesh: haloMesh, phase: idx * 0.9 });
+
+      // Raycast hit volume
+      const hitVolume = new THREE.Mesh(
+        new THREE.SphereGeometry(0.15, 10, 10),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false })
+      );
+      starGroup.add(hitVolume);
+
+      celestialGroup.add(starGroup);
+      starMeshesRef.current.push({ obj: starGroup, star: s });
     });
 
-    // Faceted Core Crystal + Equatorial Gyro Ring
-    const coreGeo = new THREE.IcosahedronGeometry(0.16, 1);
-    const coreMat = new THREE.MeshStandardMaterial({
-      color: 0x2563eb,
-      emissive: new THREE.Color(0x1d4ed8),
-      emissiveIntensity: 0.5,
-      roughness: 0.2,
-      metalness: 0.4,
-      transparent: true,
-      opacity: 0.92,
-    });
-    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
-    celestialGroup.add(coreMesh);
-
-    const coreRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.24, 0.01, 10, 36),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.7 })
+    // 5. Layered Faceted Quantum Core Astrolabe (Inner Amber Core + Sapphire Shell + Triple Gyro Rings)
+    const coreAssembly = new THREE.Group();
+    const innerCoreMesh = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.11, 1),
+      new THREE.MeshPhysicalMaterial({
+        color: '#F59E0B',
+        emissive: new THREE.Color('#D97706'),
+        emissiveIntensity: 1.2,
+        roughness: 0.12,
+        metalness: 0.5,
+      })
     );
-    coreRing.rotation.x = Math.PI / 3;
-    celestialGroup.add(coreRing);
+    coreAssembly.add(innerCoreMesh);
+
+    const outerCoreShell = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.21, 1),
+      new THREE.MeshPhysicalMaterial({
+        color: '#38BDF8',
+        emissive: new THREE.Color('#1D4ED8'),
+        emissiveIntensity: 0.45,
+        roughness: 0.06,
+        metalness: 0.18,
+        clearcoat: 1.0,
+        transparent: true,
+        opacity: 0.62,
+      })
+    );
+    coreAssembly.add(outerCoreShell);
+
+    const coreGyroA = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.011, 10, 42), brushedGoldMat);
+    coreGyroA.rotation.x = Math.PI / 3;
+    coreAssembly.add(coreGyroA);
+
+    const coreGyroB = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.009, 10, 42), sapphireRingMat);
+    coreGyroB.rotation.set(-Math.PI / 4, Math.PI / 5, 0);
+    coreAssembly.add(coreGyroB);
+
+    celestialGroup.add(coreAssembly);
 
     const clock = new THREE.Clock();
     let timerId = 0;
@@ -305,19 +453,30 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
           }
         } else if (!isDraggingRef.current) {
           celestialGroupRef.current.rotation.y += 0.0018;
-          celestialGroupRef.current.rotation.x += 0.0004;
+          celestialGroupRef.current.rotation.x += 0.00035;
         }
 
-        coreMesh.scale.setScalar(1 + Math.sin(time * 2.2) * 0.06);
-        coreMesh.rotation.y += 0.01;
-        coreRing.rotation.z -= 0.014;
-        armillaryRings[0].rotation.z += 0.0025;
-        armillaryRings[1].rotation.z -= 0.002;
-        armillaryRings[2].rotation.x += 0.0015;
+        innerCoreMesh.scale.setScalar(1 + Math.sin(time * 2.4) * 0.08);
+        innerCoreMesh.rotation.y += 0.018;
+        outerCoreShell.rotation.y -= 0.009;
+        outerCoreShell.rotation.x += 0.005;
+        coreGyroA.rotation.z -= 0.014;
+        coreGyroB.rotation.x += 0.011;
+        eclipticGroup.rotation.y += 0.0018;
+        innerGimbal.rotation.z += 0.0024;
+        midGimbal.rotation.z -= 0.0019;
       }
 
       for (const h of starHalos) {
         h.mesh.scale.setScalar(1 + Math.sin(time * 2.6 + h.phase) * 0.16);
+      }
+      for (const sm of starMoonlets) {
+        sm.pivot.rotation.y = time * sm.speed;
+      }
+      for (const cp of constellationPulses) {
+        const t = (time * cp.speed + cp.phase) % 1;
+        constellationCurve.getPointAt(t, _constTmp);
+        cp.orb.position.copy(_constTmp);
       }
 
       renderer.render(scene, camera);
@@ -354,6 +513,7 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
         container.removeChild(renderer.domElement);
       }
       disposeObjectTree(scene);
+      cleanupEnv();
       renderer.dispose();
     };
   }, []);
@@ -370,12 +530,15 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
     );
 
     _starRaycaster.setFromCamera(_starRayMouse, camera);
-    const meshes = starMeshesRef.current.map((s) => s.mesh);
-    const hits = _starRaycaster.intersectObjects(meshes, false);
+    const roots = starMeshesRef.current.map((s) => s.obj);
+    const hits = _starRaycaster.intersectObjects(roots, true);
     if (hits.length > 0) {
-      const hitMesh = hits[0].object as THREE.Mesh;
-      const found = starMeshesRef.current.find((s) => s.mesh === hitMesh);
-      return found ? found.star : null;
+      let cur: THREE.Object3D | null = hits[0].object;
+      while (cur) {
+        const found = starMeshesRef.current.find((s) => s.obj === cur);
+        if (found) return found.star;
+        cur = cur.parent;
+      }
     }
     return null;
   };

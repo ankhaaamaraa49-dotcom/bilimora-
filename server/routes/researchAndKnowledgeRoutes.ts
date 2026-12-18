@@ -1,6 +1,10 @@
-import { Router, type Request, type Response } from 'express';
-import { createRateLimiter } from '../middleware/security.ts';
-import { requireAdminUser, resolveScopedCognitiveUser } from '../middleware/auth.ts';
+import { Router, type Request, type RequestHandler, type Response } from 'express';
+import { createAiRateLimiters } from '../middleware/security.ts';
+import {
+  requireAdminUser,
+  requireAuthenticatedUser,
+  resolveScopedCognitiveUser,
+} from '../middleware/auth.ts';
 import {
   knowledgeVerifySchema,
   pedagogyCompareSchema,
@@ -22,17 +26,17 @@ import { verifyScientificClaim } from '../cognitiveService.ts';
 import { validateAndConsumeQuota } from '../quotaService.ts';
 import { handleAiRouteError } from './aiRoutes.ts';
 
-const labAiLimiter = createRateLimiter({
-  windowMs: 60 * 1000,
-  max: 35,
-  message: 'Превышен лимит запросов к научно-педагогическим инструментам. Повторите через минуту.',
-  keyGenerator: (req) => req.auth?.userId || req.ip || 'anon',
-});
+function buildDefaultLabAiGuard(): RequestHandler[] {
+  const { ipLimiter, userLimiter } = createAiRateLimiters();
+  return [requireAuthenticatedUser, ipLimiter, userLimiter];
+}
 
-export function createResearchAndKnowledgeRouter(): Router {
+export function createResearchAndKnowledgeRouter(
+  aiGuard: RequestHandler[] = buildDefaultLabAiGuard()
+): Router {
   const router = Router();
 
-  router.post('/api/pedagogy/socratic-step', labAiLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/pedagogy/socratic-step', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(socraticStepSchema, req.body);
       const token = req.auth?.rawToken;
@@ -74,7 +78,7 @@ export function createResearchAndKnowledgeRouter(): Router {
     }
   });
 
-  router.post('/api/pedagogy/compare', labAiLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/pedagogy/compare', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(pedagogyCompareSchema, req.body);
       const token = req.auth?.rawToken;
@@ -178,7 +182,7 @@ export function createResearchAndKnowledgeRouter(): Router {
     res.json(reportData);
   });
 
-  router.post('/api/predictive/query', labAiLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/predictive/query', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(predictiveQuerySchema, req.body);
       const quota = validateAndConsumeQuota(req.auth?.rawToken, 'chat');
@@ -213,7 +217,7 @@ export function createResearchAndKnowledgeRouter(): Router {
     res.json(predictiveEngine.getStats());
   });
 
-  router.post('/api/predictive/benchmark', labAiLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/predictive/benchmark', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(predictiveBenchmarkSchema, req.body || {});
       const quota = validateAndConsumeQuota(req.auth?.rawToken, 'chat');
@@ -232,7 +236,7 @@ export function createResearchAndKnowledgeRouter(): Router {
     }
   });
 
-  router.post('/api/knowledge/verify', labAiLimiter, async (req: Request, res: Response, next) => {
+  router.post('/api/knowledge/verify', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(knowledgeVerifySchema, req.body);
       const token = req.auth?.rawToken;

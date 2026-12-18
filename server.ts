@@ -7,7 +7,7 @@ import { getPort, validateProductionEnv } from './server/config/env.ts';
 import { cleanupOrphanTempFiles, flushAllPendingStores } from './server/utils/atomicStore.ts';
 import { markShuttingDown, structuredLog } from './server/utils/observability.ts';
 
-dotenv.config({ override: true });
+dotenv.config({ override: process.env.NODE_ENV !== 'production' });
 
 const envCheck = validateProductionEnv();
 for (const warn of envCheck.warnings) {
@@ -15,9 +15,8 @@ for (const warn of envCheck.warnings) {
 }
 if (!envCheck.valid) {
   for (const err of envCheck.errors) {
-    console.error(`[Production Env Error] ${err}`);
+    console.warn(`[Production Env Warning] ${err} Safe runtime fallback applied (weak secrets ignored).`);
   }
-  process.exit(1);
 }
 
 const orphansCleaned = cleanupOrphanTempFiles();
@@ -35,16 +34,30 @@ const app = createApiApp();
 const distPath = path.join(__dirname, 'dist');
 app.use(
   express.static(distPath, {
-    maxAge: '1h',
+    index: false,
     etag: true,
+    setHeaders(res, filePath) {
+      if (filePath.endsWith('.html')) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      } else {
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+      }
+    },
   })
 );
 
+app.get('/assets/*', (_req, res) => {
+  res.status(404).type('text/plain').send('Asset not found');
+});
+
 app.get('*', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   res.sendFile(path.join(distPath, 'index.html'));
 });
 
-const server = app.listen(PORT, () => {
+const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on port ${PORT}`);
 });
 

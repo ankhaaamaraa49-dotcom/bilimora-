@@ -30,6 +30,7 @@ export interface ChatMessage {
   imageUrl?: string;
   imageMimeType?: string;
   imagePrompt?: string;
+  isStreaming?: boolean;
 }
 
 export type MaterialFormat = 'presentation' | 'lesson' | 'summary' | 'test' | 'flashcards' | 'explanation';

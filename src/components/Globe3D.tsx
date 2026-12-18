@@ -2,6 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Compass, RotateCw, Globe as GlobeIcon, ArrowRight } from 'lucide-react';
 import {
+  createDegreeDialTexture,
+  createEarthTexturePack,
+  createGlowSpriteTexture,
+  createRoomEnvironmentMap,
   detectSoftwareWebGL,
   disposeObjectTree,
   scheduleNextLoopFrame,
@@ -74,9 +78,10 @@ const KNOWLEDGE_HOTSPOTS: Hotspot[] = [
   },
 ];
 
-const _globeOrigin = new THREE.Vector3(0, 0, 0);
+const _globeUp = new THREE.Vector3(0, 1, 0);
 const _rayMouse = new THREE.Vector2();
 const _raycaster = new THREE.Raycaster();
+const _tmpVec = new THREE.Vector3();
 
 interface Globe3DProps {
   onSelectCategory?: (category: string) => void;
@@ -97,7 +102,7 @@ export const Globe3D: React.FC<Globe3DProps> = ({
 
   const globeGroupRef = useRef<THREE.Group | null>(null);
   const cloudsRef = useRef<THREE.Mesh | null>(null);
-  const markerMeshesRef = useRef<Array<{ mesh: THREE.Mesh; spot: Hotspot }>>([]);
+  const markerMeshesRef = useRef<Array<{ obj: THREE.Object3D; spot: Hotspot }>>([]);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
 
   const isDraggingRef = useRef(false);
@@ -114,147 +119,39 @@ export const Globe3D: React.FC<Globe3DProps> = ({
     return new THREE.Vector3(x, y, z);
   };
 
-  const createEarthTexture = (maxAniso: number): THREE.CanvasTexture => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 2048;
-    canvas.height = 1024;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return new THREE.CanvasTexture(canvas);
-
-    const oceanGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-    oceanGrad.addColorStop(0, '#0284c7');
-    oceanGrad.addColorStop(0.5, '#0ea5e9');
-    oceanGrad.addColorStop(1, '#0284c7');
-    ctx.fillStyle = oceanGrad;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-    ctx.lineWidth = 1;
-    for (let x = 0; x < canvas.width; x += 128) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, canvas.height);
-      ctx.stroke();
-    }
-    for (let y = 0; y < canvas.height; y += 64) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(canvas.width, y);
-      ctx.stroke();
-    }
-
-    const drawContinent = (points: [number, number][], fill: string, stroke: string) => {
-      ctx.fillStyle = fill;
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      points.forEach(([px, py], idx) => {
-        const x = (px / 360) * canvas.width;
-        const y = (py / 180) * canvas.height;
-        if (idx === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    };
-
-    drawContinent(
-      [
-        [170, 40], [190, 30], [210, 35], [230, 45], [250, 40], [260, 55],
-        [240, 65], [200, 70], [170, 65], [150, 60], [140, 50], [150, 40],
-      ],
-      '#f8fafc',
-      'rgba(30, 58, 138, 0.45)'
-    );
-    drawContinent(
-      [[160, 45], [175, 45], [185, 50], [180, 60], [165, 62], [150, 55]],
-      '#ffffff',
-      'rgba(37, 99, 235, 0.5)'
-    );
-    drawContinent(
-      [[160, 70], [180, 70], [195, 85], [190, 115], [175, 130], [165, 110], [150, 85]],
-      '#f1f5f9',
-      'rgba(217, 119, 6, 0.45)'
-    );
-    drawContinent(
-      [[60, 30], [90, 30], [110, 45], [105, 65], [85, 75], [60, 60], [50, 45]],
-      '#f8fafc',
-      'rgba(37, 99, 235, 0.45)'
-    );
-    drawContinent(
-      [[85, 85], [105, 95], [115, 110], [100, 145], [85, 140], [80, 110]],
-      '#ecfdf5',
-      'rgba(5, 150, 105, 0.45)'
-    );
-    drawContinent(
-      [[270, 105], [300, 105], [305, 125], [285, 135], [265, 120]],
-      '#f1f5f9',
-      'rgba(217, 119, 6, 0.45)'
-    );
-
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-    ctx.fillRect(0, 0, canvas.width, 32);
-    ctx.fillRect(0, canvas.height - 42, canvas.width, 42);
-
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = Math.min(8, maxAniso);
-    return texture;
-  };
-
-  const createCloudsTexture = (): THREE.CanvasTexture => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1024;
-    canvas.height = 512;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return new THREE.CanvasTexture(canvas);
-
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
-    for (let i = 0; i < 36; i++) {
-      const cx = (i * 29) % canvas.width;
-      const cy = 110 + Math.sin(i * 0.5) * 160 + (i % 5) * 18;
-      const r = 24 + (i % 6) * 12;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, r * 1.8, r * 0.55, 0.15, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    return texture;
-  };
-
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-
-    const testCanvas = document.createElement('canvas');
-    const gl = testCanvas.getContext('webgl2') || testCanvas.getContext('webgl');
-    if (!gl) {
-      setIsWebGlSupported(false);
-      return;
-    }
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
 
     const isSoftwareGl = detectSoftwareWebGL();
     const width = container.clientWidth || 440;
     const height = container.clientHeight || 400;
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
-    camera.position.set(0, 0.35, 3.35);
+    const camera = new THREE.PerspectiveCamera(37, width / height, 0.1, 100);
+    camera.position.set(0, 0.36, 3.62);
     cameraRef.current = camera;
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      alpha: true,
-      powerPreference: 'high-performance',
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        alpha: true,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      setIsWebGlSupported(false);
+      return;
+    }
     renderer.setSize(width, height);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
     container.appendChild(renderer.domElement);
+
+    const { envMap, cleanupEnv } = createRoomEnvironmentMap(renderer);
+    if (envMap) scene.environment = envMap;
 
     const onContextLost = (e: Event) => {
       e.preventDefault();
@@ -266,15 +163,16 @@ export const Globe3D: React.FC<Globe3DProps> = ({
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.05);
-    scene.add(ambientLight);
+    // 3-Point Studio Lighting Rig
+    const hemiLight = new THREE.HemisphereLight('#E0F2FE', '#1E293B', 0.95);
+    scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xffffff, 1.85);
-    sunLight.position.set(5, 3, 4);
+    const sunLight = new THREE.DirectionalLight('#FFFBEB', 2.0);
+    sunLight.position.set(4.5, 3.2, 4.2);
     scene.add(sunLight);
 
-    const rimLight = new THREE.DirectionalLight(0x93c5fd, 1.1);
-    rimLight.position.set(-4, -2, -2);
+    const rimLight = new THREE.DirectionalLight('#38BDF8', 1.25);
+    rimLight.position.set(-4.2, -1.8, -3.2);
     scene.add(rimLight);
 
     const globeGroup = new THREE.Group();
@@ -282,32 +180,42 @@ export const Globe3D: React.FC<Globe3DProps> = ({
     scene.add(globeGroup);
     globeGroupRef.current = globeGroup;
 
-    const maxAniso = renderer.capabilities.getMaxAnisotropy();
-    const earthGeometry = new THREE.SphereGeometry(1.0, 64, 64);
-    const earthTexture = createEarthTexture(maxAniso);
-    const earthMaterial = new THREE.MeshStandardMaterial({
-      map: earthTexture,
-      roughness: 0.52,
+    // 1. Multi-Map PBR Earth (Bathymetry Albedo + Specular Ocean RoughnessMap + Continental BumpMap)
+    const {
+      map: earthMap,
+      roughnessMap: earthRoughMap,
+      bumpMap: earthBumpMap,
+      cloudsMap,
+    } = createEarthTexturePack(renderer);
+
+    const earthMaterial = new THREE.MeshPhysicalMaterial({
+      map: earthMap,
+      roughnessMap: earthRoughMap,
+      bumpMap: earthBumpMap,
+      bumpScale: 0.032,
+      roughness: 0.72,
       metalness: 0.08,
-      emissive: new THREE.Color(0x0c4a6e),
+      clearcoat: 0.24,
+      clearcoatRoughness: 0.28,
+      emissive: new THREE.Color('#082F49'),
       emissiveIntensity: 0.14,
     });
-    const earthMesh = new THREE.Mesh(earthGeometry, earthMaterial);
+    const earthMesh = new THREE.Mesh(new THREE.SphereGeometry(1.0, 64, 64), earthMaterial);
     globeGroup.add(earthMesh);
 
-    const cloudsGeometry = new THREE.SphereGeometry(1.016, 48, 48);
-    const cloudsTexture = createCloudsTexture();
+    // 2. Wispy Animated Cloud Deck
     const cloudsMaterial = new THREE.MeshStandardMaterial({
-      map: cloudsTexture,
+      map: cloudsMap,
       transparent: true,
-      opacity: 0.45,
-      blending: THREE.NormalBlending,
+      opacity: 0.56,
+      roughness: 0.95,
+      depthWrite: false,
     });
-    const cloudsMesh = new THREE.Mesh(cloudsGeometry, cloudsMaterial);
+    const cloudsMesh = new THREE.Mesh(new THREE.SphereGeometry(1.018, 48, 48), cloudsMaterial);
     globeGroup.add(cloudsMesh);
     cloudsRef.current = cloudsMesh;
 
-    const atmosphereGeometry = new THREE.SphereGeometry(1.075, 48, 48);
+    // 3. Fresnel Atmospheric Limb Glow
     const atmosphereMaterial = new THREE.ShaderMaterial({
       vertexShader: `
         varying vec3 vNormal;
@@ -319,60 +227,280 @@ export const Globe3D: React.FC<Globe3DProps> = ({
       fragmentShader: `
         varying vec3 vNormal;
         void main() {
-          float intensity = pow(0.68 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 2.2);
-          gl_FragColor = vec4(0.15, 0.39, 0.92, 0.32) * intensity;
+          float intensity = pow(0.70 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 2.35);
+          gl_FragColor = vec4(0.18, 0.48, 0.96, 0.36) * intensity;
         }
       `,
       blending: THREE.NormalBlending,
       side: THREE.BackSide,
       transparent: true,
+      depthWrite: false,
     });
-    const atmosphereMesh = new THREE.Mesh(atmosphereGeometry, atmosphereMaterial);
-    globeGroup.add(atmosphereMesh);
+    globeGroup.add(new THREE.Mesh(new THREE.SphereGeometry(1.078, 48, 48), atmosphereMaterial));
 
-    // Dual Telemetry Orbital Rings
-    const orbitRingA = new THREE.Mesh(
-      new THREE.TorusGeometry(1.18, 0.0045, 8, 96),
-      new THREE.MeshBasicMaterial({ color: '#2563EB', transparent: true, opacity: 0.32 })
+    // 4. Calibrated Brass & Titanium Observatory Cradle (Equatorial Degree Band + Meridian Rim + Polar Caps)
+    const dialTex = createDegreeDialTexture(renderer, '#F59E0B', '#451A03');
+    const brassBandMat = new THREE.MeshPhysicalMaterial({
+      map: dialTex,
+      color: '#FDE68A',
+      metalness: 0.88,
+      roughness: 0.24,
+      clearcoat: 0.45,
+      side: THREE.DoubleSide,
+    });
+    const titaniumMat = new THREE.MeshPhysicalMaterial({
+      color: '#94A3B8',
+      metalness: 0.9,
+      roughness: 0.2,
+      clearcoat: 0.4,
+    });
+    const brassRingMat = new THREE.MeshPhysicalMaterial({
+      color: '#D97706',
+      metalness: 0.92,
+      roughness: 0.2,
+      clearcoat: 0.5,
+    });
+
+    const meridianGroup = new THREE.Group();
+    const meridianRim = new THREE.Mesh(new THREE.TorusGeometry(1.13, 0.011, 12, 96), titaniumMat);
+    meridianGroup.add(meridianRim);
+
+    const eqBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.155, 1.155, 0.042, 72, 1, true),
+      brassBandMat
     );
-    orbitRingA.rotation.set(Math.PI / 2.4, 0.35, 0);
+    meridianGroup.add(eqBand);
+
+    [-0.022, 0.022].forEach((by) => {
+      const edgeRim = new THREE.Mesh(new THREE.TorusGeometry(1.155, 0.005, 8, 72), brassRingMat);
+      edgeRim.rotation.x = Math.PI / 2;
+      edgeRim.position.y = by;
+      meridianGroup.add(edgeRim);
+    });
+
+    // North & South Polar Axis Gimbal Spindles
+    [-1, 1].forEach((dir) => {
+      const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.22, 12), brassRingMat);
+      axle.position.y = dir * 1.09;
+      meridianGroup.add(axle);
+      const bearing = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.028, 16), titaniumMat);
+      bearing.position.y = dir * 1.13;
+      meridianGroup.add(bearing);
+      const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.026, 0), brassRingMat);
+      finial.position.y = dir * 1.21;
+      meridianGroup.add(finial);
+    });
+    globeGroup.add(meridianGroup);
+
+    // 5. Dual Telemetry Orbital Rings
+    const orbitRingA = new THREE.Mesh(
+      new THREE.TorusGeometry(1.27, 0.0055, 8, 96),
+      new THREE.MeshBasicMaterial({ color: '#2563EB', transparent: true, opacity: 0.36 })
+    );
+    orbitRingA.rotation.set(Math.PI / 2.35, 0.35, 0);
     globeGroup.add(orbitRingA);
 
     const orbitRingB = new THREE.Mesh(
-      new THREE.TorusGeometry(1.24, 0.004, 8, 96),
-      new THREE.MeshBasicMaterial({ color: '#0EA5E9', transparent: true, opacity: 0.22 })
+      new THREE.TorusGeometry(1.34, 0.0045, 8, 96),
+      new THREE.MeshBasicMaterial({ color: '#0EA5E9', transparent: true, opacity: 0.24 })
     );
-    orbitRingB.rotation.set(-Math.PI / 3, 0.7, 0.2);
+    orbitRingB.rotation.set(-Math.PI / 3.1, 0.65, 0.2);
     globeGroup.add(orbitRingB);
 
+    // 6. Orbiting Multi-Part Research Satellite on Orbit Ring A
+    const satPivot = new THREE.Group();
+    satPivot.rotation.copy(orbitRingA.rotation);
+    globeGroup.add(satPivot);
+
+    const satellite = new THREE.Group();
+    satellite.position.set(1.27, 0, 0);
+    const satBusMat = new THREE.MeshPhysicalMaterial({
+      color: '#F59E0B',
+      metalness: 0.88,
+      roughness: 0.24,
+      clearcoat: 0.4,
+    });
+    const solarPanelMat = new THREE.MeshPhysicalMaterial({
+      color: '#1D4ED8',
+      emissive: new THREE.Color('#0284C7'),
+      emissiveIntensity: 0.35,
+      metalness: 0.55,
+      roughness: 0.14,
+      clearcoat: 0.9,
+    });
+    const satBus = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.072, 6), satBusMat);
+    satellite.add(satBus);
+
+    // Twin solar wings with truss rods
+    [-1, 1].forEach((dir) => {
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.04, 6), titaniumMat);
+      strut.rotation.z = Math.PI / 2;
+      strut.position.x = dir * 0.048;
+      satellite.add(strut);
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.005, 0.048), solarPanelMat);
+      wing.position.x = dir * 0.105;
+      satellite.add(wing);
+    });
+
+    // Parabolic telemetry dish pointing inward toward Earth
+    const dishProfile = [
+      new THREE.Vector2(0.002, 0),
+      new THREE.Vector2(0.022, 0.008),
+      new THREE.Vector2(0.032, 0.022),
+    ];
+    const satDish = new THREE.Mesh(new THREE.LatheGeometry(dishProfile, 16), titaniumMat);
+    satDish.rotation.z = Math.PI / 2;
+    satDish.position.set(-0.042, 0, 0);
+    satellite.add(satDish);
+
+    const satBeacon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.012, 8, 8),
+      new THREE.MeshBasicMaterial({ color: '#38BDF8' })
+    );
+    satBeacon.position.set(0, 0.046, 0);
+    satellite.add(satBeacon);
+    satPivot.add(satellite);
+
+    // 7. 3D Elevated Optical Beacon Spires + Signal Rings for the 6 Scientific Hubs
     const markerGroup = new THREE.Group();
     globeGroup.add(markerGroup);
     markerMeshesRef.current = [];
     const pulseRings: Array<{ mesh: THREE.Mesh; phase: number }> = [];
+    const beaconPrisms: Array<{ mesh: THREE.Mesh; phase: number }> = [];
+    const spotPositions: THREE.Vector3[] = [];
 
     KNOWLEDGE_HOTSPOTS.forEach((spot, idx) => {
-      const pos = latLonToVector3(spot.lat, spot.lon, 1.03);
+      const surfacePos = latLonToVector3(spot.lat, spot.lon, 1.005);
+      const outwardDir = surfacePos.clone().normalize();
+      spotPositions.push(surfacePos.clone());
 
-      const pointGeo = new THREE.SphereGeometry(0.034, 16, 16);
-      const pointMat = new THREE.MeshBasicMaterial({ color: spot.color });
-      const pointMesh = new THREE.Mesh(pointGeo, pointMat);
-      pointMesh.position.copy(pos);
-      markerGroup.add(pointMesh);
-      markerMeshesRef.current.push({ mesh: pointMesh, spot });
+      const beaconGroup = new THREE.Group();
+      beaconGroup.position.copy(surfacePos);
+      beaconGroup.quaternion.setFromUnitVectors(_globeUp, outwardDir);
 
-      const ringGeo = new THREE.RingGeometry(0.044, 0.062, 24);
+      // Metallic collar base on Earth surface
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.016, 14), brassRingMat);
+      collar.position.y = 0.006;
+      beaconGroup.add(collar);
+
+      // Glowing optical pillar
+      const pillarMat = new THREE.MeshPhysicalMaterial({
+        color: spot.color,
+        emissive: new THREE.Color(spot.color),
+        emissiveIntensity: 0.72,
+        roughness: 0.16,
+        clearcoat: 0.9,
+      });
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.016, 0.068, 10), pillarMat);
+      pillar.position.y = 0.044;
+      beaconGroup.add(pillar);
+
+      // Floating diamond crystal prism tip
+      const prism = new THREE.Mesh(new THREE.OctahedronGeometry(0.028, 0), pillarMat);
+      prism.position.y = 0.095;
+      beaconGroup.add(prism);
+      beaconPrisms.push({ mesh: prism, phase: idx * 0.9 });
+
+      // Generous invisible/transparent raycast hit sphere around the spire
+      const hitMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.068, 10, 10),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false })
+      );
+      hitMesh.position.y = 0.055;
+      beaconGroup.add(hitMesh);
+
+      markerGroup.add(beaconGroup);
+      markerMeshesRef.current.push({ obj: beaconGroup, spot });
+
+      // Tangential expanding telemetry ring on surface
+      const ringGeo = new THREE.RingGeometry(0.042, 0.056, 26);
       const ringMat = new THREE.MeshBasicMaterial({
         color: spot.color,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.76,
       });
       const ringMesh = new THREE.Mesh(ringGeo, ringMat);
-      ringMesh.position.copy(pos);
-      ringMesh.lookAt(_globeOrigin);
-      markerGroup.add(ringMesh);
+      ringMesh.rotation.x = -Math.PI / 2;
+      ringMesh.position.y = 0.012;
+      beaconGroup.add(ringMesh);
       pulseRings.push({ mesh: ringMesh, phase: idx * 1.1 });
     });
+
+    // 8. 3D Great-Circle Geodesic Knowledge Arcs + Traveling Data Pulses
+    const arcPairs: Array<[number, number]> = [
+      [0, 1],
+      [0, 2],
+      [0, 5],
+      [1, 3],
+      [2, 4],
+      [4, 5],
+      [3, 2],
+    ];
+    const arcPulses: Array<{ curve: THREE.CatmullRomCurve3; orb: THREE.Mesh; speed: number; phase: number }> = [];
+    const glowTex = createGlowSpriteTexture();
+    const arcMat = new THREE.MeshBasicMaterial({
+      color: '#38BDF8',
+      transparent: true,
+      opacity: 0.42,
+    });
+    const pulseOrbGeo = new THREE.SphereGeometry(0.018, 10, 10);
+
+    arcPairs.forEach(([aIdx, bIdx], idx) => {
+      const pA = spotPositions[aIdx];
+      const pB = spotPositions[bIdx];
+      if (!pA || !pB) return;
+
+      const chordDist = pA.distanceTo(pB);
+      const arcApex = 1.04 + chordDist * 0.16;
+      const pts: THREE.Vector3[] = [];
+      const steps = 18;
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const slerpDir = pA.clone().lerp(pB, t).normalize();
+        const elev = 1.02 + Math.sin(t * Math.PI) * (arcApex - 1.02);
+        pts.push(slerpDir.multiplyScalar(elev));
+      }
+      const curve = new THREE.CatmullRomCurve3(pts);
+      const arcTube = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.0055, 6, false), arcMat);
+      globeGroup.add(arcTube);
+
+      const orbMat = new THREE.MeshBasicMaterial({ color: KNOWLEDGE_HOTSPOTS[aIdx].color });
+      const orb = new THREE.Mesh(pulseOrbGeo, orbMat);
+      globeGroup.add(orb);
+      arcPulses.push({ curve, orb, speed: 0.24 + (idx % 3) * 0.06, phase: (idx * 0.21) % 1 });
+    });
+
+    // Subtle ambient star halo sprites around the globe
+    const ambientGlow = new THREE.Points(
+      new THREE.BufferGeometry().setAttribute(
+        'position',
+        new THREE.BufferAttribute(
+          new Float32Array(
+            Array.from({ length: 180 * 3 }, (_, i) => {
+              const axis = i % 3;
+              const k = Math.floor(i / 3);
+              const th = k * 2.39996;
+              const ph = Math.acos(1 - (2 * (k + 0.5)) / 180);
+              const r = 1.48 + (k % 5) * 0.14;
+              if (axis === 0) return r * Math.sin(ph) * Math.cos(th);
+              if (axis === 1) return r * Math.cos(ph);
+              return r * Math.sin(ph) * Math.sin(th);
+            })
+          ),
+          3
+        )
+      ),
+      new THREE.PointsMaterial({
+        size: 0.045,
+        map: glowTex,
+        color: '#60A5FA',
+        transparent: true,
+        opacity: 0.52,
+        depthWrite: false,
+      })
+    );
+    globeGroup.add(ambientGlow);
 
     const clock = new THREE.Clock();
     let timerId = 0;
@@ -398,15 +526,25 @@ export const Globe3D: React.FC<Globe3DProps> = ({
         }
 
         if (cloudsRef.current) {
-          cloudsRef.current.rotation.y += 0.0005;
+          cloudsRef.current.rotation.y += 0.00055;
         }
         orbitRingA.rotation.z += 0.003;
         orbitRingB.rotation.z -= 0.0024;
+        satPivot.rotation.z += 0.009;
       }
 
       for (const pr of pulseRings) {
         const s = 1 + 0.35 * Math.sin(elapsed * 2.8 + pr.phase);
         pr.mesh.scale.setScalar(s);
+      }
+      for (const bp of beaconPrisms) {
+        bp.mesh.rotation.y = elapsed * 1.4 + bp.phase;
+        bp.mesh.position.y = 0.095 + Math.sin(elapsed * 2.4 + bp.phase) * 0.008;
+      }
+      for (const ap of arcPulses) {
+        const t = (elapsed * ap.speed + ap.phase) % 1;
+        ap.curve.getPointAt(t, _tmpVec);
+        ap.orb.position.copy(_tmpVec);
       }
 
       renderer.render(scene, camera);
@@ -443,6 +581,7 @@ export const Globe3D: React.FC<Globe3DProps> = ({
         container.removeChild(renderer.domElement);
       }
       disposeObjectTree(scene);
+      cleanupEnv();
       renderer.dispose();
     };
   }, []);
@@ -460,12 +599,15 @@ export const Globe3D: React.FC<Globe3DProps> = ({
 
     _raycaster.setFromCamera(_rayMouse, camera);
 
-    const meshes = markerMeshesRef.current.map((item) => item.mesh);
-    const hits = _raycaster.intersectObjects(meshes, false);
+    const roots = markerMeshesRef.current.map((item) => item.obj);
+    const hits = _raycaster.intersectObjects(roots, true);
     if (hits.length > 0) {
-      const hitMesh = hits[0].object as THREE.Mesh;
-      const matched = markerMeshesRef.current.find((item) => item.mesh === hitMesh);
-      return matched ? matched.spot : null;
+      let cur: THREE.Object3D | null = hits[0].object;
+      while (cur) {
+        const matched = markerMeshesRef.current.find((item) => item.obj === cur);
+        if (matched) return matched.spot;
+        cur = cur.parent;
+      }
     }
     return null;
   };

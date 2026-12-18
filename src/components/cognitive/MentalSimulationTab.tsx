@@ -17,8 +17,18 @@ import type {
 import { apiFetch } from '../../services/apiClient.ts';
 import { ScientificMarkdown } from '../ScientificMarkdown.tsx';
 
+export interface SimulationPreset {
+  token: number;
+  scenarioId: string;
+  hypothesis?: string;
+  formula?: string;
+  reasoning?: string;
+  confidencePercent?: number;
+}
+
 interface MentalSimulationTabProps {
   scenarios: MentalSimulationScenario[];
+  simulationPreset?: SimulationPreset | null;
   onOpenAiTeacher: (prompt?: string) => void;
   onEvaluationComplete?: () => void;
 }
@@ -119,11 +129,12 @@ const renderScenarioSchematic = (
 
 export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
   scenarios,
+  simulationPreset,
   onOpenAiTeacher,
   onEvaluationComplete,
 }) => {
   const [selectedScenarioId, setSelectedScenarioId] = useState<string>(
-    scenarios[0]?.id || 'pendulum_period'
+    simulationPreset?.scenarioId || scenarios[0]?.id || 'pendulum_period'
   );
   const activeScenario =
     scenarios.find((s) => s.id === selectedScenarioId) || scenarios[0];
@@ -157,6 +168,28 @@ export const MentalSimulationTab: React.FC<MentalSimulationTabProps> = ({
       setErrorMsg(null);
     }
   }, [selectedScenarioId, activeScenario]);
+
+  useEffect(() => {
+    if (!simulationPreset || simulationPreset.token <= 0) return;
+    if (simulationPreset.scenarioId && simulationPreset.scenarioId !== selectedScenarioId) {
+      setSelectedScenarioId(simulationPreset.scenarioId);
+      return;
+    }
+    if (simulationPreset.hypothesis !== undefined) {
+      setStudentHypothesis(simulationPreset.hypothesis);
+    }
+    if (simulationPreset.formula !== undefined) {
+      setDerivedFormula(simulationPreset.formula);
+    }
+    if (simulationPreset.reasoning !== undefined) {
+      setReasoningTrace(simulationPreset.reasoning);
+    }
+    if (typeof simulationPreset.confidencePercent === 'number') {
+      setConfidencePercent(simulationPreset.confidencePercent);
+    }
+    setEvalResult(null);
+    setErrorMsg(null);
+  }, [simulationPreset, selectedScenarioId, activeScenario]);
 
   const handleRunSimulation = async () => {
     if (!activeScenario) return;

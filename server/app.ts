@@ -1,12 +1,13 @@
-import express, { type Express, type Request, type Response } from 'express';
+import express, { type Express, type Request, type RequestHandler, type Response } from 'express';
 import {
   corsMiddleware,
+  createAiRateLimiters,
   createRateLimiter,
   csrfProtectionMiddleware,
   globalErrorHandler,
   securityHeadersMiddleware,
 } from './middleware/security.ts';
-import { attachAuthContext, requireAdminUser } from './middleware/auth.ts';
+import { attachAuthContext, requireAdminUser, requireAuthenticatedUser } from './middleware/auth.ts';
 import { createAuthRouter } from './routes/authRoutes.ts';
 import { createAiRouter } from './routes/aiRoutes.ts';
 import { createMediaAndGmailRouter } from './routes/mediaAndGmailRoutes.ts';
@@ -93,12 +94,15 @@ export function createApiApp(): Express {
     });
   });
 
+  const { ipLimiter: aiIpLimiter, userLimiter: aiUserLimiter } = createAiRateLimiters();
+  const aiGuard: RequestHandler[] = [requireAuthenticatedUser, aiIpLimiter, aiUserLimiter];
+
   app.use(createAuthRouter());
-  app.use(createAiRouter());
+  app.use(createAiRouter(aiGuard));
   app.use(createMediaAndGmailRouter());
-  app.use(createResearchAndKnowledgeRouter());
-  app.use(createCognitiveRouter());
-  app.use(createShivaRouter());
+  app.use(createResearchAndKnowledgeRouter(aiGuard));
+  app.use(createCognitiveRouter(aiGuard));
+  app.use(createShivaRouter(aiGuard));
 
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'API endpoint не найден', code: 'NOT_FOUND' });
