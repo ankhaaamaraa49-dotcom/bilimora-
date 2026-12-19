@@ -23,8 +23,9 @@ export const ObservatoryIndexBar: React.FC<ObservatoryIndexBarProps> = ({
         : 'Автономная 3D-среда жизни и 7 интерактивных моделей',
       icon: FlaskConical,
       links: [
+        { label: isMn ? '3D Физик ба Хими' : '3D Физика и Химия', id: 'lab-3d' },
         { label: 'SHIVA 3D', id: 'shiva-lab' },
-        { label: isMn ? '7 Лаборатори' : '7 Лабораторий', id: 'simulation-labs' },
+        { label: isMn ? '7 Лаборатори' : '7 Симуляций', id: 'simulation-labs' },
       ],
     },
     {

@@ -2,31 +2,22 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { LanguageProvider } from './i18n/LanguageContext.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { isDynamicImportError, tryRecoverStaleChunks } from './utils/lazyWithRetry.ts';
 import 'katex/dist/katex.min.css';
 import './index.css';
 
-function attemptStaleModuleReload(): void {
-  try {
-    const key = 'bilimora_preload_reload_ts';
-    const last = Number(sessionStorage.getItem(key) || '0');
-    if (Date.now() - last > 15000) {
-      sessionStorage.setItem(key, String(Date.now()));
-      window.location.reload();
-    }
-  } catch {
-    window.location.reload();
-  }
-}
-
-window.addEventListener('vite:preloadError', attemptStaleModuleReload);
+window.addEventListener('vite:preloadError', () => {
+  tryRecoverStaleChunks();
+});
 window.addEventListener('error', (event) => {
-  const msg = String(event?.message || '');
-  if (
-    msg.includes('Failed to fetch dynamically imported module') ||
-    msg.includes('Importing a module script failed') ||
-    msg.includes('Outdated Optimize Dep')
-  ) {
-    attemptStaleModuleReload();
+  if (isDynamicImportError(event?.error || event?.message)) {
+    tryRecoverStaleChunks();
+  }
+});
+window.addEventListener('unhandledrejection', (event) => {
+  if (isDynamicImportError(event?.reason)) {
+    event.preventDefault();
+    tryRecoverStaleChunks();
   }
 });
 

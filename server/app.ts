@@ -9,11 +9,13 @@ import {
 } from './middleware/security.ts';
 import { attachAuthContext, requireAdminUser, requireAuthenticatedUser } from './middleware/auth.ts';
 import { createAuthRouter } from './routes/authRoutes.ts';
-import { createAiRouter } from './routes/aiRoutes.ts';
+import { createAiRouter, enforceMinorAndSchoolSafetyMiddleware, enforceSafetyCoreActiveMiddleware } from './routes/aiRoutes.ts';
 import { createMediaAndGmailRouter } from './routes/mediaAndGmailRoutes.ts';
 import { createResearchAndKnowledgeRouter } from './routes/researchAndKnowledgeRoutes.ts';
 import { createCognitiveRouter } from './routes/cognitiveRoutes.ts';
 import { createShivaRouter } from './routes/shivaRoutes.ts';
+import { createAgiRouter } from './routes/agiRoutes.ts';
+import { isSafetyStopActive } from './services/agiArchitectureService.ts';
 import { getAiTelemetry } from './services/aiClient.ts';
 import { BILIMORA_AGENTS } from '../src/data/agentsCatalog.ts';
 import {
@@ -54,6 +56,7 @@ export function createApiApp(): Express {
       service: 'bilimora-platform',
       agentsCount: BILIMORA_AGENTS.length,
       aiConfigured: ai.configured,
+      safetyStopActive: isSafetyStopActive(),
       timestamp: new Date().toISOString(),
     });
   });
@@ -81,6 +84,7 @@ export function createApiApp(): Express {
       '.server_programs_store.json',
       '.server_research_store.json',
       '.server_shiva_store.json',
+      '.server_agi_store.json',
     ].map((f) => verifyLatestBackupIntegrity(f));
 
     res.json({
@@ -95,7 +99,13 @@ export function createApiApp(): Express {
   });
 
   const { ipLimiter: aiIpLimiter, userLimiter: aiUserLimiter } = createAiRateLimiters();
-  const aiGuard: RequestHandler[] = [requireAuthenticatedUser, aiIpLimiter, aiUserLimiter];
+  const aiGuard: RequestHandler[] = [
+    requireAuthenticatedUser,
+    enforceSafetyCoreActiveMiddleware,
+    enforceMinorAndSchoolSafetyMiddleware,
+    aiIpLimiter,
+    aiUserLimiter,
+  ];
 
   app.use(createAuthRouter());
   app.use(createAiRouter(aiGuard));
@@ -103,6 +113,7 @@ export function createApiApp(): Express {
   app.use(createResearchAndKnowledgeRouter(aiGuard));
   app.use(createCognitiveRouter(aiGuard));
   app.use(createShivaRouter(aiGuard));
+  app.use(createAgiRouter());
 
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'API endpoint не найден', code: 'NOT_FOUND' });

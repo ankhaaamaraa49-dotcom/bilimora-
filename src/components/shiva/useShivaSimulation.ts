@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../../services/apiClient.ts';
 import {
-  addInventoryItem,
   craftRecipe,
   equipBestGear,
   harvestWorldNode,
@@ -212,21 +211,35 @@ export function useShivaSimulation() {
       await apiFetch('/api/shiva/sync', {
         method: 'POST',
         body: {
-          agents: snapshot.agents,
+          agents: {
+            archi: {
+              position: snapshot.agents.archi.position,
+              headingRad: snapshot.agents.archi.headingRad,
+              activityState: snapshot.agents.archi.activityState,
+              activityLabel: snapshot.agents.archi.activityLabel,
+              currentZone: snapshot.agents.archi.currentZone,
+              gauges: snapshot.agents.archi.gauges,
+              stepsWalked: snapshot.agents.archi.stepsWalked,
+            },
+          },
           environment: snapshot.environment,
           needs: snapshot.needs,
-          infection: snapshot.infection,
-          inventory: snapshot.inventory,
-          equipment: snapshot.equipment,
-          worldNodes: snapshot.worldNodes,
-          structures: snapshot.structures,
-          experiments: snapshot.experiments,
-          cognitive: snapshot.cognitive,
+          cognitive: snapshot.cognitive
+            ? {
+                phase: snapshot.cognitive.phase,
+                cycleCount: snapshot.cognitive.cycleCount,
+                currentGoal: snapshot.cognitive.currentGoal,
+                goalHorizon: snapshot.cognitive.goalHorizon,
+                planSteps: snapshot.cognitive.planSteps,
+                activeStepIndex: snapshot.cognitive.activeStepIndex,
+                currentHypothesis: snapshot.cognitive.currentHypothesis,
+                lastEvaluation: snapshot.cognitive.lastEvaluation,
+              }
+            : undefined,
           animals: animalsRef.current,
           memories: snapshot.memories,
           proactiveFeed: snapshot.proactiveFeed,
           discoveredZones: snapshot.discoveredZones,
-          techStage: snapshot.techStage,
           userTaskDirective: snapshot.userTaskDirective,
         },
       });
@@ -1004,7 +1017,37 @@ export function useShivaSimulation() {
     return () => window.clearInterval(timer);
   }, [pushLocalMemory, syncFullStateToBackend]);
 
-  // User manual actions (Craft, Use Food/Med, Experiment, Grant Item, Weather/Infection Test, Directive, Backups)
+  const applyServerCommand = useCallback(
+    async (body: Record<string, unknown>) => {
+      try {
+        const res = await apiFetch<{
+          ok: boolean;
+          message: string;
+          state: ShivaPersistedState;
+          experimentRecord?: any;
+        }>('/api/shiva/command', {
+          method: 'POST',
+          body,
+          skipAuthPrompt: true,
+        });
+        if (res?.state && isMountedRef.current) {
+          const hydrated = hydrateShivaPersistedState(res.state);
+          stateRef.current = hydrated;
+          setPersistedState(hydrated);
+        }
+        return res;
+      } catch (err: any) {
+        if (isMountedRef.current && err?.message) {
+          setErrorBanner(err.message);
+        }
+        void refreshFromBackend();
+        return null;
+      }
+    },
+    [refreshFromBackend]
+  );
+
+  // User manual actions routed through server-authoritative /api/shiva/command
   const performManualCraft = useCallback(
     (recipeId: string): { ok: boolean; message: string } => {
       const cur = stateRef.current;
@@ -1020,22 +1063,12 @@ export function useShivaSimulation() {
         cur.inventory = res.inventory;
         cur.structures = res.structures;
         cur.equipment = res.equipment;
-        pushLocalMemory({
-          category: 'crafting',
-          memorySystem: 'procedural',
-          title: res.message,
-          details: 'Создано через панель крафта и технологий SHIVA.',
-          zone: cur.agents.archi.currentZone,
-          tags: ['крафт', 'технологии'],
-          importance: 80,
-          outcome: 'success',
-        });
         setPersistedState({ ...cur });
-        void syncFullStateToBackend(cur);
+        void applyServerCommand({ command: 'craft', recipeId });
       }
       return { ok: res.success, message: res.message };
     },
-    [pushLocalMemory, syncFullStateToBackend]
+    [applyServerCommand]
   );
 
   const performConsumeOrHeal = useCallback(
@@ -1054,101 +1087,74 @@ export function useShivaSimulation() {
         message = res.usedMedicine
           ? `Применено средство: ${res.usedMedicine}`
           : 'В инвентаре нет лекарства или лечение не требуется.';
+        void applyServerCommand({ command: 'heal' });
       } else {
         const res = applyConsumeFood({ templateId: kind, inventory, needs, infection });
         inventory = res.inventory;
         needs = res.needs;
         infection = res.infection;
         message = res.message;
+        void applyServerCommand({ command: 'consume', templateId: kind });
       }
       cur.inventory = inventory;
       cur.needs = needs;
       cur.infection = infection;
       setPersistedState({ ...cur });
-      void syncFullStateToBackend(cur);
       return message;
     },
-    [syncFullStateToBackend]
+    [applyServerCommand]
   );
 
   const runOpenExperiment = useCallback(
     async (hypothesis: string, ingredients: string[]) => {
       const cur = stateRef.current;
-      const res = runPhysicsExperiment({
+      const cmdRes = await applyServerCommand({
+        command: 'experiment',
         hypothesis,
         ingredients,
-        inventory: cur.inventory || [],
-        techStage: cur.techStage || 1,
       });
-      cur.inventory = res.inventory;
-      cur.equipment = equipBestGear(res.inventory, cur.equipment || createInitialEquipment());
-      cur.experiments = [res.record, ...(cur.experiments || [])].slice(0, 40);
-
-      pushLocalMemory({
-        category: 'hypothesis',
-        memorySystem: 'semantic',
-        title: res.record.title,
-        details: `${res.record.actualOutcome} ${res.record.insightGained}`,
-        zone: cur.agents.archi.currentZone,
-        tags: ['эксперимент', res.record.success ? 'успех' : 'неудача'],
-        importance: 85,
-        outcome: res.record.success ? 'success' : 'failure',
-      });
-      setPersistedState({ ...cur });
-      void syncFullStateToBackend(cur);
+      const record =
+        cmdRes?.experimentRecord ||
+        (() => {
+          const fallback = runPhysicsExperiment({
+            hypothesis,
+            ingredients,
+            inventory: cur.inventory || [],
+            techStage: cur.techStage || 1,
+          });
+          cur.inventory = fallback.inventory;
+          cur.equipment = equipBestGear(fallback.inventory, cur.equipment || createInitialEquipment());
+          cur.experiments = [fallback.record, ...(cur.experiments || [])].slice(0, 40);
+          setPersistedState({ ...cur });
+          return fallback.record;
+        })();
 
       // Ask backend Gemini for optional rich insight without blocking physics outcome
       try {
         const aiRes = await apiFetch<{ aiInsight: string }>('/api/shiva/experiment', {
           method: 'POST',
-          body: { experiment: res.record },
+          body: { experiment: record },
           skipAuthPrompt: true,
         });
         if (aiRes?.aiInsight) {
-          cur.experiments = cur.experiments.map((e) =>
-            e.id === res.record.id ? { ...e, insightGained: aiRes.aiInsight } : e
+          cur.experiments = (cur.experiments || []).map((e) =>
+            e.id === record.id ? { ...e, insightGained: aiRes.aiInsight } : e
           );
           setPersistedState({ ...cur });
         }
       } catch {
         // Offline insight already captured
       }
-      return res.record;
+      return record;
     },
-    [pushLocalMemory, syncFullStateToBackend]
+    [applyServerCommand]
   );
 
   const triggerStressCondition = useCallback(
     (condition: 'storm_snow' | 'infect_wound' | 'spawn_supply' | 'restore_health') => {
-      const cur = stateRef.current;
-      if (condition === 'storm_snow') {
-        cur.environment = { ...cur.environment, weather: 'snow', season: 'winter', timeOfDay: 23.0 };
-        if (cur.needs) cur.needs.temperature = 28;
-      } else if (condition === 'infect_wound') {
-        cur.infection = {
-          status: 'wound_infection',
-          severity: 45,
-          cause: 'Симуляционный стресс-тест: заражение раны',
-          diagnosedAt: new Date().toISOString(),
-          treatmentProgress: 0,
-        };
-      } else if (condition === 'spawn_supply') {
-        let inv = cur.inventory || [];
-        inv = addInventoryItem(inv, 'wood', 4);
-        inv = addInventoryItem(inv, 'stone', 4);
-        inv = addInventoryItem(inv, 'iron_ore', 3);
-        inv = addInventoryItem(inv, 'quartz_crystal', 2);
-        inv = addInventoryItem(inv, 'herb', 2);
-        inv = addInventoryItem(inv, 'berries', 3);
-        cur.inventory = inv;
-      } else if (condition === 'restore_health') {
-        cur.needs = createInitialLifeNeeds();
-        cur.infection = createInitialInfection();
-      }
-      setPersistedState({ ...cur });
-      void syncFullStateToBackend(cur);
+      void applyServerCommand({ command: 'stress_test', condition });
     },
-    [syncFullStateToBackend]
+    [applyServerCommand]
   );
 
   const setTaskDirective = useCallback(
@@ -1156,9 +1162,9 @@ export function useShivaSimulation() {
       const cur = stateRef.current;
       cur.userTaskDirective = directive;
       setPersistedState({ ...cur });
-      void syncFullStateToBackend(cur);
+      void applyServerCommand({ command: 'set_directive', directive });
     },
-    [syncFullStateToBackend]
+    [applyServerCommand]
   );
 
   const createBackupSnapshot = useCallback(async (label?: string) => {

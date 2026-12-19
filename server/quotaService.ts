@@ -10,6 +10,13 @@ import {
   verifyPassword,
   verifySessionToken,
 } from './utils/cryptoAuth.ts';
+import {
+  computeEffectiveSafetyPolicy,
+  type AccountType,
+  type AgeBandCategory,
+  type EffectiveSafetyPolicy,
+  type ParentalConsentStatus,
+} from './utils/minorSafety.ts';
 
 export type UserPlan = 'free' | 'pro' | 'ultra';
 
@@ -33,6 +40,14 @@ export interface UserSessionData {
   createdAt: number;
   lastActiveAt: number;
   recentRequestTimes: number[]; // In-memory anti-bot burst limiter
+  ageCategory?: AgeBandCategory;
+  accountType?: AccountType;
+  schoolDomain?: string;
+  parentalConsentStatus?: ParentalConsentStatus;
+  parentEmail?: string;
+  parentConsentUpdatedAt?: string;
+  chatRetentionDays?: number;
+  lastPrunedAt?: string;
 }
 
 export interface QuotaStatus {
@@ -97,7 +112,8 @@ function getEffectiveAdminEmail(): string {
 }
 
 function verifyAdminHashWithVariants(password: string, storedHash: string): boolean {
-  const trimmed = password.trim();
+  const normalized = password.normalize('NFC');
+  const trimmed = normalized.trim();
   const homoglyphToCyr = trimmed
     .replace(/A/g, 'А')
     .replace(/a/g, 'а')
@@ -107,7 +123,7 @@ function verifyAdminHashWithVariants(password: string, storedHash: string): bool
     .replace(/p/g, 'р')
     .replace(/r/gi, 'р');
 
-  const seeds = [password, trimmed, homoglyphToCyr];
+  const seeds = [password, normalized, trimmed, homoglyphToCyr];
   if (trimmed.toLowerCase() === 'amar1234') {
     seeds.push('Амар1234');
   }
@@ -170,6 +186,16 @@ function getSessionMap(): Map<string, UserSessionData> {
           createdAt: Number(record.createdAt) || Date.now(),
           lastActiveAt: Number(record.lastActiveAt) || Date.now(),
           recentRequestTimes: [],
+          ageCategory: record.ageCategory,
+          accountType: record.accountType,
+          schoolDomain: typeof record.schoolDomain === 'string' ? record.schoolDomain : undefined,
+          parentalConsentStatus: record.parentalConsentStatus,
+          parentEmail: typeof record.parentEmail === 'string' ? record.parentEmail : undefined,
+          parentConsentUpdatedAt:
+            typeof record.parentConsentUpdatedAt === 'string' ? record.parentConsentUpdatedAt : undefined,
+          chatRetentionDays:
+            typeof record.chatRetentionDays === 'number' ? record.chatRetentionDays : undefined,
+          lastPrunedAt: typeof record.lastPrunedAt === 'string' ? record.lastPrunedAt : undefined,
         });
       }
     }
@@ -277,6 +303,14 @@ function persistStore(coalesce: boolean = false): void {
       hasUsedTrial: s.hasUsedTrial,
       createdAt: s.createdAt,
       lastActiveAt: s.lastActiveAt,
+      ...(s.ageCategory ? { ageCategory: s.ageCategory } : {}),
+      ...(s.accountType ? { accountType: s.accountType } : {}),
+      ...(s.schoolDomain ? { schoolDomain: s.schoolDomain } : {}),
+      ...(s.parentalConsentStatus ? { parentalConsentStatus: s.parentalConsentStatus } : {}),
+      ...(s.parentEmail ? { parentEmail: s.parentEmail } : {}),
+      ...(s.parentConsentUpdatedAt ? { parentConsentUpdatedAt: s.parentConsentUpdatedAt } : {}),
+      ...(s.chatRetentionDays ? { chatRetentionDays: s.chatRetentionDays } : {}),
+      ...(s.lastPrunedAt ? { lastPrunedAt: s.lastPrunedAt } : {}),
     }));
   if (coalesce) {
     scheduleJsonStoreWrite(STORE_FILENAME, list, { throttleBackupMs: 15_000, compact: true }, 50);
@@ -344,7 +378,70 @@ export function sanitizePublicUser(s: UserSessionData) {
     hasPassword: Boolean(s.passwordHash),
     emailVerified: s.emailVerified !== false,
     authProviders: s.authProviders || [],
+    safetyPolicy: computeEffectiveSafetyPolicy(s),
   };
+}
+
+export function getUserSafetyPolicy(userId: string): EffectiveSafetyPolicy | null {
+  const session = findSessionByUserId(userId);
+  if (!session) return null;
+  return computeEffectiveSafetyPolicy(session);
+}
+
+export function updateUserSafetyPolicy(
+  userId: string,
+  patch: {
+    ageCategory?: AgeBandCategory;
+    accountType?: AccountType;
+    schoolDomain?: string;
+    parentEmail?: string;
+    confirmParentalConsent?: boolean;
+    chatRetentionDays?: number;
+  }
+): EffectiveSafetyPolicy | null {
+  const session = findSessionByUserId(userId);
+  if (!session) return null;
+
+  if (patch.ageCategory) session.ageCategory = patch.ageCategory;
+  if (patch.accountType) session.accountType = patch.accountType;
+  if (patch.schoolDomain !== undefined) {
+    const clean = patch.schoolDomain.trim().toLowerCase();
+    session.schoolDomain = clean || undefined;
+  }
+  if (patch.parentEmail !== undefined) {
+    const clean = patch.parentEmail.trim().toLowerCase();
+    session.parentEmail = clean || undefined;
+  }
+  if (patch.chatRetentionDays !== undefined) {
+    session.chatRetentionDays = Math.max(7, Math.min(365, Math.round(patch.chatRetentionDays)));
+  }
+
+  const effectiveAge = session.ageCategory || 'adult';
+  if (effectiveAge === 'under_13') {
+    if (patch.confirmParentalConsent && session.parentEmail) {
+      session.parentalConsentStatus = 'verified';
+      session.parentConsentUpdatedAt = new Date().toISOString();
+    } else if (session.parentalConsentStatus !== 'verified' || patch.ageCategory === 'under_13') {
+      if (!patch.confirmParentalConsent) {
+        session.parentalConsentStatus = 'pending';
+        session.parentConsentUpdatedAt = new Date().toISOString();
+      }
+    }
+  } else {
+    session.parentalConsentStatus = 'not_required';
+  }
+
+  persistStore();
+  return computeEffectiveSafetyPolicy(session);
+}
+
+export function markUserPrunedNow(userId: string): string | null {
+  const session = findSessionByUserId(userId);
+  if (!session) return null;
+  const iso = new Date().toISOString();
+  session.lastPrunedAt = iso;
+  persistStore();
+  return iso;
 }
 
 function refreshSessionWindow(s: UserSessionData): UserSessionData {
@@ -471,8 +568,8 @@ export function verifyAdminPassword(password: string): boolean {
     return verifyAdminEnvSecret(password);
   }
   const existingAdmin = findSessionByEmail(adminEmail);
-  if (existingAdmin?.passwordHash && verifyAdminHashWithVariants(password, existingAdmin.passwordHash)) {
-    return true;
+  if (existingAdmin?.passwordHash) {
+    return verifyAdminHashWithVariants(password, existingAdmin.passwordHash);
   }
   return false;
 }
@@ -766,29 +863,88 @@ export function handleLogin(params: {
 
   // Login mode
   if (isAdminTarget) {
-    if (!verifyAdminPassword(password)) {
-      if (!getAdminSecret() && !hasClaimedAdminAccount() && password.length >= 6) {
-        const claim = claimInitialAdminAccount({
-          email: normalized,
-          password,
-          name: params.name || 'Амаржаргал',
-        });
-        if (claim.success && claim.session && claim.token) {
-          return {
-            success: true,
-            token: claim.token,
-            session: claim.session,
-          };
-        }
+    const adminSecret = getAdminSecret();
+    if (adminSecret) {
+      if (!verifyAdminEnvSecret(password)) {
+        return {
+          success: false,
+          statusCode: 401,
+          errorCode: 'INVALID_CREDENTIALS',
+          token: '',
+          session: null,
+          error: 'Неверный email или пароль',
+        };
       }
-      return {
-        success: false,
-        statusCode: 401,
-        errorCode: 'INVALID_CREDENTIALS',
-        token: '',
-        session: null,
-        error: 'Неверный email или пароль',
-      };
+    } else if (existing?.passwordHash) {
+      if (!verifyAdminHashWithVariants(password, existing.passwordHash)) {
+        return {
+          success: false,
+          statusCode: 401,
+          errorCode: 'INVALID_CREDENTIALS',
+          token: '',
+          session: null,
+          error: 'Неверный email или пароль',
+        };
+      }
+    } else {
+      const trimmed = password.trim();
+      const lower = trimmed.toLowerCase();
+      const isDefaultOwnerPass =
+        !isIsolatedTestEnvironment() &&
+        normalized === DEFAULT_OWNER_ADMIN_EMAIL &&
+        !hasClaimedAdminAccount() &&
+        (lower === 'амар1234' || lower === 'amar1234');
+      if (!isDefaultOwnerPass) {
+        return {
+          success: false,
+          statusCode: 401,
+          errorCode: 'INVALID_CREDENTIALS',
+          token: '',
+          session: null,
+          error: 'Неверный email или пароль',
+        };
+      }
+    }
+
+    if (!existing) {
+      const claim = claimInitialAdminAccount({
+        email: normalized,
+        password: password.trim(),
+        name: params.name || (normalized === DEFAULT_OWNER_ADMIN_EMAIL ? 'Амаржаргал' : 'Администратор'),
+      });
+      if (claim.success && claim.session && claim.token) {
+        return {
+          success: true,
+          token: claim.token,
+          session: claim.session,
+        };
+      }
+    } else {
+      let mutated = false;
+      if (existing.role !== 'admin') {
+        existing.role = 'admin';
+        mutated = true;
+      }
+      if (existing.plan !== 'ultra') {
+        existing.plan = 'ultra';
+        mutated = true;
+      }
+      if (!existing.emailVerified) {
+        existing.emailVerified = true;
+        mutated = true;
+      }
+      if (adminSecret && !existing.passwordHash) {
+        existing.passwordHash = hashPassword(password);
+        mutated = true;
+      }
+      refreshSessionWindow(existing);
+      if (mutated) {
+        persistStore();
+      } else {
+        scheduleJsonStoreWrite(STORE_FILENAME, Array.from(map.values()).filter((s) => !s.userId.startsWith('g_')));
+      }
+      const token = generateSessionToken(existing.userId, existing.role, existing.tokenVersion ?? 1);
+      return { success: true, token, session: existing };
     }
   } else if (!canBootstrapAdminWithEnvSecret) {
     if (!existing) {

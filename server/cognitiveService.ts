@@ -112,6 +112,39 @@ export interface ConfidenceCalibrationSummary {
   lastActualScore?: number;
 }
 
+export interface QualitativeThinkingRow {
+  index: number;
+  thinkingType: string;
+  assessment: string;
+  focusTag?: 'strong' | 'developing' | 'priority_drill';
+}
+
+export const OWNER_QUALITATIVE_ASSESSMENT: QualitativeThinkingRow[] = [
+  { index: 1, thinkingType: 'Абстрактное', assessment: 'Выражено', focusTag: 'strong' },
+  { index: 2, thinkingType: 'Критическое', assessment: 'Выражено', focusTag: 'strong' },
+  { index: 3, thinkingType: 'Логическое', assessment: 'Есть хорошие признаки', focusTag: 'developing' },
+  { index: 4, thinkingType: 'Пространственное', assessment: 'Выражено', focusTag: 'strong' },
+  { index: 5, thinkingType: 'Системное', assessment: 'Выражено', focusTag: 'strong' },
+  { index: 6, thinkingType: 'Аналитическое', assessment: 'Выражено', focusTag: 'strong' },
+  { index: 7, thinkingType: 'Креативное', assessment: 'Выражено', focusTag: 'strong' },
+  { index: 8, thinkingType: 'Научное', assessment: 'Перспективное, с выраженными признаками', focusTag: 'developing' },
+  { index: 9, thinkingType: 'Метакогнитивное', assessment: 'Выражено', focusTag: 'strong' },
+  { index: 10, thinkingType: 'Причинно-следственное', assessment: 'Выражено', focusTag: 'strong' },
+  { index: 11, thinkingType: 'Стратегическое', assessment: 'Выражено в планировании', focusTag: 'strong' },
+  { index: 12, thinkingType: 'Математическое', assessment: 'Есть подтверждённые достижения', focusTag: 'strong' },
+  { index: 13, thinkingType: 'Инженерно-конструктивное', assessment: 'Выражено', focusTag: 'strong' },
+  { index: 14, thinkingType: 'Вербально-логическое', assessment: 'Относительно слабее остальных', focusTag: 'priority_drill' },
+  { index: 15, thinkingType: 'Аналогическое', assessment: 'Выражено', focusTag: 'strong' },
+  {
+    index: 16,
+    thinkingType: 'Память и рабочая память',
+    assessment: 'Рабочая память — субъективно 7/10; общая память ухудшилась',
+    focusTag: 'priority_drill',
+  },
+];
+
+const OWNER_EMAIL_KEY = 'ankhaaamaraa49@gmail.com';
+
 export interface UserCognitiveProfile {
   userId: string;
   updatedAt: string;
@@ -122,6 +155,7 @@ export interface UserCognitiveProfile {
   knowledgeDecay: KnowledgeDecayTopic[];
   mirrorHistory: CognitiveMirrorReport[];
   confidenceCalibration?: ConfidenceCalibrationSummary;
+  qualitativeAssessment?: QualitativeThinkingRow[];
 }
 
 const SKILL_DEFINITIONS: Array<{
@@ -259,17 +293,37 @@ function createDefaultProfile(userId: string): UserCognitiveProfile {
     };
   }
 
-  return {
+  const isOwnerProfile = userId === OWNER_EMAIL_KEY;
+  const personalProfile: LearnerPersonalProfile = isOwnerProfile
+    ? {
+        ageCategory: 'school_senior',
+        currentLevel: 'olympiad',
+        goals:
+          'Развитие BILIMORA (HUMAN FIRST — AI SECOND), SHIVA, AMAR LABORATORY и AMAR WEB; глубокое понимание физики, математики, химии, ИИ и инженерии; решение олимпиадных и исследовательских задач.',
+        preferredMethod: 'formal_proof',
+        learningPace: 'intensive',
+        interests: [
+          'Искусственный интеллект',
+          'Физика и химия',
+          'Математика',
+          'Инженерия',
+          '3D-симуляции',
+          'Алгоритмы и ИИ',
+        ],
+      }
+    : {
+        ageCategory: 'school_senior',
+        currentLevel: 'intermediate',
+        goals: 'Глубокое понимание математики, физики и самостоятельное решение нестандартных задач',
+        preferredMethod: 'socratic',
+        learningPace: 'standard',
+        interests: [],
+      };
+
+  const baseProfile: UserCognitiveProfile = {
     userId,
     updatedAt: now,
-    personalProfile: {
-      ageCategory: 'school_senior',
-      currentLevel: 'intermediate',
-      goals: 'Глубокое понимание математики, физики и самостоятельное решение нестандартных задач',
-      preferredMethod: 'socratic',
-      learningPace: 'standard',
-      interests: [],
-    },
+    personalProfile,
     humanFirst: {
       selfSolvedCount: 0,
       assistedSolvedCount: 0,
@@ -288,6 +342,12 @@ function createDefaultProfile(userId: string): UserCognitiveProfile {
     knowledgeDecay: [],
     mirrorHistory: [],
   };
+
+  if (isOwnerProfile) {
+    baseProfile.qualitativeAssessment = OWNER_QUALITATIVE_ASSESSMENT.map((row) => ({ ...row }));
+  }
+
+  return baseProfile;
 }
 
 function loadStore(): Record<string, UserCognitiveProfile> {
@@ -335,6 +395,31 @@ export function getOrCreateProfile(rawUserId?: string): UserCognitiveProfile {
   const store = loadStore();
   if (!store[userId]) {
     store[userId] = createDefaultProfile(userId);
+    saveStore(store);
+    return store[userId];
+  }
+  // Hydrate owner/admin personal metadata & verbatim qualitative assessment ONLY for owner (never fake numeric skill scores)
+  if (userId === OWNER_EMAIL_KEY) {
+    let changed = false;
+    if (
+      (!store[userId].personalProfile.interests || store[userId].personalProfile.interests!.length === 0) &&
+      store[userId].personalProfile.currentLevel === 'intermediate' &&
+      store[userId].personalProfile.preferredMethod === 'socratic'
+    ) {
+      store[userId].personalProfile = createDefaultProfile(userId).personalProfile;
+      changed = true;
+    }
+    if (!store[userId].qualitativeAssessment || store[userId].qualitativeAssessment!.length !== OWNER_QUALITATIVE_ASSESSMENT.length) {
+      store[userId].qualitativeAssessment = OWNER_QUALITATIVE_ASSESSMENT.map((row) => ({ ...row }));
+      changed = true;
+    }
+    if (changed) {
+      store[userId].updatedAt = new Date().toISOString();
+      saveStore(store);
+    }
+  } else if (store[userId].qualitativeAssessment) {
+    // Defense in depth: non-owner accounts must never carry owner qualitative table
+    delete store[userId].qualitativeAssessment;
     saveStore(store);
   }
   return store[userId];
@@ -434,6 +519,39 @@ export function eraseUserProfileCompletely(rawKeys: string[]): boolean {
     saveStore(store, true);
   }
   return removedAny;
+}
+
+export function pruneCognitiveHistoryRetention(rawKeys: string[], retentionDays: number): number {
+  const store = loadStore();
+  const cutoffMs = Date.now() - Math.max(1, retentionDays) * 24 * 60 * 60 * 1000;
+  let removedCount = 0;
+
+  for (const rawKey of rawKeys) {
+    const key = normalizeUserKey(rawKey);
+    const profile = store[key];
+    if (!profile) continue;
+    if (Array.isArray(profile.mirrorHistory)) {
+      const before = profile.mirrorHistory.length;
+      profile.mirrorHistory = profile.mirrorHistory.filter((entry) => {
+        const ts = Date.parse(entry.createdAt || '');
+        return !Number.isFinite(ts) || ts >= cutoffMs;
+      });
+      removedCount += Math.max(0, before - profile.mirrorHistory.length);
+    }
+    if (Array.isArray(profile.knowledgeDecay)) {
+      const before = profile.knowledgeDecay.length;
+      profile.knowledgeDecay = profile.knowledgeDecay.filter((topic) => {
+        const ts = Date.parse(topic.lastReviewedAt || '');
+        return !Number.isFinite(ts) || ts >= cutoffMs;
+      });
+      removedCount += Math.max(0, before - profile.knowledgeDecay.length);
+    }
+  }
+
+  if (removedCount > 0) {
+    saveStore(store, true);
+  }
+  return removedCount;
 }
 
 export interface LearningEventPayload {

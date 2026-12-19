@@ -1,6 +1,7 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { getGeminiApiKey } from '../config/env.ts';
 import { sanitizeLogMessage } from '../geminiResilience.ts';
+import { scrubPiiFromText } from '../utils/minorSafety.ts';
 
 let sharedAiClient: GoogleGenAI | null = null;
 let lastConfiguredKey: string = '';
@@ -47,16 +48,25 @@ const telemetry = {
   lastCallAt: null as string | null,
 };
 
+export type AiRoutingComplexity = 'trivial' | 'standard' | 'analytical' | 'deep';
+
 export function resolveAiVersionRouting(
   aiVersion: string = 'ultra-3.8',
   deepReasoning: boolean = false,
-  codingContext?: { isCoding?: boolean; isLargeProject?: boolean; isScienceLab?: boolean; isTheory?: boolean }
+  codingContext?: {
+    isCoding?: boolean;
+    isLargeProject?: boolean;
+    isScienceLab?: boolean;
+    isTheory?: boolean;
+    complexity?: AiRoutingComplexity;
+  }
 ): AiRoutingConfig {
   const normalized = String(aiVersion || 'ultra-3.8').trim().toLowerCase();
   const isCoding = Boolean(codingContext?.isCoding);
   const isLargeProject = Boolean(codingContext?.isLargeProject);
   const isScienceLab = Boolean(codingContext?.isScienceLab);
   const isTheory = Boolean(codingContext?.isTheory);
+  const complexity = codingContext?.complexity;
 
   if (normalized.includes('fast') || normalized.includes('lite') || normalized.includes('mini')) {
     return {
@@ -85,7 +95,7 @@ export function resolveAiVersionRouting(
   if (isCoding || isTheory) {
     return {
       tier: 'deep_reasoning',
-      thinkingLevel: deepReasoning || isTheory ? ThinkingLevel.XHIGH : ThinkingLevel.HIGH,
+      thinkingLevel: deepReasoning || isTheory || complexity === 'deep' ? ThinkingLevel.XHIGH : ThinkingLevel.HIGH,
       preferFastModel: false,
       primaryTimeoutMs: 70_000,
       resilienceTimeoutMs: 135_000,
@@ -94,25 +104,61 @@ export function resolveAiVersionRouting(
     };
   }
 
-  if (deepReasoning || normalized.includes('ultra') || normalized.includes('deep') || normalized.includes('hydrogen')) {
+  if (deepReasoning || complexity === 'deep') {
     return {
       tier: 'deep_reasoning',
-      thinkingLevel: deepReasoning ? ThinkingLevel.MEDIUM : ThinkingLevel.LOW,
+      thinkingLevel: ThinkingLevel.XHIGH,
       preferFastModel: false,
-      primaryTimeoutMs: deepReasoning ? 20_000 : 10_000,
-      resilienceTimeoutMs: deepReasoning ? 60_000 : 45_000,
-      maxOutputTokens: deepReasoning ? 16_384 : 8_192,
+      primaryTimeoutMs: 85_000,
+      resilienceTimeoutMs: 145_000,
+      maxOutputTokens: 32_768,
+      label: 'ARCHI Deep System-2',
+    };
+  }
+
+  if (complexity === 'analytical') {
+    return {
+      tier: 'deep_reasoning',
+      thinkingLevel: ThinkingLevel.HIGH,
+      preferFastModel: false,
+      primaryTimeoutMs: 55_000,
+      resilienceTimeoutMs: 110_000,
+      maxOutputTokens: 24_576,
+      label: 'ARCHI Analytical',
+    };
+  }
+
+  if (complexity === 'trivial') {
+    return {
+      tier: 'balanced',
+      thinkingLevel: ThinkingLevel.LOW,
+      preferFastModel: false,
+      primaryTimeoutMs: 12_000,
+      resilienceTimeoutMs: 30_000,
+      maxOutputTokens: 8_192,
+      label: 'ARCHI Core',
+    };
+  }
+
+  if (normalized.includes('ultra') || normalized.includes('deep') || normalized.includes('hydrogen')) {
+    return {
+      tier: 'deep_reasoning',
+      thinkingLevel: ThinkingLevel.MEDIUM,
+      preferFastModel: false,
+      primaryTimeoutMs: 30_000,
+      resilienceTimeoutMs: 70_000,
+      maxOutputTokens: 16_384,
       label: 'ARCHI Core',
     };
   }
 
   return {
     tier: 'balanced',
-    thinkingLevel: ThinkingLevel.LOW,
+    thinkingLevel: ThinkingLevel.MEDIUM,
     preferFastModel: false,
-    primaryTimeoutMs: 10_000,
-    resilienceTimeoutMs: 42_000,
-    maxOutputTokens: 8_192,
+    primaryTimeoutMs: 25_000,
+    resilienceTimeoutMs: 55_000,
+    maxOutputTokens: 12_288,
     label: 'ARCHI Balanced',
   };
 }
@@ -151,6 +197,39 @@ export function markPrimaryTextModelCooldown(durationMs: number = 300_000): void
 
 export function resetPrimaryTextModelCooldownForTests(): void {
   primaryCooldownUntil = 0;
+}
+
+export function sanitizeOutboundAiContents(contents: unknown): any {
+  if (typeof contents === 'string') {
+    return scrubPiiFromText(contents).sanitized;
+  }
+  if (Array.isArray(contents)) {
+    return contents.map((item) => sanitizeOutboundAiContents(item));
+  }
+  if (contents && typeof contents === 'object') {
+    const obj = contents as Record<string, any>;
+    const copy: Record<string, any> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (k === 'text' && typeof v === 'string') {
+        copy[k] = scrubPiiFromText(v).sanitized;
+      } else if (k === 'parts' || k === 'contents') {
+        copy[k] = sanitizeOutboundAiContents(v);
+      } else {
+        copy[k] = v;
+      }
+    }
+    return copy;
+  }
+  return contents;
+}
+
+function sanitizeOutboundAiConfig(config?: Record<string, any>): Record<string, any> | undefined {
+  if (!config) return undefined;
+  if (config.systemInstruction === undefined) return config;
+  return {
+    ...config,
+    systemInstruction: sanitizeOutboundAiContents(config.systemInstruction),
+  };
 }
 
 function stripThinkingConfig(
@@ -242,22 +321,24 @@ export async function generateContentWithTextFallback(params: {
   operationName?: string;
 }) {
   const ai = params.ai || getSharedAIClient();
+  const safeContents = sanitizeOutboundAiContents(params.contents);
+  const safeConfig = sanitizeOutboundAiConfig(params.config);
   const preferred = params.preferFastModel ? FALLBACK_TEXT_MODEL : getPreferredTextModel();
   const fallbackTimeoutMs = Math.max(25_000, params.primaryTimeoutMs ?? 25_000);
 
   if (preferred === FALLBACK_TEXT_MODEL) {
     return await generateOnFallbackModel({
       ai,
-      contents: params.contents,
-      config: params.config,
+      contents: safeContents,
+      config: safeConfig,
       timeoutMs: fallbackTimeoutMs,
     });
   }
 
-  const primaryTimeoutMs = params.primaryTimeoutMs ?? 15_000;
+  const primaryTimeoutMs = params.primaryTimeoutMs ?? 25_000;
   const abortController = new AbortController();
   const primaryConfig: Record<string, any> = {
-    ...(params.config || {}),
+    ...(safeConfig || {}),
     abortSignal: abortController.signal,
   };
   let timeoutId: NodeJS.Timeout | null = null;
@@ -265,7 +346,7 @@ export async function generateContentWithTextFallback(params: {
     return await Promise.race([
       ai.models.generateContent({
         model: PRIMARY_TEXT_MODEL,
-        contents: params.contents,
+        contents: safeContents,
         config: primaryConfig,
       }),
       new Promise<never>((_, reject) => {
@@ -278,8 +359,9 @@ export async function generateContentWithTextFallback(params: {
   } catch (primaryErr: any) {
     if (timeoutId) clearTimeout(timeoutId);
     const status = Number(primaryErr?.status || primaryErr?.statusCode || 0);
-    const cooldownMs = status === 429 || status === 404 ? 15 * 60_000 : 5 * 60_000;
-    markPrimaryTextModelCooldown(cooldownMs);
+    if (status === 429 || status === 404 || status === 403) {
+      markPrimaryTextModelCooldown(status === 429 || status === 404 ? 120_000 : 60_000);
+    }
     const label = params.operationName ? `${params.operationName}: ` : '';
     const reason = status ? `status ${status}` : 'timeout';
     console.info(
@@ -287,8 +369,8 @@ export async function generateContentWithTextFallback(params: {
     );
     return await generateOnFallbackModel({
       ai,
-      contents: params.contents,
-      config: params.config,
+      contents: safeContents,
+      config: safeConfig,
       timeoutMs: fallbackTimeoutMs,
     });
   } finally {
@@ -314,6 +396,8 @@ export async function generateContentStreamWithTextFallback(params: {
   onToken: (chunkText: string) => void;
 }): Promise<StreamTextResult> {
   const ai = params.ai || getSharedAIClient();
+  const safeContents = sanitizeOutboundAiContents(params.contents);
+  const safeConfig = sanitizeOutboundAiConfig(params.config);
   const preferred = params.preferFastModel ? FALLBACK_TEXT_MODEL : getPreferredTextModel();
 
   const streamSingleModel = async (
@@ -343,7 +427,7 @@ export async function generateContentStreamWithTextFallback(params: {
 
       const streamPromise = ai.models.generateContentStream({
         model,
-        contents: params.contents,
+        contents: safeContents,
         config: effectiveConfig,
       });
 
@@ -398,16 +482,16 @@ export async function generateContentStreamWithTextFallback(params: {
     try {
       return await streamSingleModel(
         FALLBACK_TEXT_MODEL,
-        stripThinkingConfig(params.config),
+        stripThinkingConfig(safeConfig),
         fallbackTimeoutMs
       );
     } catch (err: any) {
-      const hasTools = Boolean(params.config?.tools);
+      const hasTools = Boolean(safeConfig?.tools);
       const status = Number(err?.status || err?.statusCode || err?.error?.code || 0);
       if (hasTools && (status === 429 || status === 400 || status === 503)) {
         return await streamSingleModel(
           FALLBACK_TEXT_MODEL,
-          stripThinkingConfig(params.config, { stripTools: true }),
+          stripThinkingConfig(safeConfig, { stripTools: true }),
           fallbackTimeoutMs
         );
       }
@@ -415,7 +499,7 @@ export async function generateContentStreamWithTextFallback(params: {
         await new Promise((r) => setTimeout(r, 350 + Math.floor(Math.random() * 250)));
         return await streamSingleModel(
           FALLBACK_TEXT_MODEL,
-          stripThinkingConfig(params.config),
+          stripThinkingConfig(safeConfig),
           fallbackTimeoutMs
         );
       }
@@ -427,16 +511,17 @@ export async function generateContentStreamWithTextFallback(params: {
     return await runFallbackStream();
   }
 
-  const primaryTimeoutMs = params.primaryTimeoutMs ?? 12_000;
+  const primaryTimeoutMs = params.primaryTimeoutMs ?? 25_000;
   try {
-    return await streamSingleModel(PRIMARY_TEXT_MODEL, params.config, primaryTimeoutMs);
+    return await streamSingleModel(PRIMARY_TEXT_MODEL, safeConfig, primaryTimeoutMs);
   } catch (primaryErr: any) {
     if (params.abortSignal?.aborted) {
       throw primaryErr;
     }
     const status = Number(primaryErr?.status || primaryErr?.statusCode || 0);
-    const cooldownMs = status === 429 || status === 404 ? 15 * 60_000 : 5 * 60_000;
-    markPrimaryTextModelCooldown(cooldownMs);
+    if (status === 429 || status === 404 || status === 403) {
+      markPrimaryTextModelCooldown(status === 429 || status === 404 ? 120_000 : 60_000);
+    }
     const label = params.operationName ? `${params.operationName}: ` : '';
     const reason = status ? `status ${status}` : 'timeout';
     console.info(

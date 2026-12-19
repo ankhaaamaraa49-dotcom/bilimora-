@@ -44,6 +44,7 @@ export type SimulationLabId =
 interface SimulationLabsSectionProps {
   activeLabOverride?: SimulationLabId | null;
   onOpenAiTeacher: (presetPrompt?: string) => void;
+  onOpen3DLab?: () => void;
   onRecordSelfAttempt?: (subject: string, topic: string) => void;
 }
 
@@ -168,6 +169,7 @@ const escapeCsvField = (value: string): string => {
 export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
   activeLabOverride,
   onOpenAiTeacher,
+  onOpen3DLab,
   onRecordSelfAttempt,
 }) => {
   const [activeLab, setActiveLab] = useState<SimulationLabId>('pendulum');
@@ -1683,19 +1685,31 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
               Управляйте моделями по физике, химии, математике и биохимии через точные уравнения или создайте собственную виртуальную лабораторию и теорию с Архи.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() =>
-              onOpenAiTeacher(
-                '[SCIENCE_LAB:domain=physics,kind=both] Создай собственную интерактивную научную лабораторию с живой симуляцией и строгим выводом теоретической модели.'
-              )
-            }
-            className="self-start lg:self-end px-4 py-2.5 rounded-xl bg-[#0F172A] dark:bg-[#F4F1EA] text-white dark:text-[#0B0C0E] hover:opacity-90 text-xs font-semibold flex items-center gap-2 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Создать свою лабораторию с Архи</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {onOpen3DLab && (
+              <button
+                type="button"
+                onClick={onOpen3DLab}
+                className="px-4 py-2.5 rounded-xl border border-[#1D4ED8] dark:border-[#3B82F6] text-[#1D4ED8] dark:text-[#60A5FA] hover:bg-[#1D4ED8]/10 text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <FlaskConical className="w-3.5 h-3.5" />
+                <span>3D-лаба: пружины и колбы</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() =>
+                onOpenAiTeacher(
+                  '[SCIENCE_LAB:domain=physics,kind=both] Создай собственную интерактивную научную лабораторию с живой симуляцией и строгим выводом теоретической модели.'
+                )
+              }
+              className="px-4 py-2.5 rounded-xl bg-[#0F172A] dark:bg-[#F4F1EA] text-white dark:text-[#0B0C0E] hover:opacity-90 text-xs font-semibold flex items-center gap-2 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Создать свою лабораторию с Архи</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
         {/* Lab Selector Tabs */}

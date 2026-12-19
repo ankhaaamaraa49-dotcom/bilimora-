@@ -103,3 +103,109 @@ export function assessLearnerWellbeing(
     guidanceMessage,
   };
 }
+
+export type AgeBandCategory = 'under_13' | 'teen_13_17' | 'adult';
+export type AccountType = 'standard' | 'school';
+export type ParentalConsentStatus = 'not_required' | 'pending' | 'verified';
+
+export interface UserSafetyPolicyRecord {
+  ageCategory: AgeBandCategory;
+  accountType: AccountType;
+  schoolDomain?: string;
+  parentalConsentStatus: ParentalConsentStatus;
+  parentEmail?: string;
+  parentConsentUpdatedAt?: string;
+  chatRetentionDays: number;
+  lastPrunedAt?: string;
+}
+
+export interface EffectiveSafetyPolicy extends UserSafetyPolicyRecord {
+  aiInteractionAllowed: boolean;
+  safeAcademicFilterEnforced: boolean;
+  webSearchAllowed: boolean;
+  maxDailyMinutesHint: number;
+  maskedParentEmail?: string;
+}
+
+export function maskEmailForDisplay(email?: string): string | undefined {
+  if (!email || !email.includes('@')) return undefined;
+  const [local, domain] = email.split('@');
+  if (!local || !domain) return undefined;
+  const visible = local.slice(0, Math.min(2, local.length));
+  return `${visible}***@${domain}`;
+}
+
+export function isLikelySchoolDomain(emailOrDomain?: string): boolean {
+  if (!emailOrDomain) return false;
+  const lower = emailOrDomain.toLowerCase();
+  return (
+    lower.endsWith('.edu') ||
+    lower.includes('.edu.') ||
+    lower.includes('.school') ||
+    lower.includes('school.') ||
+    lower.includes('.k12.') ||
+    lower.endsWith('.edu.mn') ||
+    lower.endsWith('.edu.ru')
+  );
+}
+
+export function computeEffectiveSafetyPolicy(input?: {
+  email?: string;
+  ageCategory?: AgeBandCategory;
+  accountType?: AccountType;
+  schoolDomain?: string;
+  parentalConsentStatus?: ParentalConsentStatus;
+  parentEmail?: string;
+  parentConsentUpdatedAt?: string;
+  chatRetentionDays?: number;
+  lastPrunedAt?: string;
+}): EffectiveSafetyPolicy {
+  const ageCategory: AgeBandCategory =
+    input?.ageCategory === 'under_13' || input?.ageCategory === 'teen_13_17'
+      ? input.ageCategory
+      : 'adult';
+
+  const inferredSchool = isLikelySchoolDomain(input?.email);
+  const accountType: AccountType =
+    input?.accountType === 'school' || (inferredSchool && input?.accountType !== 'standard')
+      ? 'school'
+      : 'standard';
+
+  const schoolDomain =
+    input?.schoolDomain?.trim().toLowerCase() ||
+    (accountType === 'school' && input?.email?.includes('@')
+      ? input.email.split('@')[1]?.toLowerCase()
+      : undefined);
+
+  let parentalConsentStatus: ParentalConsentStatus = input?.parentalConsentStatus || 'not_required';
+  if (ageCategory === 'under_13' && parentalConsentStatus === 'not_required') {
+    parentalConsentStatus = 'pending';
+  } else if (ageCategory !== 'under_13' && parentalConsentStatus === 'pending') {
+    parentalConsentStatus = 'not_required';
+  }
+
+  const defaultRetention = ageCategory !== 'adult' || accountType === 'school' ? 30 : 90;
+  const rawRetention = Number(input?.chatRetentionDays);
+  const chatRetentionDays = Number.isFinite(rawRetention)
+    ? Math.max(7, Math.min(365, Math.round(rawRetention)))
+    : defaultRetention;
+
+  const isMinor = ageCategory === 'under_13' || ageCategory === 'teen_13_17';
+  const aiInteractionAllowed =
+    ageCategory !== 'under_13' || parentalConsentStatus === 'verified';
+
+  return {
+    ageCategory,
+    accountType,
+    ...(schoolDomain ? { schoolDomain } : {}),
+    parentalConsentStatus,
+    ...(input?.parentConsentUpdatedAt ? { parentConsentUpdatedAt: input.parentConsentUpdatedAt } : {}),
+    chatRetentionDays,
+    ...(input?.lastPrunedAt ? { lastPrunedAt: input.lastPrunedAt } : {}),
+    aiInteractionAllowed,
+    safeAcademicFilterEnforced: isMinor || accountType === 'school',
+    webSearchAllowed: ageCategory !== 'under_13' && accountType !== 'school',
+    maxDailyMinutesHint: ageCategory === 'under_13' ? 35 : ageCategory === 'teen_13_17' ? 55 : 120,
+    ...(input?.parentEmail ? { maskedParentEmail: maskEmailForDisplay(input.parentEmail) } : {}),
+  };
+}

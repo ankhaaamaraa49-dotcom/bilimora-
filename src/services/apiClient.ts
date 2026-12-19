@@ -12,6 +12,16 @@ export class ApiClientError extends Error {
 
 const LEGACY_TOKEN_KEYS = ['ai_session_token', 'ai_google_token', 'ai_user_email'];
 
+let volatileSessionToken: string | null = null;
+
+export function setVolatileSessionToken(token: string | null): void {
+  volatileSessionToken = token && token.trim() ? token.trim() : null;
+}
+
+export function getVolatileSessionToken(): string | null {
+  return volatileSessionToken;
+}
+
 /**
  * Removes legacy session/OAuth secrets from localStorage so tokens live in HttpOnly cookies or volatile memory.
  */
@@ -80,6 +90,14 @@ export async function apiFetch<T = any>(
         Object.assign(mergedHeaders, headers);
       }
     }
+    if (
+      volatileSessionToken &&
+      !mergedHeaders.Authorization &&
+      !mergedHeaders.authorization &&
+      !mergedHeaders['x-auth-token']
+    ) {
+      mergedHeaders.Authorization = `Bearer ${volatileSessionToken}`;
+    }
 
     const res = await fetch(url, {
       ...rest,
@@ -96,8 +114,11 @@ export async function apiFetch<T = any>(
     if (!res.ok) {
       const errObj = typeof data === 'object' && data !== null ? (data as Record<string, any>) : {};
       const errMsg = String(errObj.message || errObj.error || `Ошибка сервера (${res.status})`);
-      if (res.status === 401 && !skipAuthPrompt) {
-        notifyAuthRequired(errMsg);
+      if (res.status === 401) {
+        volatileSessionToken = null;
+        if (!skipAuthPrompt) {
+          notifyAuthRequired(errMsg);
+        }
       }
       throw new ApiClientError(res.status, errMsg, String(errObj.code || 'HTTP_ERROR'));
     }

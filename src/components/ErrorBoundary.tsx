@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { isDynamicImportError, tryRecoverStaleChunks } from '../utils/lazyWithRetry.ts';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -9,6 +10,7 @@ interface ErrorBoundaryProps {
 interface ErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
+  isChunkError: boolean;
 }
 
 export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
@@ -17,22 +19,40 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     this.state = {
       hasError: false,
       errorMessage: '',
+      isChunkError: false,
     };
   }
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    const chunkErr = isDynamicImportError(error);
     return {
       hasError: true,
-      errorMessage: error?.message || 'Произошла непредвиденная ошибка интерфейса.',
+      isChunkError: chunkErr,
+      errorMessage: chunkErr
+        ? 'Модуль интерфейса обновился на сервере. Нажмите кнопку ниже, чтобы загрузить актуальную версию.'
+        : error?.message || 'Произошла непредвиденная ошибка интерфейса.',
     };
   }
 
   componentDidCatch(error: Error): void {
     console.error('[UI ErrorBoundary]', error);
+    if (isDynamicImportError(error)) {
+      fetch('/api/health', { cache: 'no-store' })
+        .then((res) => {
+          if (res.ok) {
+            tryRecoverStaleChunks();
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   handleReset = (): void => {
-    this.setState({ hasError: false, errorMessage: '' });
+    if (this.state.isChunkError && typeof window !== 'undefined') {
+      window.location.reload();
+      return;
+    }
+    this.setState({ hasError: false, errorMessage: '', isChunkError: false });
   };
 
   render(): React.ReactNode {
@@ -56,7 +76,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1D4ED8] dark:bg-[#3B82F6] text-white text-xs font-semibold cursor-pointer hover:opacity-90 transition-opacity"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Повторить отображение</span>
+            <span>{this.state.isChunkError ? 'Обновить и повторить' : 'Повторить отображение'}</span>
           </button>
         </div>
       );

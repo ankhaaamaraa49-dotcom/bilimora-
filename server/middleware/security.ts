@@ -41,6 +41,10 @@ function isRequestHttps(req: Request): boolean {
   const proto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
   if (proto.includes('https')) return true;
   if ((req as any).secure) return true;
+  const origin = String(req.headers.origin || '').toLowerCase();
+  if (origin.startsWith('https://')) return true;
+  const referer = String(req.headers.referer || '').toLowerCase();
+  if (referer.startsWith('https://')) return true;
   const host = String(req.headers.host || '').toLowerCase();
   return host.endsWith('.run.app');
 }
@@ -140,12 +144,27 @@ export function securityHeadersMiddleware(req: Request, res: Response, next: Nex
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-XSS-Protection', '0');
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
-  const scriptSrc = isProductionEnv()
-    ? "script-src 'self' 'unsafe-inline' https:"
-    : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https:";
+
+  const scriptSrc =
+    "script-src 'self' https://apis.google.com https://accounts.google.com https://www.gstatic.com https://identitytoolkit.googleapis.com";
+
+  const extraFrameAncestors = String(process.env.CSP_FRAME_ANCESTORS || '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry && entry !== '*' && /^https?:\/\/[a-z0-9.*:-]+$/i.test(entry));
+  const frameAncestorsList = Array.from(
+    new Set([
+      "'self'",
+      'https://aistudio.google.com',
+      'https://*.ai.studio',
+      'https://*.run.app',
+      ...extraFrameAncestors,
+    ])
+  ).join(' ');
+
   res.setHeader(
     'Content-Security-Policy',
-    `default-src 'self' https: data: blob:; ${scriptSrc}; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; media-src 'self' data: blob:; frame-src 'self' data: blob:; font-src 'self' data: https:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'self'; frame-ancestors *;`
+    `default-src 'self'; ${scriptSrc}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; media-src 'self' data: blob:; frame-src 'self' data: blob: https://accounts.google.com https://*.firebaseapp.com; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https: wss:; object-src 'none'; base-uri 'self'; frame-ancestors ${frameAncestorsList};`
   );
   // Intentionally avoid X-Frame-Options: DENY so AI Studio preview iFrame renders cleanly.
   if (isRequestHttps(req)) {

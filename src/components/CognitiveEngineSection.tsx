@@ -32,9 +32,14 @@ import { UniversalThinkingTab } from './cognitive/UniversalThinkingTab.tsx';
 import { MentalSimulationTab, type SimulationPreset } from './cognitive/MentalSimulationTab.tsx';
 import { DevelopmentProgramsTab } from './cognitive/DevelopmentProgramsTab.tsx';
 import { AmarLaboratoryTab } from './cognitive/AmarLaboratoryTab.tsx';
+import { IqEstimatorTab } from './cognitive/IqEstimatorTab.tsx';
+import { AdaptiveDrillsTab } from './cognitive/AdaptiveDrillsTab.tsx';
+import type { AdaptiveDrillTrack } from '../data/adaptiveDrillsData.ts';
 
 export type CognitiveSectionTab =
   | 'thinking'
+  | 'iq_test'
+  | 'adaptive_drills'
   | 'simulation'
   | 'programs'
   | 'amar_lab'
@@ -509,12 +514,44 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
     }
   };
 
+  const handleAdaptiveDrillComplete = useCallback(
+    async (payload: {
+      track: AdaptiveDrillTrack;
+      accuracyPct: number;
+      levelAfter: number;
+      topic: string;
+    }) => {
+      try {
+        await apiFetch('/api/cognitive/record-event', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            eventType: 'self_attempt',
+            subject:
+              payload.track === 'verbal_logic' ? 'Вербальная логика' : 'Рабочая память',
+            topic: `${payload.topic} (ур. ${payload.levelAfter})`,
+            hasStudentAttempt: true,
+            rubricScore: payload.accuracyPct,
+          }),
+        });
+        await fetchProfile();
+      } catch {
+        // Keep local drill progress working seamlessly even if offline or unauthenticated
+      }
+    },
+    [fetchProfile]
+  );
+
   const hf = profile?.humanFirst;
   const totalInteractions =
     (hf?.selfSolvedCount || 0) +
     (hf?.assistedSolvedCount || 0) +
     (hf?.directAnswerRequests || 0) +
     (hf?.reverseLearningSessions || 0);
+  const ownerQualitativeRows =
+    Array.isArray(profile?.qualitativeAssessment) && profile!.qualitativeAssessment.length > 0
+      ? profile!.qualitativeAssessment
+      : null;
 
   return (
     <section
@@ -532,7 +569,7 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
               Когнитивный профиль и самостоятельность мышления
             </h2>
             <p className="mt-2 text-base text-[#475569] dark:text-[#B8B3A8] max-w-2xl">
-              Измеримые образовательные показатели на основе выполненных задач, разбора ошибок и интервального повторения — без псевдонаучных баллов IQ.
+              Измеримые образовательные показатели, разбор ошибок, интервальное повторение и ориентировочный тест оценки IQ (не заменяет клиническую диагностику).
             </p>
           </div>
 
@@ -552,6 +589,8 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
           {(
             [
               { id: 'thinking', label: 'Universal Thinking (9 модальностей)' },
+              { id: 'iq_test', label: 'Тест оценки IQ' },
+              { id: 'adaptive_drills', label: 'Тренировка памяти и логики' },
               { id: 'simulation', label: 'Discovery Lab · Симуляции' },
               { id: 'programs', label: 'Программы развития (30 / 90)' },
               { id: 'amar_lab', label: 'AMAR LABORATORY' },
@@ -580,6 +619,72 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
           })}
         </div>
 
+        {/* OWNER-ONLY QUALITATIVE TABLE (STRICTLY SEPARATED FROM TASK-COMPUTED NUMERIC SCORES) */}
+        {ownerQualitativeRows && (
+          <div className="p-5 sm:p-6 rounded-xl border border-[#1D4ED8]/25 dark:border-[#3B82F6]/25 bg-[#F8FAFC] dark:bg-[#121418] space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div className="space-y-1">
+                <p className="text-[11px] font-mono text-[#1D4ED8] dark:text-[#3B82F6]">
+                  Личная карточка владельца · отдельно от числовых баллов за задачи
+                </p>
+                <h3 className="font-serif text-xl font-bold text-[#0F172A] dark:text-[#F4F1EA]">
+                  Качественная самооценка (16 типов мышления)
+                </h3>
+                <p className="text-xs text-[#64748B] dark:text-[#848077] max-w-2xl">
+                  Эта таблица хранит точную качественную оценку без искусственных баллов 100/100. Числовые уровни на вкладке Cognitive Map обновляются только по реально выполненным заданиям.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('adaptive_drills')}
+                className="self-start px-3.5 py-2 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span>Тренировать слабые зоны</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#E2E8F0] dark:border-[#262A33] text-[#64748B] dark:text-[#848077]">
+                    <th className="py-2 pr-3 font-medium w-10">№</th>
+                    <th className="py-2 pr-4 font-medium">Тип мышления</th>
+                    <th className="py-2 font-medium">Новая оценка</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]/70 dark:divide-[#262A33]/70">
+                  {ownerQualitativeRows.map((row) => {
+                    const isPriority = row.focusTag === 'priority_drill';
+                    return (
+                      <tr
+                        key={row.index}
+                        className={isPriority ? 'bg-amber-500/[0.06] dark:bg-amber-400/[0.07]' : ''}
+                      >
+                        <td className="py-2 pr-3 font-mono tabular-nums text-[#64748B] dark:text-[#848077]">
+                          {row.index}
+                        </td>
+                        <td className="py-2 pr-4 font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
+                          {row.thinkingType}
+                        </td>
+                        <td
+                          className={`py-2 ${
+                            isPriority
+                              ? 'font-medium text-amber-800 dark:text-amber-300'
+                              : 'text-[#475569] dark:text-[#B8B3A8]'
+                          }`}
+                        >
+                          {row.assessment}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
         {errorMsg && (
           <div className="p-3.5 rounded-lg border border-red-500/40 bg-red-500/5 text-xs text-red-600 dark:text-red-400 flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
@@ -600,6 +705,19 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
               fetchThinkingAndPrograms();
             }}
             onOpenAiTeacher={onOpenAiTeacher}
+          />
+        )}
+
+        {/* TAB 0A-2: ORIENTATIONAL IQ ESTIMATOR */}
+        {activeTab === 'iq_test' && (
+          <IqEstimatorTab onOpenAiTeacher={onOpenAiTeacher} />
+        )}
+
+        {/* TAB 0A-3: ADAPTIVE VERBAL-LOGIC & WORKING MEMORY DRILLS */}
+        {activeTab === 'adaptive_drills' && (
+          <AdaptiveDrillsTab
+            onOpenAiTeacher={onOpenAiTeacher}
+            onDrillComplete={handleAdaptiveDrillComplete}
           />
         )}
 

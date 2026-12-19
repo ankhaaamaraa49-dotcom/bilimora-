@@ -205,6 +205,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <FlaskConical className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
                     <span>{isMn ? 'Судалгааны лаборатори' : 'Научная лаборатория'}</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => handleLinkClick('agi-architecture')}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer text-left"
+                  >
+                    <Layers className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
+                    <span>{isMn ? 'BILIMORA AGI Архитектур' : 'Архитектура BILIMORA AGI'}</span>
+                  </button>
                   {onOpenJuryDemo && (
                     <button
                       type="button"
@@ -368,6 +376,13 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <FlaskConical className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
               <span>{isMn ? 'Симуляц' : 'Симуляторы'}</span>
+            </button>
+            <button
+              onClick={() => handleLinkClick('agi-architecture')}
+              className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium flex items-center gap-2"
+            >
+              <Layers className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
+              <span>BILIMORA AGI</span>
             </button>
             <button
               onClick={() => {

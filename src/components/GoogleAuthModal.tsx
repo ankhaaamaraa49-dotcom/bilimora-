@@ -15,8 +15,11 @@ import {
   Eye,
   EyeOff,
   ShieldCheck,
+  Download,
+  Trash2,
+  School,
 } from 'lucide-react';
-import type { UserAccount } from '../types.ts';
+import type { UserAccount, UserSafetyPolicyClient } from '../types.ts';
 import {
   googleSignIn,
   connectGoogleGmailAccess,
@@ -29,6 +32,7 @@ import {
   AUTH_REQUEST_TIMEOUT_MS,
   apiFetch,
   purgeLegacyAuthStorage,
+  setVolatileSessionToken,
 } from '../services/apiClient.ts';
 
 export type AuthModalInitialAction =
@@ -105,6 +109,31 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
   const [profilePassError, setProfilePassError] = useState('');
   const [savingProfilePass, setSavingProfilePass] = useState(false);
 
+  // Minor Safety, School Policy & Data Rights state
+  const [safetyPolicy, setSafetyPolicy] = useState<UserSafetyPolicyClient | null>(
+    currentUser?.safetyPolicy || null
+  );
+  const [ageBand, setAgeBand] = useState<'under_13' | 'teen_13_17' | 'adult'>(
+    currentUser?.safetyPolicy?.ageCategory || 'adult'
+  );
+  const [accountTypeInput, setAccountTypeInput] = useState<'standard' | 'school'>(
+    currentUser?.safetyPolicy?.accountType || 'standard'
+  );
+  const [schoolDomainInput, setSchoolDomainInput] = useState(
+    currentUser?.safetyPolicy?.schoolDomain || ''
+  );
+  const [parentEmailInput, setParentEmailInput] = useState('');
+  const [retentionDaysInput, setRetentionDaysInput] = useState<number>(
+    currentUser?.safetyPolicy?.chatRetentionDays || 90
+  );
+  const [savingSafety, setSavingSafety] = useState(false);
+  const [safetyMessage, setSafetyMessage] = useState('');
+  const [safetyError, setSafetyError] = useState('');
+  const [pruningData, setPruningData] = useState(false);
+  const [exportingData, setExportingData] = useState(false);
+  const [confirmDeleteStep, setConfirmDeleteStep] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+
   // Gmail Workspace integration state
   const [gmailMessages, setGmailMessages] = useState<any[]>([]);
   const [loadingGmail, setLoadingGmail] = useState(false);
@@ -137,13 +166,27 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
     }
   }, [isOpen]);
 
-  // Check Gmail incremental token status when modal opens
+  // Sync safety policy and Gmail incremental token status when modal opens
   useEffect(() => {
     let active = true;
     if (!isOpen || !currentUser) {
       setHasGmailToken(false);
       return;
     }
+    setConfirmDeleteStep(false);
+    setSafetyMessage('');
+    setSafetyError('');
+    apiFetch<{ policy: UserSafetyPolicyClient }>('/api/safety/policy')
+      .then((res) => {
+        if (!active || !res?.policy) return;
+        setSafetyPolicy(res.policy);
+        setAgeBand(res.policy.ageCategory);
+        setAccountTypeInput(res.policy.accountType);
+        setSchoolDomainInput(res.policy.schoolDomain || '');
+        setRetentionDaysInput(res.policy.chatRetentionDays || 90);
+      })
+      .catch(() => {});
+
     getGmailAccessToken()
       .then((tok) => {
         if (active) setHasGmailToken(Boolean(tok));
@@ -176,20 +219,22 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
       setError('');
       setErrorCode('');
       setIsLoading(true);
-      apiFetch<{ user: any; message?: string }>('/api/auth/verify-email', {
+      apiFetch<{ user: any; token?: string; message?: string }>('/api/auth/verify-email', {
         method: 'POST',
         timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
         body: { token: initialAction.token },
       })
         .then((data) => {
           purgeLegacyAuthStorage();
+          if (data.token) setVolatileSessionToken(data.token);
           const account: UserAccount = {
             email: data.user.email,
             name: data.user.name,
             role: data.user.role,
             plan: data.user.role === 'admin' ? 'admin' : data.user.plan,
+            safetyPolicy: data.user.safetyPolicy,
           };
-          onLogin(account);
+          onLogin(account, data.token);
           onClose();
         })
         .catch((err: any) => {
@@ -245,6 +290,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
     name: user.name,
     role: user.role,
     plan: user.role === 'admin' ? 'admin' : user.plan,
+    safetyPolicy: user.safetyPolicy,
   });
 
   // 1. Google Sign-In (minimal OIDC scopes: openid, email, profile)
@@ -262,7 +308,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
       const email = authResult.user.email || '';
       const name = authResult.user.displayName || email.split('@')[0] || 'Пользователь Google';
 
-      const data = await apiFetch<{ user: any }>('/api/auth/login', {
+      const data = await apiFetch<{ user: any; token?: string }>('/api/auth/login', {
         method: 'POST',
         timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
         headers: authResult.accessToken ? { 'x-google-token': authResult.accessToken } : undefined,
@@ -275,7 +321,8 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
       });
 
       purgeLegacyAuthStorage();
-      onLogin(toUserAccount(data.user));
+      if (data.token) setVolatileSessionToken(data.token);
+      onLogin(toUserAccount(data.user), data.token);
       onClose();
     } catch (err) {
       handleRequestFailure(err, handleRealGoogleSignIn);
@@ -354,7 +401,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
     setRetryHandler(null);
 
     try {
-      const data = await apiFetch<{ user: any }>('/api/auth/verify-code', {
+      const data = await apiFetch<{ user: any; token?: string }>('/api/auth/verify-code', {
         method: 'POST',
         timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
         body: {
@@ -365,7 +412,8 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
       });
 
       purgeLegacyAuthStorage();
-      onLogin(toUserAccount(data.user));
+      if (data.token) setVolatileSessionToken(data.token);
+      onLogin(toUserAccount(data.user), data.token);
       onClose();
     } catch (err) {
       handleRequestFailure(err);
@@ -409,6 +457,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
         const data = await apiFetch<{
           requiresVerification?: boolean;
           user?: any;
+          token?: string;
           message?: string;
           retryAfterSeconds?: number;
         }>('/api/auth/register', {
@@ -434,7 +483,8 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
 
         if (data.user) {
           purgeLegacyAuthStorage();
-          onLogin(toUserAccount(data.user));
+          if (data.token) setVolatileSessionToken(data.token);
+          onLogin(toUserAccount(data.user), data.token);
           onClose();
         }
       } catch (err) {
@@ -459,7 +509,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
     setRetryHandler(null);
 
     try {
-      const data = await apiFetch<{ user: any }>('/api/auth/login', {
+      const data = await apiFetch<{ user: any; token?: string }>('/api/auth/login', {
         method: 'POST',
         timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
         body: {
@@ -470,7 +520,8 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
       });
 
       purgeLegacyAuthStorage();
-      onLogin(toUserAccount(data.user));
+      if (data.token) setVolatileSessionToken(data.token);
+      onLogin(toUserAccount(data.user), data.token);
       onClose();
     } catch (err) {
       handleRequestFailure(err);
@@ -502,14 +553,15 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
     setErrorCode('');
 
     try {
-      const data = await apiFetch<{ user: any }>('/api/auth/verify-email', {
+      const data = await apiFetch<{ user: any; token?: string }>('/api/auth/verify-email', {
         method: 'POST',
         timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
         body: { email, code },
       });
 
       purgeLegacyAuthStorage();
-      onLogin(toUserAccount(data.user));
+      if (data.token) setVolatileSessionToken(data.token);
+      onLogin(toUserAccount(data.user), data.token);
       onClose();
     } catch (err) {
       handleRequestFailure(err);
@@ -677,11 +729,12 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
     setProfilePassMessage('');
 
     try {
-      const data = await apiFetch<{ message?: string }>('/api/auth/set-password', {
+      const data = await apiFetch<{ message?: string; token?: string }>('/api/auth/set-password', {
         method: 'POST',
         timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
         body: { newPassword: newProfilePassword },
       });
+      if (data.token) setVolatileSessionToken(data.token);
       setNewProfilePassword('');
       setConfirmProfilePassword('');
       setProfilePassMessage(data.message || 'Пароль сохранён.');
@@ -765,12 +818,106 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
     }
   };
 
+  const handleSaveSafetyPolicy = async (confirmConsent: boolean = false) => {
+    if (savingSafety) return;
+    setSavingSafety(true);
+    setSafetyError('');
+    setSafetyMessage('');
+    try {
+      const data = await apiFetch<{ policy: UserSafetyPolicyClient; user?: any }>('/api/safety/consent', {
+        method: 'POST',
+        body: {
+          ageCategory: ageBand,
+          accountType: accountTypeInput,
+          schoolDomain: schoolDomainInput.trim() || undefined,
+          parentEmail: parentEmailInput.trim() || undefined,
+          confirmParentalConsent: confirmConsent || undefined,
+          chatRetentionDays: retentionDaysInput,
+        },
+      });
+      setSafetyPolicy(data.policy);
+      if (data.user) {
+        onLogin(toUserAccount(data.user));
+      }
+      setSafetyMessage(
+        confirmConsent
+          ? 'Согласие родителя подтверждено и сохранено.'
+          : 'Настройки возраста, школы и срока хранения обновлены.'
+      );
+    } catch (err: any) {
+      setSafetyError(err?.message || 'Не удалось сохранить политику безопасности.');
+    } finally {
+      setSavingSafety(false);
+    }
+  };
+
+  const handlePruneHistory = async () => {
+    if (pruningData) return;
+    setPruningData(true);
+    setSafetyError('');
+    setSafetyMessage('');
+    try {
+      const data = await apiFetch<{ prunedCount: number; retentionDays: number }>('/api/safety/prune', {
+        method: 'POST',
+        body: { retentionDaysOverride: retentionDaysInput },
+      });
+      setSafetyMessage(
+        `Очистка по TTL (${data.retentionDays} дн.) завершена: удалено устаревших записей — ${data.prunedCount}.`
+      );
+    } catch (err: any) {
+      setSafetyError(err?.message || 'Не удалось выполнить очистку истории.');
+    } finally {
+      setPruningData(false);
+    }
+  };
+
+  const handleExportPersonalData = async () => {
+    if (exportingData) return;
+    setExportingData(true);
+    setSafetyError('');
+    try {
+      const payload = await apiFetch<Record<string, unknown>>('/api/user/export');
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `bilimora-data-export-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setSafetyMessage('Архив персональных данных (JSON) сохранён.');
+    } catch (err: any) {
+      setSafetyError(err?.message || 'Не удалось выгрузить персональные данные.');
+    } finally {
+      setExportingData(false);
+    }
+  };
+
+  const handleDeleteAccountCompletely = async () => {
+    if (deletingAccount) return;
+    setDeletingAccount(true);
+    setSafetyError('');
+    try {
+      await apiFetch('/api/user/account', { method: 'DELETE' });
+      setVolatileSessionToken(null);
+      purgeLegacyAuthStorage();
+      onLogout();
+      onClose();
+    } catch (err: any) {
+      setSafetyError(err?.message || 'Не удалось удалить аккаунт.');
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
+
   const handleLogoutFull = async () => {
     try {
       await logoutGoogle();
     } catch {
       // Ignore logout cleanup error
     }
+    setVolatileSessionToken(null);
     purgeLegacyAuthStorage();
     onLogout();
     onClose();
@@ -954,6 +1101,196 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
                     {savingProfilePass ? 'Сохранение...' : 'Обновить пароль'}
                   </button>
                 </form>
+
+                {/* Minor Protection, School Policy, Retention & Data Rights */}
+                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <School className="w-4 h-4 text-blue-600" />
+                      <span>Возраст, школьный режим и защита данных</span>
+                    </div>
+                    {safetyPolicy && (
+                      <span className="text-[10px] font-mono text-slate-600">
+                        {safetyPolicy.accountType === 'school' ? 'SCHOOL POLICY' : 'STANDARD'} · TTL {safetyPolicy.chatRetentionDays}д
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Возрастная категория
+                      </label>
+                      <select
+                        value={ageBand}
+                        onChange={(e) => setAgeBand(e.target.value as 'under_13' | 'teen_13_17' | 'adult')}
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
+                      >
+                        <option value="adult">Взрослый / Студент (18+)</option>
+                        <option value="teen_13_17">Подросток (13–17 лет)</option>
+                        <option value="under_13">Школьник до 13 лет</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Профиль среды
+                      </label>
+                      <select
+                        value={accountTypeInput}
+                        onChange={(e) => setAccountTypeInput(e.target.value as 'standard' | 'school')}
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
+                      >
+                        <option value="standard">Стандартный личный</option>
+                        <option value="school">Школьный (безопасный фильтр, без веб-поиска)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {accountTypeInput === 'school' && (
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Домен школы / учебного заведения
+                      </label>
+                      <input
+                        type="text"
+                        value={schoolDomainInput}
+                        onChange={(e) => setSchoolDomainInput(e.target.value)}
+                        placeholder="school42.edu"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600"
+                      />
+                    </div>
+                  )}
+
+                  {ageBand === 'under_13' && (
+                    <div className="p-3 rounded-xl bg-white border border-slate-200 space-y-2">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-semibold text-slate-800">Согласие родителя (до 13 лет):</span>
+                        <span
+                          className={`font-bold ${
+                            safetyPolicy?.parentalConsentStatus === 'verified'
+                              ? 'text-emerald-700'
+                              : 'text-amber-700'
+                          }`}
+                        >
+                          {safetyPolicy?.parentalConsentStatus === 'verified'
+                            ? `Подтверждено (${safetyPolicy.maskedParentEmail || 'OK'})`
+                            : 'Требуется подтверждение'}
+                        </span>
+                      </div>
+                      <input
+                        type="email"
+                        value={parentEmailInput}
+                        onChange={(e) => setParentEmailInput(e.target.value)}
+                        placeholder="Email родителя или опекуна"
+                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleSaveSafetyPolicy(true)}
+                        disabled={savingSafety}
+                        className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {savingSafety ? 'Проверка...' : 'Подтвердить согласие родителя'}
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex items-end gap-2">
+                    <div className="flex-1">
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Срок хранения истории (TTL)
+                      </label>
+                      <select
+                        value={retentionDaysInput}
+                        onChange={(e) => setRetentionDaysInput(Number(e.target.value))}
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
+                      >
+                        <option value={7}>7 дней</option>
+                        <option value={30}>30 дней</option>
+                        <option value={90}>90 дней</option>
+                        <option value={365}>365 дней</option>
+                      </select>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleSaveSafetyPolicy(false)}
+                      disabled={savingSafety}
+                      className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      Сохранить
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handlePruneHistory}
+                      disabled={pruningData}
+                      className="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {pruningData ? 'Очистка...' : 'Очистить по TTL'}
+                    </button>
+                  </div>
+
+                  <p className="text-[11px] text-slate-500">
+                    Все обращения к внешним моделям автоматически очищаются от email, телефонов и номеров документов (PII Scrubbing).
+                  </p>
+
+                  {safetyError && (
+                    <p className="text-[11px] text-rose-600 flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{safetyError}</span>
+                    </p>
+                  )}
+                  {safetyMessage && (
+                    <p className="text-[11px] text-emerald-700 flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{safetyMessage}</span>
+                    </p>
+                  )}
+
+                  <div className="pt-2 border-t border-slate-200 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={handleExportPersonalData}
+                      disabled={exportingData}
+                      className="flex-1 py-2 px-3 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <Download className="w-3.5 h-3.5 text-blue-600" />
+                      <span>{exportingData ? 'Выгрузка...' : 'Скачать данные (JSON)'}</span>
+                    </button>
+                    {!confirmDeleteStep ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteStep(true)}
+                        className="py-2 px-3 rounded-xl bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Удалить аккаунт</span>
+                      </button>
+                    ) : (
+                      <div className="w-full p-2.5 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-rose-800 font-medium">
+                          Удалить профиль, историю, SHIVA-мир и исследования навсегда?
+                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteStep(false)}
+                            className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer"
+                          >
+                            Отмена
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleDeleteAccountCompletely}
+                            disabled={deletingAccount}
+                            className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            {deletingAccount ? 'Удаление...' : 'Подтвердить'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
 
                 <button
                   type="button"

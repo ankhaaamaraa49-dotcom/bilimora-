@@ -812,8 +812,424 @@ describe('Bilimora Unit Tests — Security Crypto, SSRF, AtomicStore, Orchestrat
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+
+  it('classifies query complexity, retrieves grounded knowledge & builds System-2 protocol', async () => {
+    const {
+      classifyQueryComplexity,
+      retrieveRichKnowledgeContext,
+      buildSystem2ReasoningProtocol,
+    } = await import('../server/services/cognitiveReasoningEngine.ts');
+    const { resolveAiVersionRouting } = await import('../server/services/aiClient.ts');
+
+    const trivial = classifyQueryComplexity('Привет!');
+    assert.equal(trivial.level, 'trivial');
+
+    const analytical = classifyQueryComplexity('Почему самолёт держится в воздухе и в чём роль угла атаки?');
+    assert.equal(analytical.level, 'analytical');
+    assert.equal(analytical.needsFirstPrinciples, true);
+
+    const deep = classifyQueryComplexity('Докажи второй закон термодинамики и проверь предельный случай при обратимом цикле Карно', {
+      mode: 'proof',
+      isTheory: true,
+    });
+    assert.equal(deep.level, 'deep');
+    assert.equal(deep.needsQuantitativeVerification, true);
+
+    const ctx = retrieveRichKnowledgeContext('Расскажи про эффект Бора и перенос кислорода', {
+      complexityLevel: 'analytical',
+    });
+    assert.ok(ctx.matchedNodes.includes('bohr-effect'));
+    assert.ok(ctx.contextBlock.includes('Границы:'));
+
+    const proto = buildSystem2ReasoningProtocol(deep);
+    assert.ok(proto.includes('МЫШЛЕНИЕ SYSTEM-2'));
+    assert.ok(proto.includes('Поиск контрпримера'));
+
+    const analyticalRoute = resolveAiVersionRouting('ultra-3.8', false, { complexity: 'analytical' });
+    const deepRoute = resolveAiVersionRouting('ultra-3.8', false, { complexity: 'deep' });
+    assert.equal(analyticalRoute.thinkingLevel, 'HIGH');
+    assert.equal(deepRoute.thinkingLevel, 'XHIGH');
+    assert.ok(deepRoute.primaryTimeoutMs >= 80_000);
+  });
+
+  it('detects specialized coding sub-modes and audits project files for JSON, braces, missing imports, and unsafe calls', async () => {
+    const { classifyCodingIntent } = await import('../server/geminiService.ts');
+    const { auditProjectFiles, buildStandaloneHtmlBundle } = await import('../src/utils/projectZip.ts');
+
+    const algo = classifyCodingIntent('[CODE_TASK:algorithm,lang=typescript] Реализуй LRU-кеш за O(1)');
+    assert.equal(algo.isCodingRequest, true);
+    assert.equal(algo.subMode, 'algorithm');
+    assert.equal(algo.explicitLangTag, 'typescript');
+
+    const dbg = classifyCodingIntent('Помоги исправить TypeError: cannot read properties of undefined в моём fetch');
+    assert.equal(dbg.isCodingRequest, true);
+    assert.equal(dbg.subMode, 'debug');
+
+    const buggyAudit = auditProjectFiles([
+      { path: 'package.json', language: 'json', content: '{ bad json' },
+      { path: 'src/app.js', language: 'js', content: 'import { x } from "./missing.js";\nfunction f() { return eval("1+1");' },
+    ]);
+    assert.equal(buggyAudit.clean, false);
+    assert.ok(buggyAudit.warnings.some((w) => w.includes('Ошибка JSON')));
+    assert.ok(buggyAudit.warnings.some((w) => w.includes('отсутствующий модуль')));
+    assert.ok(buggyAudit.warnings.some((w) => w.includes('небезопасный вызов')));
+    assert.ok(buggyAudit.warnings.some((w) => w.includes('Незакрытая скобка')));
+
+    const cleanFiles = [
+      { path: 'index.html', language: 'html', content: '<!DOCTYPE html><html><head><link rel="stylesheet" href="styles.css"></head><body><h1>OK</h1><script src="app.js"></script></body></html>' },
+      { path: 'styles.css', language: 'css', content: 'body { color: #0f172a; }' },
+      { path: 'app.js', language: 'js', content: 'console.log("ready");' },
+    ];
+    const cleanAudit = auditProjectFiles(cleanFiles);
+    assert.equal(cleanAudit.clean, true);
+
+    const standalone = buildStandaloneHtmlBundle(cleanFiles);
+    assert.ok(standalone && standalone.includes('<style data-file="styles.css">') && standalone.includes('console.log("ready");'));
+  });
+
+  it('computes Hooke spring coupling, damped dynamics, 3D chemistry flask states, and dynamic import errors accurately', async () => {
+    const {
+      computeSpringEquilibrium,
+      stepDampedSpring,
+      computeChemFlaskState,
+      LAB3D_THINKING_MISSIONS,
+    } = await import('../src/utils/lab3dPhysicsChem.ts');
+    const { isDynamicImportError } = await import('../src/utils/lazyWithRetry.ts');
+
+    // 1. Single, parallel, and series spring coupling
+    const single = computeSpringEquilibrium({
+      stiffness1NPerM: 60,
+      stiffness2NPerM: 60,
+      couplingMode: 'single',
+      massKg: 0.3,
+      gravityMs2: 9.81,
+    });
+    const parallel = computeSpringEquilibrium({
+      stiffness1NPerM: 60,
+      stiffness2NPerM: 60,
+      couplingMode: 'parallel',
+      massKg: 0.3,
+      gravityMs2: 9.81,
+    });
+    const series = computeSpringEquilibrium({
+      stiffness1NPerM: 60,
+      stiffness2NPerM: 60,
+      couplingMode: 'series',
+      massKg: 0.3,
+      gravityMs2: 9.81,
+    });
+    assert.equal(single.effectiveK, 60);
+    assert.equal(parallel.effectiveK, 120);
+    assert.equal(series.effectiveK, 30);
+    assert.ok(Math.abs(series.extensionMm - single.extensionMm * 2) < 1e-6);
+
+    // 2. Damped spring converges toward equilibrium without diverging
+    let springState = { xMeters: 0.0, vMs: 0.4 };
+    for (let i = 0; i < 400; i++) {
+      const next = stepDampedSpring(
+        springState,
+        { effectiveK: 50, massKg: 0.5, gravityMs2: 9.81, dampingNsPerM: 1.5 },
+        0.02
+      );
+      springState = { xMeters: next.xMeters, vMs: next.vMs };
+    }
+    const expectedEqM = (0.5 * 9.81) / 50;
+    assert.ok(Math.abs(springState.xMeters - expectedEqM) < 0.005);
+
+    // 3. Chemistry 3D flask reaction states
+    const eqTitration = computeChemFlaskState({
+      experimentId: 'titration',
+      acidType: 'acetic',
+      indicator: 'phenolphthalein',
+      acidVolMl: 25,
+      acidConcM: 0.1,
+      baseConcM: 0.1,
+      addedReagentMl: 25,
+      temperatureC: 25,
+    });
+    assert.ok(eqTitration.ph > 8.2 && eqTitration.ph < 9.2);
+    assert.ok(eqTitration.solutionHex.startsWith('#'));
+
+    const gasRx = computeChemFlaskState({
+      experimentId: 'carbonate_gas',
+      acidType: 'hcl',
+      indicator: 'methyl_orange',
+      acidVolMl: 25,
+      acidConcM: 0.1,
+      baseConcM: 0.1,
+      addedReagentMl: 15,
+      temperatureC: 70,
+    });
+    assert.ok(gasRx.bubbleRate > 0.3);
+    assert.ok(gasRx.vaporRate > 0.2);
+
+    const cuComplex = computeChemFlaskState({
+      experimentId: 'copper_complex',
+      acidType: 'hcl',
+      indicator: 'bromothymol',
+      acidVolMl: 25,
+      acidConcM: 0.1,
+      baseConcM: 0.1,
+      addedReagentMl: 22,
+      temperatureC: 24,
+    });
+    assert.equal(cuComplex.solutionHex, '#1E3A8A');
+
+    // 4. POE missions & dynamic import detection
+    assert.ok(LAB3D_THINKING_MISSIONS.length >= 4);
+    assert.equal(
+      isDynamicImportError(
+        new TypeError('Failed to fetch dynamically imported module: https://example.com/src/components/ResearchLabSection.tsx')
+      ),
+      true
+    );
+    assert.equal(isDynamicImportError(new Error('Validation error')), false);
+  });
+
+  it('simulates Periodic Table element drops and deterministic Archi 3D science experiments accurately', async () => {
+    const { PERIODIC_ELEMENTS, simulateElementDrop } = await import('../src/data/periodicTableData.ts');
+    const { buildDeterministicArchi3DExperiment, formatLightTimeRu } = await import('../src/utils/archiLab3dEngine.ts');
+
+    const na = PERIODIC_ELEMENTS.find((e) => e.symbol === 'Na')!;
+    const he = PERIODIC_ELEMENTS.find((e) => e.symbol === 'He')!;
+    const fe = PERIODIC_ELEMENTS.find((e) => e.symbol === 'Fe')!;
+    assert.ok(na && he && fe);
+
+    const naWater = simulateElementDrop(na, 'water');
+    assert.equal(naWater.spontaneous, true);
+    assert.ok(naWater.deltaTempC > 10);
+    assert.ok(naWater.bubbleIntensity > 0.5);
+    assert.ok(naWater.flameHex);
+
+    const heWater = simulateElementDrop(he, 'water');
+    assert.equal(heWater.spontaneous, false);
+
+    const feCuSO4 = simulateElementDrop(fe, 'cuso4');
+    assert.equal(feCuSO4.spontaneous, true);
+    assert.ok(feCuSO4.precipitateHex);
+
+    const naFlame = simulateElementDrop(na, 'air_flame');
+    assert.equal(naFlame.spontaneous, true);
+    assert.ok(naFlame.flameHex);
+
+    const sunEarth = buildDeterministicArchi3DExperiment('Насколько далеко Солнце от Земли?');
+    assert.ok(sunEarth && sunEarth.archetype === 'astronomy_distance');
+    assert.ok(sunEarth.params.distanceKm && sunEarth.params.distanceKm > 149_000_000);
+    assert.ok(formatLightTimeRu(499).includes('8 мин'));
+
+    const moon = buildDeterministicArchi3DExperiment('Расстояние от Земли до Луны');
+    assert.ok(moon && moon.params.distanceKm === 384_400);
+
+    const drop = buildDeterministicArchi3DExperiment('Свободное падение на Луне и на Земле с 20 метров');
+    assert.ok(drop && drop.archetype === 'free_fall_gravity');
+
+    const au = buildDeterministicArchi3DExperiment('Покажи 3D модель атома золота (Au)');
+    assert.ok(au && au.archetype === 'atomic_bohr' && au.params.atomicNumber === 79);
+
+    const prism = buildDeterministicArchi3DExperiment('Как призма раскладывает свет в радугу?');
+    assert.ok(prism && prism.archetype === 'optics_prism');
+
+    const coulomb = buildDeterministicArchi3DExperiment('Закон Кулона между зарядами');
+    assert.ok(coulomb && coulomb.archetype === 'electrostatics_coulomb');
+
+    const h2o = buildDeterministicArchi3DExperiment('Покажи 3D молекулу воды H2O');
+    assert.ok(h2o && h2o.archetype === 'chemical_molecule' && h2o.params.atoms?.length === 3);
+  });
+
+  it('exports complete 13-section BILIMORA Universal Science Engine system prompt without breaking authorship rules', async () => {
+    const {
+      ARCHI_IDENTITY_BLOCK,
+      BILIMORA_UNIVERSAL_SCIENCE_ENGINE_PROMPT,
+    } = await import('../server/geminiService.ts');
+
+    assert.match(ARCHI_IDENTITY_BLOCK, /Создатель и единственный автор:\s*Амаржаргал/);
+    assert.match(ARCHI_IDENTITY_BLOCK, /HUMAN FIRST\. AI SECOND\./);
+
+    for (let i = 1; i <= 13; i++) {
+      assert.ok(
+        BILIMORA_UNIVERSAL_SCIENCE_ENGINE_PROMPT.includes(`\n${i}. `),
+        `Missing section ${i} in BILIMORA_UNIVERSAL_SCIENCE_ENGINE_PROMPT`
+      );
+    }
+    assert.ok(BILIMORA_UNIVERSAL_SCIENCE_ENGINE_PROMPT.includes('UNIVERSAL KNOWLEDGE'));
+    assert.ok(BILIMORA_UNIVERSAL_SCIENCE_ENGINE_PROMPT.includes('SCIENTIFIC KNOWLEDGE ARCHITECTURE'));
+    assert.ok(BILIMORA_UNIVERSAL_SCIENCE_ENGINE_PROMPT.includes('VERIFICATION ENGINE'));
+    assert.ok(BILIMORA_UNIVERSAL_SCIENCE_ENGINE_PROMPT.includes('METACOGNITION ENGINE'));
+    assert.ok(BILIMORA_UNIVERSAL_SCIENCE_ENGINE_PROMPT.includes('SOCRATIC MODE'));
+    assert.ok(BILIMORA_UNIVERSAL_SCIENCE_ENGINE_PROMPT.includes('STEP-BY-STEP MODE'));
+    assert.ok(BILIMORA_UNIVERSAL_SCIENCE_ENGINE_PROMPT.includes('DIRECT MODE'));
+    assert.ok(BILIMORA_UNIVERSAL_SCIENCE_ENGINE_PROMPT.includes('BILIMORA — HUMAN FIRST. SCIENCE WITHOUT LIMITS.'));
+  });
+
+  it('exports Amar user intelligence profile (14 sections + FINAL DIRECTIVE) and Na + H2O reaction cues', async () => {
+    const { AMAR_USER_INTELLIGENCE_PROFILE } = await import('../server/geminiService.ts');
+    for (let i = 1; i <= 14; i++) {
+      assert.ok(
+        AMAR_USER_INTELLIGENCE_PROFILE.includes(`\n${i}. `),
+        `Missing section ${i} in AMAR_USER_INTELLIGENCE_PROFILE`
+      );
+    }
+    assert.ok(AMAR_USER_INTELLIGENCE_PROFILE.includes('IQ 130'));
+    assert.ok(AMAR_USER_INTELLIGENCE_PROFILE.includes('НЕ ДИАГНОСТИЧЕСКИЙ'));
+    assert.ok(AMAR_USER_INTELLIGENCE_PROFILE.includes('Distolymp'));
+    assert.ok(AMAR_USER_INTELLIGENCE_PROFILE.includes('SHIVA'));
+    assert.ok(AMAR_USER_INTELLIGENCE_PROFILE.includes('AMAR LABORATORY'));
+    assert.ok(AMAR_USER_INTELLIGENCE_PROFILE.includes('AMAR WEB'));
+    assert.ok(AMAR_USER_INTELLIGENCE_PROFILE.includes('1 000 000'));
+    assert.ok(AMAR_USER_INTELLIGENCE_PROFILE.includes('HUMAN FIRST'));
+    assert.ok(AMAR_USER_INTELLIGENCE_PROFILE.includes('FINAL DIRECTIVE'));
+
+    const { PERIODIC_ELEMENTS, simulateElementDrop } = await import('../src/data/periodicTableData.ts');
+    const na = PERIODIC_ELEMENTS.find((e) => e.symbol === 'Na');
+    assert.ok(na);
+    const rx = simulateElementDrop(na, 'water');
+    assert.equal(rx.spontaneous, true);
+    assert.equal(rx.liquidHex, '#EC4899');
+    assert.equal(rx.flameHex, '#FACC15');
+    assert.equal(rx.phAfter, 13.0);
+    assert.ok(rx.deltaTempC >= 30);
+    assert.equal(rx.bubbleIntensity, 1.0);
+    assert.equal(rx.safetyTag, 'virtual_only');
+  });
+
+  it('validates 18-item IQ estimator question bank, normal percentile CDF, and monotonic bounded scoring', async () => {
+    const { IQ_QUESTIONS, normalPercentile, scoreIqTest } = await import('../src/data/iqTestData.ts');
+    assert.equal(IQ_QUESTIONS.length, 18);
+    const ids = new Set(IQ_QUESTIONS.map((q) => q.id));
+    assert.equal(ids.size, 18, 'Every IQ question ID must be unique');
+    for (const q of IQ_QUESTIONS) {
+      assert.equal(q.options.length, 4);
+      assert.ok(q.correctIndex >= 0 && q.correctIndex < 4);
+      assert.ok(q.explanation.length > 15);
+      if (q.matrix) {
+        assert.equal(q.matrix.length, 3);
+        assert.equal(q.optionCells?.length, 4);
+      }
+    }
+
+    assert.ok(Math.abs(normalPercentile(100) - 50) < 0.2);
+    assert.ok(Math.abs(normalPercentile(130) - 97.7) < 0.3);
+
+    const zeroRes = scoreIqTest({}, 120);
+    const halfAnswers: Record<string, number> = {};
+    IQ_QUESTIONS.slice(0, 9).forEach((q) => {
+      halfAnswers[q.id] = q.correctIndex;
+    });
+    const halfRes = scoreIqTest(halfAnswers, 400);
+    const fullAnswers: Record<string, number> = {};
+    IQ_QUESTIONS.forEach((q) => {
+      fullAnswers[q.id] = q.correctIndex;
+    });
+    const fullRes = scoreIqTest(fullAnswers, 420);
+
+    assert.ok(zeroRes.iqEstimate >= 70 && zeroRes.iqEstimate < halfRes.iqEstimate);
+    assert.ok(halfRes.iqEstimate < fullRes.iqEstimate && fullRes.iqEstimate <= 142);
+    assert.equal(fullRes.correctCount, 18);
+    assert.equal(fullRes.domainScores.length, 4);
+  });
+
+  it('exports complete 24-section BILIMORA master concept prompt including humor engine, OGE/EGE, and SHIVA (Archi & Moroz)', async () => {
+    const { BILIMORA_MASTER_CONCEPT_PROMPT } = await import('../server/geminiService.ts');
+    for (let i = 1; i <= 24; i++) {
+      assert.ok(
+        BILIMORA_MASTER_CONCEPT_PROMPT.includes(`\n${i}. `),
+        `Missing section ${i} in BILIMORA_MASTER_CONCEPT_PROMPT`
+      );
+    }
+    assert.ok(BILIMORA_MASTER_CONCEPT_PROMPT.includes('INTERNET CULTURE & HUMOR ENGINE'));
+    assert.ok(BILIMORA_MASTER_CONCEPT_PROMPT.includes('ARCHI PERSONALITY CORE'));
+    assert.ok(BILIMORA_MASTER_CONCEPT_PROMPT.includes('Progressive Disclosure'));
+    assert.ok(BILIMORA_MASTER_CONCEPT_PROMPT.includes('ОГЭ'));
+    assert.ok(BILIMORA_MASTER_CONCEPT_PROMPT.includes('ЕГЭ'));
+    assert.ok(BILIMORA_MASTER_CONCEPT_PROMPT.includes('TEACHER DASHBOARD'));
+    assert.ok(BILIMORA_MASTER_CONCEPT_PROMPT.includes('SHIVA'));
+    assert.ok(BILIMORA_MASTER_CONCEPT_PROMPT.includes('Moroz'));
+    assert.ok(BILIMORA_MASTER_CONCEPT_PROMPT.includes('HUMAN FIRST. AI SECOND.'));
+  });
+
+  it('escalates Millennium Prize and olympiad proofs to deep XHIGH reasoning with honest Clay status protocol', async () => {
+    const { ThinkingLevel } = await import('@google/genai');
+    const { classifyQueryComplexity, buildSystem2ReasoningProtocol } = await import(
+      '../server/services/cognitiveReasoningEngine.ts'
+    );
+    const { resolveAiVersionRouting } = await import('../server/services/aiClient.ts');
+
+    const queries = [
+      'Реши гипотезу Римана',
+      'Докажи P vs NP',
+      'Уравнения Навье–Стокса: гладкость решений',
+      'Разбери задачу тысячелетия Пуанкаре',
+      'Сложная олимпиадная задача IMO по теории чисел',
+    ];
+    for (const q of queries) {
+      const assess = classifyQueryComplexity(q);
+      assert.equal(assess.level, 'deep', `Expected deep complexity for: ${q}`);
+      assert.equal(assess.isFrontierResearch, true, `Expected isFrontierResearch for: ${q}`);
+      const routing = resolveAiVersionRouting('ultra-3.8', false, { complexity: assess.level });
+      assert.equal(routing.thinkingLevel, ThinkingLevel.XHIGH);
+      const proto = buildSystem2ReasoningProtocol(assess);
+      assert.ok(proto.includes('Перельманом'));
+      assert.ok(proto.includes('ОТКРЫТЫ (НЕ ДОКАЗАНЫ)'));
+      assert.ok(proto.includes('Двойная независимая проверка'));
+    }
+  });
+
+  it('validates adaptive verbal-logic drill bank, difficulty scaling, and verbatim owner qualitative table in Archi prompt', async () => {
+    const {
+      VERBAL_LOGIC_BANK,
+      computeNextDifficulty,
+      createDefaultAdaptiveState,
+      recommendWeakestDrill,
+      pickVerbalLogicRound,
+    } = await import('../src/data/adaptiveDrillsData.ts');
+    const { AMAR_USER_INTELLIGENCE_PROFILE } = await import('../server/geminiService.ts');
+
+    assert.equal(VERBAL_LOGIC_BANK.length, 12);
+    const ids = new Set(VERBAL_LOGIC_BANK.map((q) => q.id));
+    assert.equal(ids.size, 12);
+    for (const d of [1, 2, 3] as const) {
+      assert.equal(VERBAL_LOGIC_BANK.filter((q) => q.difficulty === d).length, 4);
+    }
+    for (const item of VERBAL_LOGIC_BANK) {
+      assert.equal(item.options.length, 4);
+      assert.ok(item.correctIndex >= 0 && item.correctIndex < 4);
+      assert.ok(item.explanation.length > 25);
+    }
+
+    const round = pickVerbalLogicRound(2, 4);
+    assert.equal(round.length, 4);
+
+    // Difficulty scales up on perfect score, holds on moderate, drops on low streak/accuracy
+    const up = computeNextDifficulty(1, 100, 1, 3, 0, 0);
+    assert.equal(up.nextLevel, 2);
+    assert.equal(up.direction, 'up');
+
+    const capped = computeNextDifficulty(3, 100, 1, 3, 2, 0);
+    assert.equal(capped.nextLevel, 3);
+    assert.equal(capped.direction, 'hold');
+
+    const down = computeNextDifficulty(2, 25, 1, 3, 0, 0);
+    assert.equal(down.nextLevel, 1);
+    assert.equal(down.direction, 'down');
+
+    const state = createDefaultAdaptiveState();
+    assert.equal(recommendWeakestDrill(state), 'verbal_logic');
+    state.tracks.verbal_logic.sessionsCount = 2;
+    state.tracks.verbal_logic.lastAccuracyPct = 90;
+    state.tracks.digit_span.sessionsCount = 2;
+    state.tracks.digit_span.lastAccuracyPct = 40;
+    state.tracks.grid_span.sessionsCount = 2;
+    state.tracks.grid_span.lastAccuracyPct = 80;
+    state.tracks.n_back.sessionsCount = 2;
+    state.tracks.n_back.lastAccuracyPct = 75;
+    assert.equal(recommendWeakestDrill(state), 'digit_span');
+
+    // Archi prompt carries exact qualitative rows 14 and 16
+    assert.ok(AMAR_USER_INTELLIGENCE_PROFILE.includes('14 | Вербально-логическое | Относительно слабее остальных'));
+    assert.ok(
+      AMAR_USER_INTELLIGENCE_PROFILE.includes(
+        '16 | Память и рабочая память | Рабочая память — субъективно 7/10; общая память ухудшилась'
+      )
+    );
+  });
 });
-
-
-
-

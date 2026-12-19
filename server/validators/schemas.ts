@@ -130,6 +130,52 @@ export const userUpgradeSchema = z.object({
   targetUserId: z.string().trim().max(128).optional(),
 });
 
+export const safetyConsentSchema = z.object({
+  ageCategory: z.enum(['under_13', 'teen_13_17', 'adult']).optional(),
+  accountType: z.enum(['standard', 'school']).optional(),
+  schoolDomain: z.string().trim().max(120).optional(),
+  parentEmail: z.string().trim().toLowerCase().email('Некорректный email родителя').max(254).optional().or(z.literal('')),
+  confirmParentalConsent: z.boolean().optional(),
+  chatRetentionDays: z.number().int().min(7).max(365).optional(),
+});
+
+export const safetyPruneSchema = z.object({
+  retentionDaysOverride: z.number().int().min(1).max(365).optional(),
+});
+
+export const storageRestoreSchema = z.object({
+  dryRun: z.boolean().optional().default(true),
+  bundle: z.object({
+    bundleVersion: z.literal(1),
+    exportedAt: z.string().min(4).max(80),
+    schemaVersions: z.record(z.string(), z.number().int().min(1)).optional().default({}),
+    files: z
+      .array(
+        z.object({
+          filename: z.string().regex(/^\.server_[a-z0-9_]+\.json$/i),
+          sha256: z.string().regex(/^[a-f0-9]{64}$/i),
+          sizeBytes: z.number().int().min(0),
+          content: z.unknown(),
+        })
+      )
+      .max(20),
+    hmacSha256: z.string().regex(/^[a-f0-9]{64}$/i),
+  }),
+});
+
+export const agiSafetyStopSchema = z.object({
+  active: z.boolean(),
+  reason: z.string().trim().max(300).optional(),
+});
+
+export const agiGravityCycleSchema = z.object({
+  heightMeters: z.number().finite().min(0.5).max(250),
+  planetGravity: z.number().finite().min(0.5).max(35),
+  massKg: z.number().finite().min(0.1).max(100).optional().default(2),
+  airDrag: z.boolean().optional().default(false),
+  predictedTimeSec: z.number().finite().min(0.05).max(120).optional(),
+});
+
 export const chatSchema = z.object({
   message: z.string().trim().min(1, 'Сообщение не может быть пустым').max(32000),
   mode: z.enum(TEACHER_MODES).optional().default('teacher'),

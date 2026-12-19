@@ -102,9 +102,117 @@ export function extractProjectFilesFromMarkdown(markdown: string): ProjectFile[]
   return Array.from(fileMap.values());
 }
 
+function checkBalancedCodeDelimiters(code: string): { ok: boolean; reason?: string } {
+  const stack: Array<{ ch: string; line: number }> = [];
+  let inSingle = false;
+  let inDouble = false;
+  let inTemplate = false;
+  let inLineComment = false;
+  let inBlockComment = false;
+  let line = 1;
+
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i];
+    const next = code[i + 1];
+    if (ch === '\n') {
+      line += 1;
+      inLineComment = false;
+      continue;
+    }
+    if (inLineComment) continue;
+    if (inBlockComment) {
+      if (ch === '*' && next === '/') {
+        inBlockComment = false;
+        i++;
+      }
+      continue;
+    }
+    if (inSingle) {
+      if (ch === '\\') {
+        i++;
+      } else if (ch === "'") {
+        inSingle = false;
+      }
+      continue;
+    }
+    if (inDouble) {
+      if (ch === '\\') {
+        i++;
+      } else if (ch === '"') {
+        inDouble = false;
+      }
+      continue;
+    }
+    if (inTemplate) {
+      if (ch === '\\') {
+        i++;
+      } else if (ch === '`') {
+        inTemplate = false;
+      }
+      continue;
+    }
+
+    if (ch === '/' && next === '/') {
+      inLineComment = true;
+      i++;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      inBlockComment = true;
+      i++;
+      continue;
+    }
+    if (ch === "'") {
+      inSingle = true;
+      continue;
+    }
+    if (ch === '"') {
+      inDouble = true;
+      continue;
+    }
+    if (ch === '`') {
+      inTemplate = true;
+      continue;
+    }
+
+    if (ch === '{' || ch === '(' || ch === '[') {
+      stack.push({ ch, line });
+    } else if (ch === '}' || ch === ')' || ch === ']') {
+      const expected = ch === '}' ? '{' : ch === ')' ? '(' : '[';
+      const top = stack.pop();
+      if (!top || top.ch !== expected) {
+        return { ok: false, reason: `Несогласованная скобка '${ch}' на строке ${line}` };
+      }
+    }
+  }
+
+  if (inBlockComment) return { ok: false, reason: 'Незакрытый комментарий /* ... */' };
+  if (inSingle || inDouble || inTemplate) return { ok: false, reason: 'Незакрытая строковая кавычка' };
+  if (stack.length > 0) {
+    const unclosed = stack[stack.length - 1];
+    return { ok: false, reason: `Незакрытая скобка '${unclosed.ch}' (строка ${unclosed.line})` };
+  }
+  return { ok: true };
+}
+
+function resolveRelativeImportPath(fromPath: string, importSpec: string): string {
+  const fromParts = normalizePath(fromPath).split('/');
+  fromParts.pop(); // remove filename
+  const relParts = importSpec.replace(/\\/g, '/').split('/');
+  for (const seg of relParts) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') {
+      fromParts.pop();
+    } else {
+      fromParts.push(seg);
+    }
+  }
+  return fromParts.join('/').toLowerCase();
+}
+
 /**
- * Runs a deterministic static quality check on generated project files
- * to spot placeholder stubs and broken local CSS/JS links before preview/export.
+ * Runs a deterministic, CSP-safe static quality check on generated project files
+ * to spot placeholder stubs, syntax/JSON errors, broken links/imports, and unsafe DOM sinks.
  */
 export function auditProjectFiles(files: ProjectFile[]): ProjectAuditReport {
   const warnings: string[] = [];
@@ -113,10 +221,59 @@ export function auditProjectFiles(files: ProjectFile[]): ProjectAuditReport {
 
   for (const file of files) {
     const content = file.content || '';
+    const normPath = normalizePath(file.path).toLowerCase();
     totalLines += content.split('\n').length;
 
     if (/(?:\/\/\s*TODO\b|\/\/\s*FIXME\b|\/\/\s*остальной\s+код|\.\.\.\s*existing\s+code|NotImplementedError)/i.test(content)) {
       warnings.push(`В ${file.path} обнаружен незавершённый фрагмент (TODO/заглушка)`);
+    }
+
+    if (normPath.endsWith('.json')) {
+      try {
+        JSON.parse(content);
+      } catch (err: any) {
+        warnings.push(`Ошибка JSON в ${file.path}: ${err?.message || 'невалидный синтаксис'}`);
+      }
+    } else if (/\.(?:js|mjs|cjs|ts|tsx|jsx|css)$/i.test(normPath)) {
+      const bal = checkBalancedCodeDelimiters(content);
+      if (!bal.ok && bal.reason) {
+        warnings.push(`В ${file.path}: ${bal.reason}`);
+      }
+    }
+
+    if (/\.(?:js|mjs|ts|tsx|jsx|html)$/i.test(normPath)) {
+      if (/\beval\s*\(|new\s+Function\s*\(|document\.write\s*\(/i.test(content)) {
+        warnings.push(`В ${file.path} используется небезопасный вызов (eval / new Function / document.write)`);
+      }
+    }
+
+    if (/\.(?:js|mjs|ts|tsx|jsx)$/i.test(normPath)) {
+      const relImports = [...content.matchAll(/import\s+(?:[\s\S]*?\s+from\s+)?['"](\.{1,2}\/[^'"]+)['"]/g)];
+      for (const m of relImports) {
+        const spec = m[1];
+        if (/\.(?:css|scss|sass|svg|png|jpg|json)$/i.test(spec)) {
+          const resolvedAsset = resolveRelativeImportPath(file.path, spec);
+          if (!knownPaths.has(resolvedAsset)) {
+            warnings.push(`В ${file.path} импортирован отсутствующий ресурс: ${spec}`);
+          }
+          continue;
+        }
+        const base = resolveRelativeImportPath(file.path, spec);
+        const candidates = [
+          base,
+          `${base}.js`,
+          `${base}.mjs`,
+          `${base}.ts`,
+          `${base}.tsx`,
+          `${base}.jsx`,
+          `${base}/index.js`,
+          `${base}/index.ts`,
+          `${base}/index.tsx`,
+        ];
+        if (!candidates.some((c) => knownPaths.has(c))) {
+          warnings.push(`В ${file.path} импортирован отсутствующий модуль: ${spec}`);
+        }
+      }
     }
   }
 
@@ -153,7 +310,7 @@ export function auditProjectFiles(files: ProjectFile[]): ProjectAuditReport {
 
 export function buildPreviewErrorBridgeScript(previewId: string): string {
   const safeId = previewId.replace(/[^a-zA-Z0-9_-]/g, '');
-  return `<script data-archi-bridge="true">(function(){var id="${safeId}";function send(kind,msg){try{window.parent&&window.parent.postMessage({type:"archi-preview-runtime",previewId:id,kind:kind,message:String(msg||"Unknown error").slice(0,500)},"*");}catch(e){}}window.addEventListener("error",function(ev){send("error",(ev&&ev.message?ev.message:"Runtime error")+(ev&&ev.lineno?" (строка "+ev.lineno+")":""));});window.addEventListener("unhandledrejection",function(ev){var r=ev&&ev.reason;send("error",r&&r.message?r.message:String(r||"Unhandled promise rejection"));});var origErr=console.error;console.error=function(){try{var args=Array.prototype.slice.call(arguments).map(function(a){return typeof a==="string"?a:(a&&a.message?a.message:JSON.stringify(a));}).join(" ");send("console.error",args);}catch(e){}return origErr.apply(console,arguments);};})();</script>`;
+  return `<script data-archi-bridge="true">(function(){var id="${safeId}";function fmt(a){if(typeof a==="string")return a;if(a&&a.message)return a.message;try{return JSON.stringify(a);}catch(e){return String(a);}}function send(kind,msg){try{window.parent&&window.parent.postMessage({type:"archi-preview-runtime",previewId:id,kind:kind,message:String(msg||"Unknown event").slice(0,500)},"*");}catch(e){}}window.addEventListener("error",function(ev){send("error",(ev&&ev.message?ev.message:"Runtime error")+(ev&&ev.lineno?" (строка "+ev.lineno+")":""));});window.addEventListener("unhandledrejection",function(ev){var r=ev&&ev.reason;send("error",r&&r.message?r.message:String(r||"Unhandled promise rejection"));});["error","warn","log"].forEach(function(level){var orig=console[level];if(typeof orig!=="function")return;console[level]=function(){try{var args=Array.prototype.slice.call(arguments).map(fmt).join(" ");send(level==="error"?"console.error":level==="warn"?"console.warn":"console.log",args);}catch(e){}return orig.apply(console,arguments);};});})();</script>`;
 }
 
 export function injectPreviewErrorBridge(html: string, previewId?: string): string {
@@ -174,7 +331,7 @@ function stripRelativeEsModuleSyntax(code: string): string {
 
 /**
  * Bundles multi-file HTML + CSS + JS projects into a single runnable HTML document
- * for live iframe preview, inlining local stylesheet and script references.
+ * for live iframe preview or standalone HTML export.
  */
 export function buildLivePreviewFromProjectFiles(
   files: ProjectFile[],
@@ -268,6 +425,13 @@ export function buildLivePreviewFromProjectFiles(
   }
 
   return injectPreviewErrorBridge(html, options?.previewId);
+}
+
+/**
+ * Builds a clean standalone HTML file without bridge instrumentation for offline sharing.
+ */
+export function buildStandaloneHtmlBundle(files: ProjectFile[]): string | null {
+  return buildLivePreviewFromProjectFiles(files);
 }
 
 const CRC32_TABLE = (() => {

@@ -86,6 +86,13 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenAbout }) => {
                 </button>
                 <button
                   type="button"
+                  onClick={() => onNavigate('agi-architecture')}
+                  className="hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  BILIMORA AGI
+                </button>
+                <button
+                  type="button"
                   onClick={() => onNavigate('generator')}
                   className="hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer transition-colors whitespace-nowrap"
                 >

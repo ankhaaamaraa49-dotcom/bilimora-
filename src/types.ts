@@ -269,11 +269,27 @@ export interface GeneratedFlashcards {
 
 export type UserPlan = 'free' | 'pro' | 'ultra';
 
+export interface UserSafetyPolicyClient {
+  ageCategory: 'under_13' | 'teen_13_17' | 'adult';
+  accountType: 'standard' | 'school';
+  schoolDomain?: string;
+  parentalConsentStatus: 'not_required' | 'pending' | 'verified';
+  parentConsentUpdatedAt?: string;
+  chatRetentionDays: number;
+  lastPrunedAt?: string;
+  aiInteractionAllowed: boolean;
+  safeAcademicFilterEnforced: boolean;
+  webSearchAllowed: boolean;
+  maxDailyMinutesHint: number;
+  maskedParentEmail?: string;
+}
+
 export interface UserAccount {
   email: string;
   name: string;
   role: 'admin' | 'user';
   plan: 'free' | 'pro' | 'ultra' | 'admin';
+  safetyPolicy?: UserSafetyPolicyClient;
 }
 
 export interface ServerQuotaInfo {
@@ -414,6 +430,13 @@ export interface ConfidenceCalibrationSummary {
   lastActualScore?: number;
 }
 
+export interface QualitativeThinkingRow {
+  index: number;
+  thinkingType: string;
+  assessment: string;
+  focusTag?: 'strong' | 'developing' | 'priority_drill';
+}
+
 export interface UserCognitiveProfile {
   userId: string;
   updatedAt: string;
@@ -424,6 +447,7 @@ export interface UserCognitiveProfile {
   knowledgeDecay: KnowledgeDecayTopic[];
   mirrorHistory: CognitiveMirrorReport[];
   confidenceCalibration?: ConfidenceCalibrationSummary;
+  qualitativeAssessment?: QualitativeThinkingRow[];
 }
 
 // --- Phases 3–5 Modular Scaling Architecture Contracts & Phase 3/4 Live Types ---

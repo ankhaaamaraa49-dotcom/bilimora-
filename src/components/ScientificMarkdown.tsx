@@ -19,10 +19,13 @@ import {
   Sparkles,
   RotateCcw,
   FlaskConical,
+  Terminal,
+  RefreshCw,
 } from 'lucide-react';
 import {
   auditProjectFiles,
   buildLivePreviewFromProjectFiles,
+  buildStandaloneHtmlBundle,
   createProjectZipBlob,
   extractProjectFilesFromMarkdown,
   injectPreviewErrorBridge,
@@ -69,13 +72,104 @@ function isRenderableWebsiteCode(lang: string, code: string): boolean {
   return trimmed.startsWith('<!doctype html') || trimmed.startsWith('<html');
 }
 
-const CodeSnippetCard: React.FC<{ lang: string; filePath?: string | null; code: string }> = ({
+type RuntimeLogEntry = {
+  kind: 'error' | 'warn' | 'log';
+  message: string;
+  count: number;
+};
+
+const CODE_KEYWORDS = new Set([
+  'const', 'let', 'var', 'function', 'async', 'await', 'return', 'if', 'else', 'for', 'while', 'switch', 'case',
+  'break', 'continue', 'try', 'catch', 'finally', 'throw', 'new', 'class', 'extends', 'implements', 'interface',
+  'type', 'import', 'from', 'export', 'default', 'true', 'false', 'null', 'undefined', 'void', 'typeof', 'in', 'of',
+  'def', 'elif', 'except', 'lambda', 'yield', 'with', 'as', 'pass', 'raise', 'None', 'True', 'False', 'and', 'or', 'not',
+  'SELECT', 'FROM', 'WHERE', 'INSERT', 'INTO', 'VALUES', 'UPDATE', 'SET', 'DELETE', 'JOIN', 'ON', 'GROUP', 'ORDER', 'BY',
+  'CREATE', 'TABLE', 'PRIMARY', 'KEY', 'REFERENCES', 'public', 'private', 'readonly', 'enum', 'struct', 'fn', 'mut', 'pub',
+]);
+
+function renderSyntaxHighlightedLine(line: string, lang: string): React.ReactNode {
+  if (!line) return '\u00A0';
+  const normalizedLang = (lang || '').toLowerCase();
+  if (normalizedLang === 'text' || normalizedLang === 'txt' || normalizedLang === 'md' || normalizedLang === 'markdown') {
+    return line;
+  }
+
+  const tokenRegex = /(\/\/.*$|#.*$|\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|`(?:\\.|[^`])*`|"(?:\\.|[^"])*"|'(?:\\.|[^'])*'|\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b|<\/?[a-zA-Z][a-zA-Z0-9-]*|\b[A-Za-z_][A-Za-z0-9_]*\b)/g;
+  const parts: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let idx = 0;
+
+  while ((match = tokenRegex.exec(line)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(line.slice(lastIndex, match.index));
+    }
+    const tok = match[0];
+    let cls = '';
+    if (tok.startsWith('//') || tok.startsWith('/*') || tok.startsWith('<!--') || (tok.startsWith('#') && !normalizedLang.includes('css'))) {
+      cls = 'text-[#64748B] dark:text-[#64748B] italic';
+    } else if (tok.startsWith('"') || tok.startsWith("'") || tok.startsWith('`')) {
+      cls = 'text-[#059669] dark:text-[#34D399]';
+    } else if (/^\d/.test(tok)) {
+      cls = 'text-[#B45309] dark:text-[#FBBF24]';
+    } else if (tok.startsWith('<')) {
+      cls = 'text-[#BE123C] dark:text-[#FB7185] font-medium';
+    } else if (CODE_KEYWORDS.has(tok)) {
+      cls = 'text-[#1D4ED8] dark:text-[#60A5FA] font-semibold';
+    }
+
+    if (cls) {
+      parts.push(
+        <span key={idx++} className={cls}>
+          {tok}
+        </span>
+      );
+    } else {
+      parts.push(tok);
+    }
+    lastIndex = tokenRegex.lastIndex;
+  }
+
+  if (lastIndex < line.length) {
+    parts.push(line.slice(lastIndex));
+  }
+
+  return parts.length > 0 ? parts : line;
+}
+
+function normalizeRuntimeLogKind(rawKind: unknown): 'error' | 'warn' | 'log' {
+  const s = String(rawKind || '').toLowerCase();
+  if (s.includes('error')) return 'error';
+  if (s.includes('warn')) return 'warn';
+  return 'log';
+}
+
+const CodeSnippetCard: React.FC<{
+  lang: string;
+  filePath?: string | null;
+  code: string;
+  onAskArchiFix?: (prompt: string) => void;
+}> = ({
   lang,
   filePath,
   code,
+  onAskArchiFix,
 }) => {
   const [copied, setCopied] = useState(false);
-  const lineCount = useMemo(() => (code ? code.split('\n').length : 0), [code]);
+  const [svgTab, setSvgTab] = useState<'preview' | 'code'>('preview');
+  const codeLines = useMemo(() => (code ? code.split('\n') : []), [code]);
+  const lineCount = codeLines.length;
+  const isSvgSnippet = useMemo(() => {
+    const l = (lang || '').toLowerCase();
+    const t = code.trim().toLowerCase();
+    return (l === 'svg' || l === 'xml' || t.startsWith('<svg')) && t.includes('<svg') && t.includes('</svg>');
+  }, [lang, code]);
+
+  const svgPreviewDoc = useMemo(() => {
+    if (!isSvgSnippet) return '';
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;display:grid;place-items:center;background:#ffffff;}svg{max-width:94%;max-height:94%;}</style></head><body>${code}</body></html>`;
+  }, [isSvgSnippet, code]);
+
   const handleCopy = () => {
     navigator.clipboard?.writeText(code);
     setCopied(true);
@@ -96,15 +190,68 @@ const CodeSnippetCard: React.FC<{ lang: string; filePath?: string | null; code: 
 
   return (
     <div className="my-3 rounded-lg bg-[#EAEFF5] dark:bg-[#101827] border border-[#D8E0EB] dark:border-[#283852] overflow-hidden">
-      <div className="px-3.5 py-1.5 border-b border-[#D8E0EB] dark:border-[#283852] bg-[#E2E8F0]/60 dark:bg-[#162033] flex items-center justify-between gap-2">
-        <span className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] truncate">
-          {filePath ? `${filePath} · ${lineCount} строк` : `${(lang || 'code').toUpperCase()} · ${lineCount} строк`}
-        </span>
-        <div className="flex items-center gap-1.5 shrink-0">
+      <div className="px-3.5 py-1.5 border-b border-[#D8E0EB] dark:border-[#283852] bg-[#E2E8F0]/60 dark:bg-[#162033] flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] truncate tabular-nums">
+            {filePath ? `${filePath} · ${lineCount} строк` : `${(lang || 'code').toUpperCase()} · ${lineCount} строк`}
+          </span>
+          {isSvgSnippet && (
+            <div className="flex items-center rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] p-0.5">
+              <button
+                type="button"
+                onClick={() => setSvgTab('preview')}
+                className={`px-1.5 py-0.5 rounded text-[10px] font-medium cursor-pointer ${
+                  svgTab === 'preview' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
+                }`}
+              >
+                SVG
+              </button>
+              <button
+                type="button"
+                onClick={() => setSvgTab('code')}
+                className={`px-1.5 py-0.5 rounded text-[10px] font-medium cursor-pointer ${
+                  svgTab === 'code' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
+                }`}
+              >
+                Код
+              </button>
+            </div>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+          {onAskArchiFix && !isSvgSnippet && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  onAskArchiFix(
+                    `[CODE_TASK:refactor,lang=${lang || 'auto'}] Проведи аудит и улучши этот фрагмент кода (граничные случаи, обработка ошибок, читаемость, асимптотика):\n\`\`\`${lang}\n${code}\n\`\`\``
+                  )
+                }
+                className="px-2 py-0.5 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#1D4ED8] dark:text-[#93C5FD] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                title="Отрефакторить и проверить крайние случаи с Архи"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span className="hidden sm:inline">Улучшить</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onAskArchiFix(
+                    `[CODE_TASK:tests,lang=${lang || 'auto'}] Напиши unit-тесты (нормальные, граничные и ошибочные входы) для этого кода:\n\`\`\`${lang}\n${code}\n\`\`\``
+                  )
+                }
+                className="px-2 py-0.5 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] cursor-pointer whitespace-nowrap"
+                title="Сгенерировать unit-тесты"
+              >
+                Тесты
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={handleDownloadSnippet}
-            className="px-2 py-0.5 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer"
+            className="px-2 py-0.5 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer whitespace-nowrap"
             title="Скачать фрагмент как файл"
           >
             <Download className="w-3 h-3" />
@@ -113,16 +260,39 @@ const CodeSnippetCard: React.FC<{ lang: string; filePath?: string | null; code: 
           <button
             type="button"
             onClick={handleCopy}
-            className="px-2 py-0.5 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer"
+            className="px-2 py-0.5 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer whitespace-nowrap"
           >
             {copied ? <Check className="w-3 h-3 text-[#1D4ED8]" /> : <Copy className="w-3 h-3" />}
             <span>{copied ? 'Скопировано' : 'Копировать'}</span>
           </button>
         </div>
       </div>
-      <pre className="p-3.5 overflow-x-auto font-mono text-xs text-[#0F172A] dark:text-[#CBD5E1] leading-relaxed">
-        {code}
-      </pre>
+      {isSvgSnippet && svgTab === 'preview' ? (
+        <div className="bg-white border-0">
+          <iframe
+            title="SVG-предпросмотр Архи"
+            srcDoc={svgPreviewDoc}
+            sandbox=""
+            className="w-full h-64 border-0 block"
+          />
+        </div>
+      ) : (
+        <div className="overflow-x-auto flex font-mono text-xs leading-relaxed bg-[#F8FAFC] dark:bg-[#0D1426]">
+          <div
+            aria-hidden="true"
+            className="select-none py-3.5 px-2.5 text-right text-[11px] text-[#94A3B8] dark:text-[#475569] bg-[#EEF2F6] dark:bg-[#0A101D] border-r border-[#D8E0EB] dark:border-[#1E293B] tabular-nums"
+          >
+            {codeLines.map((_, idx) => (
+              <div key={idx}>{idx + 1}</div>
+            ))}
+          </div>
+          <pre className="p-3.5 flex-1 text-[#0F172A] dark:text-[#CBD5E1]">
+            {codeLines.map((line, idx) => (
+              <div key={idx}>{renderSyntaxHighlightedLine(line, lang)}</div>
+            ))}
+          </pre>
+        </div>
+      )}
     </div>
   );
 };
@@ -138,6 +308,9 @@ const ProjectWorkspaceCard: React.FC<{
   const [fileQuery, setFileQuery] = useState('');
   const [viewportMode, setViewportMode] = useState<'desktop' | 'mobile'>('desktop');
   const [runtimeErrors, setRuntimeErrors] = useState<string[]>([]);
+  const [runtimeLogs, setRuntimeLogs] = useState<RuntimeLogEntry[]>([]);
+  const [showConsole, setShowConsole] = useState(false);
+  const [previewNonce, setPreviewNonce] = useState(0);
 
   const effectiveFiles = useMemo(
     () =>
@@ -151,6 +324,10 @@ const ProjectWorkspaceCard: React.FC<{
   const livePreviewHtml = useMemo(
     () => buildLivePreviewFromProjectFiles(effectiveFiles, { previewId }),
     [effectiveFiles, previewId]
+  );
+  const standaloneHtml = useMemo(
+    () => buildStandaloneHtmlBundle(effectiveFiles),
+    [effectiveFiles]
   );
   const [activeTab, setActiveTab] = useState<'code' | 'preview'>(livePreviewHtml ? 'preview' : 'code');
   const [copied, setCopied] = useState(false);
@@ -188,7 +365,17 @@ const ProjectWorkspaceCard: React.FC<{
       }
       const msg = String(payload.message || '').trim();
       if (!msg) return;
-      setRuntimeErrors((prev) => (prev.includes(msg) ? prev : [...prev.slice(-4), msg]));
+      const kind = normalizeRuntimeLogKind(payload.kind);
+      if (kind === 'error') {
+        setRuntimeErrors((prev) => (prev.includes(msg) ? prev : [...prev.slice(-4), msg]));
+      }
+      setRuntimeLogs((prev) => {
+        const last = prev[prev.length - 1];
+        if (last && last.kind === kind && last.message === msg) {
+          return [...prev.slice(0, -1), { ...last, count: last.count + 1 }];
+        }
+        return [...prev.slice(-39), { kind, message: msg, count: 1 }];
+      });
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
@@ -207,6 +394,17 @@ const ProjectWorkspaceCard: React.FC<{
     const a = document.createElement('a');
     a.href = url;
     a.download = `bilimora-project-${Date.now()}.zip`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadStandaloneHtml = () => {
+    if (!standaloneHtml) return;
+    const blob = new Blob([standaloneHtml], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bilimora-app-${Date.now()}.html`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -289,28 +487,55 @@ const ProjectWorkspaceCard: React.FC<{
 
           <div className="flex flex-wrap items-center gap-1.5">
             {activeTab === 'preview' && livePreviewHtml && (
-              <div className="flex items-center rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] p-0.5">
+              <>
+                <div className="flex items-center rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setViewportMode('desktop')}
+                    title="Десктоп"
+                    className={`p-1 rounded cursor-pointer ${
+                      viewportMode === 'desktop' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
+                    }`}
+                  >
+                    <Monitor className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewportMode('mobile')}
+                    title="Мобильный экран (390px)"
+                    className={`p-1 rounded cursor-pointer ${
+                      viewportMode === 'mobile' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
+                    }`}
+                  >
+                    <Smartphone className="w-3 h-3" />
+                  </button>
+                </div>
                 <button
                   type="button"
-                  onClick={() => setViewportMode('desktop')}
-                  title="Десктоп"
-                  className={`p-1 rounded cursor-pointer ${
-                    viewportMode === 'desktop' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
-                  }`}
+                  onClick={() => {
+                    setRuntimeErrors([]);
+                    setRuntimeLogs([]);
+                    setPreviewNonce((n) => n + 1);
+                  }}
+                  title="Перезагрузить предпросмотр"
+                  className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
-                  <Monitor className="w-3 h-3" />
+                  <RefreshCw className="w-3 h-3" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => setViewportMode('mobile')}
-                  title="Мобильный экран (390px)"
-                  className={`p-1 rounded cursor-pointer ${
-                    viewportMode === 'mobile' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
+                  onClick={() => setShowConsole((prev) => !prev)}
+                  title="Консоль выполнения"
+                  className={`px-2 py-1 rounded border text-[11px] flex items-center gap-1 cursor-pointer whitespace-nowrap tabular-nums ${
+                    showConsole || runtimeErrors.length > 0
+                      ? 'border-[#1D4ED8] bg-[#1D4ED8]/10 text-[#1D4ED8] dark:text-[#93C5FD]'
+                      : 'border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[#334155] dark:text-[#CBD5E1]'
                   }`}
                 >
-                  <Smartphone className="w-3 h-3" />
+                  <Terminal className="w-3 h-3" />
+                  <span>Консоль{runtimeLogs.length > 0 ? ` (${runtimeLogs.length})` : ''}</span>
                 </button>
-              </div>
+              </>
             )}
 
             {activeTab === 'code' && activeFile && (
@@ -384,11 +609,22 @@ const ProjectWorkspaceCard: React.FC<{
             <button
               type="button"
               onClick={handleDownloadZip}
-              className="px-2.5 py-1 rounded bg-[#1D4ED8] hover:bg-[#1E40AF] text-[11px] font-medium text-white flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1 rounded bg-[#1D4ED8] hover:bg-[#1E40AF] text-[11px] font-medium text-white flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
               <Archive className="w-3 h-3" />
               <span>Скачать .zip</span>
             </button>
+            {standaloneHtml && (
+              <button
+                type="button"
+                onClick={handleDownloadStandaloneHtml}
+                title="Скачать единым автономным HTML-файлом"
+                className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <Download className="w-3 h-3" />
+                <span>.html</span>
+              </button>
+            )}
             {livePreviewHtml && (
               <button
                 type="button"
@@ -433,8 +669,9 @@ const ProjectWorkspaceCard: React.FC<{
         )}
 
         {activeTab === 'preview' && livePreviewHtml ? (
-          <div className="w-full bg-[#E2E8F0] dark:bg-[#0B1120] flex justify-center">
+          <div className="w-full bg-[#E2E8F0] dark:bg-[#0B1120] flex flex-col items-center">
             <iframe
+              key={`${previewId}-${previewNonce}`}
               title={isScienceLabWorkspace ? 'Интерактивная лаборатория Архи' : 'Предпросмотр проекта Архи'}
               srcDoc={livePreviewHtml}
               sandbox="allow-scripts"
@@ -444,6 +681,43 @@ const ProjectWorkspaceCard: React.FC<{
                 viewportMode === 'mobile' ? 'w-[390px] max-w-full shadow-lg' : 'w-full'
               }`}
             />
+            {showConsole && (
+              <div className="w-full border-t border-[#CBD5E1] dark:border-[#283852] bg-[#0B1120] text-[#CBD5E1] font-mono text-[11px]">
+                <div className="px-3 py-1.5 border-b border-[#1E293B] flex items-center justify-between">
+                  <span className="text-[#94A3B8]">Консоль предпросмотра ({runtimeLogs.length})</span>
+                  <button
+                    type="button"
+                    onClick={() => setRuntimeLogs([])}
+                    className="text-[10px] text-[#94A3B8] hover:text-white cursor-pointer"
+                  >
+                    Очистить
+                  </button>
+                </div>
+                <div className="max-h-36 overflow-y-auto p-2.5 space-y-1">
+                  {runtimeLogs.length === 0 ? (
+                    <div className="text-[#64748B]">Сообщений console / ошибок пока нет.</div>
+                  ) : (
+                    runtimeLogs.map((entry, idx) => (
+                      <div
+                        key={idx}
+                        className={`flex items-start justify-between gap-2 ${
+                          entry.kind === 'error'
+                            ? 'text-rose-400'
+                            : entry.kind === 'warn'
+                            ? 'text-amber-300'
+                            : 'text-[#CBD5E1]'
+                        }`}
+                      >
+                        <span className="break-all">
+                          [{entry.kind}] {entry.message}
+                        </span>
+                        {entry.count > 1 && <span className="text-[10px] text-[#64748B] shrink-0">×{entry.count}</span>}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <div className="flex flex-col sm:flex-row min-h-[340px] max-h-[500px]">
@@ -534,7 +808,9 @@ const ProjectWorkspaceCard: React.FC<{
                         ))}
                       </div>
                       <pre className="p-3.5 flex-1 overflow-x-auto text-[#0F172A] dark:text-[#CBD5E1]">
-                        {activeFile.content}
+                        {activeLines.map((line, idx) => (
+                          <div key={idx}>{renderSyntaxHighlightedLine(line, activeFile.language)}</div>
+                        ))}
                       </pre>
                     </div>
                   )}
@@ -594,6 +870,9 @@ const WebsiteArtifactCard: React.FC<{
   const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [runtimeErrors, setRuntimeErrors] = useState<string[]>([]);
+  const [runtimeLogs, setRuntimeLogs] = useState<RuntimeLogEntry[]>([]);
+  const [showConsole, setShowConsole] = useState(false);
+  const [previewNonce, setPreviewNonce] = useState(0);
 
   const effectiveCode = editedCode ?? code;
   const previewHtml = useMemo(
@@ -609,7 +888,17 @@ const WebsiteArtifactCard: React.FC<{
       }
       const msg = String(payload.message || '').trim();
       if (!msg) return;
-      setRuntimeErrors((prev) => (prev.includes(msg) ? prev : [...prev.slice(-4), msg]));
+      const kind = normalizeRuntimeLogKind(payload.kind);
+      if (kind === 'error') {
+        setRuntimeErrors((prev) => (prev.includes(msg) ? prev : [...prev.slice(-4), msg]));
+      }
+      setRuntimeLogs((prev) => {
+        const last = prev[prev.length - 1];
+        if (last && last.kind === kind && last.message === msg) {
+          return [...prev.slice(0, -1), { ...last, count: last.count + 1 }];
+        }
+        return [...prev.slice(-39), { kind, message: msg, count: 1 }];
+      });
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
@@ -667,30 +956,57 @@ const WebsiteArtifactCard: React.FC<{
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {tab === 'preview' && (
-              <div className="flex items-center rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] p-0.5">
+              <>
+                <div className="flex items-center rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setViewportMode('desktop')}
+                    title="Десктоп"
+                    className={`p-1 rounded cursor-pointer ${
+                      viewportMode === 'desktop' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
+                    }`}
+                  >
+                    <Monitor className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewportMode('mobile')}
+                    title="Мобильный экран (390px)"
+                    className={`p-1 rounded cursor-pointer ${
+                      viewportMode === 'mobile' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
+                    }`}
+                  >
+                    <Smartphone className="w-3 h-3" />
+                  </button>
+                </div>
                 <button
                   type="button"
-                  onClick={() => setViewportMode('desktop')}
-                  title="Десктоп"
-                  className={`p-1 rounded cursor-pointer ${
-                    viewportMode === 'desktop' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
-                  }`}
+                  onClick={() => {
+                    setRuntimeErrors([]);
+                    setRuntimeLogs([]);
+                    setPreviewNonce((n) => n + 1);
+                  }}
+                  title="Перезагрузить предпросмотр"
+                  className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer"
                 >
-                  <Monitor className="w-3 h-3" />
+                  <RefreshCw className="w-3 h-3" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => setViewportMode('mobile')}
-                  title="Мобильный экран (390px)"
-                  className={`p-1 rounded cursor-pointer ${
-                    viewportMode === 'mobile' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
+                  onClick={() => setShowConsole((prev) => !prev)}
+                  title="Консоль выполнения"
+                  className={`px-2 py-1 rounded border text-[11px] flex items-center gap-1 cursor-pointer tabular-nums whitespace-nowrap ${
+                    showConsole || runtimeErrors.length > 0
+                      ? 'border-[#1D4ED8] bg-[#1D4ED8]/10 text-[#1D4ED8] dark:text-[#93C5FD]'
+                      : 'border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[#334155] dark:text-[#CBD5E1]'
                   }`}
                 >
-                  <Smartphone className="w-3 h-3" />
+                  <Terminal className="w-3 h-3" />
+                  <span>Консоль{runtimeLogs.length > 0 ? ` (${runtimeLogs.length})` : ''}</span>
                 </button>
-              </div>
+              </>
             )}
             <button
               type="button"
@@ -741,8 +1057,9 @@ const WebsiteArtifactCard: React.FC<{
         )}
 
         {tab === 'preview' ? (
-          <div className="w-full bg-[#E2E8F0] dark:bg-[#0B1120] flex justify-center">
+          <div className="w-full bg-[#E2E8F0] dark:bg-[#0B1120] flex flex-col items-center">
             <iframe
+              key={`${previewId}-${previewNonce}`}
               title="Предпросмотр сайта Архи"
               srcDoc={previewHtml}
               sandbox="allow-scripts"
@@ -750,6 +1067,43 @@ const WebsiteArtifactCard: React.FC<{
                 viewportMode === 'mobile' ? 'w-[390px] max-w-full shadow-lg' : 'w-full'
               }`}
             />
+            {showConsole && (
+              <div className="w-full border-t border-[#CBD5E1] dark:border-[#283852] bg-[#0B1120] text-[#CBD5E1] font-mono text-[11px]">
+                <div className="px-3 py-1.5 border-b border-[#1E293B] flex items-center justify-between">
+                  <span className="text-[#94A3B8]">Консоль предпросмотра ({runtimeLogs.length})</span>
+                  <button
+                    type="button"
+                    onClick={() => setRuntimeLogs([])}
+                    className="text-[10px] text-[#94A3B8] hover:text-white cursor-pointer"
+                  >
+                    Очистить
+                  </button>
+                </div>
+                <div className="max-h-36 overflow-y-auto p-2.5 space-y-1">
+                  {runtimeLogs.length === 0 ? (
+                    <div className="text-[#64748B]">Сообщений console / ошибок пока нет.</div>
+                  ) : (
+                    runtimeLogs.map((entry, idx) => (
+                      <div
+                        key={idx}
+                        className={`flex items-start justify-between gap-2 ${
+                          entry.kind === 'error'
+                            ? 'text-rose-400'
+                            : entry.kind === 'warn'
+                            ? 'text-amber-300'
+                            : 'text-[#CBD5E1]'
+                        }`}
+                      >
+                        <span className="break-all">
+                          [{entry.kind}] {entry.message}
+                        </span>
+                        {entry.count > 1 && <span className="text-[10px] text-[#64748B] shrink-0">×{entry.count}</span>}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <textarea
@@ -1043,6 +1397,7 @@ function renderMarkdownWithMath(
             lang={parsedInfo.lang}
             filePath={effectiveFilePath}
             code={blockCode}
+            onAskArchiFix={onAskArchiFix}
           />
         );
       }

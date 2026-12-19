@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   Send, Volume2, VolumeX, Copy, Check, RefreshCw,
   AlertCircle, BrainCircuit, Download, Mic, FileDown,
-  Globe, Palette, Loader2, X, Layers, FlaskConical
+  Globe, Palette, Loader2, X, Layers, FlaskConical, Code2
 } from 'lucide-react';
 import type { TeacherMode, ChatMessage, UserPlan, ActiveAgentMeta } from '../types.ts';
 import { FLAT_700_DISCOVERIES, type FullDiscovery } from '../data/discoveries700.ts';
@@ -10,7 +10,7 @@ import { SUBJECTS, TOTAL_LESSONS_COUNT } from '../data/subjects.ts';
 import { KNOWLEDGE_GRAPH_NODES } from '../data/knowledgeGraphData.ts';
 import { AGENT_DIVISIONS, BILIMORA_AGENTS, AGENT_BY_ID } from '../data/agentsCatalog.ts';
 import { ScientificMarkdown } from './ScientificMarkdown.tsx';
-import { notifyAuthRequired } from '../services/apiClient.ts';
+import { getVolatileSessionToken, notifyAuthRequired } from '../services/apiClient.ts';
 import { buildChatPdfDocument, downloadStructuredPdf } from '../utils/pdfExport.ts';
 
 interface AiTeacherSectionProps {
@@ -46,6 +46,7 @@ const MODES: Array<{ id: TeacherMode; label: string; desc: string }> = [
 
 const QUICK_CHIPS_BY_LANG: Record<'ru' | 'mn' | 'en', Array<{ label: string; query: string }>> = {
   ru: [
+    { label: 'Отладка / Алгоритм', query: '[CODE_TASK:algorithm,lang=typescript] Спроектируй и реализуй быстрый LRU-кеш с TTL ($O(1)$ get/put) на TypeScript, разбери инварианты, граничные случаи и добавь 4 unit-теста.' },
     { label: 'Лаб по физике', query: '[SCIENCE_LAB:domain=physics,kind=both] Построй теорию и интерактивную лабораторию по физике: заряженная частица в скрещённых электрическом и магнитном полях (сила Лоренца, РК4, циклотронный радиус, контроль сохранения энергии и CSV-экспорт)' },
     { label: 'Лаб по химии', query: '[SCIENCE_LAB:domain=chemistry,kind=both] Построй теорию и интерактивную лабораторию по химии: кислотно-основное титрование и буферные растворы (уравнение Гендерсона–Хассельбаха, кривая pH, смена цвета индикатора в колбе и экспорт замеров)' },
     { label: 'Лаб по математике', query: '[SCIENCE_LAB:domain=math,kind=both] Построй теорию и интерактивную лабораторию по математике: ряды Фурье, эпициклы и явление Гиббса с живым спектром гармоник и ошибкой аппроксимации' },
@@ -54,6 +55,7 @@ const QUICK_CHIPS_BY_LANG: Record<'ru' | 'mn' | 'en', Array<{ label: string; que
     { label: 'Нарисовать', query: 'Нарисуй футуристическую космическую обсерваторию под звёздным небом и северным сиянием' },
   ],
   mn: [
+    { label: 'Алгоритм / Код', query: '[CODE_TASK:algorithm,lang=typescript] TypeScript дээр $O(1)$ хугацааны LRU cache (TTL-тэй) бичиж, инвариант болон 4 unit-тест хавсаргана уу.' },
     { label: 'Физикийн лаб', query: '[SCIENCE_LAB:domain=physics,kind=both] Физикийн интерактив лаборатори ба онол бүтээнэ үү: гармоник болон унтралттай хэлбэлзэл, фазын хөрөг, РК4 тоон шийд' },
     { label: 'Химийн лаб', query: '[SCIENCE_LAB:domain=chemistry,kind=both] Химийн интерактив лаборатори ба онол бүтээнэ үү: хүчил-шүлтийн титрлэлт ба pH муруй' },
     { label: 'Математикийн лаб', query: '[SCIENCE_LAB:domain=math,kind=both] Математикийн интерактив лаборатори ба онол бүтээнэ үү: Фурьегийн цуваа ба гармоник спектр' },
@@ -62,6 +64,7 @@ const QUICK_CHIPS_BY_LANG: Record<'ru' | 'mn' | 'en', Array<{ label: string; que
     { label: 'Зураг зурах', query: 'Зураг зур: Монголын тал нутгийн дээрх сүүн зам ба оддын ажиглалтын станц' },
   ],
   en: [
+    { label: 'Code / Algorithm', query: '[CODE_TASK:algorithm,lang=typescript] Design and implement an $O(1)$ TTL-aware LRU cache in TypeScript with invariants, edge cases, and 4 unit tests.' },
     { label: 'Physics Lab', query: '[SCIENCE_LAB:domain=physics,kind=both] Formulate the theory and build an interactive physics lab: coupled oscillators & normal modes with RK4 integration, phase portrait, energy conservation telemetry, and CSV export' },
     { label: 'Chemistry Lab', query: '[SCIENCE_LAB:domain=chemistry,kind=both] Formulate the theory and build an interactive chemistry lab: acid-base titration & Henderson-Hasselbalch buffer curve with indicator color transition and equivalence detector' },
     { label: 'Math Lab', query: '[SCIENCE_LAB:domain=math,kind=both] Formulate the theory and build an interactive math lab: Fourier series epicycles, harmonic spectrum, and Gibbs overshoot analyzer' },
@@ -132,18 +135,30 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
   const [deepReasoning, setDeepReasoning] = useState<boolean>(false);
   const [aiVersion] = useState<'ultra-3.8' | 'pro-3.8' | 'academic-3.5'>('ultra-3.8');
   const [activeLang, setActiveLang] = useState<'ru' | 'mn' | 'en'>('ru');
-  const [showAttemptBox, setShowAttemptBox] = useState<boolean>(false);
+  const [showAttemptBox, setShowAttemptBox] = useState<boolean>(true);
   const [studentAttempt, setStudentAttempt] = useState<string>('');
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<any>(null);
 
-  const [composerAction, setComposerAction] = useState<'chat' | 'site' | 'project' | 'science' | 'draw'>('chat');
+  const [composerAction, setComposerAction] = useState<'chat' | 'code' | 'site' | 'project' | 'science' | 'draw'>('chat');
+  const [codingTask, setCodingTask] = useState<'debug' | 'algorithm' | 'review' | 'refactor' | 'tests' | 'backend'>('debug');
+  const [codingLang, setCodingLang] = useState<'auto' | 'typescript' | 'python' | 'javascript' | 'html' | 'sql' | 'cpp'>('auto');
+  const [showCodeContextBox, setShowCodeContextBox] = useState<boolean>(false);
+  const [codeContextInput, setCodeContextInput] = useState<string>('');
   const [projectStack, setProjectStack] = useState<'web-multi' | 'react-ts' | 'fullstack' | 'python'>('web-multi');
   const [scienceDomain, setScienceDomain] = useState<'physics' | 'chemistry' | 'math'>('physics');
   const [scienceKind, setScienceKind] = useState<'both' | 'lab' | 'theory'>('both');
   const [drawAspectRatio, setDrawAspectRatio] = useState<'1:1' | '4:3' | '16:9' | '3:4' | '9:16'>('1:1');
   const [drawStyle, setDrawStyle] = useState<'illustration' | 'diagram' | 'concept' | 'realistic' | 'sketch'>('illustration');
   const [autoSpeak, setAutoSpeak] = useState<boolean>(false);
+
+  const buildRequestHeaders = (extra?: Record<string, string>): Record<string, string> => {
+    const token = getVolatileSessionToken();
+    return {
+      ...(extra || {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+  };
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -399,6 +414,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     }
 
     const trimmedAttempt = studentAttempt.trim();
+    const trimmedCodeContext = composerAction === 'code' ? codeContextInput.trim() : '';
     const drawCheck = detectDrawIntent(text);
     const shouldDraw = composerAction === 'draw' || drawCheck.isDraw;
     const isSciencePrompt =
@@ -414,14 +430,26 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
       composerAction === 'site' ||
       (!isProjectPrompt &&
         !isSciencePrompt &&
+        composerAction !== 'code' &&
         /(\bсайт|\bлендинг|веб[-\s]?страниц|\bhtml\b|напиши\s+сайт|сделай\s+сайт|создай\s+сайт|\bwebsite\b)/i.test(
           text
         ));
+    const isCodePrompt = composerAction === 'code' || text.includes('[CODE_TASK:');
+
+    const formattedUserText = [
+      text,
+      trimmedCodeContext
+        ? `\`\`\`${codingLang === 'auto' ? '' : codingLang}\n${trimmedCodeContext}\n\`\`\``
+        : '',
+      trimmedAttempt ? `Моя попытка: ${trimmedAttempt}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
 
     const userMessage: ChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
-      text: trimmedAttempt ? `${text}\n\nМоя попытка: ${trimmedAttempt}` : text,
+      text: formattedUserText,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       studentAttempt: trimmedAttempt || undefined,
     };
@@ -429,6 +457,9 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     setMessages((prev) => [...prev, userMessage]);
     setInputValue('');
     setStudentAttempt('');
+    if (trimmedCodeContext) {
+      setCodeContextInput('');
+    }
     setIsLoading(true);
     setLoadingLabel(
       shouldDraw
@@ -437,6 +468,8 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
         ? 'Архи выводит теорию и строит научную лабораторию...'
         : isProjectPrompt
         ? 'Архи проектирует архитектуру и пишет файлы проекта...'
+        : isCodePrompt
+        ? 'Архи анализирует код, крайние случаи и асимптотику...'
         : isWebsitePrompt
         ? 'Архи пишет код сайта...'
         : 'Архи анализирует задачу...'
@@ -452,7 +485,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           method: 'POST',
           credentials: 'include',
           signal: controller.signal,
-          headers: { 'Content-Type': 'application/json' },
+          headers: buildRequestHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             prompt: drawCheck.prompt,
             aspectRatio: drawAspectRatio,
@@ -543,7 +576,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
       activeRequestAbortRef.current = controller;
       const abortTimer = setTimeout(
         () => controller.abort(),
-        isProjectPrompt || isWebsitePrompt || isSciencePrompt ? 180000 : 120000
+        isProjectPrompt || isWebsitePrompt || isSciencePrompt || isCodePrompt ? 180000 : 120000
       );
 
       const effectiveAgentId =
@@ -553,6 +586,20 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           ? scienceKind === 'theory'
             ? 'theory-builder'
             : 'experiment-designer'
+          : composerAction === 'code'
+          ? codingTask === 'debug'
+            ? 'debugger-agent'
+            : codingTask === 'review' || codingTask === 'tests'
+            ? 'code-reviewer'
+            : codingTask === 'algorithm'
+            ? 'algorithm-agent'
+            : codingTask === 'backend'
+            ? codingLang === 'python'
+              ? 'python-agent'
+              : 'backend-agent'
+            : codingLang === 'python'
+            ? 'python-agent'
+            : 'auto'
           : composerAction === 'project'
           ? projectStack === 'python'
             ? 'python-agent'
@@ -570,11 +617,24 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
         python: 'Python-проект (модульная структура, типы, сервисы, тесты и requirements.txt)',
       };
 
+      const codingTaskLabelMap: Record<typeof codingTask, string> = {
+        debug: 'Найди первопричину бага, проверь edge cases и дай исправленный код без заглушек',
+        algorithm: 'Спроектируй оптимальный алгоритм, докажи инвариант, оцени O(·) и добавь тесты',
+        review: 'Проведи строгий Code Review: баги, уязвимости, гонки, edge cases и точечные исправления',
+        refactor: 'Проведи чистый рефакторинг с разделением слоёв, строгой типизацией и сохранением контрактов',
+        tests: 'Напиши исчерпывающие unit-тесты (норма, границы, сбои) в полном тестовом файле',
+        backend: 'Спроектируй надёжный Backend / API с валидацией, безопасной БД и обработкой ошибок',
+      };
+
       const scienceDomainLabel: Record<typeof scienceDomain, string> = {
         physics: 'физике',
         chemistry: 'химии',
         math: 'математике',
       };
+
+      const attachedCodeBlock = trimmedCodeContext
+        ? `\n\nКОД / ОШИБКА ДЛЯ АНАЛИЗА:\n\`\`\`${codingLang === 'auto' ? '' : codingLang}\n${trimmedCodeContext}\n\`\`\``
+        : '';
 
       const effectiveMessage =
         composerAction === 'science' && !text.includes('[SCIENCE_LAB:')
@@ -585,16 +645,22 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 ? `Создай интерактивную многофайловую научную лабораторию по ${scienceDomainLabel[scienceDomain]} с реальным расчётным ядром, слайдерами с единицами измерения, Canvas-симуляцией, графиками и экспортом CSV:`
                 : `Построй строгую научную теорию и создай интерактивную многофайловую лабораторию по ${scienceDomainLabel[scienceDomain]}:`
             } ${text}`
+          : composerAction === 'code' && !text.includes('[CODE_TASK:')
+          ? `[CODE_TASK:${codingTask},lang=${codingLang}] ${codingTaskLabelMap[codingTask]}: ${text}${attachedCodeBlock}`
           : composerAction === 'project'
           ? `[PROJECT_STACK:${projectStack}] Спроектируй и напиши полноценный многофайловый проект (${stackLabelMap[projectStack]}) без заглушек TODO: ${text}`
           : composerAction === 'site' && !isWebsitePrompt
           ? `Создай готовый сайт: ${text}`
-          : text;
+          : `${text}${attachedCodeBlock}`;
 
       const effectiveMode =
         composerAction === 'science'
           ? scienceKind === 'theory'
             ? 'researcher'
+            : 'architect'
+          : composerAction === 'code'
+          ? codingTask === 'review'
+            ? 'checker'
             : 'architect'
           : composerAction === 'project' || composerAction === 'site'
           ? 'architect'
@@ -610,10 +676,10 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
         method: 'POST',
         credentials: 'include',
         signal: controller.signal,
-        headers: {
+        headers: buildRequestHeaders({
           'Content-Type': 'application/json',
           Accept: 'text/event-stream',
-        },
+        }),
         body: JSON.stringify({
           message: effectiveMessage,
           mode: effectiveMode,
@@ -621,7 +687,11 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           history: historyPayload,
           aiVersion,
           answerStyle,
-          deepReasoning: deepReasoning || composerAction === 'project' || composerAction === 'science',
+          deepReasoning:
+            deepReasoning ||
+            composerAction === 'project' ||
+            composerAction === 'science' ||
+            composerAction === 'code',
           lang: activeLang,
           studentAttempt: trimmedAttempt || undefined,
         }),
@@ -947,7 +1017,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
       const res = await fetch('/api/tts', {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildRequestHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           text,
           lang: activeLang,
@@ -1138,13 +1208,14 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setDeepReasoning(!deepReasoning)}
-                className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+                title="Включить режим System 2 · XHIGH: декомпозиция, проверка размерностей и контрпримеры"
+                className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   deepReasoning
                     ? 'bg-[#1D4ED8]/10 dark:bg-[#3B82F6]/15 border-[#1D4ED8] dark:border-[#3B82F6] text-[#1D4ED8] dark:text-[#3B82F6]'
                     : 'border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8]'
                 }`}
               >
-                Глубокий вывод
+                Глубокий вывод · System 2
               </button>
 
               <button
@@ -1505,7 +1576,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => setComposerAction('chat')}
-                    className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       composerAction === 'chat'
                         ? 'bg-[#0F172A] dark:bg-[#F4F1EA] text-white dark:text-[#0B0C0E]'
                         : 'text-[#475569] dark:text-[#B8B3A8]'
@@ -1515,8 +1586,20 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                   </button>
                   <button
                     type="button"
+                    onClick={() => setComposerAction('code')}
+                    className={`px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                      composerAction === 'code'
+                        ? 'bg-[#1D4ED8] text-white'
+                        : 'text-[#475569] dark:text-[#B8B3A8]'
+                    }`}
+                  >
+                    <Code2 className="w-3 h-3" />
+                    <span>Код / Отладка</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setComposerAction('site')}
-                    className={`px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
                       composerAction === 'site'
                         ? 'bg-[#1D4ED8] text-white'
                         : 'text-[#475569] dark:text-[#B8B3A8]'
@@ -1528,19 +1611,19 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => setComposerAction('project')}
-                    className={`px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
                       composerAction === 'project'
                         ? 'bg-[#1D4ED8] text-white'
                         : 'text-[#475569] dark:text-[#B8B3A8]'
                     }`}
                   >
                     <Layers className="w-3 h-3" />
-                    <span>Проект / Код</span>
+                    <span>Проект</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setComposerAction('science')}
-                    className={`px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
                       composerAction === 'science'
                         ? 'bg-[#1D4ED8] text-white'
                         : 'text-[#475569] dark:text-[#B8B3A8]'
@@ -1552,7 +1635,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => setComposerAction('draw')}
-                    className={`px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
                       composerAction === 'draw'
                         ? 'bg-[#1D4ED8] text-white'
                         : 'text-[#475569] dark:text-[#B8B3A8]'
@@ -1562,6 +1645,49 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                     <span>Нарисовать</span>
                   </button>
                 </div>
+
+                {composerAction === 'code' && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <select
+                      aria-label="Задача программирования"
+                      value={codingTask}
+                      onChange={(e) => setCodingTask(e.target.value as any)}
+                      className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-[11px] text-[#0F172A] dark:text-[#F4F1EA]"
+                    >
+                      <option value="debug">Отладка / Баг</option>
+                      <option value="algorithm">Алгоритм / O(·)</option>
+                      <option value="review">Код-ревью</option>
+                      <option value="refactor">Рефакторинг</option>
+                      <option value="tests">Unit-тесты</option>
+                      <option value="backend">Backend / API</option>
+                    </select>
+                    <select
+                      aria-label="Язык программирования"
+                      value={codingLang}
+                      onChange={(e) => setCodingLang(e.target.value as any)}
+                      className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-[11px] font-mono text-[#0F172A] dark:text-[#F4F1EA]"
+                    >
+                      <option value="auto">Auto</option>
+                      <option value="typescript">TypeScript</option>
+                      <option value="python">Python</option>
+                      <option value="javascript">JavaScript</option>
+                      <option value="html">HTML/CSS</option>
+                      <option value="sql">SQL</option>
+                      <option value="cpp">C++</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setShowCodeContextBox((prev) => !prev)}
+                      className={`px-2 py-1 rounded border text-[11px] font-medium cursor-pointer whitespace-nowrap ${
+                        showCodeContextBox || codeContextInput.trim()
+                          ? 'bg-[#1D4ED8]/10 dark:bg-[#3B82F6]/15 border-[#1D4ED8] text-[#1D4ED8] dark:text-[#93C5FD]'
+                          : 'border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8]'
+                      }`}
+                    >
+                      {showCodeContextBox ? 'Скрыть код' : '+ Код / стектрейс'}
+                    </button>
+                  </div>
+                )}
 
                 {composerAction === 'project' && (
                   <select
@@ -1656,6 +1782,17 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
               )}
             </div>
 
+            {showCodeContextBox && composerAction === 'code' && (
+              <textarea
+                value={codeContextInput}
+                onChange={(e) => setCodeContextInput(e.target.value)}
+                rows={4}
+                spellCheck={false}
+                placeholder="Вставьте фрагмент кода, стектрейс ошибки или тест — Архи проверит каждую строку и крайние случаи..."
+                className="w-full bg-[#F8FAFC]/80 dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] rounded-lg px-4 py-2 font-mono text-xs text-[#0F172A] dark:text-[#E2E8F0] placeholder-[#64748B] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6] resize-y"
+              />
+            )}
+
             {showAttemptBox && composerAction !== 'draw' && (
               <textarea
                 value={studentAttempt}
@@ -1680,6 +1817,8 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 placeholder={
                   composerAction === 'draw'
                     ? 'Опишите рисунок для Архи (например: золотая сова над горной обсерваторией)...'
+                    : composerAction === 'code'
+                    ? 'Опишите баг, алгоритм, API или рефакторинг (при необходимости вставьте код кнопкой «+ Код / стектрейс»)...'
                     : composerAction === 'science'
                     ? 'Опишите явление, теорию или лабораторию (например: титрование уксусной кислоты, орбиты 3 тел, ряды Фурье)...'
                     : composerAction === 'project'

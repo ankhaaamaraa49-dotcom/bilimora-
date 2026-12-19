@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { getDataDir } from '../config/env.ts';
+import { getDataDir, getServerSecret } from '../config/env.ts';
 
 const DEFAULT_MAX_BACKUPS = 5;
 const MAX_CACHE_ENTRIES = 64;
@@ -214,8 +214,82 @@ export function readJsonStore<T>(
   return defaultValue;
 }
 
+const INTEGRITY_MANIFEST_FILE = '.store_integrity.json';
+const SCHEMA_VERSIONS_FILE = '.store_schema_versions.json';
+
+interface StoreIntegrityEntry {
+  checksumSha256: string;
+  sizeBytes: number;
+  updatedAt: string;
+}
+
+type StoreIntegrityManifest = Record<string, StoreIntegrityEntry>;
+type StoreSchemaVersionsMap = Record<string, number>;
+
+export interface StoreMigrationDef {
+  filename: string;
+  toVersion: number;
+  description?: string;
+  migrate: (currentData: unknown) => unknown;
+}
+
+const registeredMigrations: StoreMigrationDef[] = [];
+
+function computeSha256(content: string | Buffer): string {
+  return crypto.createHash('sha256').update(content).digest('hex');
+}
+
+function loadIntegrityManifest(): StoreIntegrityManifest {
+  const manifestPath = getStoreFilePath(INTEGRITY_MANIFEST_FILE);
+  try {
+    if (!fs.existsSync(manifestPath)) return {};
+    const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as StoreIntegrityManifest)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeRawJsonSidecar(filename: string, obj: unknown): void {
+  const targetPath = getStoreFilePath(filename);
+  const dirPath = path.dirname(targetPath);
+  ensureDir(dirPath);
+  const tmpPath = path.join(dirPath, `.${filename}.tmp.${process.pid}.${crypto.randomBytes(4).toString('hex')}`);
+  const fd = fs.openSync(tmpPath, 'w', 0o600);
+  try {
+    fs.writeFileSync(fd, JSON.stringify(obj, null, 2), 'utf-8');
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(tmpPath, targetPath);
+  trySetPrivatePermissions(targetPath);
+}
+
+function updateIntegrityRecord(filename: string, payload: string): string {
+  const checksum = computeSha256(payload);
+  if (filename === INTEGRITY_MANIFEST_FILE || filename === SCHEMA_VERSIONS_FILE) {
+    return checksum;
+  }
+  try {
+    const manifest = loadIntegrityManifest();
+    manifest[path.basename(filename)] = {
+      checksumSha256: checksum,
+      sizeBytes: Buffer.byteLength(payload, 'utf-8'),
+      updatedAt: new Date().toISOString(),
+    };
+    writeRawJsonSidecar(INTEGRITY_MANIFEST_FILE, manifest);
+  } catch {
+    // Non-fatal if sidecar write fails
+  }
+  return checksum;
+}
+
 /**
- * Atomically writes JSON data to disk (temp file -> fsync -> rename), rotating timestamped backups.
+ * Atomically writes JSON data to disk (temp file -> fsync -> rename), rotating timestamped backups
+ * and recording SHA-256 integrity checksums.
  */
 export function writeJsonStore<T>(
   filename: string,
@@ -256,6 +330,7 @@ export function writeJsonStore<T>(
       }
       fs.renameSync(tmpPath, targetPath);
       trySetPrivatePermissions(targetPath);
+      updateIntegrityRecord(filename, payload);
       try {
         const st = fs.statSync(targetPath);
         setCachedStore(targetPath, st.mtimeMs, st.size, data);
@@ -360,6 +435,41 @@ export function listStoreBackups(filename?: string): string[] {
   }
 }
 
+export function verifyStoreChecksum(filename: string): {
+  filename: string;
+  exists: boolean;
+  checksumSha256: string | null;
+  recordedChecksumSha256: string | null;
+  valid: boolean;
+} {
+  const safeName = path.basename(filename);
+  const targetPath = getStoreFilePath(safeName);
+  const manifest = loadIntegrityManifest();
+  const recorded = manifest[safeName]?.checksumSha256 || null;
+
+  if (!fs.existsSync(targetPath)) {
+    return {
+      filename: safeName,
+      exists: false,
+      checksumSha256: null,
+      recordedChecksumSha256: recorded,
+      valid: true,
+    };
+  }
+
+  const raw = fs.readFileSync(targetPath, 'utf-8');
+  const actual = computeSha256(raw);
+  const valid = recorded ? recorded === actual : true;
+
+  return {
+    filename: safeName,
+    exists: true,
+    checksumSha256: actual,
+    recordedChecksumSha256: recorded,
+    valid,
+  };
+}
+
 /**
  * Verifies that at least one backup exists (or primary store is healthy) and can be parsed cleanly.
  */
@@ -369,6 +479,8 @@ export function verifyLatestBackupIntegrity(filename: string): {
   backupCount: number;
   latestBackup: string | null;
   latestBackupValid: boolean;
+  checksumSha256: string | null;
+  checksumValid: boolean;
 } {
   const targetPath = getStoreFilePath(filename);
   const primaryExists = fs.existsSync(targetPath);
@@ -386,11 +498,361 @@ export function verifyLatestBackupIntegrity(filename: string): {
     }
   }
 
+  const chk = verifyStoreChecksum(filename);
+
   return {
     filename,
     primaryExists,
     backupCount: backups.length,
     latestBackup,
     latestBackupValid,
+    checksumSha256: chk.checksumSha256,
+    checksumValid: chk.valid,
   };
+}
+
+export function registerStoreMigration(def: StoreMigrationDef): void {
+  const exists = registeredMigrations.some(
+    (m) => m.filename === def.filename && m.toVersion === def.toVersion
+  );
+  if (!exists) {
+    registeredMigrations.push(def);
+  }
+}
+
+function loadSchemaVersionsMap(): StoreSchemaVersionsMap {
+  const versionsPath = getStoreFilePath(SCHEMA_VERSIONS_FILE);
+  try {
+    if (!fs.existsSync(versionsPath)) return {};
+    const parsed = JSON.parse(fs.readFileSync(versionsPath, 'utf-8'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as StoreSchemaVersionsMap)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getStoreSchemaVersions(): StoreSchemaVersionsMap {
+  return loadSchemaVersionsMap();
+}
+
+export function runStoreMigrations(targetFilename?: string): Array<{
+  filename: string;
+  fromVersion: number;
+  toVersion: number;
+  applied: boolean;
+}> {
+  const versions = loadSchemaVersionsMap();
+  const candidates = registeredMigrations
+    .filter((m) => !targetFilename || m.filename === targetFilename)
+    .sort((a, b) => a.toVersion - b.toVersion);
+
+  const results: Array<{
+    filename: string;
+    fromVersion: number;
+    toVersion: number;
+    applied: boolean;
+  }> = [];
+
+  for (const migration of candidates) {
+    const currentVersion = Number(versions[migration.filename] || 1);
+    if (currentVersion >= migration.toVersion) {
+      results.push({
+        filename: migration.filename,
+        fromVersion: currentVersion,
+        toVersion: migration.toVersion,
+        applied: false,
+      });
+      continue;
+    }
+
+    const tx = runStoreTransaction<unknown>(
+      migration.filename,
+      {},
+      (current) => migration.migrate(current),
+      { createBackup: true }
+    );
+    if (!tx.committed) {
+      throw new Error(`STORE_MIGRATION_FAILED: ${migration.filename} -> v${migration.toVersion}: ${tx.error}`);
+    }
+    versions[migration.filename] = migration.toVersion;
+    writeRawJsonSidecar(SCHEMA_VERSIONS_FILE, versions);
+    results.push({
+      filename: migration.filename,
+      fromVersion: currentVersion,
+      toVersion: migration.toVersion,
+      applied: true,
+    });
+  }
+
+  return results;
+}
+
+export function runStoreTransaction<T>(
+  filename: string,
+  defaultValue: T,
+  mutator: (current: T) => T,
+  options?: WriteJsonStoreOptions & { validator?: (raw: unknown) => T | null }
+): {
+  committed: boolean;
+  rolledBack: boolean;
+  checksumSha256?: string;
+  data?: T;
+  error?: string;
+} {
+  const targetPath = getStoreFilePath(filename);
+  flushAllPendingStores();
+
+  const preExisted = fs.existsSync(targetPath);
+  const preRawDisk = preExisted ? fs.readFileSync(targetPath, 'utf-8') : null;
+  const preManifest = loadIntegrityManifest();
+  const currentData = readJsonStore<T>(filename, structuredClone(defaultValue), options?.validator);
+
+  try {
+    const nextData = mutator(structuredClone(currentData));
+    if (options?.validator && options.validator(nextData) === null) {
+      throw new Error(`Transaction validation rejected output for ${filename}`);
+    }
+    const ok = writeJsonStore(filename, nextData, {
+      ...options,
+      createBackup: options?.createBackup ?? true,
+    });
+    if (!ok) {
+      throw new Error(`Atomic disk write failed for ${filename}`);
+    }
+    const chk = verifyStoreChecksum(filename);
+    return {
+      committed: true,
+      rolledBack: false,
+      checksumSha256: chk.checksumSha256 || undefined,
+      data: nextData,
+    };
+  } catch (err: any) {
+    // Full disk + cache + manifest rollback
+    try {
+      storeReadCache.delete(targetPath);
+      pendingWrites.delete(targetPath);
+      if (preRawDisk !== null) {
+        writeRawJsonSidecar(path.basename(filename), JSON.parse(preRawDisk));
+      } else if (fs.existsSync(targetPath)) {
+        fs.unlinkSync(targetPath);
+      }
+      writeRawJsonSidecar(INTEGRITY_MANIFEST_FILE, preManifest);
+    } catch {
+      // Best-effort rollback completed
+    }
+    return {
+      committed: false,
+      rolledBack: true,
+      error: err instanceof Error ? err.message : String(err || 'Transaction failed'),
+    };
+  }
+}
+
+export interface SignedStorageBundleFile {
+  filename: string;
+  sha256: string;
+  sizeBytes: number;
+  content: unknown;
+}
+
+export interface SignedStorageBundle {
+  bundleVersion: 1;
+  exportedAt: string;
+  schemaVersions: StoreSchemaVersionsMap;
+  files: SignedStorageBundleFile[];
+  hmacSha256: string;
+}
+
+const KNOWN_STORE_ALLOWLIST = new Set([
+  '.server_user_store.json',
+  '.server_cognitive_store.json',
+  '.server_thinking_store.json',
+  '.server_programs_store.json',
+  '.server_research_store.json',
+  '.server_shiva_store.json',
+  '.server_agi_store.json',
+]);
+
+function signBundleBody(body: Omit<SignedStorageBundle, 'hmacSha256'>): string {
+  return crypto
+    .createHmac('sha256', getServerSecret())
+    .update(JSON.stringify(body))
+    .digest('hex');
+}
+
+export function exportSignedStorageBundle(): SignedStorageBundle {
+  flushAllPendingStores();
+  const baseDir = path.resolve(getDataDir());
+  const files: SignedStorageBundleFile[] = [];
+
+  if (fs.existsSync(baseDir)) {
+    const entries = fs.readdirSync(baseDir).sort();
+    for (const entry of entries) {
+      if (!KNOWN_STORE_ALLOWLIST.has(entry) && !/^\.server_[a-z0-9_]+\.json$/i.test(entry)) {
+        continue;
+      }
+      const fullPath = getStoreFilePath(entry);
+      if (!fs.existsSync(fullPath)) continue;
+      const raw = fs.readFileSync(fullPath, 'utf-8');
+      const content = JSON.parse(raw);
+      files.push({
+        filename: entry,
+        sha256: computeSha256(raw),
+        sizeBytes: Buffer.byteLength(raw, 'utf-8'),
+        content,
+      });
+    }
+  }
+
+  const unsignedBody: Omit<SignedStorageBundle, 'hmacSha256'> = {
+    bundleVersion: 1,
+    exportedAt: new Date().toISOString(),
+    schemaVersions: loadSchemaVersionsMap(),
+    files,
+  };
+
+  return {
+    ...unsignedBody,
+    hmacSha256: signBundleBody(unsignedBody),
+  };
+}
+
+export function verifyAndRestoreStorageBundle(
+  bundle: SignedStorageBundle,
+  opts: { dryRun?: boolean } = {}
+): {
+  validSignature: boolean;
+  dryRun: boolean;
+  restoredFiles: string[];
+  verifiedChecksums: Array<{ filename: string; sha256: string; valid: boolean }>;
+  error?: string;
+} {
+  const dryRun = opts.dryRun !== false;
+  if (!bundle || bundle.bundleVersion !== 1 || !Array.isArray(bundle.files) || typeof bundle.hmacSha256 !== 'string') {
+    return {
+      validSignature: false,
+      dryRun,
+      restoredFiles: [],
+      verifiedChecksums: [],
+      error: 'Некорректная структура резервной копии.',
+    };
+  }
+
+  const unsignedBody: Omit<SignedStorageBundle, 'hmacSha256'> = {
+    bundleVersion: bundle.bundleVersion,
+    exportedAt: bundle.exportedAt,
+    schemaVersions: bundle.schemaVersions || {},
+    files: bundle.files,
+  };
+  const expectedSig = signBundleBody(unsignedBody);
+  const actualBuf = Buffer.from(bundle.hmacSha256, 'utf-8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf-8');
+  const validSignature =
+    actualBuf.length === expectedBuf.length && crypto.timingSafeEqual(actualBuf, expectedBuf);
+
+  if (!validSignature) {
+    return {
+      validSignature: false,
+      dryRun,
+      restoredFiles: [],
+      verifiedChecksums: [],
+      error: 'Нарушена HMAC-подпись резервного архива (данные могли быть изменены).',
+    };
+  }
+
+  const verifiedChecksums: Array<{ filename: string; sha256: string; valid: boolean }> = [];
+  for (const file of bundle.files) {
+    if (!/^\.server_[a-z0-9_]+\.json$/i.test(file.filename)) {
+      return {
+        validSignature: true,
+        dryRun,
+        restoredFiles: [],
+        verifiedChecksums,
+        error: `Недопустимое имя файла хранилища: ${file.filename}`,
+      };
+    }
+    const serializedPretty = JSON.stringify(file.content, null, 2);
+    const serializedCompact = JSON.stringify(file.content);
+    const valid =
+      computeSha256(serializedPretty) === file.sha256 ||
+      computeSha256(serializedCompact) === file.sha256;
+    verifiedChecksums.push({ filename: file.filename, sha256: file.sha256, valid });
+    if (!valid) {
+      return {
+        validSignature: true,
+        dryRun,
+        restoredFiles: [],
+        verifiedChecksums,
+        error: `Контрольная сумма SHA-256 не совпала для файла ${file.filename}.`,
+      };
+    }
+  }
+
+  if (dryRun) {
+    return {
+      validSignature: true,
+      dryRun: true,
+      restoredFiles: bundle.files.map((f) => f.filename),
+      verifiedChecksums,
+    };
+  }
+
+  // Transactional multi-file restore with full rollback on error
+  flushAllPendingStores();
+  const snapshots = new Map<string, string | null>();
+  const prevManifest = loadIntegrityManifest();
+  const restoredFiles: string[] = [];
+
+  try {
+    for (const file of bundle.files) {
+      const targetPath = getStoreFilePath(file.filename);
+      snapshots.set(file.filename, fs.existsSync(targetPath) ? fs.readFileSync(targetPath, 'utf-8') : null);
+    }
+
+    for (const file of bundle.files) {
+      const ok = writeJsonStore(file.filename, file.content, { createBackup: true });
+      if (!ok) {
+        throw new Error(`Не удалось записать файл ${file.filename}`);
+      }
+      restoredFiles.push(file.filename);
+    }
+
+    if (bundle.schemaVersions && typeof bundle.schemaVersions === 'object') {
+      writeRawJsonSidecar(SCHEMA_VERSIONS_FILE, bundle.schemaVersions);
+    }
+
+    return {
+      validSignature: true,
+      dryRun: false,
+      restoredFiles,
+      verifiedChecksums,
+    };
+  } catch (err: any) {
+    for (const [fname, rawPrev] of snapshots.entries()) {
+      try {
+        const tp = getStoreFilePath(fname);
+        storeReadCache.delete(tp);
+        if (rawPrev !== null) {
+          writeRawJsonSidecar(fname, JSON.parse(rawPrev));
+        } else if (fs.existsSync(tp)) {
+          fs.unlinkSync(tp);
+        }
+      } catch {
+        // Continue rollback
+      }
+    }
+    try {
+      writeRawJsonSidecar(INTEGRITY_MANIFEST_FILE, prevManifest);
+    } catch {}
+
+    return {
+      validSignature: true,
+      dryRun: false,
+      restoredFiles: [],
+      verifiedChecksums,
+      error: err instanceof Error ? err.message : 'Ошибка восстановления архива',
+    };
+  }
 }

@@ -1,11 +1,12 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import { z } from 'zod';
-import { createAiRateLimiters, createRateLimiter } from '../middleware/security.ts';
+import { createAiRateLimiters, createRateLimiter, HttpError } from '../middleware/security.ts';
 import { requireAuthenticatedUser, resolveScopedCognitiveUser } from '../middleware/auth.ts';
 import { validateInput } from '../validators/schemas.ts';
 import {
   converseWithShivaAgent,
   createShivaBackup,
+  executeShivaCommand,
   generateShivaExperimentAnalysis,
   generateShivaProactiveThought,
   getShivaAuditSnapshot,
@@ -14,7 +15,7 @@ import {
   recordShivaSimulationEvent,
   resetShivaWorkspaceMemory,
   restoreShivaBackup,
-  syncShivaFullState,
+  syncClientShivaTelemetry,
   updateShivaSettingsAndWorld,
 } from '../services/shivaEngine.ts';
 import { getAiTelemetry } from '../services/aiClient.ts';
@@ -28,21 +29,62 @@ const shivaLimiter = createRateLimiter({
 
 const agentIdSchema = z.enum(['archi']).default('archi');
 
+const activityStateEnum = z.enum([
+  'exploring',
+  'observing',
+  'resting',
+  'retreating',
+  'receiving_query',
+  'seeking_stump',
+  'seated_thinking',
+  'conversing',
+  'foraging',
+  'drinking',
+  'eating',
+  'bathing',
+  'sleeping',
+  'gathering',
+  'hunting',
+  'crafting',
+  'building',
+  'treating',
+  'fighting',
+  'experimenting',
+]);
+
+const memoryCategoryEnum = z.enum([
+  'location',
+  'animal',
+  'event',
+  'observation',
+  'conversation',
+  'hypothesis',
+  'research',
+  'crafting',
+  'survival',
+  'combat',
+]);
+
+const memorySystemEnum = z.enum(['episodic', 'semantic', 'procedural', 'spatial', 'social']);
+
+const gaugesSchema = z.object({
+  energy: z.number().min(0).max(100).optional(),
+  curiosity: z.number().min(0).max(100).optional(),
+  fatigue: z.number().min(0).max(100).optional(),
+  exploration: z.number().min(0).max(100).optional(),
+  safety: z.number().min(0).max(100).optional(),
+});
+
+const positionSchema = z.object({
+  x: z.number().finite().min(-50).max(50),
+  y: z.number().finite().min(-10).max(30),
+  z: z.number().finite().min(-50).max(50),
+});
+
 const shivaEventSchema = z.object({
   agentId: agentIdSchema,
-  category: z.enum([
-    'location',
-    'animal',
-    'event',
-    'observation',
-    'conversation',
-    'hypothesis',
-    'research',
-    'crafting',
-    'survival',
-    'combat',
-  ]),
-  memorySystem: z.enum(['episodic', 'semantic', 'procedural', 'spatial', 'social']).optional(),
+  category: memoryCategoryEnum,
+  memorySystem: memorySystemEnum.optional(),
   title: z.string().trim().min(1).max(220),
   details: z.string().trim().min(1).max(2000),
   zone: z.string().trim().min(1).max(160),
@@ -51,47 +93,10 @@ const shivaEventSchema = z.object({
   importance: z.number().min(0).max(100).optional(),
   outcome: z.enum(['success', 'failure', 'neutral']).optional(),
   coords: z.object({ x: z.number().finite(), z: z.number().finite() }).optional(),
-  gauges: z
-    .object({
-      energy: z.number().min(0).max(100).optional(),
-      curiosity: z.number().min(0).max(100).optional(),
-      fatigue: z.number().min(0).max(100).optional(),
-      exploration: z.number().min(0).max(100).optional(),
-      safety: z.number().min(0).max(100).optional(),
-    })
-    .optional(),
-  activityState: z
-    .enum([
-      'exploring',
-      'observing',
-      'resting',
-      'retreating',
-      'receiving_query',
-      'seeking_stump',
-      'seated_thinking',
-      'conversing',
-      'foraging',
-      'drinking',
-      'eating',
-      'bathing',
-      'sleeping',
-      'gathering',
-      'hunting',
-      'crafting',
-      'building',
-      'treating',
-      'fighting',
-      'experimenting',
-    ])
-    .optional(),
+  gauges: gaugesSchema.optional(),
+  activityState: activityStateEnum.optional(),
   activityLabel: z.string().trim().max(240).optional(),
-  position: z
-    .object({
-      x: z.number().finite(),
-      y: z.number().finite(),
-      z: z.number().finite(),
-    })
-    .optional(),
+  position: positionSchema.optional(),
   stepsDelta: z.number().min(0).max(500).optional(),
 });
 
@@ -115,24 +120,140 @@ const shivaSettingsSchema = z.object({
     .optional(),
 });
 
+const syncMemoryEntrySchema = z.object({
+  id: z.string().max(100),
+  agentId: z.literal('archi'),
+  category: memoryCategoryEnum,
+  memorySystem: memorySystemEnum.optional(),
+  title: z.string().max(220),
+  details: z.string().max(2000),
+  zone: z.string().max(160),
+  timestamp: z.string().max(64),
+  resolved: z.boolean().optional(),
+  tags: z.array(z.string().max(40)).max(8),
+  importance: z.number().min(0).max(100).optional(),
+  coords: z.object({ x: z.number().finite(), z: z.number().finite() }).optional(),
+  outcome: z.enum(['success', 'failure', 'neutral']).optional(),
+});
+
+const syncProactiveMsgSchema = z.object({
+  id: z.string().max(100),
+  agentId: z.literal('archi'),
+  engineSource: z.enum(['curiosity', 'observation', 'reflection', 'survival', 'breakthrough']),
+  topic: z.enum(['philosophy', 'physics', 'mathematics', 'ecology', 'hypothesis', 'survival', 'engineering']),
+  text: z.string().max(2000),
+  groundedMemoryId: z.string().max(100).optional(),
+  importance: z.number().min(0).max(100).optional(),
+  timestamp: z.string().max(64),
+  acknowledged: z.boolean(),
+});
+
+const syncAnimalSchema = z.object({
+  id: z.string().max(80),
+  species: z.enum(['deer', 'hare', 'bird', 'wolf', 'bear']),
+  name: z.string().max(120),
+  temperament: z.enum(['friendly', 'potentially_dangerous']),
+  x: z.number().finite().min(-50).max(50),
+  z: z.number().finite().min(-50).max(50),
+  headingRad: z.number().finite(),
+  behavior: z.enum(['foraging', 'roaming', 'resting', 'alert', 'fleeing', 'hunting']),
+  speed: z.number().min(0).max(10),
+  hp: z.number().min(0).max(500),
+  maxHp: z.number().min(1).max(500),
+  alive: z.boolean(),
+  respawnAtMs: z.number().finite().optional(),
+});
+
 const shivaSyncSchema = z.object({
-  agents: z.record(z.string(), z.any()).optional(),
-  environment: z.record(z.string(), z.any()).optional(),
-  needs: z.record(z.string(), z.number().finite()).optional(),
-  infection: z.record(z.string(), z.any()).optional(),
-  inventory: z.array(z.record(z.string(), z.any())).max(120).optional(),
-  equipment: z.record(z.string(), z.any()).optional(),
-  worldNodes: z.array(z.record(z.string(), z.any())).max(100).optional(),
-  structures: z.array(z.record(z.string(), z.any())).max(40).optional(),
-  experiments: z.array(z.record(z.string(), z.any())).max(60).optional(),
-  cognitive: z.record(z.string(), z.any()).optional(),
-  animals: z.array(z.record(z.string(), z.any())).max(40).optional(),
-  memories: z.array(z.record(z.string(), z.any())).max(200).optional(),
-  proactiveFeed: z.array(z.record(z.string(), z.any())).max(60).optional(),
-  discoveredZones: z.array(z.string()).max(40).optional(),
-  techStage: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional(),
+  agents: z
+    .object({
+      archi: z
+        .object({
+          position: positionSchema.optional(),
+          headingRad: z.number().finite().optional(),
+          activityState: activityStateEnum.optional(),
+          activityLabel: z.string().max(240).optional(),
+          currentZone: z.string().max(160).optional(),
+          gauges: gaugesSchema.optional(),
+          stepsWalked: z.number().min(0).max(10_000_000).optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+  environment: shivaSettingsSchema.shape.environment,
+  needs: z
+    .object({
+      hunger: z.number().finite().min(0).max(100).optional(),
+      thirst: z.number().finite().min(0).max(100).optional(),
+      energy: z.number().finite().min(0).max(100).optional(),
+      sleep: z.number().finite().min(0).max(100).optional(),
+      hygiene: z.number().finite().min(0).max(100).optional(),
+      health: z.number().finite().min(0).max(100).optional(),
+      temperature: z.number().finite().min(0).max(100).optional(),
+      safety: z.number().finite().min(0).max(100).optional(),
+      curiosity: z.number().finite().min(0).max(100).optional(),
+      socialNeed: z.number().finite().min(0).max(100).optional(),
+    })
+    .optional(),
+  cognitive: z
+    .object({
+      phase: z
+        .enum(['perception', 'analysis', 'memory_retrieval', 'goal_selection', 'planning', 'action', 'evaluation', 'learning'])
+        .optional(),
+      cycleCount: z.number().int().min(0).max(1_000_000).optional(),
+      currentGoal: z.string().max(300).optional(),
+      goalHorizon: z.enum(['short', 'mid', 'long']).optional(),
+      planSteps: z.array(z.string().max(240)).max(10).optional(),
+      activeStepIndex: z.number().int().min(0).max(20).optional(),
+      currentHypothesis: z.string().max(600).optional(),
+      lastEvaluation: z.string().max(500).optional(),
+    })
+    .optional(),
+  animals: z.array(syncAnimalSchema).max(40).optional(),
+  memories: z.array(syncMemoryEntrySchema).max(200).optional(),
+  proactiveFeed: z.array(syncProactiveMsgSchema).max(60).optional(),
+  discoveredZones: z.array(z.string().max(120)).max(40).optional(),
   userTaskDirective: z.string().max(400).nullable().optional(),
 });
+
+const shivaCommandSchema = z.discriminatedUnion('command', [
+  z.object({
+    command: z.literal('craft'),
+    recipeId: z.string().trim().min(1).max(80),
+  }),
+  z.object({
+    command: z.literal('consume'),
+    templateId: z.enum(['berries', 'cooked_meat', 'raw_meat']),
+  }),
+  z.object({
+    command: z.literal('heal'),
+  }),
+  z.object({
+    command: z.literal('harvest'),
+    nodeId: z.string().trim().min(1).max(80),
+  }),
+  z.object({
+    command: z.literal('experiment'),
+    hypothesis: z.string().trim().max(1000).default(''),
+    ingredients: z.array(z.string().trim().max(60)).max(8),
+  }),
+  z.object({
+    command: z.literal('gravity_trial'),
+    heightMeters: z.number().finite().min(0.5).max(250),
+    planetGravity: z.number().finite().min(0.5).max(35),
+    massKg: z.number().finite().min(0.1).max(100).optional(),
+    airDrag: z.boolean().optional(),
+    predictedTimeSec: z.number().finite().min(0.01).max(500).optional(),
+  }),
+  z.object({
+    command: z.literal('set_directive'),
+    directive: z.string().trim().max(350).nullable(),
+  }),
+  z.object({
+    command: z.literal('stress_test'),
+    condition: z.enum(['storm_snow', 'infect_wound', 'spawn_supply', 'restore_health']),
+  }),
+]);
 
 const shivaProactiveSchema = z.object({
   agentId: agentIdSchema,
@@ -179,7 +300,7 @@ const shivaBackupRestoreSchema = z.object({
 function resolveScopedShivaUser(req: Request, res: Response): string {
   const scoped = resolveScopedCognitiveUser(req, res);
   if (!scoped.allowed) {
-    throw new Error(scoped.error);
+    throw new HttpError(403, scoped.error, 'FORBIDDEN');
   }
   return scoped.targetKey;
 }
@@ -209,8 +330,21 @@ export function createShivaRouter(
     try {
       const payload = validateInput(shivaSyncSchema, req.body);
       const userKey = resolveScopedShivaUser(req, res);
-      const state = syncShivaFullState(userKey, payload as any);
+      const state = syncClientShivaTelemetry(userKey, payload);
       res.json({ state });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/api/shiva/command', shivaLimiter, (req: Request, res: Response, next) => {
+    try {
+      const payload = validateInput(shivaCommandSchema, req.body);
+      const userKey = resolveScopedShivaUser(req, res);
+      const result = executeShivaCommand(userKey, payload, {
+        isAdmin: req.auth?.role === 'admin',
+      });
+      res.json(result);
     } catch (err) {
       next(err);
     }

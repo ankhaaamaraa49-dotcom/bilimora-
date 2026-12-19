@@ -3,11 +3,14 @@ import type {
   ShivaAiExecutionTelemetry,
   ShivaAuditSnapshot,
   ShivaConversationSettings,
+  ShivaEquipmentState,
   ShivaExperimentRecord,
+  ShivaInventoryItem,
   ShivaMemoryEntry,
   ShivaMemorySystemType,
   ShivaPersistedState,
   ShivaProactiveMessage,
+  ShivaStructure,
   ShivaWorldEnvironment,
 } from '../../src/types/shiva.ts';
 import {
@@ -19,7 +22,20 @@ import {
   createInitialLifeNeeds,
   createInitialWorldNodes,
   hydrateShivaPersistedState,
+  STUMP_POSITION,
 } from '../../src/simulation/shivaWorldData.ts';
+import {
+  addInventoryItem,
+  craftRecipe,
+  equipBestGear,
+  harvestWorldNode,
+  runPhysicsExperiment,
+} from '../../src/simulation/shivaCraftingEngine.ts';
+import {
+  applyConsumeFood,
+  applyMedicalTreatment,
+} from '../../src/simulation/shivaLifeEngine.ts';
+import { HttpError } from '../middleware/security.ts';
 import { orchestrateArchiChat } from './agentOrchestrator.ts';
 import {
   generateContentWithTextFallback,
@@ -251,6 +267,74 @@ export function resetShivaWorkspaceMemory(userKey: string = 'public'): ShivaPers
   return root.workspaces[userKey];
 }
 
+export function deleteShivaWorkspacesForUser(rawKeys: string[]): boolean {
+  const root = loadRoot();
+  let removed = false;
+  for (const key of rawKeys) {
+    if (!key) continue;
+    if (key in root.workspaces) {
+      delete root.workspaces[key];
+      removed = true;
+    }
+    if (root.backups && key in root.backups) {
+      delete root.backups[key];
+      removed = true;
+    }
+  }
+  if (removed) saveRoot(root);
+  return removed;
+}
+
+export function pruneShivaWorkspacesRetention(rawKeys: string[], retentionDays: number): number {
+  const root = loadRoot();
+  const cutoffMs = Date.now() - Math.max(1, retentionDays) * 24 * 60 * 60 * 1000;
+  let prunedCount = 0;
+  for (const key of rawKeys) {
+    const ws = root.workspaces[key];
+    if (!ws) continue;
+    if (Array.isArray(ws.memories)) {
+      const before = ws.memories.length;
+      ws.memories = ws.memories.filter((m) => {
+        if (m.id?.startsWith('mem-init-')) return true;
+        const ts = Date.parse(m.timestamp || '');
+        return !Number.isFinite(ts) || ts >= cutoffMs;
+      });
+      prunedCount += Math.max(0, before - ws.memories.length);
+    }
+    if (Array.isArray(ws.proactiveFeed)) {
+      const before = ws.proactiveFeed.length;
+      ws.proactiveFeed = ws.proactiveFeed.filter((p) => {
+        if (p.id?.startsWith('pro-init-')) return true;
+        const ts = Date.parse(p.timestamp || '');
+        return !Number.isFinite(ts) || ts >= cutoffMs;
+      });
+      prunedCount += Math.max(0, before - ws.proactiveFeed.length);
+    }
+  }
+  if (prunedCount > 0) saveRoot(root);
+  return prunedCount;
+}
+
+export function computeShivaTechStage(
+  structures: ShivaStructure[],
+  equipment: ShivaEquipmentState,
+  inventory: ShivaInventoryItem[]
+): 1 | 2 | 3 | 4 {
+  let techStage: 1 | 2 | 3 | 4 = 1;
+  if (structures.some((s) => s.kind === 'workbench' || s.kind === 'shelter')) techStage = 2;
+  if (equipment.armorTier >= 2 || inventory.some((i) => i.templateId === 'iron_ingot')) techStage = 3;
+  if (
+    equipment.weaponType === 'pistol' ||
+    structures.some((s) => s.kind === 'workshop' || s.kind === 'auto_turret')
+  ) {
+    techStage = 4;
+  }
+  return techStage;
+}
+
+/**
+ * Internal/test helper allowing full state writes from trusted server code or unit tests.
+ */
 export function syncShivaFullState(
   userKey: string,
   incoming: Partial<ShivaPersistedState>
@@ -298,6 +382,551 @@ export function syncShivaFullState(
   root.workspaces[userKey] = merged;
   saveRoot(root);
   return merged;
+}
+
+/**
+ * Strict HTTP client telemetry sync: ONLY updates agent movement/telemetry, environment,
+ * cognitive readout, animals, memories, discoveredZones, and directive.
+ * Server-owned inventory, equipment, structures, worldNodes, experiments, and techStage
+ * are NEVER trusted or overwritten from the client.
+ */
+export function syncClientShivaTelemetry(
+  userKey: string,
+  incoming: {
+    agents?: {
+      archi?: Omit<Partial<ShivaPersistedState['agents']['archi']>, 'gauges'> & {
+        gauges?: Partial<ShivaPersistedState['agents']['archi']['gauges']>;
+      };
+    };
+    environment?: Partial<ShivaWorldEnvironment>;
+    needs?: Partial<NonNullable<ShivaPersistedState['needs']>>;
+    cognitive?: Partial<NonNullable<ShivaPersistedState['cognitive']>>;
+    animals?: ShivaPersistedState['animals'];
+    memories?: ShivaMemoryEntry[];
+    proactiveFeed?: ShivaProactiveMessage[];
+    discoveredZones?: string[];
+    userTaskDirective?: string | null;
+  }
+): ShivaPersistedState {
+  const root = loadRoot();
+  const current = root.workspaces[userKey] || createInitialState();
+  const now = new Date().toISOString();
+
+  let sanitizedNeeds = current.needs || createInitialLifeNeeds();
+  if (incoming.needs && typeof incoming.needs === 'object') {
+    const base = { ...sanitizedNeeds };
+    for (const [k, rawVal] of Object.entries(incoming.needs)) {
+      if (k in base && typeof rawVal === 'number' && Number.isFinite(rawVal)) {
+        // Prevent sudden client heal/cheat jumps on health while allowing smooth survival drift
+        if (k === 'health') {
+          const clampedDelta = Math.max(-25, Math.min(8, rawVal - base.health));
+          base.health = Math.max(0, Math.min(100, base.health + clampedDelta));
+        } else {
+          (base as any)[k] = Math.max(0, Math.min(100, rawVal));
+        }
+      }
+    }
+    sanitizedNeeds = base;
+  }
+
+  const nextArchi = { ...current.agents.archi };
+  const clientArchi = incoming.agents?.archi;
+  if (clientArchi) {
+    if (clientArchi.position) {
+      nextArchi.position = {
+        x: Math.max(-25, Math.min(25, Number(clientArchi.position.x) || 0)),
+        y: Math.max(-5, Math.min(15, Number(clientArchi.position.y) || 0)),
+        z: Math.max(-25, Math.min(25, Number(clientArchi.position.z) || 0)),
+      };
+    }
+    if (typeof clientArchi.headingRad === 'number' && Number.isFinite(clientArchi.headingRad)) {
+      nextArchi.headingRad = clientArchi.headingRad;
+    }
+    if (clientArchi.activityState) nextArchi.activityState = clientArchi.activityState;
+    if (typeof clientArchi.activityLabel === 'string') {
+      nextArchi.activityLabel = clientArchi.activityLabel.slice(0, 200);
+    }
+    if (typeof clientArchi.currentZone === 'string') {
+      nextArchi.currentZone = clientArchi.currentZone.slice(0, 120);
+    }
+    if (clientArchi.gauges) {
+      nextArchi.gauges = {
+        energy: Math.max(0, Math.min(100, Math.round(clientArchi.gauges.energy ?? nextArchi.gauges.energy))),
+        curiosity: Math.max(0, Math.min(100, Math.round(clientArchi.gauges.curiosity ?? nextArchi.gauges.curiosity))),
+        fatigue: Math.max(0, Math.min(100, Math.round(clientArchi.gauges.fatigue ?? nextArchi.gauges.fatigue))),
+        exploration: Math.max(0, Math.min(100, Math.round(clientArchi.gauges.exploration ?? nextArchi.gauges.exploration))),
+        safety: Math.max(0, Math.min(100, Math.round(clientArchi.gauges.safety ?? nextArchi.gauges.safety))),
+      };
+    }
+    if (typeof clientArchi.stepsWalked === 'number' && clientArchi.stepsWalked >= nextArchi.stepsWalked) {
+      nextArchi.stepsWalked = Math.min(nextArchi.stepsWalked + 2000, Math.round(clientArchi.stepsWalked));
+    }
+  }
+
+  const merged = hydrateShivaPersistedState({
+    ...current,
+    agents: { archi: nextArchi },
+    environment: incoming.environment
+      ? {
+          ...current.environment,
+          ...incoming.environment,
+          dayCount: Math.max(current.environment.dayCount || 1, incoming.environment.dayCount || 1),
+        }
+      : current.environment,
+    needs: sanitizedNeeds,
+    // Keep server-authoritative inventory, equipment, structures, worldNodes, experiments, infection, and techStage intact!
+    inventory: current.inventory,
+    equipment: current.equipment,
+    structures: current.structures,
+    worldNodes: current.worldNodes,
+    experiments: current.experiments,
+    infection: current.infection,
+    techStage: computeShivaTechStage(
+      current.structures || [],
+      current.equipment || createInitialEquipment(),
+      current.inventory || []
+    ),
+    cognitive: incoming.cognitive
+      ? { ...(current.cognitive || createInitialCognitiveState()), ...incoming.cognitive }
+      : current.cognitive,
+    animals: Array.isArray(incoming.animals) && incoming.animals.length > 0 ? incoming.animals : current.animals,
+    memories: Array.isArray(incoming.memories)
+      ? incoming.memories.slice(0, 180)
+      : current.memories,
+    proactiveFeed: Array.isArray(incoming.proactiveFeed)
+      ? incoming.proactiveFeed.slice(0, 50)
+      : current.proactiveFeed,
+    discoveredZones: Array.isArray(incoming.discoveredZones)
+      ? incoming.discoveredZones.slice(0, 20)
+      : current.discoveredZones,
+    userTaskDirective:
+      incoming.userTaskDirective !== undefined ? incoming.userTaskDirective : current.userTaskDirective,
+    aiExecutions: current.aiExecutions,
+    updatedAt: now,
+  });
+
+  root.workspaces[userKey] = merged;
+  saveRoot(root);
+  return merged;
+}
+
+export type ShivaCommandPayload =
+  | { command: 'craft'; recipeId: string }
+  | { command: 'consume'; templateId: 'berries' | 'cooked_meat' | 'raw_meat' }
+  | { command: 'heal' }
+  | { command: 'harvest'; nodeId: string }
+  | { command: 'experiment'; hypothesis: string; ingredients: string[] }
+  | {
+      command: 'gravity_trial';
+      heightMeters: number;
+      planetGravity: number;
+      massKg?: number;
+      airDrag?: boolean;
+      predictedTimeSec?: number;
+    }
+  | { command: 'set_directive'; directive: string | null }
+  | {
+      command: 'stress_test';
+      condition: 'storm_snow' | 'infect_wound' | 'spawn_supply' | 'restore_health';
+    };
+
+export interface ShivaGravityCycleResult {
+  heightMeters: number;
+  planetGravity: number;
+  massKg: number;
+  airDrag: boolean;
+  predictedTimeSec: number;
+  observedTimeSec: number;
+  theoreticalTimeSec: number;
+  predictionErrorSec: number;
+  errorPercent: number;
+  gravityEstimateAfter: number;
+  hypothesisAdjusted: string;
+  steps: Array<{
+    step: number;
+    subsystem: string;
+    title: string;
+    detail: string;
+  }>;
+}
+
+export function executeShivaCommand(
+  userKey: string,
+  payload: ShivaCommandPayload,
+  opts?: { isAdmin?: boolean }
+): {
+  ok: boolean;
+  message: string;
+  state: ShivaPersistedState;
+  experimentRecord?: ShivaExperimentRecord;
+  harvestedAmount?: number;
+  gravityCycle?: ShivaGravityCycleResult;
+} {
+  const root = loadRoot();
+  const state = hydrateShivaPersistedState(root.workspaces[userKey] || createInitialState());
+  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+  let inventory = state.inventory || createInitialInventory();
+  let equipment = state.equipment || createInitialEquipment();
+  let structures = state.structures || [];
+  let needs = state.needs || createInitialLifeNeeds();
+  let infection = state.infection || createInitialInfection();
+  let worldNodes = state.worldNodes || createInitialWorldNodes();
+  let experiments = state.experiments || [];
+  const cognitive = state.cognitive || createInitialCognitiveState();
+
+  const pushMemory = (entry: Omit<ShivaMemoryEntry, 'id' | 'agentId' | 'timestamp'>) => {
+    state.memories.unshift({
+      id: `mem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      agentId: 'archi',
+      timestamp: nowIso,
+      ...entry,
+    });
+    if (state.memories.length > 180) state.memories = state.memories.slice(0, 180);
+    state.agents.archi.observationsCount += 1;
+  };
+
+  let ok = true;
+  let message = 'Команда выполнена.';
+  let experimentRecord: ShivaExperimentRecord | undefined;
+  let harvestedAmount: number | undefined;
+  let gravityCycle: ShivaGravityCycleResult | undefined;
+
+  switch (payload.command) {
+    case 'craft': {
+      const res = craftRecipe({
+        recipeId: payload.recipeId,
+        inventory,
+        structures,
+        equipment,
+        dayCount: state.environment.dayCount || 1,
+        baseAnchor: STUMP_POSITION,
+      });
+      ok = res.success;
+      message = res.message;
+      if (res.success) {
+        inventory = res.inventory;
+        structures = res.structures;
+        equipment = res.equipment;
+        pushMemory({
+          category: 'crafting',
+          memorySystem: 'procedural',
+          title: res.message,
+          details: 'Серверно подтверждённый крафт в лаборатории SHIVA.',
+          zone: state.agents.archi.currentZone,
+          tags: ['крафт', 'сервер', res.craftedTemplateId || 'recipe'],
+          importance: 82,
+          outcome: 'success',
+        });
+      }
+      break;
+    }
+
+    case 'consume': {
+      const res = applyConsumeFood({
+        templateId: payload.templateId,
+        inventory,
+        needs,
+        infection,
+      });
+      ok = res.success;
+      message = res.message;
+      if (res.success) {
+        inventory = res.inventory;
+        needs = res.needs;
+        infection = res.infection;
+        pushMemory({
+          category: 'survival',
+          memorySystem: 'episodic',
+          title: `Питание: ${payload.templateId}`,
+          details: res.message,
+          zone: state.agents.archi.currentZone,
+          tags: ['еда', 'выживание'],
+          importance: 58,
+          outcome: infection.status === 'food_poisoning' ? 'failure' : 'success',
+        });
+      }
+      break;
+    }
+
+    case 'heal': {
+      const res = applyMedicalTreatment({ inventory, needs, infection });
+      ok = Boolean(res.usedMedicine);
+      message = res.usedMedicine
+        ? `Применено средство: ${res.usedMedicine}`
+        : 'В инвентаре нет лекарства или лечение не требуется.';
+      if (ok) {
+        inventory = res.inventory;
+        needs = res.needs;
+        infection = res.infection;
+        pushMemory({
+          category: 'survival',
+          memorySystem: 'procedural',
+          title: `Лечение (${res.usedMedicine})`,
+          details: 'Состояние организма стабилизировано на сервере.',
+          zone: state.agents.archi.currentZone,
+          tags: ['медицина', 'здоровье'],
+          importance: 84,
+          outcome: 'success',
+        });
+      }
+      break;
+    }
+
+    case 'harvest': {
+      const idx = worldNodes.findIndex((n) => n.id === payload.nodeId);
+      if (idx < 0) {
+        throw new HttpError(404, 'Узел ресурсов не найден', 'NODE_NOT_FOUND');
+      }
+      const target = worldNodes[idx];
+      if (target.depleted && target.respawnAtMs && nowMs < target.respawnAtMs) {
+        ok = false;
+        message = 'Источник ещё восстанавливается.';
+        break;
+      }
+      const nodeReady =
+        target.depleted && (!target.respawnAtMs || nowMs >= target.respawnAtMs)
+          ? { ...target, depleted: false, hp: target.maxHp, respawnAtMs: undefined }
+          : target;
+
+      const hRes = harvestWorldNode({
+        node: nodeReady,
+        inventory,
+        equipment,
+        nowMs,
+      });
+      worldNodes = worldNodes.map((n, i) => (i === idx ? hRes.node : n));
+      inventory = hRes.inventory;
+      equipment = hRes.equipment;
+      harvestedAmount = hRes.harvestedAmount;
+      message = hRes.depletedNow
+        ? `Добыто: ${nodeReady.name} (+${hRes.harvestedAmount})`
+        : `Обработка источника ${nodeReady.name} (${hRes.node.hp}/${hRes.node.maxHp} HP)`;
+      if (hRes.depletedNow) {
+        pushMemory({
+          category: 'observation',
+          memorySystem: 'spatial',
+          title: message,
+          details: `Собрано в точке (${nodeReady.x.toFixed(1)}, ${nodeReady.z.toFixed(1)}).`,
+          zone: state.agents.archi.currentZone,
+          tags: ['ресурсы', nodeReady.kind],
+          importance: 55,
+          outcome: 'success',
+        });
+      }
+      break;
+    }
+
+    case 'experiment': {
+      const res = runPhysicsExperiment({
+        hypothesis: payload.hypothesis,
+        ingredients: payload.ingredients,
+        inventory,
+        techStage: computeShivaTechStage(structures, equipment, inventory),
+      });
+      inventory = res.inventory;
+      equipment = equipBestGear(inventory, equipment);
+      experiments = [res.record, ...experiments].slice(0, 40);
+      experimentRecord = res.record;
+      ok = res.record.success;
+      message = res.record.actualOutcome;
+      pushMemory({
+        category: 'hypothesis',
+        memorySystem: 'semantic',
+        title: res.record.title,
+        details: `${res.record.actualOutcome} ${res.record.insightGained}`,
+        zone: state.agents.archi.currentZone,
+        tags: ['эксперимент', res.record.success ? 'успех' : 'неудача'],
+        importance: 86,
+        outcome: res.record.success ? 'success' : 'failure',
+      });
+      break;
+    }
+
+    case 'gravity_trial': {
+      const h = Math.max(0.5, Math.min(250, payload.heightMeters));
+      const g = Math.max(0.5, Math.min(35, payload.planetGravity));
+      const massKg = Math.max(0.1, Math.min(100, payload.massKg ?? 2.0));
+      const airDrag = Boolean(payload.airDrag);
+      const theoreticalTimeSec = Math.sqrt((2 * h) / g);
+      // Aerodynamic drag slightly increases time proportionally to height / mass when enabled
+      const dragFactor = airDrag ? 1 + Math.min(0.18, (0.012 * h) / Math.max(0.5, massKg)) : 1;
+      const sensorJitter = ((nowMs % 17) - 8) * 0.002;
+      const observedTimeSec = Math.max(0.05, Number((theoreticalTimeSec * dragFactor + sensorJitter).toFixed(3)));
+      const predictedTimeSec =
+        typeof payload.predictedTimeSec === 'number' && Number.isFinite(payload.predictedTimeSec)
+          ? Math.max(0.05, Number(payload.predictedTimeSec.toFixed(3)))
+          : Number(theoreticalTimeSec.toFixed(3));
+      const predictionErrorSec = Number(Math.abs(observedTimeSec - predictedTimeSec).toFixed(3));
+      const errorPercent = Number(((predictionErrorSec / Math.max(0.01, observedTimeSec)) * 100).toFixed(1));
+      const gravityEstimateAfter = Number(((2 * h) / (observedTimeSec * observedTimeSec)).toFixed(2));
+      const hypothesisAdjusted = airDrag
+        ? `Модель мира скорректирована: на высоте ${h} м сопротивление воздуха увеличивает время падения на ${((dragFactor - 1) * 100).toFixed(1)}% (эффективное g ≈ ${gravityEstimateAfter} м/с²).`
+        : `Подтверждена независимость времени свободного падения от массы m=${massKg} кг: t ≈ √(2h/g) = ${observedTimeSec} с (оценка g = ${gravityEstimateAfter} м/с²).`;
+
+      const steps = [
+        {
+          step: 1,
+          subsystem: 'Neural Core (Восприятие)',
+          title: 'Восприятие падающего объекта в SHIVA',
+          detail: `Зафиксирован сброс объекта (масса ${massKg} кг) с высоты ${h} м при среде g=${g} м/с²${airDrag ? ' с учётом сопротивления воздуха' : ' в вакуумной модели'}.`,
+        },
+        {
+          step: 2,
+          subsystem: 'Memory (Память)',
+          title: 'Запись начального положения объекта',
+          detail: `Координата z₀ = ${h.toFixed(2)} м и состояние старта (v₀ = 0 м/с) сохранены в эпизодическую и пространственную память.`,
+        },
+        {
+          step: 3,
+          subsystem: 'Reasoning (Мышление)',
+          title: 'Формирование гипотезы о гравитации',
+          detail: `Гипотеза: свободное падение описывается равноускоренным движением z(t) = h − ½·g·t².`,
+        },
+        {
+          step: 4,
+          subsystem: 'Planning + World Model (Прогноз)',
+          title: 'Предсказание момента приземления',
+          detail: `Прогнозное время касания грунта: t̂ = ${predictedTimeSec} с (теоретическая база ${theoreticalTimeSec.toFixed(3)} с).`,
+        },
+        {
+          step: 5,
+          subsystem: 'World Model (Наблюдение)',
+          title: 'Наблюдение реального физического результата',
+          detail: `Датчики SHIVA зафиксировали фактическое приземление за t_obs = ${observedTimeSec} с.`,
+        },
+        {
+          step: 6,
+          subsystem: 'Metacognition (Сравнение)',
+          title: 'Сравнение прогноза с реальностью',
+          detail: `Расхождение Δt = ${predictionErrorSec} с (${errorPercent}%). Оценка собственной точности обновлена.`,
+        },
+        {
+          step: 7,
+          subsystem: 'Learning (Коррекция)',
+          title: 'Коррекция внутренней модели мира',
+          detail: hypothesisAdjusted,
+        },
+      ];
+
+      cognitive.currentHypothesis = hypothesisAdjusted;
+      cognitive.lastEvaluation = `Цикл гравитации в SHIVA: Δt = ${predictionErrorSec} с (${errorPercent}%), ĝ = ${gravityEstimateAfter} м/с².`;
+      cognitive.cycleCount += 1;
+      cognitive.learningEvents = [
+        {
+          id: `learn-grav-${nowMs}`,
+          lesson: `Гравитационный эксперимент (h=${h} м, g=${g} м/с²)`,
+          cause: `Прогноз ${predictedTimeSec}с vs факт ${observedTimeSec}с`,
+          adjustment: hypothesisAdjusted,
+          timestamp: nowIso,
+        },
+        ...cognitive.learningEvents,
+      ].slice(0, 12);
+
+      pushMemory({
+        category: 'research',
+        memorySystem: 'semantic',
+        title: `7-шаговый цикл SHIVA: падение с ${h} м`,
+        details: hypothesisAdjusted,
+        zone: state.agents.archi.currentZone,
+        tags: ['физика', 'гравитация', 'world-model'],
+        importance: 88,
+        outcome: errorPercent <= 15 ? 'success' : 'neutral',
+      });
+
+      gravityCycle = {
+        heightMeters: h,
+        planetGravity: g,
+        massKg,
+        airDrag,
+        predictedTimeSec,
+        observedTimeSec,
+        theoreticalTimeSec: Number(theoreticalTimeSec.toFixed(3)),
+        predictionErrorSec,
+        errorPercent,
+        gravityEstimateAfter,
+        hypothesisAdjusted,
+        steps,
+      };
+      message = hypothesisAdjusted;
+      break;
+    }
+
+    case 'set_directive': {
+      state.userTaskDirective = payload.directive ? payload.directive.slice(0, 350) : null;
+      message = state.userTaskDirective
+        ? `Задача Арчи установлена: ${state.userTaskDirective}`
+        : 'Пользовательская задача снята.';
+      break;
+    }
+
+    case 'stress_test': {
+      if (payload.condition === 'spawn_supply') {
+        if (!opts?.isAdmin) {
+          throw new HttpError(
+            403,
+            'Выдача ресурсов напрямую запрещена для обычных пользователей (используйте сбор и крафт).',
+            'FORBIDDEN'
+          );
+        }
+        inventory = addInventoryItem(inventory, 'wood', 4);
+        inventory = addInventoryItem(inventory, 'stone', 4);
+        inventory = addInventoryItem(inventory, 'iron_ore', 3);
+        inventory = addInventoryItem(inventory, 'quartz_crystal', 2);
+        inventory = addInventoryItem(inventory, 'herb', 2);
+        inventory = addInventoryItem(inventory, 'berries', 3);
+        message = 'Администратором выданы материалы для проверки крафта.';
+      } else if (payload.condition === 'storm_snow') {
+        state.environment = {
+          ...state.environment,
+          weather: 'snow',
+          season: 'winter',
+          timeOfDay: 23.0,
+        };
+        needs = { ...needs, temperature: 28 };
+        message = 'Запущен погодный сценарий: зимняя буря.';
+      } else if (payload.condition === 'infect_wound') {
+        infection = {
+          status: 'wound_infection',
+          severity: 45,
+          cause: 'Симуляционный стресс-тест: заражение раны',
+          diagnosedAt: nowIso,
+          treatmentProgress: 0,
+        };
+        message = 'Запущен медицинский тест: раневая инфекция.';
+      } else if (payload.condition === 'restore_health') {
+        needs = createInitialLifeNeeds();
+        infection = createInitialInfection();
+        message = 'Жизненные показатели и здоровье восстановлены.';
+      }
+      break;
+    }
+  }
+
+  const updated = hydrateShivaPersistedState({
+    ...state,
+    inventory,
+    equipment,
+    structures,
+    needs,
+    infection,
+    worldNodes,
+    experiments,
+    cognitive,
+    techStage: computeShivaTechStage(structures, equipment, inventory),
+    updatedAt: nowIso,
+  });
+
+  root.workspaces[userKey] = updated;
+  saveRoot(root);
+  return {
+    ok,
+    message,
+    state: updated,
+    experimentRecord,
+    harvestedAmount,
+    gravityCycle,
+  };
 }
 
 export function listShivaBackups(userKey: string = 'public'): Array<Omit<ShivaBackupEntry, 'snapshot'>> {

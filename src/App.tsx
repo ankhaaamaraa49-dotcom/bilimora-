@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState, useEffect, useCallback } from 'react';
+import React, { Suspense, useState, useEffect, useCallback } from 'react';
 import { Navbar } from './components/Navbar.tsx';
 import { HeroSection } from './components/HeroSection.tsx';
 import { ObservatoryIndexBar } from './components/ObservatoryIndexBar.tsx';
@@ -22,68 +22,80 @@ import type {
   UserCognitiveProfile,
   UserPlan,
 } from './types.ts';
-import { AUTH_REQUIRED_EVENT, apiFetch, purgeLegacyAuthStorage } from './services/apiClient.ts';
+import {
+  AUTH_REQUIRED_EVENT,
+  apiFetch,
+  purgeLegacyAuthStorage,
+  setVolatileSessionToken,
+} from './services/apiClient.ts';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { lazyWithRetry } from './utils/lazyWithRetry.ts';
 
-const ShivaWorkspace = lazy(() =>
+const ShivaWorkspace = lazyWithRetry(() =>
   import('./components/shiva/ShivaWorkspace.tsx').then((m) => ({ default: m.ShivaWorkspace }))
 );
-const DiscoveriesSection = lazy(() =>
+const DiscoveriesSection = lazyWithRetry(() =>
   import('./components/DiscoveriesSection.tsx').then((m) => ({ default: m.DiscoveriesSection }))
 );
-const SubjectsSection = lazy(() =>
+const SubjectsSection = lazyWithRetry(() =>
   import('./components/SubjectsSection.tsx').then((m) => ({ default: m.SubjectsSection }))
 );
-const AiTeacherSection = lazy(() =>
+const AiTeacherSection = lazyWithRetry(() =>
   import('./components/AiTeacherSection.tsx').then((m) => ({ default: m.AiTeacherSection }))
 );
-const AgentsCatalogSection = lazy(() =>
+const AgentsCatalogSection = lazyWithRetry(() =>
   import('./components/AgentsCatalogSection.tsx').then((m) => ({ default: m.AgentsCatalogSection }))
 );
-const CognitiveEngineSection = lazy(() =>
+const CognitiveEngineSection = lazyWithRetry(() =>
   import('./components/CognitiveEngineSection.tsx').then((m) => ({ default: m.CognitiveEngineSection }))
 );
-const KnowledgeGraphSection = lazy(() =>
+const KnowledgeGraphSection = lazyWithRetry(() =>
   import('./components/KnowledgeGraphSection.tsx').then((m) => ({ default: m.KnowledgeGraphSection }))
 );
-const SimulationLabsSection = lazy(() =>
+const SimulationLabsSection = lazyWithRetry(() =>
   import('./components/SimulationLabsSection.tsx').then((m) => ({ default: m.SimulationLabsSection }))
 );
-const ResearchLabSection = lazy(() =>
+const ResearchLabSection = lazyWithRetry(() =>
   import('./components/ResearchLabSection.tsx').then((m) => ({ default: m.ResearchLabSection }))
 );
-const MaterialGeneratorSection = lazy(() =>
+const AgiResearchSection = lazyWithRetry(() =>
+  import('./components/AgiResearchSection.tsx').then((m) => ({ default: m.AgiResearchSection }))
+);
+const MaterialGeneratorSection = lazyWithRetry(() =>
   import('./components/MaterialGeneratorSection.tsx').then((m) => ({ default: m.MaterialGeneratorSection }))
 );
+const PhysicsChemistry3DLab = lazyWithRetry(() =>
+  import('./components/PhysicsChemistry3DLab.tsx').then((m) => ({ default: m.PhysicsChemistry3DLab }))
+);
 
-const DiscoveryDetailModal = lazy(() =>
+const DiscoveryDetailModal = lazyWithRetry(() =>
   import('./components/DiscoveryDetailModal.tsx').then((m) => ({ default: m.DiscoveryDetailModal }))
 );
-const BookmarksModal = lazy(() =>
+const BookmarksModal = lazyWithRetry(() =>
   import('./components/BookmarksModal.tsx').then((m) => ({ default: m.BookmarksModal }))
 );
-const LessonModal = lazy(() =>
+const LessonModal = lazyWithRetry(() =>
   import('./components/LessonModal.tsx').then((m) => ({ default: m.LessonModal }))
 );
-const CameraSolverModal = lazy(() =>
+const CameraSolverModal = lazyWithRetry(() =>
   import('./components/CameraSolverModal.tsx').then((m) => ({ default: m.CameraSolverModal }))
 );
-const SearchModal = lazy(() =>
+const SearchModal = lazyWithRetry(() =>
   import('./components/SearchModal.tsx').then((m) => ({ default: m.SearchModal }))
 );
-const AboutModal = lazy(() =>
+const AboutModal = lazyWithRetry(() =>
   import('./components/AboutModal.tsx').then((m) => ({ default: m.AboutModal }))
 );
-const GoogleAuthModal = lazy(() =>
+const GoogleAuthModal = lazyWithRetry(() =>
   import('./components/GoogleAuthModal.tsx').then((m) => ({ default: m.GoogleAuthModal }))
 );
-const OwlQuizModal = lazy(() =>
+const OwlQuizModal = lazyWithRetry(() =>
   import('./components/OwlQuizModal.tsx').then((m) => ({ default: m.OwlQuizModal }))
 );
-const SchoolPresentationsModal = lazy(() =>
+const SchoolPresentationsModal = lazyWithRetry(() =>
   import('./components/SchoolPresentationsModal.tsx').then((m) => ({ default: m.SchoolPresentationsModal }))
 );
-const JuryDemoDock = lazy(() =>
+const JuryDemoDock = lazyWithRetry(() =>
   import('./components/JuryDemoDock.tsx').then((m) => ({ default: m.JuryDemoDock }))
 );
 
@@ -200,6 +212,7 @@ export default function App() {
             name: res.user.name,
             role: res.user.role === 'admin' ? 'admin' : 'user',
             plan: res.user.role === 'admin' ? 'admin' : res.user.plan,
+            safetyPolicy: res.user.safetyPolicy,
           };
           setCurrentUser(verifiedAccount);
           setUserPlan(
@@ -315,12 +328,14 @@ export default function App() {
     );
   }, []);
 
-  const handleLogin = (account: UserAccount) => {
+  const handleLogin = (account: UserAccount, token?: string) => {
+    if (token) setVolatileSessionToken(token);
     const adminCheck = account.role === 'admin';
     const updatedAccount: UserAccount = {
       ...account,
       role: adminCheck ? 'admin' : 'user',
       plan: adminCheck ? 'admin' : account.plan,
+      safetyPolicy: account.safetyPolicy ?? currentUser?.safetyPolicy,
     };
     setCurrentUser(updatedAccount);
     setUserPlan(adminCheck ? 'ultra' : account.plan === 'pro' ? 'pro' : 'free');
@@ -330,7 +345,8 @@ export default function App() {
   };
 
   const handleLogout = () => {
-    apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    apiFetch('/api/auth/logout', { method: 'POST', skipAuthPrompt: true }).catch(() => {});
+    setVolatileSessionToken(null);
     setCurrentUser(null);
     setUserPlan('free');
     try {
@@ -369,6 +385,7 @@ export default function App() {
           onStartLearning={() => scrollToSection('categories')}
           onOpenAiTeacher={handleOpenAiTeacher}
           onOpenShivaLab={() => scrollToSection('shiva-lab')}
+          onOpen3DLab={() => scrollToSection('lab-3d')}
           onOpenJuryDemo={() => setIsJuryDemoOpen(true)}
           onSelectCategory={handleSelectCategory}
           isDarkMode={isDarkMode}
@@ -390,139 +407,189 @@ export default function App() {
           onSelectCategory={handleSelectCategory}
         />
 
-        <Suspense fallback={<div id="discoveries" className="py-16 min-h-[320px]" />}>
-          <DiscoveriesSection
-            onSelectDiscovery={(d) => setSelectedDiscovery(d)}
-            savedDiscoveryIds={savedDiscoveryIds}
-            onToggleSave={toggleSaveDiscovery}
-            selectedCategoryFilter={selectedCategoryFilter}
-            onClearCategoryFilter={() => setSelectedCategoryFilter(null)}
-          />
-        </Suspense>
+        <ErrorBoundary fallbackTitle="Ошибка отображения каталога открытий">
+          <Suspense fallback={<div id="discoveries" className="py-16 min-h-[320px]" />}>
+            <DiscoveriesSection
+              onSelectDiscovery={(d) => setSelectedDiscovery(d)}
+              savedDiscoveryIds={savedDiscoveryIds}
+              onToggleSave={toggleSaveDiscovery}
+              selectedCategoryFilter={selectedCategoryFilter}
+              onClearCategoryFilter={() => setSelectedCategoryFilter(null)}
+            />
+          </Suspense>
+        </ErrorBoundary>
 
-        <Suspense fallback={<div id="subjects" className="py-16 min-h-[320px]" />}>
-          <SubjectsSection onOpenLesson={handleOpenLesson} />
-        </Suspense>
+        <ErrorBoundary fallbackTitle="Ошибка отображения предметов">
+          <Suspense fallback={<div id="subjects" className="py-16 min-h-[320px]" />}>
+            <SubjectsSection onOpenLesson={handleOpenLesson} />
+          </Suspense>
+        </ErrorBoundary>
 
-        <Suspense fallback={<div id="ai-teacher" className="py-16 min-h-[320px]" />}>
-          <AiTeacherSection
-            initialPrompt={aiPresetPrompt}
-            presetToken={aiPresetToken}
-            presetAttempt={aiPresetAttempt}
-            selectedAgentId={selectedAgentId}
-            onSelectAgentId={setSelectedAgentId}
-            selectedModeOverride={presetTeacherMode}
-            userPlan={userPlan}
-            requestsRemaining={maxRequests}
-            maxRequests={maxRequests}
-            onOpenPricing={() => setIsAboutOpen(true)}
-            onCognitiveUpdated={() => setCognitiveRefreshTrigger((n) => n + 1)}
-            onSendToMirror={(problem, attempt) => {
-              setMirrorDraft({ problem, attempt });
-              scrollToSection('cognitive-engine');
-            }}
-          />
-        </Suspense>
+        <ErrorBoundary fallbackTitle="Ошибка отображения ИИ-учителя">
+          <Suspense fallback={<div id="ai-teacher" className="py-16 min-h-[320px]" />}>
+            <AiTeacherSection
+              initialPrompt={aiPresetPrompt}
+              presetToken={aiPresetToken}
+              presetAttempt={aiPresetAttempt}
+              selectedAgentId={selectedAgentId}
+              onSelectAgentId={setSelectedAgentId}
+              selectedModeOverride={presetTeacherMode}
+              userPlan={userPlan}
+              requestsRemaining={maxRequests}
+              maxRequests={maxRequests}
+              onOpenPricing={() => setIsAboutOpen(true)}
+              onCognitiveUpdated={() => setCognitiveRefreshTrigger((n) => n + 1)}
+              onSendToMirror={(problem, attempt) => {
+                setMirrorDraft({ problem, attempt });
+                scrollToSection('cognitive-engine');
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
 
-        <Suspense fallback={<div id="agents" className="py-16 min-h-[240px]" />}>
-          <AgentsCatalogSection
-            selectedAgentId={selectedAgentId}
-            onActivateAgent={(agent: BilimoraAgent) => {
-              setSelectedAgentId(agent.id);
-              setPresetTeacherMode(agent.defaultMode);
-              setAiPresetPrompt(agent.starterPrompt);
-              setAiPresetAttempt(undefined);
-              setAiPresetToken((t) => t + 1);
-              scrollToSection('ai-teacher');
-            }}
-            onResetAutoRouter={() => setSelectedAgentId('auto')}
-          />
-        </Suspense>
+        <ErrorBoundary fallbackTitle="Ошибка отображения каталога агентов">
+          <Suspense fallback={<div id="agents" className="py-16 min-h-[240px]" />}>
+            <AgentsCatalogSection
+              selectedAgentId={selectedAgentId}
+              onActivateAgent={(agent: BilimoraAgent) => {
+                setSelectedAgentId(agent.id);
+                setPresetTeacherMode(agent.defaultMode);
+                setAiPresetPrompt(agent.starterPrompt);
+                setAiPresetAttempt(undefined);
+                setAiPresetToken((t) => t + 1);
+                scrollToSection('ai-teacher');
+              }}
+              onResetAutoRouter={() => setSelectedAgentId('auto')}
+            />
+          </Suspense>
+        </ErrorBoundary>
 
-        <Suspense fallback={<div id="cognitive-engine" className="py-16 min-h-[320px]" />}>
-          <CognitiveEngineSection
-            currentUser={currentUser}
-            refreshTrigger={cognitiveRefreshTrigger}
-            mirrorDraft={mirrorDraft}
-            activeTabOverride={cognitiveTabOverride}
-            tabOverrideToken={cognitiveTabToken}
-            simulationPreset={simulationPreset}
-            onOpenAiTeacher={handleOpenAiTeacher}
-            onInterestsUpdated={setUserInterests}
-            onProfileLoaded={setLiveCognitiveProfile}
-            onProfileSnapshotSync={(profile) => {
-              setLiveCognitiveProfile(profile);
-              void import('./services/firebaseDb.ts')
-                .then((m) => m.syncUserAndCognitiveSnapshot(currentUser, profile))
-                .catch(() => {});
-            }}
-          />
-        </Suspense>
+        <ErrorBoundary fallbackTitle="Ошибка отображения когнитивного модуля">
+          <Suspense fallback={<div id="cognitive-engine" className="py-16 min-h-[320px]" />}>
+            <CognitiveEngineSection
+              currentUser={currentUser}
+              refreshTrigger={cognitiveRefreshTrigger}
+              mirrorDraft={mirrorDraft}
+              activeTabOverride={cognitiveTabOverride}
+              tabOverrideToken={cognitiveTabToken}
+              simulationPreset={simulationPreset}
+              onOpenAiTeacher={handleOpenAiTeacher}
+              onInterestsUpdated={setUserInterests}
+              onProfileLoaded={setLiveCognitiveProfile}
+              onProfileSnapshotSync={(profile) => {
+                setLiveCognitiveProfile(profile);
+                void import('./services/firebaseDb.ts')
+                  .then((m) => m.syncUserAndCognitiveSnapshot(currentUser, profile))
+                  .catch(() => {});
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
 
-        <Suspense fallback={<div id="knowledge-graph" className="py-16 min-h-[320px]" />}>
-          <KnowledgeGraphSection
-            knowledgeDecayTopics={liveCognitiveProfile?.knowledgeDecay}
-            userInterests={userInterests}
-            presetAction={knowledgePreset}
-            onOpenAiTeacher={handleOpenAiTeacher}
-            onOpenLab={(labId) => {
-              setActiveSimulationLab(labId);
-              scrollToSection('simulation-labs');
-            }}
-            onAddDecayTopic={(subject, topic) => {
-              apiFetch('/api/cognitive/decay/review', {
-                method: 'POST',
-                body: {
-                  topicOrId: topic,
-                  subject,
-                  qualityScore: 70,
-                },
-              })
-                .then(() => setCognitiveRefreshTrigger((n) => n + 1))
-                .catch(() => {});
-            }}
-          />
-        </Suspense>
+        <ErrorBoundary fallbackTitle="Ошибка отображения графа знаний">
+          <Suspense fallback={<div id="knowledge-graph" className="py-16 min-h-[320px]" />}>
+            <KnowledgeGraphSection
+              knowledgeDecayTopics={liveCognitiveProfile?.knowledgeDecay}
+              userInterests={userInterests}
+              presetAction={knowledgePreset}
+              onOpenAiTeacher={handleOpenAiTeacher}
+              onOpenLab={(labId) => {
+                setActiveSimulationLab(labId);
+                scrollToSection('simulation-labs');
+              }}
+              onAddDecayTopic={(subject, topic) => {
+                apiFetch('/api/cognitive/decay/review', {
+                  method: 'POST',
+                  body: {
+                    topicOrId: topic,
+                    subject,
+                    qualityScore: 70,
+                  },
+                })
+                  .then(() => setCognitiveRefreshTrigger((n) => n + 1))
+                  .catch(() => {});
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
 
-        <Suspense fallback={<div id="simulation-labs" className="py-16 min-h-[320px]" />}>
-          <SimulationLabsSection
-            activeLabOverride={activeSimulationLab}
-            onOpenAiTeacher={handleOpenAiTeacher}
-            onRecordSelfAttempt={(subject, topic) => {
-              apiFetch('/api/cognitive/record-event', {
-                method: 'POST',
-                body: {
-                  eventType: 'self_attempt',
-                  subject,
-                  topic,
-                  hasStudentAttempt: true,
-                },
-              })
-                .then(() => setCognitiveRefreshTrigger((n) => n + 1))
-                .catch(() => {});
-            }}
-          />
-        </Suspense>
+        <ErrorBoundary fallbackTitle="Ошибка отображения 3D-лаборатории физики и химии">
+          <Suspense fallback={<div id="lab-3d" className="py-16 min-h-[480px]" />}>
+            <PhysicsChemistry3DLab
+              onOpenAiTeacher={handleOpenAiTeacher}
+              onRecordSelfAttempt={(subject, topic) => {
+                apiFetch('/api/cognitive/record-event', {
+                  method: 'POST',
+                  body: {
+                    eventType: 'self_attempt',
+                    subject,
+                    topic,
+                    hasStudentAttempt: true,
+                  },
+                })
+                  .then(() => setCognitiveRefreshTrigger((n) => n + 1))
+                  .catch(() => {});
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
 
-        <Suspense fallback={<div id="research-lab" className="py-16 min-h-[320px]" />}>
-          <ResearchLabSection
-            currentUser={currentUser}
-            onOpenAiTeacher={handleOpenAiTeacher}
-            onCognitiveUpdated={() => setCognitiveRefreshTrigger((n) => n + 1)}
-          />
-        </Suspense>
+        <ErrorBoundary fallbackTitle="Ошибка отображения научных симуляций">
+          <Suspense fallback={<div id="simulation-labs" className="py-16 min-h-[320px]" />}>
+            <SimulationLabsSection
+              activeLabOverride={activeSimulationLab}
+              onOpenAiTeacher={handleOpenAiTeacher}
+              onOpen3DLab={() => scrollToSection('lab-3d')}
+              onRecordSelfAttempt={(subject, topic) => {
+                apiFetch('/api/cognitive/record-event', {
+                  method: 'POST',
+                  body: {
+                    eventType: 'self_attempt',
+                    subject,
+                    topic,
+                    hasStudentAttempt: true,
+                  },
+                })
+                  .then(() => setCognitiveRefreshTrigger((n) => n + 1))
+                  .catch(() => {});
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
 
-        <Suspense fallback={<div id="generator" className="py-16 min-h-[320px]" />}>
-          <MaterialGeneratorSection
-            onOpenSchoolPresentations={() => setIsSchoolPresentationsOpen(true)}
-            onOpenAiTeacher={handleOpenAiTeacher}
-            userPlan={userPlan}
-            requestsRemaining={maxRequests}
-            maxRequests={maxRequests}
-            onOpenPricing={() => setIsAboutOpen(true)}
-            presetTopic={presentationPresetTopic}
-          />
-        </Suspense>
+        <ErrorBoundary fallbackTitle="Ошибка отображения исследовательской лаборатории">
+          <Suspense fallback={<div id="research-lab" className="py-16 min-h-[320px]" />}>
+            <ResearchLabSection
+              currentUser={currentUser}
+              onOpenAiTeacher={handleOpenAiTeacher}
+              onCognitiveUpdated={() => setCognitiveRefreshTrigger((n) => n + 1)}
+            />
+          </Suspense>
+        </ErrorBoundary>
+
+        <ErrorBoundary fallbackTitle="Ошибка отображения архитектуры AGI">
+          <Suspense fallback={<div id="agi-architecture" className="py-16 min-h-[320px]" />}>
+            <AgiResearchSection
+              currentUser={currentUser}
+              onOpenAuth={() => setIsAuthOpen(true)}
+              onNavigateShiva={() => scrollToSection('shiva-lab')}
+            />
+          </Suspense>
+        </ErrorBoundary>
+
+        <ErrorBoundary fallbackTitle="Ошибка отображения генератора материалов">
+          <Suspense fallback={<div id="generator" className="py-16 min-h-[320px]" />}>
+            <MaterialGeneratorSection
+              onOpenSchoolPresentations={() => setIsSchoolPresentationsOpen(true)}
+              onOpenAiTeacher={handleOpenAiTeacher}
+              userPlan={userPlan}
+              requestsRemaining={maxRequests}
+              maxRequests={maxRequests}
+              onOpenPricing={() => setIsAboutOpen(true)}
+              presetTopic={presentationPresetTopic}
+            />
+          </Suspense>
+        </ErrorBoundary>
 
         <FeaturesSection />
         </ErrorBoundary>

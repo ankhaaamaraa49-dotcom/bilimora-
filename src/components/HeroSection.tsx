@@ -1,13 +1,14 @@
-import React, { Suspense, lazy, useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import { ArrowRight, Send, Globe as GlobeIcon, Sparkles, BrainCircuit, Award } from 'lucide-react';
 import { Globe3D } from './Globe3D.tsx';
 import { ErrorBoundary } from './ErrorBoundary.tsx';
 import { useLanguage } from '../i18n/LanguageContext.tsx';
+import { lazyWithRetry } from '../utils/lazyWithRetry.ts';
 
-const CelestialMap3D = lazy(() =>
+const CelestialMap3D = lazyWithRetry(() =>
   import('./CelestialMap3D.tsx').then((m) => ({ default: m.CelestialMap3D }))
 );
-const ScientificMarkdown = lazy(() =>
+const ScientificMarkdown = lazyWithRetry(() =>
   import('./ScientificMarkdown.tsx').then((m) => ({ default: m.ScientificMarkdown }))
 );
 
@@ -15,6 +16,7 @@ interface HeroSectionProps {
   onStartLearning: () => void;
   onOpenAiTeacher: (presetQuery?: string) => void;
   onOpenShivaLab?: () => void;
+  onOpen3DLab?: () => void;
   onOpenJuryDemo?: () => void;
   onSelectCategory?: (category: string) => void;
   isDarkMode?: boolean;
@@ -24,6 +26,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onStartLearning,
   onOpenAiTeacher,
   onOpenShivaLab,
+  onOpen3DLab,
   onOpenJuryDemo,
   onSelectCategory,
 }) => {
@@ -96,8 +99,18 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               </div>
 
               {/* Quiet Unboxed Quick-Jump Links */}
-              {(onOpenShivaLab || onOpenJuryDemo) && (
+              {(onOpen3DLab || onOpenShivaLab || onOpenJuryDemo) && (
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 text-xs font-medium text-[#475569] dark:text-[#B8B3A8]">
+                  {onOpen3DLab && (
+                    <button
+                      type="button"
+                      onClick={onOpen3DLab}
+                      className="inline-flex items-center gap-1.5 text-[#1D4ED8] dark:text-[#60A5FA] hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0 font-semibold"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>{isMn ? '3D Физик & Хими лаб →' : '3D-лаба: пружины, динамометр и колбы →'}</span>
+                    </button>
+                  )}
                   {onOpenShivaLab && (
                     <button
                       type="button"

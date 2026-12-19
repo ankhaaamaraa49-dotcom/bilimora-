@@ -5,7 +5,11 @@ import {
   createRateLimiter,
   setSessionCookie,
 } from '../middleware/security.ts';
-import { flushAllPendingStores } from '../utils/atomicStore.ts';
+import {
+  exportSignedStorageBundle,
+  flushAllPendingStores,
+  verifyAndRestoreStorageBundle,
+} from '../utils/atomicStore.ts';
 import {
   getPublicSessionResponse,
   requireAdminUser,
@@ -22,6 +26,9 @@ import {
   authSetPasswordSchema,
   authVerifyCodeSchema,
   authVerifyEmailSchema,
+  safetyConsentSchema,
+  safetyPruneSchema,
+  storageRestoreSchema,
   userUpgradeSchema,
   validateInput,
 } from '../validators/schemas.ts';
@@ -43,13 +50,17 @@ import {
   exportUserAccountData,
   findSessionByUserId,
   getSessionQuotaInfo,
+  getUserSafetyPolicy,
   handleUpgradeSubscription,
   isAdminBootstrapAvailable,
+  markUserPrunedNow,
   sanitizePublicUser,
+  updateUserSafetyPolicy,
 } from '../quotaService.ts';
 import {
   eraseUserProfileCompletely,
   exportUserCognitiveProfile,
+  pruneCognitiveHistoryRetention,
 } from '../cognitiveService.ts';
 import {
   deleteThinkingAndCapabilitiesData,
@@ -64,6 +75,11 @@ import {
   deleteResearchSessionsForUser,
   getResearchSessionsForUser,
 } from '../researchStore.ts';
+import {
+  deleteShivaWorkspacesForUser,
+  getShivaWorkspaceState,
+  pruneShivaWorkspacesRetention,
+} from '../services/shivaEngine.ts';
 
 function resolveRequestAppBaseUrl(req: Request): string {
   const configured = getAppBaseUrl();
@@ -441,9 +457,86 @@ export function createAuthRouter(): Router {
   router.get('/api/user/sync', handleUserSync);
   router.post('/api/user/sync', handleUserSync);
 
+  router.get('/api/safety/policy', requireAuthenticatedUser, (req: Request, res: Response) => {
+    const policy = getUserSafetyPolicy(req.auth!.userId);
+    if (!policy) {
+      res.status(404).json({ error: 'Пользователь не найден', code: 'USER_NOT_FOUND' });
+      return;
+    }
+    res.json({ policy });
+  });
+
+  router.post('/api/safety/consent', requireAuthenticatedUser, (req: Request, res: Response, next) => {
+    try {
+      const payload = validateInput(safetyConsentSchema, req.body);
+      if (payload.confirmParentalConsent && !payload.parentEmail) {
+        const existing = getUserSafetyPolicy(req.auth!.userId);
+        if (!existing?.maskedParentEmail) {
+          res.status(400).json({
+            error: 'Укажите email родителя или законного представителя для подтверждения согласия.',
+            code: 'PARENT_EMAIL_REQUIRED',
+          });
+          return;
+        }
+      }
+      const policy = updateUserSafetyPolicy(req.auth!.userId, {
+        ageCategory: payload.ageCategory,
+        accountType: payload.accountType,
+        schoolDomain: payload.schoolDomain,
+        parentEmail: payload.parentEmail || undefined,
+        confirmParentalConsent: payload.confirmParentalConsent,
+        chatRetentionDays: payload.chatRetentionDays,
+      });
+      if (!policy) {
+        res.status(404).json({ error: 'Пользователь не найден', code: 'USER_NOT_FOUND' });
+        return;
+      }
+      const stored = findSessionByUserId(req.auth!.userId);
+      res.json({
+        success: true,
+        policy,
+        user: stored ? sanitizePublicUser(stored) : null,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/api/safety/prune', requireAuthenticatedUser, (req: Request, res: Response, next) => {
+    try {
+      const payload = validateInput(safetyPruneSchema, req.body || {});
+      const policy = getUserSafetyPolicy(req.auth!.userId);
+      if (!policy) {
+        res.status(404).json({ error: 'Пользователь не найден', code: 'USER_NOT_FOUND' });
+        return;
+      }
+      const retentionDays = payload.retentionDaysOverride ?? policy.chatRetentionDays;
+      const userKeys = Array.from(
+        new Set([req.auth!.email, req.auth!.userId].filter(Boolean) as string[])
+      );
+      const cognitivePruned = pruneCognitiveHistoryRetention(userKeys, retentionDays);
+      const shivaPruned = pruneShivaWorkspacesRetention(userKeys, retentionDays);
+      const lastPrunedAt = markUserPrunedNow(req.auth!.userId);
+      flushAllPendingStores();
+      res.json({
+        success: true,
+        retentionDays,
+        prunedCount: cognitivePruned + shivaPruned,
+        breakdown: {
+          cognitiveEntries: cognitivePruned,
+          shivaEntries: shivaPruned,
+        },
+        lastPrunedAt,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get('/api/user/export', requireAuthenticatedUser, (req: Request, res: Response) => {
     flushAllPendingStores();
     const account = exportUserAccountData(req.auth!.userId);
+    const safetyPolicy = getUserSafetyPolicy(req.auth!.userId);
     const cognitiveKey = req.auth!.email || req.auth!.userId;
     const userKeys = Array.from(
       new Set([req.auth!.email, req.auth!.userId].filter(Boolean) as string[])
@@ -456,15 +549,18 @@ export function createAuthRouter(): Router {
       days90: getOrInitProgramState(cognitiveKey, '90_days'),
     };
     const researchSessions = getResearchSessionsForUser(userKeys);
+    const shivaState = getShivaWorkspaceState(cognitiveKey);
 
     res.json({
       exportedAt: new Date().toISOString(),
       account,
+      safetyPolicy,
       cognitiveProfile,
       thinkingModalities,
       cognitiveCapabilities,
       programs,
       researchSessions,
+      shivaState,
     });
   });
 
@@ -478,6 +574,7 @@ export function createAuthRouter(): Router {
       deleteProgramStatesForUser(key);
     }
     deleteResearchSessionsForUser(userKeys);
+    deleteShivaWorkspacesForUser(userKeys);
     const deleted = deleteUserAccount(req.auth!.userId);
     flushAllPendingStores();
     clearSessionCookie(req, res);
@@ -518,7 +615,7 @@ export function createAuthRouter(): Router {
     }
   );
 
-  // Admin inspection endpoint
+  // Admin inspection & signed backup/restore endpoints
   router.get('/api/admin/status', requireAdminUser, (req: Request, res: Response) => {
     res.json({
       ok: true,
@@ -526,6 +623,34 @@ export function createAuthRouter(): Router {
       timestamp: new Date().toISOString(),
     });
   });
+
+  router.get('/api/admin/storage/backup-bundle', requireAdminUser, (_req: Request, res: Response) => {
+    const bundle = exportSignedStorageBundle();
+    res.json(bundle);
+  });
+
+  router.post(
+    '/api/admin/storage/verify-restore',
+    requireAdminUser,
+    (req: Request, res: Response, next) => {
+      try {
+        const payload = validateInput(storageRestoreSchema, req.body);
+        const result = verifyAndRestoreStorageBundle(payload.bundle as any, {
+          dryRun: payload.dryRun,
+        });
+        if (!result.validSignature || result.error) {
+          res.status(400).json({
+            ...result,
+            code: 'BACKUP_VERIFICATION_FAILED',
+          });
+          return;
+        }
+        res.json(result);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
 
   return router;
 }

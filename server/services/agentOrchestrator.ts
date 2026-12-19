@@ -13,6 +13,11 @@ import {
 } from '../geminiService.ts';
 import { searchGroundedSources } from '../pedagogyService.ts';
 import { getAiTelemetry, recordAiCallMetric } from './aiClient.ts';
+import {
+  auditProjectFiles,
+  extractProjectFilesFromMarkdown,
+  type ProjectAuditReport,
+} from '../../src/utils/projectZip.ts';
 
 export type AgentToolId =
   | 'grounded_discovery_lookup'
@@ -51,6 +56,7 @@ export interface OrchestratedChatParams {
   studentAttempt?: string;
   agentId?: string;
   userKey?: string;
+  isOwnerOrAdmin?: boolean;
   delegationDepth?: number;
 }
 
@@ -77,6 +83,7 @@ export interface OrchestratedChatResult {
     latencyMs: number;
   };
   evaluation: StructuredAiEvaluation;
+  codeAudit?: ProjectAuditReport;
 }
 
 const MAX_EXECUTION_STEPS = 4;
@@ -347,7 +354,9 @@ export async function orchestrateArchiChat(params: OrchestratedChatParams): Prom
       params.lang || 'auto',
       Boolean(params.webSearch),
       params.studentAttempt,
-      contract.id
+      contract.id,
+      params.userKey,
+      Boolean(params.isOwnerOrAdmin)
     );
     recordAiCallMetric(Date.now() - startMs, true);
   } catch (err) {
@@ -360,6 +369,8 @@ export async function orchestrateArchiChat(params: OrchestratedChatParams): Prom
   toolsInvoked.push('symbolic_formula_check');
   stats.activeToolsUsed.symbolic_formula_check += 1;
   const validation = validateAgentOutput(result.text);
+  const extractedFiles = extractProjectFilesFromMarkdown(validation.text);
+  const codeAudit = extractedFiles.length >= 2 ? auditProjectFiles(extractedFiles) : undefined;
   const evaluation = evaluateEducationalResponse(validation.text, {
     mode,
     studentAttempt: params.studentAttempt,
@@ -381,6 +392,7 @@ export async function orchestrateArchiChat(params: OrchestratedChatParams): Prom
       latencyMs,
     },
     evaluation,
+    ...(codeAudit ? { codeAudit } : {}),
   };
 }
 
@@ -446,6 +458,8 @@ export async function orchestrateArchiChatStream(
       webSearch: Boolean(params.webSearch),
       studentAttempt: params.studentAttempt,
       agentId: contract.id,
+      userKey: params.userKey,
+      isOwnerOrAdmin: Boolean(params.isOwnerOrAdmin),
       abortSignal: params.abortSignal,
       onToken: (delta) => {
         streamedRaw += delta;
@@ -469,6 +483,8 @@ export async function orchestrateArchiChatStream(
     if (fixupSuffix) onToken(fixupSuffix);
   }
 
+  const extractedFiles = extractProjectFilesFromMarkdown(validation.text);
+  const codeAudit = extractedFiles.length >= 2 ? auditProjectFiles(extractedFiles) : undefined;
   const evaluation = evaluateEducationalResponse(validation.text, {
     mode,
     studentAttempt: params.studentAttempt,
@@ -491,6 +507,7 @@ export async function orchestrateArchiChatStream(
       latencyMs,
     },
     evaluation,
+    ...(codeAudit ? { codeAudit } : {}),
   };
 }
 

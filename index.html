@@ -15,29 +15,8 @@
   </head>
   <body class="antialiased bg-[#FFFFFF] dark:bg-[#0B0C0E] text-[#0F172A] dark:text-[#F4F1EA] selection:bg-[#1D4ED8] selection:text-white">
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx" onerror="window.__bilimoraBootFailed && window.__bilimoraBootFailed()"></script>
-    <script>
-      (function () {
-        function showBootFallback() {
-          if (window.__bilimoraBooted) return;
-          var root = document.getElementById('root');
-          if (!root || root.childElementCount > 0) return;
-          root.innerHTML =
-            '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Manrope,system-ui,sans-serif;text-align:center;">' +
-            '<div style="max-width:420px;border:1px solid #E2E8F0;border-radius:16px;padding:28px;background:#FFFFFF;color:#0F172A;">' +
-            '<h2 style="margin:0 0 8px;font-size:18px;font-weight:700;">Не удалось загрузить интерфейс Bilimora</h2>' +
-            '<p style="margin:0 0 18px;font-size:13px;color:#475569;">Возможно, браузер использует устаревший кэш после обновления.</p>' +
-            '<button type="button" onclick="window.location.reload()" style="padding:10px 18px;border-radius:8px;border:0;background:#1D4ED8;color:#FFFFFF;font-size:13px;font-weight:600;cursor:pointer;">Обновить страницу</button>' +
-            '</div></div>';
-        }
-        window.__bilimoraBootFailed = showBootFallback;
-        var timer = window.setTimeout(showBootFallback, 28000);
-        window.addEventListener('bilimora:mounted', function () {
-          window.__bilimoraBooted = true;
-          window.clearTimeout(timer);
-        }, { once: true });
-      })();
-    </script>
+    <script id="bilimora-entry" type="module" src="/src/main.tsx"></script>
+    <script defer src="/boot-guard.js"></script>
   </body>
 </html>
 

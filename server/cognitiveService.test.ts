@@ -57,6 +57,38 @@ describe('Bilimora Cognitive Engine Service', () => {
     assert.equal(profile.skills.logical_reasoning.level, 0);
   });
 
+  it('seeds owner personal profile preferences and exact 16-row qualitative assessment without fabricating 100/100 skill scores', () => {
+    const regular = getOrCreateProfile(TEST_USER);
+    assert.equal(regular.qualitativeAssessment, undefined);
+
+    const owner = getOrCreateProfile('ankhaaamaraa49@gmail.com');
+    assert.equal(owner.personalProfile.currentLevel, 'olympiad');
+    assert.equal(owner.personalProfile.preferredMethod, 'formal_proof');
+    assert.equal(owner.personalProfile.learningPace, 'intensive');
+    assert.ok((owner.personalProfile.interests || []).length >= 5);
+    assert.ok(owner.personalProfile.goals.includes('BILIMORA'));
+
+    assert.ok(Array.isArray(owner.qualitativeAssessment));
+    assert.equal(owner.qualitativeAssessment?.length, 16);
+    assert.equal(owner.qualitativeAssessment?.[0].thinkingType, 'Абстрактное');
+    assert.equal(owner.qualitativeAssessment?.[0].assessment, 'Выражено');
+    assert.equal(owner.qualitativeAssessment?.[13].thinkingType, 'Вербально-логическое');
+    assert.equal(owner.qualitativeAssessment?.[13].assessment, 'Относительно слабее остальных');
+    assert.equal(owner.qualitativeAssessment?.[13].focusTag, 'priority_drill');
+    assert.equal(owner.qualitativeAssessment?.[15].thinkingType, 'Память и рабочая память');
+    assert.equal(
+      owner.qualitativeAssessment?.[15].assessment,
+      'Рабочая память — субъективно 7/10; общая память ухудшилась'
+    );
+    assert.equal(owner.qualitativeAssessment?.[15].focusTag, 'priority_drill');
+
+    // Every skill score remains honestly computed from real tasks (0 when untouched)
+    for (const entry of Object.values(owner.skills)) {
+      assert.equal(entry.level, 0);
+      assert.equal(entry.tasksCompleted, 0);
+    }
+  });
+
   it('computes independence ratio reflecting autonomous solving vs direct answer dependency', () => {
     const autonomousMetrics: HumanFirstMetrics = {
       selfSolvedCount: 8,
