@@ -1,7 +1,7 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import { z } from 'zod';
 import { createAiRateLimiters, createRateLimiter, HttpError } from '../middleware/security.ts';
-import { requireAuthenticatedUser, resolveScopedCognitiveUser } from '../middleware/auth.ts';
+import { ensureVisitorOrUserSession, resolveScopedCognitiveUser } from '../middleware/auth.ts';
 import { validateInput } from '../validators/schemas.ts';
 import {
   converseWithShivaAgent,
@@ -262,16 +262,17 @@ const shivaProactiveSchema = z.object({
 
 const shivaConverseSchema = z.object({
   agentId: agentIdSchema,
-  message: z.string().trim().min(1, 'Введите сообщение агенту').max(8000),
+  message: z.string().trim().min(1, 'Введите сообщение агенту').max(80000),
   history: z
     .array(
       z.object({
         role: z.enum(['user', 'model']),
-        parts: z.string().max(8000),
+        parts: z.string().max(80000),
       })
     )
     .max(20)
     .optional(),
+  language: z.enum(['ru', 'mn', 'en']).optional(),
 });
 
 const shivaExperimentAiSchema = z.object({
@@ -307,7 +308,7 @@ function resolveScopedShivaUser(req: Request, res: Response): string {
 
 function buildDefaultShivaAiGuard(): RequestHandler[] {
   const { ipLimiter, userLimiter } = createAiRateLimiters();
-  return [requireAuthenticatedUser, ipLimiter, userLimiter];
+  return [ensureVisitorOrUserSession, ipLimiter, userLimiter];
 }
 
 export function createShivaRouter(
@@ -406,6 +407,7 @@ export function createShivaRouter(
         agentId: payload.agentId,
         message: payload.message,
         history: payload.history,
+        language: payload.language,
       });
       res.json({
         ...result,

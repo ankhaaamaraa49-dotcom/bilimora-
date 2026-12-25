@@ -3,7 +3,140 @@ import type {
   PresentationSlide,
   ThemeConfig,
 } from '../types.ts';
+import type { Language } from '../i18n/translations.ts';
 import { getFontConfig } from '../data/presentationFonts.ts';
+
+interface HtmlExportCopy {
+  htmlLang: Language;
+  presentation: string;
+  aspect: string;
+  keyMetric: string;
+  stagePrefix: string;
+  stepPrefix: string;
+  beforeApproach: string;
+  afterApproach: string;
+  whatDataShows: string;
+  notesTitleAttr: string;
+  notesBtn: string;
+  screenTitleAttr: string;
+  screenBtn: string;
+  slideOf: (n: number, total: number) => string;
+  speakerNotes: string;
+  close: string;
+  navLabel: string;
+  spaceKey: string;
+  screenLabel: string;
+  notesLabel: string;
+  prevBtn: string;
+  nextBtn: string;
+  noNotesFallback: string;
+  gridBtn: string;
+  timerBtn: string;
+  autoBtn: string;
+  laserBtn: string;
+  gridTitle: string;
+  blackoutHint: string;
+  shortcutsHint: string;
+}
+
+const HTML_EXPORT_COPY: Record<Language, HtmlExportCopy> = {
+  ru: {
+    htmlLang: 'ru',
+    presentation: 'Презентация',
+    aspect: 'Аспект',
+    keyMetric: 'Ключевой показатель',
+    stagePrefix: 'Этап',
+    stepPrefix: 'Шаг',
+    beforeApproach: 'До / Классический подход',
+    afterApproach: 'После / Современный подход',
+    whatDataShows: 'Что показывают данные',
+    notesTitleAttr: 'Заметки спикера (N)',
+    notesBtn: 'Заметки [N]',
+    screenTitleAttr: 'На весь экран (F)',
+    screenBtn: 'Экран [F]',
+    slideOf: (n, total) => `Слайд ${n} из ${total}`,
+    speakerNotes: 'Заметки спикера',
+    close: 'Закрыть',
+    navLabel: 'Навигация:',
+    spaceKey: 'Пробел',
+    screenLabel: 'Экран:',
+    notesLabel: 'Заметки:',
+    prevBtn: '← Назад',
+    nextBtn: 'Вперёд →',
+    noNotesFallback: 'Для этого слайда нет дополнительных заметок.',
+    gridBtn: 'Сетка [G]',
+    timerBtn: 'Таймер [T]',
+    autoBtn: 'Авто [A]',
+    laserBtn: 'Указка [L]',
+    gridTitle: 'Обзор слайдов',
+    blackoutHint: 'Пауза (нажмите B или кликните, чтобы вернуться)',
+    shortcutsHint: 'G сетка · T таймер · A авто · L указка · B пауза',
+  },
+  mn: {
+    htmlLang: 'mn',
+    presentation: 'Танилцуулга',
+    aspect: 'Талууд',
+    keyMetric: 'Гол үзүүлэлт',
+    stagePrefix: 'Үе шат',
+    stepPrefix: 'Алхам',
+    beforeApproach: 'Өмнөх / Уламжлалт арга',
+    afterApproach: 'Дараах / Орчин үеийн арга',
+    whatDataShows: 'Өгөгдөл юу харуулж байна вэ',
+    notesTitleAttr: 'Илтгэгчийн тэмдэглэл (N)',
+    notesBtn: 'Тэмдэглэл [N]',
+    screenTitleAttr: 'Бүтэн дэлгэц (F)',
+    screenBtn: 'Дэлгэц [F]',
+    slideOf: (n, total) => `Слайд ${n} / ${total}`,
+    speakerNotes: 'Илтгэгчийн тэмдэглэл',
+    close: 'Хаах',
+    navLabel: 'Шилжих:',
+    spaceKey: 'Space',
+    screenLabel: 'Дэлгэц:',
+    notesLabel: 'Тэмдэглэл:',
+    prevBtn: '← Өмнөх',
+    nextBtn: 'Дараах →',
+    noNotesFallback: 'Энэ слайдад нэмэлт тэмдэглэл байхгүй.',
+    gridBtn: 'Тор [G]',
+    timerBtn: 'Цаг [T]',
+    autoBtn: 'Авто [A]',
+    laserBtn: 'Заагч [L]',
+    gridTitle: 'Бүх слайдын тойм',
+    blackoutHint: 'Завсарлага (B дарах эсвэл товшиж буцна уу)',
+    shortcutsHint: 'G тор · T цаг · A авто · L заагч · B завсарлага',
+  },
+  en: {
+    htmlLang: 'en',
+    presentation: 'Presentation',
+    aspect: 'Aspect',
+    keyMetric: 'Key Metric',
+    stagePrefix: 'Stage',
+    stepPrefix: 'Step',
+    beforeApproach: 'Before / Legacy Approach',
+    afterApproach: 'After / Modern Approach',
+    whatDataShows: 'What the Data Shows',
+    notesTitleAttr: 'Speaker Notes (N)',
+    notesBtn: 'Notes [N]',
+    screenTitleAttr: 'Fullscreen (F)',
+    screenBtn: 'Fullscreen [F]',
+    slideOf: (n, total) => `Slide ${n} of ${total}`,
+    speakerNotes: 'Speaker Notes',
+    close: 'Close',
+    navLabel: 'Navigation:',
+    spaceKey: 'Space',
+    screenLabel: 'Fullscreen:',
+    notesLabel: 'Notes:',
+    prevBtn: '← Previous',
+    nextBtn: 'Next →',
+    noNotesFallback: 'No additional speaker notes for this slide.',
+    gridBtn: 'Grid [G]',
+    timerBtn: 'Timer [T]',
+    autoBtn: 'Auto [A]',
+    laserBtn: 'Laser [L]',
+    gridTitle: 'Slide Overview',
+    blackoutHint: 'Paused (press B or click to resume)',
+    shortcutsHint: 'G grid · T timer · A auto · L laser · B blackout',
+  },
+};
 
 function escapeHtml(str: string): string {
   if (!str) return '';
@@ -24,6 +157,12 @@ function sanitizeMediaUrl(rawUrl: string): string {
   const trimmed = String(rawUrl || '').trim();
   if (!trimmed) return '';
   if (trimmed.startsWith('/api/')) return trimmed;
+  if (trimmed.startsWith('/assets/')) {
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      return `${window.location.origin}${trimmed}`;
+    }
+    return trimmed;
+  }
   if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-zA-Z0-9+/=]+$/i.test(trimmed)) {
     return trimmed;
   }
@@ -169,7 +308,7 @@ function renderHighlightBox(slide: PresentationSlide): string {
   `;
 }
 
-function renderSlideBody(slide: PresentationSlide, theme: ThemeConfig): string {
+function renderSlideBody(slide: PresentationSlide, theme: ThemeConfig, copy: HtmlExportCopy): string {
   const layout = slide.layout || 'hero-split';
   const headerHtml = `
     ${slide.kicker ? `<div class="slide-kicker">${escapeHtml(slide.kicker)}</div>` : ''}
@@ -185,7 +324,7 @@ function renderSlideBody(slide: PresentationSlide, theme: ThemeConfig): string {
             const clean = bp.replace(/\*\*/g, '');
             const colonIdx = clean.indexOf(':');
             return {
-              title: colonIdx > 0 && colonIdx < 48 ? clean.slice(0, colonIdx).trim() : `Аспект 0${idx + 1}`,
+              title: colonIdx > 0 && colonIdx < 48 ? clean.slice(0, colonIdx).trim() : `${copy.aspect} 0${idx + 1}`,
               body: colonIdx > 0 && colonIdx < 48 ? clean.slice(colonIdx + 1).trim() : bp,
               metric: undefined,
             };
@@ -225,7 +364,7 @@ function renderSlideBody(slide: PresentationSlide, theme: ThemeConfig): string {
         <div style="display:flex; flex-direction:column; gap:14px;">
           <div class="panel" style="border-color: rgba(var(--accent-rgb), 0.35);">
             <div style="font-size:12px; font-weight:700; color:var(--accent); margin-bottom:6px;">
-              ${escapeHtml(slide.statLabel || 'Ключевой показатель')}
+              ${escapeHtml(slide.statLabel || copy.keyMetric)}
             </div>
             ${slide.statValue ? `<div class="stat-hero">${escapeHtml(slide.statValue)}</div>` : ''}
             <div style="font-size:14px; font-weight:600; color:var(--text);">
@@ -256,8 +395,8 @@ function renderSlideBody(slide: PresentationSlide, theme: ThemeConfig): string {
       slide.timelineSteps && slide.timelineSteps.length > 0
         ? slide.timelineSteps
         : (slide.bulletPoints || []).slice(0, 4).map((bp, idx) => ({
-            period: `Этап 0${idx + 1}`,
-            title: `Шаг ${idx + 1}`,
+            period: `${copy.stagePrefix} 0${idx + 1}`,
+            title: `${copy.stepPrefix} ${idx + 1}`,
             detail: bp,
           }));
 
@@ -285,9 +424,9 @@ function renderSlideBody(slide: PresentationSlide, theme: ThemeConfig): string {
   }
 
   if (layout === 'comparison-table') {
-    const leftTitle = slide.comparison?.leftTitle || 'До / Классический подход';
+    const leftTitle = slide.comparison?.leftTitle || copy.beforeApproach;
     const leftItems = slide.comparison?.leftItems || slide.bulletPoints?.slice(0, 2) || [];
-    const rightTitle = slide.comparison?.rightTitle || 'После / Современный подход';
+    const rightTitle = slide.comparison?.rightTitle || copy.afterApproach;
     const rightItems = slide.comparison?.rightItems || slide.bulletPoints?.slice(1, 3) || [];
 
     return `
@@ -321,7 +460,7 @@ function renderSlideBody(slide: PresentationSlide, theme: ThemeConfig): string {
         </div>
         <div style="display:flex; flex-direction:column; gap:14px;">
           <div class="panel">
-            <div style="font-size:12px; font-weight:700; color:var(--accent); margin-bottom:8px;">Что показывают данные</div>
+            <div style="font-size:12px; font-weight:700; color:var(--accent); margin-bottom:8px;">${escapeHtml(copy.whatDataShows)}</div>
             ${renderBulletsList(slide.bulletPoints || [])}
           </div>
           ${renderMediaBlock(slide, 170)}
@@ -368,11 +507,13 @@ function renderSlideBody(slide: PresentationSlide, theme: ThemeConfig): string {
 
 export function generatePresentonHtmlBundle(
   presentation: GeneratedPresentation,
-  theme: ThemeConfig
+  theme: ThemeConfig,
+  lang: Language = 'ru'
 ): string {
+  const copy = HTML_EXPORT_COPY[lang] || HTML_EXPORT_COPY.ru;
   const isDark = theme.isDark;
   const slides = presentation.slides || [];
-  const title = presentation.title || 'Презентация';
+  const title = presentation.title || copy.presentation;
   const topic = presentation.topic || '';
   const fontConfig = getFontConfig(presentation.fontFamily);
   const slidesJson = JSON.stringify(slides)
@@ -383,11 +524,11 @@ export function generatePresentonHtmlBundle(
     .replace(/\u2029/g, '\\u2029');
 
   return `<!DOCTYPE html>
-<html lang="ru">
+<html lang="${copy.htmlLang}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${escapeHtml(title)} — Презентация</title>
+  <title>${escapeHtml(title)} — ${escapeHtml(copy.presentation)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Manrope:wght@400;500;600;700;800&family=Montserrat:wght@600;700;800;900&family=Oswald:wght@500;600;700&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
@@ -654,10 +795,25 @@ export function generatePresentonHtmlBundle(
       font-size: 10px;
       border: 1px solid var(--border);
     }
+    .btn.active { background: var(--accent); color: #ffffff; border-color: var(--accent); }
+    #timer-badge { font-family: monospace; font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 700; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-bg); cursor: pointer; color: var(--text); }
+    #grid-overlay { position: fixed; inset: 0; background: rgba(2,6,23,0.82); z-index: 120; display: none; align-items: center; justify-content: center; padding: 24px; }
+    #grid-overlay.open { display: flex; }
+    #grid-panel { width: 100%; max-width: 980px; max-height: 85vh; overflow-y: auto; background: ${isDark ? '#0f172a' : '#ffffff'}; border: 1px solid var(--border); border-radius: 18px; padding: 20px; }
+    #grid-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 14px; }
+    .grid-item { text-align: left; padding: 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); cursor: pointer; }
+    .grid-item.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    #blackout { position: fixed; inset: 0; background: #000; color: rgba(255,255,255,0.6); z-index: 150; display: none; align-items: center; justify-content: center; font-family: monospace; font-size: 13px; cursor: pointer; }
+    #blackout.open { display: flex; }
+    #laser-dot { position: fixed; width: 14px; height: 14px; border-radius: 50%; background: #f43f5e; box-shadow: 0 0 14px 5px rgba(244,63,94,0.8); border: 1px solid #fff; pointer-events: none; transform: translate(-50%, -50%); z-index: 140; display: none; }
+    body.laser-active { cursor: none; }
+    body.laser-active #laser-dot { display: block; }
   </style>
 </head>
 <body>
   <div id="progress-container"><div id="progress-bar"></div></div>
+  <div id="laser-dot"></div>
+  <div id="blackout" onclick="toggleBlackout()">${escapeHtml(copy.blackoutHint)}</div>
 
   <header>
     <div class="brand">
@@ -666,8 +822,12 @@ export function generatePresentonHtmlBundle(
       <span style="font-weight:500; color:var(--subtitle);">${escapeHtml(presentation.templateName || theme.name)}</span>
     </div>
     <div class="controls">
-      <button class="btn" onclick="toggleNotes()" title="Заметки спикера (N)">Заметки [N]</button>
-      <button class="btn" onclick="toggleFullscreen()" title="На весь экран (F)">Экран [F]</button>
+      <button id="timer-badge" onclick="toggleTimer()">00:00</button>
+      <button class="btn" id="auto-btn" onclick="toggleAuto()">${escapeHtml(copy.autoBtn)}</button>
+      <button class="btn" id="laser-btn" onclick="toggleLaser()">${escapeHtml(copy.laserBtn)}</button>
+      <button class="btn" onclick="toggleGrid()">${escapeHtml(copy.gridBtn)}</button>
+      <button class="btn" onclick="toggleNotes()" title="${escapeHtml(copy.notesTitleAttr)}">${escapeHtml(copy.notesBtn)}</button>
+      <button class="btn" onclick="toggleFullscreen()" title="${escapeHtml(copy.screenTitleAttr)}">${escapeHtml(copy.screenBtn)}</button>
     </div>
   </header>
 
@@ -679,50 +839,85 @@ export function generatePresentonHtmlBundle(
         <div class="slide-meta">
           <div style="display:flex; align-items:center;">
             <span class="slide-number">${idx + 1}</span>
-            <span>Слайд ${idx + 1} из ${slides.length}</span>
+            <span>${escapeHtml(copy.slideOf(idx + 1, slides.length))}</span>
           </div>
           <div>${escapeHtml(topic)}</div>
         </div>
-        ${renderSlideBody(s, theme)}
+        ${renderSlideBody(s, theme, copy)}
       </div>
     `
       )
       .join('')}
   </main>
 
+  <div id="grid-overlay" onclick="if(event.target===this) toggleGrid()">
+    <div id="grid-panel">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <strong style="color:var(--title); font-size:15px;">${escapeHtml(copy.gridTitle)} (${slides.length})</strong>
+        <button class="btn" onclick="toggleGrid()">${escapeHtml(copy.close)}</button>
+      </div>
+      <div id="grid-items">
+        ${slides
+          .map(
+            (s, idx) => `
+          <button class="grid-item" onclick="goToSlide(${idx})">
+            <div style="font-family:monospace; font-size:11px; color:var(--subtitle); margin-bottom:4px;">#${idx + 1}</div>
+            <div style="font-weight:700; font-size:13px;">${escapeHtml(s.title || `${copy.presentation} ${idx + 1}`)}</div>
+          </button>`
+          )
+          .join('')}
+      </div>
+    </div>
+  </div>
+
   <div id="notes-drawer">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-      <strong style="color:var(--title)">Заметки спикера</strong>
-      <button onclick="toggleNotes()" style="background:none; border:none; color:var(--subtitle); cursor:pointer">Закрыть</button>
+      <strong style="color:var(--title)">${escapeHtml(copy.speakerNotes)}</strong>
+      <button onclick="toggleNotes()" style="background:none; border:none; color:var(--subtitle); cursor:pointer">${escapeHtml(copy.close)}</button>
     </div>
     <div id="notes-text"></div>
   </div>
 
   <footer class="viewer-footer">
     <div class="hotkey-hint">
-      Навигация: <kbd>←</kbd> <kbd>→</kbd> <kbd>Пробел</kbd> · Экран: <kbd>F</kbd> · Заметки: <kbd>N</kbd>
+      ${escapeHtml(copy.navLabel)} <kbd>←</kbd> <kbd>→</kbd> <kbd>${escapeHtml(copy.spaceKey)}</kbd> · ${escapeHtml(copy.screenLabel)} <kbd>F</kbd> · ${escapeHtml(copy.notesLabel)} <kbd>N</kbd> · ${escapeHtml(copy.shortcutsHint)}
     </div>
     <div class="controls">
-      <button class="btn" onclick="prevSlide()">← Назад</button>
+      <button class="btn" onclick="prevSlide()">${escapeHtml(copy.prevBtn)}</button>
       <span id="counter" style="font-weight:700; font-size:13px; padding:0 8px; font-variant-numeric:tabular-nums;">1 / ${slides.length}</span>
-      <button class="btn" onclick="nextSlide()">Вперёд →</button>
+      <button class="btn" onclick="nextSlide()">${escapeHtml(copy.nextBtn)}</button>
     </div>
   </footer>
 
   <script>
     const slides = ${slidesJson};
+    const noNotesFallback = ${JSON.stringify(copy.noNotesFallback)};
     let currentIndex = 0;
     const total = slides.length;
+    let timerRunning = false;
+    let timerSec = 0;
+    let timerInterval = null;
+    let autoInterval = null;
+    let laserOn = false;
 
     function updateView() {
       document.querySelectorAll('.slide-card').forEach((el, i) => {
         el.classList.toggle('active', i === currentIndex);
       });
+      document.querySelectorAll('.grid-item').forEach((el, i) => {
+        el.classList.toggle('active', i === currentIndex);
+      });
       document.getElementById('counter').innerText = (currentIndex + 1) + ' / ' + total;
       document.getElementById('progress-bar').style.width = (((currentIndex + 1) / Math.max(total, 1)) * 100) + '%';
-      const notes = slides[currentIndex]?.speakerNotes || 'Для этого слайда нет дополнительных заметок.';
+      const notes = slides[currentIndex]?.speakerNotes || noNotesFallback;
       document.getElementById('notes-text').innerText = notes;
       renderMathInBody();
+    }
+
+    function goToSlide(idx) {
+      currentIndex = Math.max(0, Math.min(total - 1, idx));
+      document.getElementById('grid-overlay').classList.remove('open');
+      updateView();
     }
 
     function prevSlide() {
@@ -743,6 +938,50 @@ export function generatePresentonHtmlBundle(
       document.getElementById('notes-drawer').classList.toggle('open');
     }
 
+    function toggleGrid() {
+      document.getElementById('grid-overlay').classList.toggle('open');
+    }
+
+    function toggleBlackout() {
+      document.getElementById('blackout').classList.toggle('open');
+    }
+
+    function toggleLaser() {
+      laserOn = !laserOn;
+      document.body.classList.toggle('laser-active', laserOn);
+      document.getElementById('laser-btn').classList.toggle('active', laserOn);
+    }
+
+    function toggleTimer() {
+      timerRunning = !timerRunning;
+      if (timerRunning && !timerInterval) {
+        timerInterval = setInterval(() => {
+          timerSec++;
+          const m = String(Math.floor(timerSec / 60)).padStart(2, '0');
+          const s = String(timerSec % 60).padStart(2, '0');
+          document.getElementById('timer-badge').innerText = m + ':' + s;
+        }, 1000);
+      } else if (!timerRunning && timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+    }
+
+    function toggleAuto() {
+      const btn = document.getElementById('auto-btn');
+      if (autoInterval) {
+        clearInterval(autoInterval);
+        autoInterval = null;
+        btn.classList.remove('active');
+      } else {
+        autoInterval = setInterval(() => {
+          currentIndex = currentIndex + 1 >= total ? 0 : currentIndex + 1;
+          updateView();
+        }, 8000);
+        btn.classList.add('active');
+      }
+    }
+
     function toggleFullscreen() {
       if (!document.fullscreenElement) {
         document.documentElement.requestFullscreen().catch(() => {});
@@ -751,6 +990,13 @@ export function generatePresentonHtmlBundle(
       }
     }
 
+    window.addEventListener('mousemove', (e) => {
+      if (!laserOn) return;
+      const dot = document.getElementById('laser-dot');
+      dot.style.left = e.clientX + 'px';
+      dot.style.top = e.clientY + 'px';
+    });
+
     window.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
         e.preventDefault();
@@ -758,10 +1004,18 @@ export function generatePresentonHtmlBundle(
       } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
         e.preventDefault();
         prevSlide();
-      } else if (e.key.toLowerCase() === 'f') {
-        toggleFullscreen();
-      } else if (e.key.toLowerCase() === 'n') {
-        toggleNotes();
+      } else if (e.key === 'Escape') {
+        document.getElementById('grid-overlay').classList.remove('open');
+        document.getElementById('blackout').classList.remove('open');
+      } else if (typeof e.key === 'string') {
+        const k = e.key.toLowerCase();
+        if (k === 'f') toggleFullscreen();
+        else if (k === 'n') toggleNotes();
+        else if (k === 'g') toggleGrid();
+        else if (k === 't') toggleTimer();
+        else if (k === 'a') toggleAuto();
+        else if (k === 'l') toggleLaser();
+        else if (k === 'b') toggleBlackout();
       }
     });
 

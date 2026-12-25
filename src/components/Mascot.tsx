@@ -39,6 +39,17 @@ const MASCOT_PHRASES_MN = [
   'Нэг байт мэдээлэл нь яг 8 бит байдаг. Кодын ертөнцөд бүх зүйл төгс зохицолтой! 💻',
 ];
 
+const MASCOT_PHRASES_EN = [
+  'Hi! I am Archi the Owl — created and trained by Amarjargal to help you master any science! 🦉✨',
+  'Did you know sunlight takes just 8 minutes and 20 seconds to reach Earth? ☀️',
+  'If physics or geometry feels tough — no worries, we will break it down step by step! 📐',
+  'In 1869 Mendeleev created the periodic table and predicted properties of undiscovered elements! 🧪',
+  'A blue whale’s heart is about the size of a compact car and weighs nearly a ton! 🐋',
+  'Want to test yourself? Play an interactive board quiz with me and check your skills! 🦉🎯',
+  'Einstein said: never stop questioning. Curiosity exists for a reason! 🌌',
+  'One byte equals 8 bits. In the world of code, everything follows strict harmony! 💻',
+];
+
 export const Mascot: React.FC<MascotProps> = ({
   mood = 'idle',
   onAskMascot,
@@ -48,17 +59,19 @@ export const Mascot: React.FC<MascotProps> = ({
   requestsLeft: _requestsLeft = 15,
   maxRequests: _maxRequests = 15,
 }) => {
-  const { lang } = useLanguage();
-  const isMn = lang === 'mn';
+  const { lang, tr } = useLanguage();
 
-  const phrasesList = isMn ? MASCOT_PHRASES_MN : MASCOT_PHRASES_RU;
+  const phrasesList =
+    lang === 'mn' ? MASCOT_PHRASES_MN : lang === 'en' ? MASCOT_PHRASES_EN : MASCOT_PHRASES_RU;
+
+  const defaultBubbleText = tr(
+    'Привет! Я сова Архи — твой проводник в мир знаний. Нажми на меня, чтобы узнать факт дня или сыграть в квиз! ✨',
+    'Сайн байна уу! Би бол Архи шар шувуу — таны мэдлэгийн ертөнцийн хөтөч. Өдрийн сонирхолтой баримт унших эсвэл квиз тоглох бол над дээр дараарай! ✨',
+    'Hi! I am Archi the Owl — your guide to the world of science. Click me for a daily fact or to play a quiz! ✨'
+  );
 
   const [currentMood, setCurrentMood] = useState<'idle' | 'happy' | 'thinking' | 'waving'>(mood);
-  const [bubbleText, setBubbleText] = useState<string>(
-    isMn
-      ? 'Сайн байна уу! Би бол Архи шар шувуу — таны мэдлэгийн ертөнцийн хөтөч. Өдрийн сонирхолтой баримт унших эсвэл квиз тоглох бол над дээр дараарай! ✨'
-      : 'Привет! Я сова Архи — твой проводник в мир знаний. Нажми на меня, чтобы узнать факт дня или сыграть в квиз! ✨'
-  );
+  const [bubbleText, setBubbleText] = useState<string>(defaultBubbleText);
   const [isBubbleVisible, setIsBubbleVisible] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [phraseIndex, setPhraseIndex] = useState(0);
@@ -74,12 +87,8 @@ export const Mascot: React.FC<MascotProps> = ({
   }, [mood]);
 
   useEffect(() => {
-    setBubbleText(
-      isMn
-        ? 'Сайн байна уу! Би бол Архи шар шувуу — таны мэдлэгийн ертөнцийн хөтөч. Өдрийн сонирхолтой баримт унших эсвэл квиз тоглох бол над дээр дараарай! ✨'
-        : 'Привет! Я сова Архи — твой проводник в мир знаний. Нажми на меня, чтобы узнать факт дня или сыграть в квиз! ✨'
-    );
-  }, [isMn]);
+    setBubbleText(defaultBubbleText);
+  }, [defaultBubbleText]);
 
   // Initial welcoming gesture when mascot appears
   useEffect(() => {
@@ -136,7 +145,7 @@ export const Mascot: React.FC<MascotProps> = ({
     window.speechSynthesis.cancel();
     const cleanText = bubbleText.replace(/[\u{1F300}-\u{1F9FF}]/gu, '');
     const utterance = new SpeechSynthesisUtterance(cleanText);
-    utterance.lang = isMn ? 'mn-MN' : 'ru-RU';
+    utterance.lang = lang === 'mn' ? 'mn-MN' : lang === 'en' ? 'en-US' : 'ru-RU';
     utterance.pitch = 1.15;
     utterance.rate = 1.05;
     utterance.onend = () => setIsSpeaking(false);
@@ -151,10 +160,10 @@ export const Mascot: React.FC<MascotProps> = ({
         type="button"
         onClick={() => setIsMinimized(false)}
         className="fixed bottom-5 right-5 z-40 px-3.5 py-2 rounded-xl bg-white dark:bg-[#121418] hover:bg-slate-50 dark:hover:bg-[#1A1D23] text-[#0F172A] dark:text-[#F4F1EA] shadow-lg transition-colors cursor-pointer border border-[#E2E8F0] dark:border-[#262A33] flex items-center gap-2 text-xs font-semibold"
-        title="Открыть помощника Архи"
+        title={tr('Открыть помощника Архи', 'Архи туслахыг нээх', 'Open Archi assistant')}
       >
         <Sparkles className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6]" />
-        <span>Архи</span>
+        <span>{tr('Архи', 'Архи', 'Archi')}</span>
       </button>
     );
   }
@@ -167,7 +176,7 @@ export const Mascot: React.FC<MascotProps> = ({
           {/* Bubble Header */}
           <div className="flex items-start justify-between gap-2 mb-2">
             <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
-              {isMn ? 'Архи · Мэдлэгийн туслах' : 'Архи · Помощник обсерватории'}
+              {tr('Архи · Помощник обсерватории', 'Архи · Мэдлэгийн туслах', 'Archi · Observatory Assistant')}
             </div>
 
             <div className="flex items-center gap-1">
@@ -175,7 +184,11 @@ export const Mascot: React.FC<MascotProps> = ({
                 type="button"
                 onClick={handleVoiceBubble}
                 className="text-[#64748B] dark:text-[#848077] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] p-1 rounded hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer"
-                title={isSpeaking ? 'Зогсоох' : 'Сонсох'}
+                title={
+                  isSpeaking
+                    ? tr('Остановить', 'Зогсоох', 'Stop')
+                    : tr('Озвучить', 'Сонсох', 'Listen')
+                }
               >
                 {isSpeaking ? (
                   <VolumeX className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
@@ -187,7 +200,7 @@ export const Mascot: React.FC<MascotProps> = ({
                 type="button"
                 onClick={() => setIsBubbleVisible(false)}
                 className="text-[#64748B] dark:text-[#848077] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] p-1 rounded hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer"
-                title="Хаах"
+                title={tr('Закрыть', 'Хаах', 'Close')}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -203,18 +216,34 @@ export const Mascot: React.FC<MascotProps> = ({
           <div className="mt-3 pt-2.5 border-t border-[#E2E8F0] dark:border-[#262A33] flex flex-wrap gap-1.5">
             <button
               type="button"
-              onClick={() => handleQuickQuestion(isMn ? 'Шинжлэх ухааны нэг сонирхолтой баримт хэлж өгөөч!' : 'Расскажи интересный исторический или научный факт!')}
+              onClick={() =>
+                handleQuickQuestion(
+                  tr(
+                    'Расскажи интересный исторический или научный факт!',
+                    'Шинжлэх ухааны нэг сонирхолтой баримт хэлж өгөөч!',
+                    'Tell me an interesting historical or scientific fact!'
+                  )
+                )
+              }
               className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] hover:bg-slate-100 dark:hover:bg-[#232730] text-[#0F172A] dark:text-[#F4F1EA] border border-[#E2E8F0] dark:border-[#262A33] transition-colors cursor-pointer"
             >
-              {isMn ? 'Архигийн зөвлөгөө' : 'Совет Архи'}
+              {tr('Совет Архи', 'Архигийн зөвлөгөө', 'Archi Tip')}
             </button>
 
             <button
               type="button"
-              onClick={() => handleQuickQuestion(isMn ? 'Хүн төрөлхтний хамгийн гайхалтай нээлтийн талаар ярьж өгөөч!' : 'Расскажи самое удивительное научное открытие!')}
+              onClick={() =>
+                handleQuickQuestion(
+                  tr(
+                    'Расскажи самое удивительное научное открытие!',
+                    'Хүн төрөлхтний хамгийн гайхалтай нээлтийн талаар ярьж өгөөч!',
+                    'Tell me about the most amazing scientific discovery!'
+                  )
+                )
+              }
               className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] hover:bg-slate-100 dark:hover:bg-[#232730] text-[#0F172A] dark:text-[#F4F1EA] border border-[#E2E8F0] dark:border-[#262A33] transition-colors cursor-pointer"
             >
-              {isMn ? 'Өдрийн баримт' : 'Факт дня'}
+              {tr('Факт дня', 'Өдрийн баримт', 'Fact of the Day')}
             </button>
 
             {onOpenQuiz && (
@@ -226,7 +255,7 @@ export const Mascot: React.FC<MascotProps> = ({
                 }}
                 className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[#1D4ED8] dark:bg-[#3B82F6] text-white transition-colors cursor-pointer"
               >
-                {isMn ? 'Квиз тоглох' : 'Сыграть в квиз'}
+                {tr('Сыграть в квиз', 'Квиз тоглох', 'Play Quiz')}
               </button>
             )}
           </div>
@@ -243,7 +272,7 @@ export const Mascot: React.FC<MascotProps> = ({
         <div className="mb-1 opacity-0 group-hover:opacity-100 transition-opacity">
           <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white dark:bg-[#121418] text-[#475569] dark:text-[#B8B3A8] border border-[#E2E8F0] dark:border-[#262A33] flex items-center gap-1">
             <Award className="w-3 h-3 text-[#1D4ED8] dark:text-[#3B82F6]" />
-            <span>{isMn ? 'Амаржаргал' : 'Амаржаргал'}</span>
+            <span>{tr('Амаржаргал', 'Амаржаргал', 'Amarjargal')}</span>
           </span>
         </div>
 
@@ -272,7 +301,7 @@ export const Mascot: React.FC<MascotProps> = ({
           }}
           className="mt-1 opacity-0 group-hover:opacity-100 text-[11px] text-[#64748B] dark:text-[#848077] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] px-2 py-0.5 rounded bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] transition-opacity cursor-pointer"
         >
-          {isMn ? 'Нуух' : 'Свернуть'}
+          {tr('Свернуть', 'Нуух', 'Minimize')}
         </button>
       </div>
     </div>

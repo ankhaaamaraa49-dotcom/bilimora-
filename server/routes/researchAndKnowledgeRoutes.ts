@@ -1,8 +1,8 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import { createAiRateLimiters } from '../middleware/security.ts';
 import {
+  ensureVisitorOrUserSession,
   requireAdminUser,
-  requireAuthenticatedUser,
   resolveScopedCognitiveUser,
 } from '../middleware/auth.ts';
 import {
@@ -28,7 +28,7 @@ import { handleAiRouteError } from './aiRoutes.ts';
 
 function buildDefaultLabAiGuard(): RequestHandler[] {
   const { ipLimiter, userLimiter } = createAiRateLimiters();
-  return [requireAuthenticatedUser, ipLimiter, userLimiter];
+  return [ensureVisitorOrUserSession, ipLimiter, userLimiter];
 }
 
 export function createResearchAndKnowledgeRouter(

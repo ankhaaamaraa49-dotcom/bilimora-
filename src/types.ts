@@ -285,8 +285,13 @@ export interface UserSafetyPolicyClient {
 }
 
 export interface UserAccount {
+  userId?: string;
   email: string;
   name: string;
+  nickname?: string;
+  preferredLang?: 'ru' | 'mn' | 'en';
+  emailVerified?: boolean;
+  authProviders?: Array<'password' | 'google' | 'otp'>;
   role: 'admin' | 'user';
   plan: 'free' | 'pro' | 'ultra' | 'admin';
   safetyPolicy?: UserSafetyPolicyClient;

@@ -17,8 +17,11 @@ import type {
 } from '../../../types/shiva.ts';
 import { STUMP_POSITION, groundHeightAt } from '../../../simulation/shivaWorldData.ts';
 import {
+  createArmorPanelNormalMap,
   createArmorPanelTexture,
   createBarkTexture,
+  createCarbonWeaveTexture,
+  createGlowSpriteTexture,
   createRadialShadowTexture,
   createRoofShingleTexture,
   createShivaStudioRenderer,
@@ -30,26 +33,16 @@ import {
   disposeObjectTree,
   scheduleNextLoopFrame,
 } from './shiva3dShared.ts';
+import {
+  animateWildlifeModel,
+  buildWildlifeModel,
+  createSharedWildlifeGeometries,
+  disposeSharedWildlifeGeometries,
+} from './shivaWildlifeModels.ts';
+import { useLanguage } from '../../../i18n/LanguageContext.tsx';
+import { SHIVA_WEAPON_LABELS, getLocalizedZoneName } from '../../../i18n/shivaTranslations.ts';
 
 export { STUMP_POSITION, groundHeightAt };
-
-function createSweptWingGeometry(side: -1 | 1): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  shape.moveTo(0, 0.055);
-  shape.quadraticCurveTo(side * 0.17, 0.11, side * 0.39, -0.015);
-  shape.quadraticCurveTo(side * 0.25, -0.09, 0, -0.075);
-  shape.closePath();
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    steps: 1,
-    depth: 0.012,
-    bevelEnabled: true,
-    bevelThickness: 0.004,
-    bevelSize: 0.004,
-    bevelSegments: 2,
-  });
-  geo.rotateX(Math.PI / 2);
-  return geo;
-}
 
 function createPineTierGeometry(radius: number, height: number): THREE.BufferGeometry {
   const profile = [
@@ -61,17 +54,6 @@ function createPineTierGeometry(radius: number, height: number): THREE.BufferGeo
     new THREE.Vector2(0.0, -height * 0.34),
   ];
   return new THREE.LatheGeometry(profile, 16);
-}
-
-function createWolfTailGeometry(): THREE.BufferGeometry {
-  const profile = [
-    new THREE.Vector2(0.025, 0),
-    new THREE.Vector2(0.068, 0.14),
-    new THREE.Vector2(0.076, 0.28),
-    new THREE.Vector2(0.036, 0.42),
-    new THREE.Vector2(0.0, 0.48),
-  ];
-  return new THREE.LatheGeometry(profile, 12);
 }
 
 function createGableRoofGeometry(width: number, peakH: number, depth: number): THREE.BufferGeometry {
@@ -184,6 +166,7 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
   focusAgentId,
   onChangeFocus,
 }) => {
+  const { lang, tr } = useLanguage();
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [webGlUnavailable, setWebGlUnavailable] = useState(false);
@@ -443,6 +426,106 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
     });
     scene.add(bridgeGroup);
 
+    // Stepping-stone footpath connecting the study stump to the river bridge
+    const dummy = new THREE.Object3D();
+    const stepStoneMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.88, metalness: 0.08 });
+    const stepStoneGeo = new THREE.CylinderGeometry(0.32, 0.36, 0.06, 9);
+    const stepCount = 9;
+    const stepInst = new THREE.InstancedMesh(stepStoneGeo, stepStoneMat, stepCount);
+    for (let s = 0; s < stepCount; s++) {
+      const t = (s + 1) / (stepCount + 1);
+      const sx = THREE.MathUtils.lerp(STUMP_POSITION.x + 0.6, bridgeCenterX - 2.1, t);
+      const sz = THREE.MathUtils.lerp(STUMP_POSITION.z, bridgeZ, t) + Math.sin(t * Math.PI * 2) * 0.45;
+      const sy = groundHeightAt(sx, sz);
+      dummy.position.set(sx, sy + 0.02, sz);
+      dummy.rotation.set(0, s * 0.8, 0);
+      dummy.scale.set(0.85 + (s % 3) * 0.14, 1, 0.72 + ((s + 1) % 3) * 0.12);
+      dummy.updateMatrix();
+      stepInst.setMatrixAt(s, dummy.matrix);
+    }
+    stepInst.instanceMatrix.needsUpdate = true;
+    stepInst.computeBoundingSphere();
+    scene.add(stepInst);
+
+    // Two rustic wooden lantern posts (stump clearing & bridge entrance) that auto-light at dusk
+    const lanternGlassMat = new THREE.MeshStandardMaterial({
+      color: '#FEF3C7',
+      emissive: new THREE.Color('#F59E0B'),
+      emissiveIntensity: 0.35,
+      roughness: 0.18,
+    });
+    const lanternLights: THREE.PointLight[] = [];
+    [
+      { x: STUMP_POSITION.x + 1.45, z: STUMP_POSITION.z + 0.55 },
+      { x: bridgeCenterX - 2.45, z: bridgeZ + 0.95 },
+    ].forEach((lp) => {
+      const lg = new THREE.Group();
+      lg.position.set(lp.x, groundHeightAt(lp.x, lp.z), lp.z);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.075, 1.9, 8), bridgePostMat);
+      pole.position.y = 0.95;
+      pole.castShadow = true;
+      lg.add(pole);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.06), bridgePostMat);
+      arm.position.set(0.16, 1.86, 0);
+      lg.add(arm);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.1, 6), bridgePostMat);
+      cap.position.set(0.32, 1.72, 0);
+      lg.add(cap);
+      const bulb = new THREE.Mesh(new THREE.OctahedronGeometry(0.095, 0), lanternGlassMat);
+      bulb.position.set(0.32, 1.58, 0);
+      lg.add(bulb);
+      const pLight = new THREE.PointLight('#FBBF24', 0.2, 8.5, 1.5);
+      pLight.position.set(0.32, 1.52, 0);
+      lg.add(pLight);
+      lanternLights.push(pLight);
+      scene.add(lg);
+    });
+
+    // Water lily pads & pink lotus blossoms on the lake
+    const lilyMat = new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.65 });
+    const lotusMat = new THREE.MeshStandardMaterial({ color: '#F472B6', emissive: '#BE185D', emissiveIntensity: 0.15, roughness: 0.4 });
+    [
+      [4.2, 3.6, 0.34, true],
+      [6.4, 3.2, 0.28, false],
+      [5.1, 5.4, 0.38, true],
+      [6.9, 5.1, 0.25, false],
+      [4.4, 5.8, 0.31, false],
+      [7.1, 4.1, 0.32, true],
+    ].forEach(([lx, lz, lr, hasFlower]) => {
+      const pad = new THREE.Mesh(new THREE.CircleGeometry(lr as number, 16, 0.25, Math.PI * 1.85), lilyMat);
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.set(lx as number, -0.125, lz as number);
+      scene.add(pad);
+      if (hasFlower) {
+        const flower = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.1, 6), lotusMat);
+        flower.rotation.x = Math.PI;
+        flower.position.set(lx as number, -0.07, lz as number);
+        scene.add(flower);
+      }
+    });
+
+    // Riverbank Reeds (InstancedMesh)
+    const reedCount = 60;
+    const reedInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.012, 0.022, 0.85, 6),
+      new THREE.MeshStandardMaterial({ color: '#3F6212', roughness: 0.82 }),
+      reedCount
+    );
+    for (let i = 0; i < reedCount; i++) {
+      const rz = -16 + i * 0.55;
+      const riverX = 2.5 * Math.sin(rz * 0.18) + 4.8;
+      const rx = riverX + (i % 2 === 0 ? 1 : -1) * (1.28 + (i % 3) * 0.22);
+      const ry = groundHeightAt(rx, rz);
+      dummy.position.set(rx, ry + 0.36, rz);
+      dummy.rotation.set(Math.sin(i) * 0.12, i * 0.7, Math.cos(i) * 0.12);
+      dummy.scale.set(1, 0.75 + (i % 4) * 0.18, 1);
+      dummy.updateMatrix();
+      reedInst.setMatrixAt(i, dummy.matrix);
+    }
+    reedInst.instanceMatrix.needsUpdate = true;
+    reedInst.computeBoundingSphere();
+    scene.add(reedInst);
+
     // --- BACKGROUND FOREST ---
     const treeCount = 66;
     const trunkGeo = new THREE.CylinderGeometry(0.1, 0.25, 1.7, 12);
@@ -460,7 +543,6 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
     const canopyTopInst = new THREE.InstancedMesh(canopyTopGeo, canopyMat, treeCount);
 
     const treePositions: Array<{ x: number; z: number; scale: number; tint: number }> = [];
-    const dummy = new THREE.Object3D();
     const tintColor = new THREE.Color();
 
     let placed = 0;
@@ -841,6 +923,33 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
         const emberLight = new THREE.PointLight('#FB923C', 1.6, 8);
         emberLight.position.y = 0.62;
         g.add(emberLight);
+
+        // Rising campfire ember sparks
+        const emberCount = 16;
+        const emberPos = new Float32Array(emberCount * 3);
+        const emberSeeds = new Float32Array(emberCount);
+        for (let ei = 0; ei < emberCount; ei++) {
+          emberSeeds[ei] = ei / emberCount;
+          emberPos[ei * 3] = (Math.sin(ei * 3.1) * 0.18);
+          emberPos[ei * 3 + 1] = 0.3 + (ei / emberCount) * 1.4;
+          emberPos[ei * 3 + 2] = (Math.cos(ei * 2.7) * 0.18);
+        }
+        const emberGeo = new THREE.BufferGeometry();
+        emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
+        const emberPoints = new THREE.Points(
+          emberGeo,
+          new THREE.PointsMaterial({
+            color: '#FDE047',
+            size: 0.11,
+            transparent: true,
+            opacity: 0.9,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        );
+        emberPoints.name = 'campfire_embers';
+        emberPoints.userData.seeds = emberSeeds;
+        g.add(emberPoints);
       } else if (st.kind === 'workbench') {
         const top = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.11, 0.78), timberMat);
         top.position.y = 0.74;
@@ -1035,6 +1144,9 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
 
     const shadowTex = createRadialShadowTexture();
     const armorPanelTex = createArmorPanelTexture(renderer);
+    const armorNormalTex = createArmorPanelNormalMap(renderer);
+    const carbonWeaveTex = createCarbonWeaveTexture(renderer);
+    const glowSpriteTex = createGlowSpriteTexture();
     const axeBladeGeo = createBeardedAxeBladeGeometry();
     const crystalBladeGeo = createCrystalSwordBladeGeometry();
 
@@ -1044,24 +1156,33 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
       const shellMat = new THREE.MeshPhysicalMaterial({
         color: '#F8FAFC',
         map: armorPanelTex,
-        roughness: 0.2,
-        metalness: 0.22,
-        clearcoat: 0.95,
-      });
-      const jointMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.32, metalness: 0.85 });
-      const chromeMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', roughness: 0.12, metalness: 0.94 });
-      const glowMat = new THREE.MeshStandardMaterial({
-        color: '#2563EB',
-        emissive: new THREE.Color('#38BDF8'),
-        emissiveIntensity: 1.25,
+        normalMap: armorNormalTex,
+        normalScale: new THREE.Vector2(0.42, 0.42),
         roughness: 0.16,
+        metalness: 0.24,
+        clearcoat: 1.0,
+        iridescence: 0.25,
+      });
+      const jointMat = new THREE.MeshPhysicalMaterial({
+        color: '#1E293B',
+        map: carbonWeaveTex,
+        roughness: 0.28,
+        metalness: 0.72,
+        clearcoat: 0.45,
+      });
+      const chromeMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', roughness: 0.1, metalness: 0.96 });
+      const glowMat = new THREE.MeshStandardMaterial({
+        color: '#38BDF8',
+        emissive: new THREE.Color('#0EA5E9'),
+        emissiveIntensity: 1.4,
+        roughness: 0.14,
       });
       const haloMat = glowMat.clone();
       const armorPlateMat = new THREE.MeshPhysicalMaterial({
         color: '#92400E',
-        roughness: 0.3,
-        metalness: 0.62,
-        clearcoat: 0.72,
+        roughness: 0.28,
+        metalness: 0.65,
+        clearcoat: 0.78,
       });
 
       const shadow = new THREE.Mesh(
@@ -1165,6 +1286,23 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
       const chestCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 1), glowMat);
       chestCore.position.set(0, 0.14, 0.195);
       torso.add(chestCore);
+
+      // Sculpted dorsal backpack power core & twin shoulder telemetry fins
+      const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.32, 0.14), jointMat);
+      backpack.position.set(0, 0.14, -0.19);
+      backpack.castShadow = true;
+      torso.add(backpack);
+      const backCore = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 16), glowMat);
+      backCore.rotation.x = Math.PI / 2;
+      backCore.position.set(0, 0.16, -0.265);
+      torso.add(backCore);
+      [-0.17, 0.17].forEach((fx) => {
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.22, 0.1), chromeMat);
+        fin.position.set(fx, 0.34, -0.14);
+        fin.rotation.x = -0.35;
+        fin.rotation.z = fx < 0 ? 0.18 : -0.18;
+        torso.add(fin);
+      });
       group.add(torso);
 
       const makeArm = (dir: -1 | 1) => {
@@ -1382,7 +1520,7 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
       archi: buildAgentRig(),
     };
 
-    // Shot tracer beam for pistol shots
+    // Shot tracer beam + muzzle flash sphere for pistol shots
     const tracerGeo = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(0, 1, 0),
       new THREE.Vector3(0, 1, 1),
@@ -1394,299 +1532,23 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
     tracerLine.visible = false;
     scene.add(tracerLine);
 
+    const muzzleFlash = new THREE.Mesh(
+      new THREE.SphereGeometry(0.14, 10, 10),
+      new THREE.MeshBasicMaterial({
+        color: '#BAE6FD',
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    muzzleFlash.visible = false;
+    scene.add(muzzleFlash);
+
     // --- WILDLIFE ---
     const animalGroups = new Map<string, THREE.Group>();
-    const wingGeoL = createSweptWingGeometry(-1);
-    const wingGeoR = createSweptWingGeometry(1);
-    const wolfTailGeo = createWolfTailGeometry();
-
-    const buildAnimalMesh = (a: ShivaAnimalState): THREE.Group => {
-      const g = new THREE.Group();
-      const darkEyeMat = new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.12, metalness: 0.2 });
-
-      if (a.species === 'deer') {
-        const coat = new THREE.MeshStandardMaterial({ color: '#9A6338', roughness: 0.8 });
-        const creamMat = new THREE.MeshStandardMaterial({ color: '#FDE68A', roughness: 0.85 });
-        const hoofMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.6 });
-        const antlerMat = new THREE.MeshStandardMaterial({ color: '#E2D4B7', roughness: 0.62 });
-
-        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.56, 8, 14), coat);
-        body.rotation.x = Math.PI / 2;
-        body.position.y = 0.64;
-        body.castShadow = true;
-        g.add(body);
-
-        const belly = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.44, 6, 12), creamMat);
-        belly.rotation.x = Math.PI / 2;
-        belly.position.set(0, 0.57, 0);
-        g.add(belly);
-
-        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.13, 0.44, 12), coat);
-        neck.position.set(0, 0.95, 0.34);
-        neck.rotation.x = 0.42;
-        g.add(neck);
-
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), coat);
-        head.scale.set(0.84, 0.85, 1.25);
-        head.position.set(0, 1.18, 0.46);
-        g.add(head);
-
-        const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.068, 0.15, 10), coat);
-        muzzle.rotation.x = Math.PI / 2 + 0.18;
-        muzzle.position.set(0, 1.14, 0.6);
-        g.add(muzzle);
-
-        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), darkEyeMat);
-        nose.position.set(0, 1.135, 0.68);
-        g.add(nose);
-
-        [-0.065, 0.065].forEach((ex) => {
-          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), darkEyeMat);
-          eye.position.set(ex, 1.2, 0.54);
-          g.add(eye);
-          const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.09, 4, 8), coat);
-          ear.scale.set(0.65, 1, 0.45);
-          ear.position.set(ex * 1.45, 1.26, 0.4);
-          ear.rotation.z = ex < 0 ? 0.55 : -0.55;
-          ear.rotation.x = -0.35;
-          g.add(ear);
-        });
-
-        // Branched Multi-Tine Antlers
-        [-1, 1].forEach((sx) => {
-          const antlerRoot = new THREE.Group();
-          antlerRoot.position.set(sx * 0.075, 1.28, 0.42);
-          const mainBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.022, 0.38, 8), antlerMat);
-          mainBeam.position.set(sx * 0.08, 0.16, -0.02);
-          mainBeam.rotation.z = sx * -0.45;
-          mainBeam.rotation.x = -0.2;
-          antlerRoot.add(mainBeam);
-          const browTine = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.14, 6), antlerMat);
-          browTine.position.set(sx * 0.06, 0.14, 0.07);
-          browTine.rotation.x = 0.72;
-          antlerRoot.add(browTine);
-          const crownTine = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.16, 6), antlerMat);
-          crownTine.position.set(sx * 0.18, 0.31, -0.04);
-          crownTine.rotation.z = sx * -0.15;
-          antlerRoot.add(crownTine);
-          g.add(antlerRoot);
-        });
-
-        const tail = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.14, 8), creamMat);
-        tail.position.set(0, 0.71, -0.42);
-        tail.rotation.x = -0.65;
-        g.add(tail);
-
-        [-0.125, 0.125].forEach((lx) => {
-          [-0.27, 0.27].forEach((lz) => {
-            const upperLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.032, 0.28, 8), coat);
-            upperLeg.position.set(lx, 0.42, lz);
-            g.add(upperLeg);
-            const knee = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), coat);
-            knee.position.set(lx, 0.28, lz);
-            g.add(knee);
-            const lowerLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.022, 0.26, 8), coat);
-            lowerLeg.position.set(lx, 0.15, lz);
-            g.add(lowerLeg);
-            const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.03, 0.045, 8), hoofMat);
-            hoof.position.set(lx, 0.022, lz + 0.01);
-            g.add(hoof);
-          });
-        });
-      } else if (a.species === 'hare') {
-        const fur = new THREE.MeshStandardMaterial({ color: '#F1F5F9', roughness: 0.88 });
-        const pinkMat = new THREE.MeshStandardMaterial({ color: '#F472B6', roughness: 0.65 });
-        const body = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), fur);
-        body.scale.set(0.88, 0.84, 1.32);
-        body.position.y = 0.2;
-        body.castShadow = true;
-        g.add(body);
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), fur);
-        head.scale.set(0.92, 0.9, 1.18);
-        head.position.set(0, 0.34, 0.23);
-        g.add(head);
-        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), pinkMat);
-        nose.position.set(0, 0.33, 0.365);
-        g.add(nose);
-        [-0.05, 0.05].forEach((ex) => {
-          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 6), darkEyeMat);
-          eye.position.set(ex * 1.45, 0.365, 0.29);
-          g.add(eye);
-          const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.17, 4, 8), fur);
-          ear.scale.set(0.8, 1, 0.55);
-          ear.position.set(ex, 0.5, 0.18);
-          ear.rotation.x = -0.2;
-          ear.rotation.z = ex < 0 ? 0.18 : -0.18;
-          g.add(ear);
-        });
-        const cottonTail = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), fur);
-        cottonTail.position.set(0, 0.21, -0.27);
-        g.add(cottonTail);
-        [-0.1, 0.1].forEach((hx) => {
-          const haunch = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), fur);
-          haunch.scale.set(0.7, 1.1, 1.3);
-          haunch.position.set(hx, 0.12, -0.12);
-          g.add(haunch);
-          const forepaw = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.09, 4, 6), fur);
-          forepaw.position.set(hx * 0.7, 0.06, 0.18);
-          g.add(forepaw);
-        });
-      } else if (a.species === 'bird') {
-        const feather = new THREE.MeshStandardMaterial({ color: '#0284C7', roughness: 0.44, metalness: 0.14 });
-        const breastMat = new THREE.MeshStandardMaterial({ color: '#E0F2FE', roughness: 0.52 });
-        const beakMat = new THREE.MeshStandardMaterial({ color: '#F59E0B', roughness: 0.35 });
-        const body = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 10), feather);
-        body.scale.set(0.82, 0.74, 1.6);
-        g.add(body);
-        const breast = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), breastMat);
-        breast.scale.set(0.78, 0.65, 1.2);
-        breast.position.set(0, -0.025, 0.02);
-        g.add(breast);
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.066, 10, 10), feather);
-        head.position.set(0, 0.055, 0.16);
-        g.add(head);
-        const beak = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.08, 6), beakMat);
-        beak.rotation.x = Math.PI / 2;
-        beak.position.set(0, 0.048, 0.245);
-        g.add(beak);
-        [-0.042, 0.042].forEach((ex) => {
-          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 6), darkEyeMat);
-          eye.position.set(ex, 0.068, 0.195);
-          g.add(eye);
-        });
-        const tailFan = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.024, 0.16, 6), feather);
-        tailFan.scale.set(1.25, 1, 0.18);
-        tailFan.rotation.x = Math.PI / 2 + 0.16;
-        tailFan.position.set(0, 0.01, -0.22);
-        g.add(tailFan);
-        const wingL = new THREE.Mesh(wingGeoL, feather);
-        wingL.position.set(-0.07, 0.02, 0);
-        const wingR = new THREE.Mesh(wingGeoR, feather);
-        wingR.position.set(0.07, 0.02, 0);
-        g.add(wingL, wingR);
-        g.userData.wings = [wingL, wingR];
-      } else if (a.species === 'wolf') {
-        const wolfMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.8 });
-        const ruffMat = new THREE.MeshStandardMaterial({ color: '#CBD5E1', roughness: 0.86 });
-        const amberEyeMat = new THREE.MeshBasicMaterial({ color: '#FBBF24' });
-
-        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.185, 0.56, 8, 14), wolfMat);
-        body.rotation.x = Math.PI / 2;
-        body.position.y = 0.53;
-        body.castShadow = true;
-        g.add(body);
-
-        const chestRuff = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), ruffMat);
-        chestRuff.scale.set(0.95, 1.05, 0.9);
-        chestRuff.position.set(0, 0.58, 0.25);
-        g.add(chestRuff);
-
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 12), wolfMat);
-        head.scale.set(0.92, 0.88, 1.15);
-        head.position.set(0, 0.72, 0.42);
-        g.add(head);
-
-        const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.075, 0.17, 10), ruffMat);
-        snout.rotation.x = Math.PI / 2 + 0.1;
-        snout.position.set(0, 0.69, 0.56);
-        g.add(snout);
-
-        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), darkEyeMat);
-        nose.position.set(0, 0.69, 0.65);
-        g.add(nose);
-
-        [-0.068, 0.068].forEach((ex) => {
-          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.017, 6, 6), amberEyeMat);
-          eye.position.set(ex * 0.82, 0.75, 0.52);
-          g.add(eye);
-          const ear = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.12, 6), wolfMat);
-          ear.position.set(ex * 1.15, 0.86, 0.39);
-          ear.rotation.z = ex < 0 ? 0.22 : -0.22;
-          g.add(ear);
-        });
-
-        const tail = new THREE.Mesh(wolfTailGeo, wolfMat);
-        tail.position.set(0, 0.56, -0.38);
-        tail.rotation.x = -1.05;
-        g.add(tail);
-
-        [-0.12, 0.12].forEach((lx) => {
-          [-0.28, 0.28].forEach((lz) => {
-            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.028, 0.45, 8), wolfMat);
-            leg.position.set(lx, 0.24, lz);
-            g.add(leg);
-            const paw = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), darkEyeMat);
-            paw.scale.set(1, 0.55, 1.35);
-            paw.position.set(lx, 0.02, lz + 0.02);
-            g.add(paw);
-          });
-        });
-      } else {
-        const bearMat = new THREE.MeshStandardMaterial({ color: '#451A03', roughness: 0.9 });
-        const muzzleMat = new THREE.MeshStandardMaterial({ color: '#92400E', roughness: 0.88 });
-        const clawMat = new THREE.MeshStandardMaterial({ color: '#CBD5E1', roughness: 0.35 });
-
-        const body = new THREE.Mesh(new THREE.SphereGeometry(0.52, 16, 14), bearMat);
-        body.scale.set(0.96, 0.88, 1.38);
-        body.position.y = 0.78;
-        body.castShadow = true;
-        g.add(body);
-
-        // Grizzly shoulder hump
-        const hump = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), bearMat);
-        hump.scale.set(0.95, 0.82, 0.95);
-        hump.position.set(0, 1.12, 0.3);
-        g.add(hump);
-
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 12), bearMat);
-        head.position.set(0, 1.04, 0.72);
-        g.add(head);
-
-        const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.145, 0.22, 10), muzzleMat);
-        snout.rotation.x = Math.PI / 2;
-        snout.position.set(0, 0.98, 0.96);
-        g.add(snout);
-
-        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), darkEyeMat);
-        nose.position.set(0, 1.0, 1.07);
-        g.add(nose);
-
-        [-0.18, 0.18].forEach((ex) => {
-          const ear = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), bearMat);
-          ear.scale.set(0.9, 0.9, 0.45);
-          ear.position.set(ex, 1.28, 0.68);
-          g.add(ear);
-          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), darkEyeMat);
-          eye.position.set(ex * 0.62, 1.1, 0.94);
-          g.add(eye);
-        });
-
-        const shortTail = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), bearMat);
-        shortTail.position.set(0, 0.82, -0.72);
-        g.add(shortTail);
-
-        [-0.28, 0.28].forEach((lx) => {
-          [-0.4, 0.4].forEach((lz) => {
-            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.095, 0.56, 10), bearMat);
-            leg.position.set(lx, 0.28, lz);
-            g.add(leg);
-            const paw = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), bearMat);
-            paw.scale.set(1, 0.45, 1.3);
-            paw.position.set(lx, 0.04, lz + 0.04);
-            g.add(paw);
-            for (let c = -1; c <= 1; c++) {
-              const claw = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.055, 5), clawMat);
-              claw.rotation.x = Math.PI / 2;
-              claw.position.set(lx + c * 0.035, 0.025, lz + 0.16);
-              g.add(claw);
-            }
-          });
-        });
-      }
-
-      scene.add(g);
-      return g;
-    };
+    const sharedWildlifeGeos = createSharedWildlifeGeometries();
+    const sharedWildlifeGeoSet = new Set<THREE.BufferGeometry>(Object.values(sharedWildlifeGeos));
 
     // --- WEATHER PARTICLES ---
     const precipCount = 600;
@@ -1702,6 +1564,37 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
     const precipPoints = new THREE.Points(precipGeo, precipMat);
     precipPoints.frustumCulled = false;
     scene.add(precipPoints);
+
+    // --- AMBIENT FIREFLIES (NIGHT) / POLLEN & PETALS (DAY) ---
+    const moteCount = 85;
+    const motePos = new Float32Array(moteCount * 3);
+    const moteBase = new Float32Array(moteCount * 3);
+    const motePhase = new Float32Array(moteCount);
+    for (let i = 0; i < moteCount; i++) {
+      const mx = (Math.random() - 0.5) * 24;
+      const mz = (Math.random() - 0.5) * 24;
+      const my = groundHeightAt(mx, mz) + 0.55 + Math.random() * 2.8;
+      motePos[i * 3] = mx;
+      motePos[i * 3 + 1] = my;
+      motePos[i * 3 + 2] = mz;
+      moteBase[i * 3] = mx;
+      moteBase[i * 3 + 1] = my;
+      moteBase[i * 3 + 2] = mz;
+      motePhase[i] = Math.random() * Math.PI * 2;
+    }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+    const moteMat = new THREE.PointsMaterial({
+      color: '#FDE047',
+      size: 0.24,
+      map: glowSpriteTex,
+      transparent: true,
+      opacity: 0.8,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const motePoints = new THREE.Points(moteGeo, moteMat);
+    scene.add(motePoints);
 
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
@@ -1773,6 +1666,8 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
 
       skyUniforms.uHorizonColor.value.copy(skyHorizonColor);
       skyUniforms.uZenithColor.value.copy(skyZenithColor);
+      skyUniforms.uDayFactor.value = dayFactor;
+      skyUniforms.uTime.value = elapsed;
       (scene.background as THREE.Color).copy(skyHorizonColor);
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.color.copy(skyHorizonColor);
@@ -1780,6 +1675,36 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
       }
       sunLight.intensity = 0.55 + dayFactor * 1.5;
       hemiLight.intensity = 0.65 + dayFactor * 0.6;
+
+      // Auto-glow wooden lantern posts & crystal cavern as night falls
+      const nightGlow = 1.0 - dayFactor;
+      lanternGlassMat.emissiveIntensity = 0.25 + nightGlow * 2.2;
+      for (const pl of lanternLights) {
+        pl.intensity = nightGlow * 3.8;
+      }
+      crystalMat.emissiveIntensity = 0.75 + nightGlow * 1.35 + Math.sin(elapsed * 2.2) * 0.15;
+
+      // Floating fireflies at dusk/night, gentle pollen/petals in daytime
+      const mAttr = moteGeo.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < moteCount; i++) {
+        const ph = motePhase[i];
+        mAttr.setXYZ(
+          i,
+          moteBase[i * 3] + Math.sin(elapsed * 0.55 + ph) * 0.65,
+          moteBase[i * 3 + 1] + Math.cos(elapsed * 0.85 + ph * 1.3) * 0.35,
+          moteBase[i * 3 + 2] + Math.cos(elapsed * 0.5 + ph * 0.8) * 0.65
+        );
+      }
+      mAttr.needsUpdate = true;
+      if (nightGlow > 0.38) {
+        moteMat.color.set('#FDE047');
+        moteMat.size = 0.28;
+        moteMat.opacity = THREE.MathUtils.clamp((nightGlow - 0.3) * 1.4, 0, 0.92);
+      } else {
+        moteMat.color.set(env.season === 'spring' ? '#FBCFE8' : env.season === 'autumn' ? '#FDBA74' : '#FEF9C3');
+        moteMat.size = 0.15;
+        moteMat.opacity = 0.42;
+      }
 
       for (const cl of cloudClusters) {
         cl.group.position.x += cl.speed * delta;
@@ -1861,6 +1786,21 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
           const fl = g.getObjectByName('campfire_flame');
           if (fl) {
             fl.scale.set(1 + Math.sin(elapsed * 12) * 0.12, 1 + Math.cos(elapsed * 15) * 0.18, 1);
+          }
+          const emb = g.getObjectByName('campfire_embers') as THREE.Points | undefined;
+          if (emb) {
+            const eAttr = emb.geometry.getAttribute('position') as THREE.BufferAttribute;
+            const seeds = emb.userData.seeds as Float32Array;
+            for (let ei = 0; ei < eAttr.count; ei++) {
+              const p = (elapsed * 0.55 + seeds[ei]) % 1;
+              eAttr.setXYZ(
+                ei,
+                Math.sin(elapsed * 3.1 + ei * 1.9) * (0.12 + p * 0.18),
+                0.28 + p * 1.65,
+                Math.cos(elapsed * 2.6 + ei * 2.3) * (0.12 + p * 0.18)
+              );
+            }
+            eAttr.needsUpdate = true;
           }
         }
         if (st.kind === 'auto_turret') {
@@ -1965,16 +1905,22 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
         }
         rig.halo.rotation.z += delta * 0.9;
 
-        // Pistol tracer beam flash (320ms visual pulse)
+        // Pistol tracer beam & muzzle flash (340ms visual pulse)
         if (liveEquip.lastShotAt && liveEquip.lastShotTarget && Date.now() - liveEquip.lastShotAt < 340) {
           const tgtY = groundHeightAt(liveEquip.lastShotTarget.x, liveEquip.lastShotTarget.z) + 0.55;
           const pArr = tracerGeo.attributes.position as THREE.BufferAttribute;
-          pArr.setXYZ(0, rig.group.position.x, rig.group.position.y + 1.18, rig.group.position.z);
+          const fx = rig.group.position.x + Math.sin(agent.headingRad) * 0.45;
+          const fz = rig.group.position.z + Math.cos(agent.headingRad) * 0.45;
+          pArr.setXYZ(0, fx, rig.group.position.y + 1.18, fz);
           pArr.setXYZ(1, liveEquip.lastShotTarget.x, tgtY, liveEquip.lastShotTarget.z);
           pArr.needsUpdate = true;
           tracerLine.visible = true;
+          muzzleFlash.position.set(fx, rig.group.position.y + 1.18, fz);
+          muzzleFlash.scale.setScalar(0.85 + Math.sin(elapsed * 45) * 0.3);
+          muzzleFlash.visible = true;
         } else {
           tracerLine.visible = false;
+          muzzleFlash.visible = false;
         }
       }
 
@@ -1985,7 +1931,8 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
         activeIds.add(animal.id);
         let g = animalGroups.get(animal.id);
         if (!g) {
-          g = buildAnimalMesh(animal);
+          g = buildWildlifeModel(animal, sharedWildlifeGeos);
+          scene.add(g);
           animalGroups.set(animal.id, g);
         }
         const gy = groundHeightAt(animal.x, animal.z);
@@ -1997,16 +1944,12 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
             : 0;
         g.position.set(animal.x, gy + yExtra, animal.z);
         g.rotation.y = animal.headingRad;
-        if (animal.species === 'bird' && Array.isArray(g.userData.wings)) {
-          const flap = Math.sin(elapsed * 9 + animal.x) * 0.52;
-          g.userData.wings[0].rotation.z = flap;
-          g.userData.wings[1].rotation.z = -flap;
-        }
+        animateWildlifeModel(g, animal, elapsed);
       }
       for (const [id, group] of animalGroups.entries()) {
         if (!activeIds.has(id)) {
           scene.remove(group);
-          disposeObjectTree(group);
+          disposeObjectTree(group, sharedWildlifeGeoSet);
           animalGroups.delete(id);
         }
       }
@@ -2055,6 +1998,7 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
       window.removeEventListener('resize', handleResize);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       controls.dispose();
+      disposeSharedWildlifeGeometries(sharedWildlifeGeos);
       disposeObjectTree(scene);
       cleanupEnv();
       renderer.dispose();
@@ -2062,35 +2006,30 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
   }, []);
 
   const weatherOptions: Array<{ id: ShivaWeather; label: string }> = [
-    { id: 'clear', label: 'Ясно' },
-    { id: 'mist', label: 'Туман' },
-    { id: 'rain', label: 'Дождь' },
-    { id: 'snow', label: 'Снег' },
+    { id: 'clear', label: tr('Ясно', 'Цэлмэг', 'Clear') },
+    { id: 'mist', label: tr('Туман', 'Манан', 'Mist') },
+    { id: 'rain', label: tr('Дождь', 'Бороо', 'Rain') },
+    { id: 'snow', label: tr('Снег', 'Цас', 'Snow') },
   ];
   const seasonOptions: Array<{ id: ShivaSeason; label: string }> = [
-    { id: 'spring', label: 'Весна' },
-    { id: 'summer', label: 'Лето' },
-    { id: 'autumn', label: 'Осень' },
-    { id: 'winter', label: 'Зима' },
+    { id: 'spring', label: tr('Весна', 'Хавар', 'Spring') },
+    { id: 'summer', label: tr('Лето', 'Зун', 'Summer') },
+    { id: 'autumn', label: tr('Осень', 'Намар', 'Autumn') },
+    { id: 'winter', label: tr('Зима', 'Өвөл', 'Winter') },
   ];
 
   const cameraButtons: Array<{ id: ShivaCameraFocus; label: string }> = [
-    { id: 'archi', label: 'От 3-го лица' },
-    { id: 'first_person', label: 'От 1-го лица' },
-    { id: 'stump', label: 'Пенёк' },
-    ...(structures.length > 0 ? [{ id: 'shelter' as const, label: 'База' }] : []),
-    { id: 'free', label: 'Свободная' },
+    { id: 'archi', label: tr('От 3-го лица', '3-р биеэс', '3rd Person') },
+    { id: 'first_person', label: tr('От 1-го лица', '1-р биеэс', '1st Person') },
+    { id: 'stump', label: tr('Пенёк', 'Хожуул', 'Stump') },
+    ...(structures.length > 0 ? [{ id: 'shelter' as const, label: tr('База', 'Бааз', 'Base') }] : []),
+    { id: 'free', label: tr('Свободная', 'Чөлөөт', 'Free Cam') },
   ];
 
-  const weaponLabelRu: Record<ShivaEquipmentState['weaponType'], string> = {
-    none: 'Без оружия',
-    club: 'Дубинка',
-    axe: 'Топор',
-    pickaxe: 'Кирка',
-    spear: 'Копьё',
-    crystal_blade: 'Клинок',
-    pistol: `Пистолет (${equipment.ammoCount})`,
-  };
+  const weaponLabelText =
+    equipment.weaponType === 'pistol'
+      ? `${tr('Пистолет', 'Гар буу', 'Pistol')} (${equipment.ammoCount})`
+      : SHIVA_WEAPON_LABELS[equipment.weaponType][lang];
 
   return (
     <div className="relative w-full h-[640px] lg:h-[720px] rounded-2xl overflow-hidden border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC] dark:bg-[#0B0C0E] shadow-xs">
@@ -2099,9 +2038,15 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
       {webGlUnavailable && (
         <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#F8FAFC] dark:bg-[#0B0C0E] text-[#0F172A] dark:text-[#F4F1EA]">
           <Trees className="w-10 h-10 text-[#1D4ED8] mb-2" />
-          <p className="font-serif text-base font-semibold">3D-экосистема SHIVA (режим без WebGL)</p>
+          <p className="font-serif text-base font-semibold">
+            {tr('3D-экосистема SHIVA (режим без WebGL)', 'SHIVA 3D экосистем (WebGL-гүй горим)', 'SHIVA 3D Ecosystem (Non-WebGL Mode)')}
+          </p>
           <p className="text-xs text-[#64748B] dark:text-[#848077] mt-1 max-w-md">
-            Браузер временно ограничил WebGL-контекст. Симуляция жизни, крафт и диалог с Арчи продолжают работать в соседних вкладках.
+            {tr(
+              'Браузер временно ограничил WebGL-контекст. Симуляция жизни, крафт и диалог с Арчи продолжают работать в соседних вкладках.',
+              'Хөтөч WebGL-ийг түр хязгаарлалаа. Амьдралын симуляци, бүтээл болон Арчитай харилцах яриа зэргэлдээ табууд дээр үргэлжлэн ажиллаж байна.',
+              'Your browser temporarily restricted WebGL context. Life simulation, crafting, and ARCHI dialogue remain active in adjacent tabs.'
+            )}
           </p>
         </div>
       )}
@@ -2110,7 +2055,7 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
       <div className="pointer-events-none absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-3">
         <div className="pointer-events-auto px-4 py-2 rounded-xl bg-white/95 dark:bg-[#121418]/95 border border-[#E2E8F0] dark:border-[#262A33] shadow-sm text-xs text-slate-600 dark:text-[#B8B3A8] flex items-center gap-2.5">
           <span className="font-semibold text-slate-900 dark:text-[#F4F1EA] whitespace-nowrap">
-            День {environment.dayCount || 1}
+            {tr('День', 'Өдөр', 'Day')} {environment.dayCount || 1}
           </span>
           <span aria-hidden="true" className="text-slate-300 dark:text-[#444A54]">·</span>
           <span className="font-mono text-blue-700 dark:text-blue-400 font-semibold tabular-nums whitespace-nowrap">
@@ -2118,7 +2063,7 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
             {String(Math.floor((environment.timeOfDay % 1) * 60)).padStart(2, '0')}
           </span>
           <span aria-hidden="true" className="text-slate-300 dark:text-[#444A54]">·</span>
-          <span className="text-slate-700 dark:text-[#D5D0C5] truncate max-w-[210px]">{agents.archi.currentZone}</span>
+          <span className="text-slate-700 dark:text-[#D5D0C5] truncate max-w-[210px]">{getLocalizedZoneName(agents.archi.currentZone, lang)}</span>
         </div>
 
         <div className="pointer-events-auto flex flex-wrap items-center gap-1 p-1 rounded-xl bg-white/95 dark:bg-[#121418]/95 border border-[#E2E8F0] dark:border-[#262A33] shadow-sm">
@@ -2150,7 +2095,7 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
             className="px-3.5 py-1 rounded-t-xl bg-white/95 dark:bg-[#121418]/95 border border-b-0 border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-slate-600 dark:text-[#B8B3A8] hover:text-slate-900 dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer shadow-xs"
           >
             {dockCollapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            <span>{dockCollapsed ? 'Управление миром' : 'Свернуть панель'}</span>
+            <span>{dockCollapsed ? tr('Управление миром', 'Ертөнцийн удирдлага', 'World Controls') : tr('Свернуть панель', 'Самбар хураах', 'Collapse')}</span>
           </button>
         </div>
 
@@ -2158,7 +2103,9 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-[200px] flex-1">
               <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-              <span className="text-[11px] text-slate-600 dark:text-[#B8B3A8] whitespace-nowrap font-medium">Время</span>
+              <span className="text-[11px] text-slate-600 dark:text-[#B8B3A8] whitespace-nowrap font-medium">
+                {tr('Время', 'Цаг', 'Time')}
+              </span>
               <input
                 type="range"
                 min={0}
@@ -2169,7 +2116,7 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
                   onUpdateEnvironment({ timeOfDay: Number(e.target.value), autoCycleTime: false })
                 }
                 className="w-full accent-blue-600 cursor-pointer"
-                aria-label="Время суток"
+                aria-label={tr('Время суток', 'Өдрийн цаг', 'Time of Day')}
               />
               <button
                 onClick={() => onUpdateEnvironment({ autoCycleTime: !environment.autoCycleTime })}
@@ -2179,7 +2126,7 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
                     : 'border-slate-200 dark:border-[#262A33] text-slate-500 dark:text-[#848077] bg-white dark:bg-[#0B0C0E] hover:text-slate-900 dark:hover:text-[#F4F1EA]'
                 }`}
               >
-                {environment.autoCycleTime ? 'Авто' : 'Пауза'}
+                {environment.autoCycleTime ? tr('Авто', 'Авто', 'Auto') : tr('Пауза', 'Зогсолт', 'Paused')}
               </button>
             </div>
 
@@ -2224,10 +2171,10 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#262A33] text-[11px] text-slate-500 dark:text-[#848077]">
             <span className="text-slate-700 dark:text-[#D5D0C5] font-medium truncate max-w-md">
-              Арчи: {agents.archi.activityLabel}
+              {tr('Арчи:', 'Арчи:', 'ARCHI:')} {agents.archi.activityLabel}
             </span>
             <span className="font-mono tabular-nums text-slate-600 dark:text-[#B8B3A8]">
-              Построек: {structures.length} · Зверей: {animals.filter((a) => a.alive).length} · {weaponLabelRu[equipment.weaponType]}
+              {tr('Построек', 'Барилга', 'Structures')}: {structures.length} · {tr('Зверей', 'Амьтад', 'Wildlife')}: {animals.filter((a) => a.alive).length} · {weaponLabelText}
             </span>
           </div>
         </div>

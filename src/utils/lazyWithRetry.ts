@@ -1,7 +1,9 @@
 import { lazy, type ComponentType } from 'react';
 
 const RELOAD_STORAGE_KEY = 'bilimora_preload_reload_ts';
-const MAX_CONCURRENT_LAZY_IMPORTS = 3;
+// Serialize dynamic imports with a short breather to prevent preview-proxy 429 bursts
+const MAX_CONCURRENT_LAZY_IMPORTS = 1;
+const RELEASE_BREATHER_MS = 60;
 
 let activeImports = 0;
 const importQueue: Array<() => void> = [];
@@ -22,17 +24,23 @@ function acquireImportSlot(): Promise<void> {
 function releaseImportSlot(): void {
   activeImports = Math.max(0, activeImports - 1);
   const next = importQueue.shift();
-  if (next) next();
+  if (next) {
+    window.setTimeout(next, RELEASE_BREATHER_MS);
+  }
 }
 
 export function isDynamicImportError(error: unknown): boolean {
   const msg = error instanceof Error ? error.message : String(error || '');
-  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Outdated Optimize Dep|Loading chunk .* failed|NetworkError when attempting to fetch resource|Load failed/i.test(
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Outdated Optimize Dep|Loading chunk .* failed|NetworkError when attempting to fetch resource|Load failed|Rate exceeded/i.test(
     msg
   );
 }
 
-export function tryRecoverStaleChunks(cooldownMs: number = 15000): boolean {
+/**
+ * Manual-only guarded reload helper (used only by explicit user action or after
+ * a generous cooldown; never triggered automatically in a loop on HTTP 429).
+ */
+export function tryRecoverStaleChunks(cooldownMs: number = 120000): boolean {
   if (typeof window === 'undefined') return false;
   try {
     const last = Number(window.sessionStorage.getItem(RELOAD_STORAGE_KEY) || '0');
@@ -48,13 +56,13 @@ export function tryRecoverStaleChunks(cooldownMs: number = 15000): boolean {
 }
 
 /**
- * Wraps React.lazy dynamic imports with a concurrency queue (preventing HTTP proxy/Vite transform
- * saturation when many sections mount simultaneously), automatic jittered retries, and guarded
- * stale-chunk recovery if the dev server restarted or optimized deps rotated.
+ * Wraps React.lazy dynamic imports with a serialized queue, generous exponential
+ * backoff retries (recovering naturally from transient proxy 429s), and clean
+ * fallback to ErrorBoundary without causing automatic full-page reload storms.
  */
 export function lazyWithRetry<T extends ComponentType<any>>(
   importer: () => Promise<{ default: T }>,
-  maxRetries: number = 3
+  maxRetries: number = 4
 ) {
   return lazy(async () => {
     await acquireImportSlot();
@@ -68,22 +76,11 @@ export function lazyWithRetry<T extends ComponentType<any>>(
           if (!isDynamicImportError(err) || attempt === maxRetries) {
             break;
           }
-          const delayMs = 300 * (attempt + 1) + Math.floor(Math.random() * 180);
+          const delayMs =
+            Math.min(4500, 650 * Math.pow(2, attempt)) + Math.floor(Math.random() * 250);
           await new Promise((resolve) => setTimeout(resolve, delayMs));
         }
       }
-
-      if (isDynamicImportError(lastError) && typeof window !== 'undefined') {
-        try {
-          const ping = await fetch('/api/health', { cache: 'no-store' });
-          if (ping.ok && tryRecoverStaleChunks()) {
-            return await new Promise<{ default: T }>(() => {});
-          }
-        } catch {
-          // Let ErrorBoundary display actionable retry UI when offline
-        }
-      }
-
       throw lastError;
     } finally {
       releaseImportSlot();

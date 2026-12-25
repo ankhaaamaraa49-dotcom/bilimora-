@@ -32,6 +32,7 @@ import {
   parseCodeFenceInfo,
   type ProjectFile,
 } from '../utils/projectZip.ts';
+import { useLanguage } from '../i18n/LanguageContext.tsx';
 
 interface ScientificMarkdownProps {
   content: string;
@@ -155,6 +156,7 @@ const CodeSnippetCard: React.FC<{
   code,
   onAskArchiFix,
 }) => {
+  const { tr } = useLanguage();
   const [copied, setCopied] = useState(false);
   const [svgTab, setSvgTab] = useState<'preview' | 'code'>('preview');
   const codeLines = useMemo(() => (code ? code.split('\n') : []), [code]);
@@ -188,12 +190,14 @@ const CodeSnippetCard: React.FC<{
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const linesUnit = tr('строк', 'мөр', 'lines');
+
   return (
     <div className="my-3 rounded-lg bg-[#EAEFF5] dark:bg-[#101827] border border-[#D8E0EB] dark:border-[#283852] overflow-hidden">
       <div className="px-3.5 py-1.5 border-b border-[#D8E0EB] dark:border-[#283852] bg-[#E2E8F0]/60 dark:bg-[#162033] flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-[11px] font-mono text-[#475569] dark:text-[#94A3B8] truncate tabular-nums">
-            {filePath ? `${filePath} · ${lineCount} строк` : `${(lang || 'code').toUpperCase()} · ${lineCount} строк`}
+            {filePath ? `${filePath} · ${lineCount} ${linesUnit}` : `${(lang || 'code').toUpperCase()} · ${lineCount} ${linesUnit}`}
           </span>
           {isSvgSnippet && (
             <div className="flex items-center rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] p-0.5">
@@ -213,7 +217,7 @@ const CodeSnippetCard: React.FC<{
                   svgTab === 'code' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
                 }`}
               >
-                Код
+                {tr('Код', 'Код', 'Code')}
               </button>
             </div>
           )}
@@ -225,26 +229,34 @@ const CodeSnippetCard: React.FC<{
                 type="button"
                 onClick={() =>
                   onAskArchiFix(
-                    `[CODE_TASK:refactor,lang=${lang || 'auto'}] Проведи аудит и улучши этот фрагмент кода (граничные случаи, обработка ошибок, читаемость, асимптотика):\n\`\`\`${lang}\n${code}\n\`\`\``
+                    tr(
+                      `[CODE_TASK:refactor,lang=${lang || 'auto'}] Проведи аудит и улучши этот фрагмент кода (граничные случаи, обработка ошибок, читаемость, асимптотика):\n\`\`\`${lang}\n${code}\n\`\`\``,
+                      `[CODE_TASK:refactor,lang=${lang || 'auto'}] Энэ кодын хэсгийг шалгаж сайжруулна уу (захын тохиолдол, алдаа боловсруулалт, уншигдац, асимптотик):\n\`\`\`${lang}\n${code}\n\`\`\``,
+                      `[CODE_TASK:refactor,lang=${lang || 'auto'}] Audit and improve this code snippet (edge cases, error handling, readability, complexity):\n\`\`\`${lang}\n${code}\n\`\`\``
+                    )
                   )
                 }
                 className="px-2 py-0.5 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#1D4ED8] dark:text-[#93C5FD] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                title="Отрефакторить и проверить крайние случаи с Архи"
+                title={tr('Отрефакторить и проверить крайние случаи с Архи', 'Архитай хамт кодыг сайжруулж захын тохиолдлыг шалгах', 'Refactor and check edge cases with Archi')}
               >
                 <Sparkles className="w-3 h-3" />
-                <span className="hidden sm:inline">Улучшить</span>
+                <span className="hidden sm:inline">{tr('Улучшить', 'Сайжруулах', 'Improve')}</span>
               </button>
               <button
                 type="button"
                 onClick={() =>
                   onAskArchiFix(
-                    `[CODE_TASK:tests,lang=${lang || 'auto'}] Напиши unit-тесты (нормальные, граничные и ошибочные входы) для этого кода:\n\`\`\`${lang}\n${code}\n\`\`\``
+                    tr(
+                      `[CODE_TASK:tests,lang=${lang || 'auto'}] Напиши unit-тесты (нормальные, граничные и ошибочные входы) для этого кода:\n\`\`\`${lang}\n${code}\n\`\`\``,
+                      `[CODE_TASK:tests,lang=${lang || 'auto'}] Энэ кодод зориулсан unit-тестүүд (энгийн, захын болон алдааны оролт) бичнэ үү:\n\`\`\`${lang}\n${code}\n\`\`\``,
+                      `[CODE_TASK:tests,lang=${lang || 'auto'}] Write unit tests (normal, boundary, and error inputs) for this code:\n\`\`\`${lang}\n${code}\n\`\`\``
+                    )
                   )
                 }
                 className="px-2 py-0.5 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] cursor-pointer whitespace-nowrap"
-                title="Сгенерировать unit-тесты"
+                title={tr('Сгенерировать unit-тесты', 'Unit-тест үүсгэх', 'Generate unit tests')}
               >
-                Тесты
+                {tr('Тесты', 'Тест', 'Tests')}
               </button>
             </>
           )}
@@ -252,10 +264,10 @@ const CodeSnippetCard: React.FC<{
             type="button"
             onClick={handleDownloadSnippet}
             className="px-2 py-0.5 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer whitespace-nowrap"
-            title="Скачать фрагмент как файл"
+            title={tr('Скачать фрагмент как файл', 'Хэсгийг файл хэлбэрээр татах', 'Download snippet as file')}
           >
             <Download className="w-3 h-3" />
-            <span className="hidden sm:inline">Файл</span>
+            <span className="hidden sm:inline">{tr('Файл', 'Файл', 'File')}</span>
           </button>
           <button
             type="button"
@@ -263,14 +275,14 @@ const CodeSnippetCard: React.FC<{
             className="px-2 py-0.5 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer whitespace-nowrap"
           >
             {copied ? <Check className="w-3 h-3 text-[#1D4ED8]" /> : <Copy className="w-3 h-3" />}
-            <span>{copied ? 'Скопировано' : 'Копировать'}</span>
+            <span>{copied ? tr('Скопировано', 'Хуулсан', 'Copied') : tr('Копировать', 'Хуулах', 'Copy')}</span>
           </button>
         </div>
       </div>
       {isSvgSnippet && svgTab === 'preview' ? (
         <div className="bg-white border-0">
           <iframe
-            title="SVG-предпросмотр Архи"
+            title={tr('SVG-предпросмотр Архи', 'Архи SVG урьдчилан харах', 'Archi SVG Preview')}
             srcDoc={svgPreviewDoc}
             sandbox=""
             className="w-full h-64 border-0 block"
@@ -301,6 +313,7 @@ const ProjectWorkspaceCard: React.FC<{
   files: ProjectFile[];
   onAskArchiFix?: (prompt: string) => void;
 }> = ({ files, onAskArchiFix }) => {
+  const { language, tr } = useLanguage();
   const previewId = useId();
   const [selectedPath, setSelectedPath] = useState<string>(files[0]?.path || '');
   const [editsByPath, setEditsByPath] = useState<Record<string, string>>({});
@@ -322,8 +335,8 @@ const ProjectWorkspaceCard: React.FC<{
   );
 
   const livePreviewHtml = useMemo(
-    () => buildLivePreviewFromProjectFiles(effectiveFiles, { previewId }),
-    [effectiveFiles, previewId]
+    () => buildLivePreviewFromProjectFiles(effectiveFiles, { previewId, lang: language }),
+    [effectiveFiles, previewId, language]
   );
   const standaloneHtml = useMemo(
     () => buildStandaloneHtmlBundle(effectiveFiles),
@@ -344,7 +357,7 @@ const ProjectWorkspaceCard: React.FC<{
   const activeFile =
     effectiveFiles.find((f) => f.path === selectedPath) || filteredFiles[0] || effectiveFiles[0];
 
-  const auditReport = useMemo(() => auditProjectFiles(effectiveFiles), [effectiveFiles]);
+  const auditReport = useMemo(() => auditProjectFiles(effectiveFiles, language), [effectiveFiles, language]);
   const hasUnsavedEdits = Object.keys(editsByPath).length > 0;
   const isScienceLabWorkspace = useMemo(
     () =>
@@ -360,10 +373,17 @@ const ProjectWorkspaceCard: React.FC<{
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const payload = event.data;
-      if (!payload || payload.type !== 'archi-preview-runtime' || payload.previewId !== previewId) {
+      if (
+        !event.source ||
+        !payload ||
+        typeof payload !== 'object' ||
+        payload.type !== 'archi-preview-runtime' ||
+        payload.previewId !== previewId ||
+        typeof payload.message !== 'string'
+      ) {
         return;
       }
-      const msg = String(payload.message || '').trim();
+      const msg = payload.message.slice(0, 600).trim();
       if (!msg) return;
       const kind = normalizeRuntimeLogKind(payload.kind);
       if (kind === 'error') {
@@ -423,7 +443,11 @@ const ProjectWorkspaceCard: React.FC<{
     if (!onAskArchiFix) return;
     const summary = combinedDiagnostics.slice(0, 4).join('; ');
     onAskArchiFix(
-      `Исправь следующие проблемы в сгенерированном проекте и выдай полные исправленные файлы (file="..."): ${summary}`
+      tr(
+        `Исправь следующие проблемы в сгенерированном проекте и выдай полные исправленные файлы (file="..."): ${summary}`,
+        `Үүсгэсэн төслийн дараах асуудлуудыг засч, бүрэн зассан файлуудыг (file="...") гаргаж өгнө үү: ${summary}`,
+        `Fix the following issues in the generated project and output the complete fixed files (file="..."): ${summary}`
+      )
     );
   };
 
@@ -439,7 +463,7 @@ const ProjectWorkspaceCard: React.FC<{
                 <FolderTree className="w-3.5 h-3.5" />
               )}
               <span>
-                {isScienceLabWorkspace ? 'Лаборатория' : 'Проект'} · {auditReport.fileCount} файлов · {auditReport.totalLines} строк
+                {isScienceLabWorkspace ? tr('Лаборатория', 'Лаборатори', 'Lab') : tr('Проект', 'Төсөл', 'Project')} · {auditReport.fileCount} {tr('файлов', 'файл', 'files')} · {auditReport.totalLines} {tr('строк', 'мөр', 'lines')}
               </span>
             </span>
 
@@ -451,8 +475,8 @@ const ProjectWorkspaceCard: React.FC<{
               }`}
             >
               {combinedDiagnostics.length === 0
-                ? 'Без заглушек ✓'
-                : `${combinedDiagnostics.length} замеч.`}
+                ? tr('Без заглушек ✓', 'Бүрэн код ✓', 'Clean ✓')
+                : `${combinedDiagnostics.length} ${tr('замеч.', 'анхааруулга', 'warnings')}`}
             </span>
 
             <div className="flex items-center rounded-md border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] p-0.5">
@@ -467,7 +491,7 @@ const ProjectWorkspaceCard: React.FC<{
                   }`}
                 >
                   <Eye className="w-3 h-3" />
-                  <span>Предпросмотр</span>
+                  <span>{tr('Предпросмотр', 'Урьдчилан харах', 'Preview')}</span>
                 </button>
               )}
               <button
@@ -480,7 +504,7 @@ const ProjectWorkspaceCard: React.FC<{
                 }`}
               >
                 <Code2 className="w-3 h-3" />
-                <span>Файлы и код</span>
+                <span>{tr('Файлы и код', 'Файл ба код', 'Files & code')}</span>
               </button>
             </div>
           </div>
@@ -492,7 +516,7 @@ const ProjectWorkspaceCard: React.FC<{
                   <button
                     type="button"
                     onClick={() => setViewportMode('desktop')}
-                    title="Десктоп"
+                    title={tr('Десктоп', 'Ширээний дэлгэц', 'Desktop')}
                     className={`p-1 rounded cursor-pointer ${
                       viewportMode === 'desktop' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
                     }`}
@@ -502,7 +526,7 @@ const ProjectWorkspaceCard: React.FC<{
                   <button
                     type="button"
                     onClick={() => setViewportMode('mobile')}
-                    title="Мобильный экран (390px)"
+                    title={tr('Мобильный экран (390px)', 'Гар утасны дэлгэц (390px)', 'Mobile viewport (390px)')}
                     className={`p-1 rounded cursor-pointer ${
                       viewportMode === 'mobile' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
                     }`}
@@ -517,7 +541,7 @@ const ProjectWorkspaceCard: React.FC<{
                     setRuntimeLogs([]);
                     setPreviewNonce((n) => n + 1);
                   }}
-                  title="Перезагрузить предпросмотр"
+                  title={tr('Перезагрузить предпросмотр', 'Урьдчилан харалтыг дахин ачаалах', 'Reload preview')}
                   className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   <RefreshCw className="w-3 h-3" />
@@ -525,7 +549,7 @@ const ProjectWorkspaceCard: React.FC<{
                 <button
                   type="button"
                   onClick={() => setShowConsole((prev) => !prev)}
-                  title="Консоль выполнения"
+                  title={tr('Консоль выполнения', 'Ажиллуулах консол', 'Runtime console')}
                   className={`px-2 py-1 rounded border text-[11px] flex items-center gap-1 cursor-pointer whitespace-nowrap tabular-nums ${
                     showConsole || runtimeErrors.length > 0
                       ? 'border-[#1D4ED8] bg-[#1D4ED8]/10 text-[#1D4ED8] dark:text-[#93C5FD]'
@@ -533,7 +557,7 @@ const ProjectWorkspaceCard: React.FC<{
                   }`}
                 >
                   <Terminal className="w-3 h-3" />
-                  <span>Консоль{runtimeLogs.length > 0 ? ` (${runtimeLogs.length})` : ''}</span>
+                  <span>{tr('Консоль', 'Консол', 'Console')}{runtimeLogs.length > 0 ? ` (${runtimeLogs.length})` : ''}</span>
                 </button>
               </>
             )}
@@ -550,7 +574,7 @@ const ProjectWorkspaceCard: React.FC<{
                   }`}
                 >
                   <Pencil className="w-3 h-3" />
-                  <span>{isEditing ? 'Готово' : 'Править'}</span>
+                  <span>{isEditing ? tr('Готово', 'Болсон', 'Done') : tr('Править', 'Засах', 'Edit')}</span>
                 </button>
                 <button
                   type="button"
@@ -558,7 +582,7 @@ const ProjectWorkspaceCard: React.FC<{
                   className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer"
                 >
                   {copied ? <Check className="w-3 h-3 text-[#1D4ED8]" /> : <Copy className="w-3 h-3" />}
-                  <span>{copied ? 'Скопировано' : 'Копировать'}</span>
+                  <span>{copied ? tr('Скопировано', 'Хуулсан', 'Copied') : tr('Копировать', 'Хуулах', 'Copy')}</span>
                 </button>
               </>
             )}
@@ -570,7 +594,7 @@ const ProjectWorkspaceCard: React.FC<{
                   setEditsByPath({});
                   setRuntimeErrors([]);
                 }}
-                title="Сбросить ручные правки"
+                title={tr('Сбросить ручные правки', 'Гараар хийсэн өөрчлөлтийг буцаах', 'Reset manual edits')}
                 className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#475569] dark:text-[#94A3B8] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
@@ -583,25 +607,33 @@ const ProjectWorkspaceCard: React.FC<{
                   type="button"
                   onClick={() =>
                     onAskArchiFix(
-                      'Проанализируй теоретическую модель и уравнения в этой лаборатории: выпиши уравнения в LaTeX, проверь размерности, граничные случаи и сформулируй проверяемую экспериментальную гипотезу.'
+                      tr(
+                        'Проанализируй теоретическую модель и уравнения в этой лаборатории: выпиши уравнения в LaTeX, проверь размерности, граничные случаи и сформулируй проверяемую экспериментальную гипотезу.',
+                        'Энэ лабораторийн онолын загвар ба тэгшитгэлүүдийг шинжилж, LaTeX хэлбэрээр бичээд хэмжигдэхүүн, захын тохиолдлыг шалган туршилтын таамаглал дэвшүүлнэ үү.',
+                        'Analyze the theoretical model and equations in this lab: write the equations in LaTeX, check dimensions and boundary cases, and formulate a testable experimental hypothesis.'
+                      )
                     )
                   }
                   className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] font-medium text-[#1D4ED8] dark:text-[#93C5FD] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   <FlaskConical className="w-3 h-3" />
-                  <span>Анализ теории</span>
+                  <span>{tr('Анализ теории', 'Онолын шинжилгээ', 'Theory analysis')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() =>
                     onAskArchiFix(
-                      'Добавь в эту лабораторию синхронный график ключевых величин в реальном времени и кнопку экспорта таблицы измерений в CSV (UTF-8), сохранив все существующие файлы и полную работоспособность.'
+                      tr(
+                        'Добавь в эту лабораторию синхронный график ключевых величин в реальном времени и кнопку экспорта таблицы измерений в CSV (UTF-8), сохранив все существующие файлы и полную работоспособность.',
+                        'Энэ лабораторид гол хэмжигдэхүүний бодит цагийн график болон хэмжилтийн хүснэгтийг CSV (UTF-8) болгон татах товч нэмж, одоогийн бүх файл, ажиллагааг хэвээр хадгална уу.',
+                        'Add a synchronized real-time chart of key quantities and a CSV (UTF-8) export button for the measurements table to this lab, preserving all existing files and functionality.'
+                      )
                     )
                   }
                   className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] font-medium text-[#059669] dark:text-[#34D399] hover:border-[#059669] flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   <Download className="w-3 h-3" />
-                  <span>Графики + CSV</span>
+                  <span>{tr('Графики + CSV', 'График + CSV', 'Charts + CSV')}</span>
                 </button>
               </>
             )}
@@ -612,13 +644,13 @@ const ProjectWorkspaceCard: React.FC<{
               className="px-2.5 py-1 rounded bg-[#1D4ED8] hover:bg-[#1E40AF] text-[11px] font-medium text-white flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
               <Archive className="w-3 h-3" />
-              <span>Скачать .zip</span>
+              <span>{tr('Скачать .zip', '.zip татах', 'Download .zip')}</span>
             </button>
             {standaloneHtml && (
               <button
                 type="button"
                 onClick={handleDownloadStandaloneHtml}
-                title="Скачать единым автономным HTML-файлом"
+                title={tr('Скачать единым автономным HTML-файлом', 'Нэг бие даасан HTML файл хэлбэрээр татах', 'Download standalone HTML file')}
                 className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <Download className="w-3 h-3" />
@@ -630,7 +662,7 @@ const ProjectWorkspaceCard: React.FC<{
                 type="button"
                 onClick={() => setExpanded(true)}
                 className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer"
-                title="Открыть на весь экран"
+                title={tr('Открыть на весь экран', 'Бүтэн дэлгэцээр нээх', 'Open fullscreen')}
               >
                 <Maximize2 className="w-3 h-3" />
               </button>
@@ -652,7 +684,7 @@ const ProjectWorkspaceCard: React.FC<{
                   className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-medium flex items-center gap-1 cursor-pointer"
                 >
                   <Sparkles className="w-3 h-3" />
-                  <span>Исправить с Архи</span>
+                  <span>{tr('Исправить с Архи', 'Архигаар засуулах', 'Fix with Archi')}</span>
                 </button>
               )}
               {runtimeErrors.length > 0 && (
@@ -661,7 +693,7 @@ const ProjectWorkspaceCard: React.FC<{
                   onClick={() => setRuntimeErrors([])}
                   className="text-amber-700 dark:text-amber-300 hover:underline cursor-pointer"
                 >
-                  Скрыть
+                  {tr('Скрыть', 'Нуух', 'Hide')}
                 </button>
               )}
             </div>
@@ -672,7 +704,7 @@ const ProjectWorkspaceCard: React.FC<{
           <div className="w-full bg-[#E2E8F0] dark:bg-[#0B1120] flex flex-col items-center">
             <iframe
               key={`${previewId}-${previewNonce}`}
-              title={isScienceLabWorkspace ? 'Интерактивная лаборатория Архи' : 'Предпросмотр проекта Архи'}
+              title={isScienceLabWorkspace ? tr('Интерактивная лаборатория Архи', 'Архи интерактив лаборатори', 'Archi Interactive Lab') : tr('Предпросмотр проекта Архи', 'Архи төслийн урьдчилан харалт', 'Archi Project Preview')}
               srcDoc={livePreviewHtml}
               sandbox="allow-scripts"
               className={`${
@@ -684,18 +716,18 @@ const ProjectWorkspaceCard: React.FC<{
             {showConsole && (
               <div className="w-full border-t border-[#CBD5E1] dark:border-[#283852] bg-[#0B1120] text-[#CBD5E1] font-mono text-[11px]">
                 <div className="px-3 py-1.5 border-b border-[#1E293B] flex items-center justify-between">
-                  <span className="text-[#94A3B8]">Консоль предпросмотра ({runtimeLogs.length})</span>
+                  <span className="text-[#94A3B8]">{tr('Консоль предпросмотра', 'Урьдчилан харалтын консол', 'Preview console')} ({runtimeLogs.length})</span>
                   <button
                     type="button"
                     onClick={() => setRuntimeLogs([])}
                     className="text-[10px] text-[#94A3B8] hover:text-white cursor-pointer"
                   >
-                    Очистить
+                    {tr('Очистить', 'Цэвэрлэх', 'Clear')}
                   </button>
                 </div>
                 <div className="max-h-36 overflow-y-auto p-2.5 space-y-1">
                   {runtimeLogs.length === 0 ? (
-                    <div className="text-[#64748B]">Сообщений console / ошибок пока нет.</div>
+                    <div className="text-[#64748B]">{tr('Сообщений console / ошибок пока нет.', 'Одоогоор console мессеж / алдаа алга.', 'No console messages or errors yet.')}</div>
                   ) : (
                     runtimeLogs.map((entry, idx) => (
                       <div
@@ -729,7 +761,7 @@ const ProjectWorkspaceCard: React.FC<{
                     type="text"
                     value={fileQuery}
                     onChange={(e) => setFileQuery(e.target.value)}
-                    placeholder="Поиск по файлам..."
+                    placeholder={tr('Поиск по файлам...', 'Файлаар хайх...', 'Search files...')}
                     className="w-full pl-6 pr-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] font-mono text-[#0F172A] dark:text-[#E2E8F0] focus:outline-none focus:border-[#1D4ED8]"
                   />
                 </div>
@@ -768,7 +800,7 @@ const ProjectWorkspaceCard: React.FC<{
                 })}
                 {filteredFiles.length === 0 && (
                   <div className="text-[11px] text-[#64748B] px-2 py-3 text-center">
-                    Совпадений нет
+                    {tr('Совпадений нет', 'Тохирох файл олдсонгүй', 'No matches found')}
                   </div>
                 )}
               </div>
@@ -780,10 +812,10 @@ const ProjectWorkspaceCard: React.FC<{
                   <div className="px-3.5 py-1.5 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0F172A] flex items-center justify-between text-[11px] font-mono text-[#475569] dark:text-[#94A3B8]">
                     <span className="truncate font-semibold text-[#0F172A] dark:text-[#E2E8F0]">
                       {activeFile.path}
-                      {editsByPath[activeFile.path] !== undefined ? ' (изменён)' : ''}
+                      {editsByPath[activeFile.path] !== undefined ? ` (${tr('изменён', 'өөрчлөгдсөн', 'modified')})` : ''}
                     </span>
                     <span className="uppercase">
-                      {activeFile.language || 'text'} · {activeLines.length} строк
+                      {activeFile.language || 'text'} · {activeLines.length} {tr('строк', 'мөр', 'lines')}
                     </span>
                   </div>
                   {isEditing ? (
@@ -826,7 +858,7 @@ const ProjectWorkspaceCard: React.FC<{
           <div className="w-full max-w-6xl h-[88vh] rounded-xl bg-white dark:bg-[#0F172A] border border-[#CBD5E1] dark:border-[#334155] overflow-hidden flex flex-col shadow-2xl">
             <div className="px-4 py-2.5 border-b border-[#E2E8F0] dark:border-[#283852] bg-[#EAEFF5] dark:bg-[#182438] flex items-center justify-between">
               <span className="text-xs font-mono font-semibold text-[#1D4ED8] dark:text-[#93C5FD]">
-                Студия проектов Архи · Полный предпросмотр ({auditReport.fileCount} файлов)
+                {tr('Студия проектов Архи · Полный предпросмотр', 'Архи төслийн студи · Бүтэн урьдчилан харалт', 'Archi Project Studio · Full preview')} ({auditReport.fileCount} {tr('файлов', 'файл', 'files')})
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -835,7 +867,7 @@ const ProjectWorkspaceCard: React.FC<{
                   className="px-2.5 py-1 rounded bg-[#1D4ED8] text-xs font-medium text-white flex items-center gap-1.5 cursor-pointer"
                 >
                   <Archive className="w-3.5 h-3.5" />
-                  <span>Скачать .zip</span>
+                  <span>{tr('Скачать .zip', '.zip татах', 'Download .zip')}</span>
                 </button>
                 <button
                   type="button"
@@ -847,7 +879,7 @@ const ProjectWorkspaceCard: React.FC<{
               </div>
             </div>
             <iframe
-              title="Полный предпросмотр проекта Архи"
+              title={tr('Полный предпросмотр проекта Архи', 'Архи төслийн бүтэн урьдчилан харалт', 'Archi Full Project Preview')}
               srcDoc={livePreviewHtml}
               sandbox="allow-scripts"
               className="flex-1 w-full bg-white border-0"
@@ -863,6 +895,7 @@ const WebsiteArtifactCard: React.FC<{
   code: string;
   onAskArchiFix?: (prompt: string) => void;
 }> = ({ code, onAskArchiFix }) => {
+  const { language, tr } = useLanguage();
   const previewId = useId();
   const [editedCode, setEditedCode] = useState<string | null>(null);
   const [tab, setTab] = useState<'preview' | 'code'>('preview');
@@ -875,18 +908,33 @@ const WebsiteArtifactCard: React.FC<{
   const [previewNonce, setPreviewNonce] = useState(0);
 
   const effectiveCode = editedCode ?? code;
+  const htmlAudit = useMemo(
+    () => auditProjectFiles([{ path: 'index.html', language: 'html', content: effectiveCode }], language),
+    [effectiveCode, language]
+  );
+  const combinedErrors = useMemo(
+    () => [...htmlAudit.warnings, ...runtimeErrors],
+    [htmlAudit.warnings, runtimeErrors]
+  );
   const previewHtml = useMemo(
-    () => injectPreviewErrorBridge(effectiveCode, previewId),
-    [effectiveCode, previewId]
+    () => injectPreviewErrorBridge(effectiveCode, previewId, language),
+    [effectiveCode, previewId, language]
   );
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const payload = event.data;
-      if (!payload || payload.type !== 'archi-preview-runtime' || payload.previewId !== previewId) {
+      if (
+        !event.source ||
+        !payload ||
+        typeof payload !== 'object' ||
+        payload.type !== 'archi-preview-runtime' ||
+        payload.previewId !== previewId ||
+        typeof payload.message !== 'string'
+      ) {
         return;
       }
-      const msg = String(payload.message || '').trim();
+      const msg = payload.message.slice(0, 600).trim();
       if (!msg) return;
       const kind = normalizeRuntimeLogKind(payload.kind);
       if (kind === 'error') {
@@ -926,7 +974,7 @@ const WebsiteArtifactCard: React.FC<{
         <div className="px-3.5 py-2 border-b border-[#E2E8F0] dark:border-[#283852] bg-[#EAEFF5] dark:bg-[#182438] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-[#1D4ED8] dark:text-[#93C5FD]">
-              Сайт · Live Preview
+              {tr('Сайт · Live Preview', 'Вебсайт · Live Preview', 'Website · Live Preview')}
             </span>
             <div className="flex items-center rounded-md border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] p-0.5">
               <button
@@ -939,7 +987,7 @@ const WebsiteArtifactCard: React.FC<{
                 }`}
               >
                 <Eye className="w-3 h-3" />
-                <span>Предпросмотр</span>
+                <span>{tr('Предпросмотр', 'Урьдчилан харах', 'Preview')}</span>
               </button>
               <button
                 type="button"
@@ -963,7 +1011,7 @@ const WebsiteArtifactCard: React.FC<{
                   <button
                     type="button"
                     onClick={() => setViewportMode('desktop')}
-                    title="Десктоп"
+                    title={tr('Десктоп', 'Ширээний дэлгэц', 'Desktop')}
                     className={`p-1 rounded cursor-pointer ${
                       viewportMode === 'desktop' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
                     }`}
@@ -973,7 +1021,7 @@ const WebsiteArtifactCard: React.FC<{
                   <button
                     type="button"
                     onClick={() => setViewportMode('mobile')}
-                    title="Мобильный экран (390px)"
+                    title={tr('Мобильный экран (390px)', 'Гар утасны дэлгэц (390px)', 'Mobile viewport (390px)')}
                     className={`p-1 rounded cursor-pointer ${
                       viewportMode === 'mobile' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] dark:text-[#94A3B8]'
                     }`}
@@ -988,7 +1036,7 @@ const WebsiteArtifactCard: React.FC<{
                     setRuntimeLogs([]);
                     setPreviewNonce((n) => n + 1);
                   }}
-                  title="Перезагрузить предпросмотр"
+                  title={tr('Перезагрузить предпросмотр', 'Урьдчилан харалтыг дахин ачаалах', 'Reload preview')}
                   className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer"
                 >
                   <RefreshCw className="w-3 h-3" />
@@ -996,15 +1044,15 @@ const WebsiteArtifactCard: React.FC<{
                 <button
                   type="button"
                   onClick={() => setShowConsole((prev) => !prev)}
-                  title="Консоль выполнения"
+                  title={tr('Консоль выполнения', 'Ажиллуулах консол', 'Runtime console')}
                   className={`px-2 py-1 rounded border text-[11px] flex items-center gap-1 cursor-pointer tabular-nums whitespace-nowrap ${
-                    showConsole || runtimeErrors.length > 0
+                    showConsole || combinedErrors.length > 0
                       ? 'border-[#1D4ED8] bg-[#1D4ED8]/10 text-[#1D4ED8] dark:text-[#93C5FD]'
                       : 'border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[#334155] dark:text-[#CBD5E1]'
                   }`}
                 >
                   <Terminal className="w-3 h-3" />
-                  <span>Консоль{runtimeLogs.length > 0 ? ` (${runtimeLogs.length})` : ''}</span>
+                  <span>{tr('Консоль', 'Консол', 'Console')}{runtimeLogs.length > 0 ? ` (${runtimeLogs.length})` : ''}</span>
                 </button>
               </>
             )}
@@ -1014,7 +1062,7 @@ const WebsiteArtifactCard: React.FC<{
               className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer"
             >
               {copied ? <Check className="w-3 h-3 text-[#1D4ED8]" /> : <Copy className="w-3 h-3" />}
-              <span>{copied ? 'Скопировано' : 'Копировать'}</span>
+              <span>{copied ? tr('Скопировано', 'Хуулсан', 'Copied') : tr('Копировать', 'Хуулах', 'Copy')}</span>
             </button>
             <button
               type="button"
@@ -1028,29 +1076,35 @@ const WebsiteArtifactCard: React.FC<{
               type="button"
               onClick={() => setExpanded(true)}
               className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[11px] text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer"
-              title="Открыть на весь экран"
+              title={tr('Открыть на весь экран', 'Бүтэн дэлгэцээр нээх', 'Open fullscreen')}
             >
               <Maximize2 className="w-3 h-3" />
             </button>
           </div>
         </div>
 
-        {runtimeErrors.length > 0 && (
+        {combinedErrors.length > 0 && (
           <div className="px-3.5 py-2 border-b border-amber-200 dark:border-amber-900/50 bg-amber-50/80 dark:bg-amber-950/30 flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-800 dark:text-amber-200">
             <div className="flex items-center gap-2 min-w-0">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate font-mono">{runtimeErrors[0]}</span>
+              <span className="truncate font-mono">{combinedErrors[0]}</span>
             </div>
             {onAskArchiFix && (
               <button
                 type="button"
                 onClick={() =>
-                  onAskArchiFix(`Исправь runtime-ошибку в HTML-сайте и выдай полный обновлённый HTML-документ: ${runtimeErrors[0]}`)
+                  onAskArchiFix(
+                    tr(
+                      `Исправь ошибки в HTML-приложении (${combinedErrors.slice(0, 3).join('; ')}) и выдай полный обновлённый самодостаточный HTML-документ без заглушек.`,
+                      `HTML програмын алдааг засч (${combinedErrors.slice(0, 3).join('; ')}) бүрэн шинэчилсэн HTML баримтыг гаргаж өгнө үү.`,
+                      `Fix the errors in the HTML application (${combinedErrors.slice(0, 3).join('; ')}) and output the complete updated self-contained HTML document without stubs.`
+                    )
+                  )
                 }
                 className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-medium flex items-center gap-1 cursor-pointer shrink-0"
               >
                 <Sparkles className="w-3 h-3" />
-                <span>Исправить с Архи</span>
+                <span>{tr('Исправить с Архи', 'Архигаар засуулах', 'Fix with Archi')}</span>
               </button>
             )}
           </div>
@@ -1060,28 +1114,28 @@ const WebsiteArtifactCard: React.FC<{
           <div className="w-full bg-[#E2E8F0] dark:bg-[#0B1120] flex flex-col items-center">
             <iframe
               key={`${previewId}-${previewNonce}`}
-              title="Предпросмотр сайта Архи"
+              title={tr('Предпросмотр сайта Архи', 'Архи вэбсайтын урьдчилан харалт', 'Archi Website Preview')}
               srcDoc={previewHtml}
               sandbox="allow-scripts"
-              className={`h-[420px] bg-white border-0 block transition-all ${
+              className={`h-[480px] sm:h-[540px] bg-white border-0 block transition-all ${
                 viewportMode === 'mobile' ? 'w-[390px] max-w-full shadow-lg' : 'w-full'
               }`}
             />
             {showConsole && (
               <div className="w-full border-t border-[#CBD5E1] dark:border-[#283852] bg-[#0B1120] text-[#CBD5E1] font-mono text-[11px]">
                 <div className="px-3 py-1.5 border-b border-[#1E293B] flex items-center justify-between">
-                  <span className="text-[#94A3B8]">Консоль предпросмотра ({runtimeLogs.length})</span>
+                  <span className="text-[#94A3B8]">{tr('Консоль предпросмотра', 'Урьдчилан харалтын консол', 'Preview console')} ({runtimeLogs.length})</span>
                   <button
                     type="button"
                     onClick={() => setRuntimeLogs([])}
                     className="text-[10px] text-[#94A3B8] hover:text-white cursor-pointer"
                   >
-                    Очистить
+                    {tr('Очистить', 'Цэвэрлэх', 'Clear')}
                   </button>
                 </div>
                 <div className="max-h-36 overflow-y-auto p-2.5 space-y-1">
                   {runtimeLogs.length === 0 ? (
-                    <div className="text-[#64748B]">Сообщений console / ошибок пока нет.</div>
+                    <div className="text-[#64748B]">{tr('Сообщений console / ошибок пока нет.', 'Одоогоор console мессеж / алдаа алга.', 'No console messages or errors yet.')}</div>
                   ) : (
                     runtimeLogs.map((entry, idx) => (
                       <div
@@ -1123,7 +1177,7 @@ const WebsiteArtifactCard: React.FC<{
           <div className="w-full max-w-6xl h-[88vh] rounded-xl bg-white dark:bg-[#0F172A] border border-[#CBD5E1] dark:border-[#334155] overflow-hidden flex flex-col shadow-2xl">
             <div className="px-4 py-2.5 border-b border-[#E2E8F0] dark:border-[#283852] bg-[#EAEFF5] dark:bg-[#182438] flex items-center justify-between">
               <span className="text-xs font-mono font-semibold text-[#1D4ED8] dark:text-[#93C5FD]">
-                Веб-студия Архи · Полный предпросмотр
+                {tr('Веб-студия Архи · Полный предпросмотр', 'Архи вэб-студи · Бүтэн урьдчилан харалт', 'Archi Web Studio · Full preview')}
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -1132,7 +1186,7 @@ const WebsiteArtifactCard: React.FC<{
                   className="px-2.5 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs font-medium text-[#334155] dark:text-[#CBD5E1] flex items-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Скачать .html</span>
+                  <span>{tr('Скачать .html', '.html татах', 'Download .html')}</span>
                 </button>
                 <button
                   type="button"
@@ -1144,7 +1198,7 @@ const WebsiteArtifactCard: React.FC<{
               </div>
             </div>
             <iframe
-              title="Полный предпросмотр сайта Архи"
+              title={tr('Полный предпросмотр сайта Архи', 'Архи вэбсайтын бүтэн урьдчилан харалт', 'Archi Full Website Preview')}
               srcDoc={previewHtml}
               sandbox="allow-scripts"
               className="flex-1 w-full bg-white border-0"
@@ -1157,6 +1211,7 @@ const WebsiteArtifactCard: React.FC<{
 };
 
 export const KaTeXMath: React.FC<{ tex: string; displayMode?: boolean }> = ({ tex, displayMode = false }) => {
+  const { tr } = useLanguage();
   const [copiedTex, setCopiedTex] = useState(false);
 
   const html = useMemo(() => {
@@ -1195,7 +1250,7 @@ export const KaTeXMath: React.FC<{ tex: string; displayMode?: boolean }> = ({ te
         <button
           type="button"
           onClick={handleCopyTex}
-          title="Скопировать LaTeX-код формулы"
+          title={tr('Скопировать LaTeX-код формулы', 'Томьёоны LaTeX кодыг хуулах', 'Copy formula LaTeX code')}
           className="opacity-70 sm:opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded border border-[#CBD5E1] dark:border-[#334155] bg-white/95 dark:bg-[#0F172A]/95 text-[10px] font-mono text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer"
         >
           {copiedTex ? <Check className="w-2.5 h-2.5 text-[#059669]" /> : <Copy className="w-2.5 h-2.5" />}

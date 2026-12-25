@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Sparkles, Compass, RotateCw, ArrowRight } from 'lucide-react';
 import {
+  addStudioSoftboxes,
   createDegreeDialTexture,
   createGlowSpriteTexture,
   createRoomEnvironmentMap,
@@ -10,11 +11,20 @@ import {
   scheduleNextLoopFrame,
 } from './shiva/three/shiva3dShared.ts';
 
+import { useLanguage } from '../i18n/LanguageContext.tsx';
+import { getDiscoveryCategoryLabel } from '../i18n/catalogTranslations.ts';
+
 interface ConstellationStar {
   id: string;
   name: string;
+  nameMn: string;
+  nameEn: string;
   discovery: string;
+  discoveryMn: string;
+  discoveryEn: string;
   who: string;
+  whoMn: string;
+  whoEn: string;
   year: string;
   category: string;
   x: number;
@@ -27,8 +37,14 @@ const CELESTIAL_STARS: ConstellationStar[] = [
   {
     id: 'c1',
     name: 'Альфа Познания',
+    nameMn: 'Мэдлэгийн Альфа',
+    nameEn: 'Alpha of Knowledge',
     discovery: 'Закон всемирного тяготения',
+    discoveryMn: 'Бүх ертөнцийн таталцлын хууль',
+    discoveryEn: 'Law of Universal Gravitation',
     who: 'Исаак Ньютон',
+    whoMn: 'Исаак Ньютон',
+    whoEn: 'Isaac Newton',
     year: '1687',
     category: 'Физика',
     x: 0,
@@ -39,8 +55,14 @@ const CELESTIAL_STARS: ConstellationStar[] = [
   {
     id: 'c2',
     name: 'Сириус Истины',
+    nameMn: 'Үнэний Сириус',
+    nameEn: 'Sirius of Truth',
     discovery: 'Общая теория относительности',
+    discoveryMn: 'Харьцангуйн ерөнхий онол',
+    discoveryEn: 'General Theory of Relativity',
     who: 'Альберт Эйнштейн',
+    whoMn: 'Альберт Эйнштейн',
+    whoEn: 'Albert Einstein',
     year: '1915',
     category: 'Физика',
     x: 1.05,
@@ -51,8 +73,14 @@ const CELESTIAL_STARS: ConstellationStar[] = [
   {
     id: 'c3',
     name: 'Вега Разума',
+    nameMn: 'Оюун ухааны Вега',
+    nameEn: 'Vega of Reason',
     discovery: 'Квант действия и формула Планка',
+    discoveryMn: 'Үйлдлийн квант ба Планкийн томьёо',
+    discoveryEn: "Quantum of Action & Planck's Formula",
     who: 'Макс Планк',
+    whoMn: 'Макс Планк',
+    whoEn: 'Max Planck',
     year: '1900',
     category: 'Физика',
     x: 1.25,
@@ -63,8 +91,14 @@ const CELESTIAL_STARS: ConstellationStar[] = [
   {
     id: 'c4',
     name: 'Полярная Мысли',
+    nameMn: 'Сэтгэлгээний Алтан Гадас',
+    nameEn: 'Polaris of Thought',
     discovery: 'Двойная спираль ДНК',
+    discoveryMn: 'ДНХ-ийн давхар мушгиа',
+    discoveryEn: 'DNA Double Helix',
     who: 'Уотсон, Крик, Франклин',
+    whoMn: 'Уотсон, Крик, Франклин',
+    whoEn: 'Watson, Crick, Franklin',
     year: '1953',
     category: 'Биология',
     x: -0.3,
@@ -75,8 +109,14 @@ const CELESTIAL_STARS: ConstellationStar[] = [
   {
     id: 'c5',
     name: 'Антарес Логики',
+    nameMn: 'Логикийн Антарес',
+    nameEn: 'Antares of Logic',
     discovery: 'Машина Тьюринга',
+    discoveryMn: 'Тьюрингийн машин',
+    discoveryEn: 'Turing Machine',
     who: 'Алан Тьюринг',
+    whoMn: 'Алан Тьюринг',
+    whoEn: 'Alan Turing',
     year: '1936',
     category: 'Информатика',
     x: -1.15,
@@ -87,8 +127,14 @@ const CELESTIAL_STARS: ConstellationStar[] = [
   {
     id: 'c6',
     name: 'Бетельгейзе Закона',
+    nameMn: 'Хуулийн Бетельгейзе',
+    nameEn: 'Betelgeuse of Law',
     discovery: 'Периодический закон элементов',
+    discoveryMn: 'Элементүүдийн үелэх хууль',
+    discoveryEn: 'Periodic Law of Elements',
     who: 'Дмитрий Менделеев',
+    whoMn: 'Дмитрий Менделеев',
+    whoEn: 'Dmitri Mendeleev',
     year: '1869',
     category: 'Химия',
     x: -1.05,
@@ -114,6 +160,7 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
   onExploreKnowledge,
   className = '',
 }) => {
+  const { lang, tr } = useLanguage();
   const containerRef = useRef<HTMLDivElement>(null);
   const [activeStar, setActiveStar] = useState<ConstellationStar>(CELESTIAL_STARS[0]);
   const [isSpinningFast, setIsSpinningFast] = useState(false);
@@ -177,9 +224,15 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
     const keyLight = new THREE.DirectionalLight('#FFFBEB', 2.0);
     keyLight.position.set(3.5, 4.5, 5);
     scene.add(keyLight);
-    const rimLight = new THREE.DirectionalLight('#38BDF8', 1.3);
+    const rimLight = new THREE.DirectionalLight('#38BDF8', 1.45);
     rimLight.position.set(-4, -2.5, -3.5);
     scene.add(rimLight);
+
+    const fillWarm = new THREE.DirectionalLight('#FEF3C7', 0.5);
+    fillWarm.position.set(-3.5, 2.6, 3.2);
+    scene.add(fillWarm);
+
+    addStudioSoftboxes(scene, isSoftwareGl, 'light');
 
     const celestialGroup = new THREE.Group();
     scene.add(celestialGroup);
@@ -591,11 +644,15 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        title="Интерактивная звёздная карта открытий"
+        title={tr(
+          'Интерактивная звёздная карта открытий',
+          'Нээлтүүдийн интерактив одны зураг',
+          'Interactive star map of discoveries'
+        )}
       >
         <div className="absolute top-3.5 left-4 right-4 flex items-center justify-between pointer-events-auto z-10">
           <span className="text-[11px] font-mono uppercase tracking-widest text-[#475569] dark:text-[#CBD5E1]">
-            Звёздная карта · 1 600 звёзд
+            {tr('Звёздная карта · 1 600 звёзд', 'Одны зураг · 1 600 од', 'Star Map · 1,600 stars')}
           </span>
           <button
             onClick={(e) => {
@@ -605,7 +662,7 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
             className="px-2.5 py-1 rounded-md bg-white hover:bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0] dark:bg-[#101827] dark:hover:bg-[#182438] dark:text-[#F1F5F9] dark:border-white/15 text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
           >
             <RotateCw className={`w-3 h-3 ${isSpinningFast ? 'animate-spin' : ''}`} />
-            <span>Орбита</span>
+            <span>{tr('Орбита', 'Тойрог', 'Orbit')}</span>
           </button>
         </div>
 
@@ -614,16 +671,20 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
         {contextLost && (
           <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#F8FAFC] dark:bg-[#101827] text-[#0F172A] dark:text-[#F1F5F9]">
             <Sparkles className="w-10 h-10 text-[#2563EB] mb-2" />
-            <p className="text-sm font-editorial">Созвездие фундаментальной науки</p>
+            <p className="text-sm font-editorial">
+              {tr('Созвездие фундаментальной науки', 'Суурь шинжлэх ухааны оддын орд', 'Constellation of Fundamental Science')}
+            </p>
           </div>
         )}
 
         <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between text-[11px] text-[#475569] dark:text-[#CBD5E1] pointer-events-none z-10">
           <span className="flex items-center gap-1.5">
             <Compass className="w-3.5 h-3.5 text-[#2563EB]" />
-            <span>Выберите звезду созвездия</span>
+            <span>
+              {tr('Выберите звезду созвездия', 'Одны ордны од сонгоно уу', 'Select a constellation star')}
+            </span>
           </span>
-          <span className="font-mono">700+ открытий</span>
+          <span className="font-mono">{tr('700+ открытий', '700+ нээлт', '700+ discoveries')}</span>
         </div>
       </div>
 
@@ -631,6 +692,7 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
       <div className="mt-3 grid grid-cols-3 gap-1.5">
         {CELESTIAL_STARS.map((star) => {
           const isSelected = activeStar.id === star.id;
+          const localizedWho = tr(star.who, star.whoMn, star.whoEn);
           return (
             <button
               key={star.id}
@@ -641,7 +703,7 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
                   : 'bg-[#FFFFFF] dark:bg-[#182438] border-[#E2E8F0] dark:border-[#283852] text-[#475569] dark:text-[#94A3B8] hover:border-[#2563EB]/50'
               }`}
             >
-              <div className="text-[11px] font-semibold truncate">{star.who.split(',')[0]}</div>
+              <div className="text-[11px] font-semibold truncate">{localizedWho.split(',')[0]}</div>
             </button>
           );
         })}
@@ -651,10 +713,11 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
       <div className="mt-2.5 p-3 rounded-lg bg-[#FFFFFF] dark:bg-[#182438] border border-[#E2E8F0] dark:border-[#283852] flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9] truncate">
-            {activeStar.discovery} <span className="font-mono text-[#64748B] dark:text-[#94A3B8]">· {activeStar.year}</span>
+            {tr(activeStar.discovery, activeStar.discoveryMn, activeStar.discoveryEn)}{' '}
+            <span className="font-mono text-[#64748B] dark:text-[#94A3B8]">· {activeStar.year}</span>
           </div>
           <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">
-            {activeStar.who} · {activeStar.category}
+            {tr(activeStar.who, activeStar.whoMn, activeStar.whoEn)} · {getDiscoveryCategoryLabel(activeStar.category, lang)}
           </p>
         </div>
         <button
@@ -664,7 +727,7 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
           }}
           className="px-3 py-1.5 rounded-md bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] font-semibold shrink-0 flex items-center gap-1 cursor-pointer transition-colors"
         >
-          <span>Каталог</span>
+          <span>{tr('Каталог', 'Каталог', 'Catalog')}</span>
           <ArrowRight className="w-3 h-3" />
         </button>
       </div>

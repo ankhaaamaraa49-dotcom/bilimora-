@@ -4,9 +4,9 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {apiPlugin} from './vite-api-plugin.ts';
 
-export default defineConfig(() => {
+export default defineConfig(({ command }) => {
   return {
-    plugins: [react(), tailwindcss(), apiPlugin()],
+    plugins: [react(), tailwindcss(), ...(command === 'serve' ? [apiPlugin()] : [])],
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
@@ -17,7 +17,7 @@ export default defineConfig(() => {
       sourcemap: false,
       minify: 'esbuild',
       cssMinify: true,
-      reportCompressedSize: true,
+      reportCompressedSize: false,
       rollupOptions: {
         output: {
           manualChunks(id) {
@@ -43,9 +43,12 @@ export default defineConfig(() => {
         'three',
         'three/addons/controls/OrbitControls.js',
         'three/addons/environments/RoomEnvironment.js',
+        'three/addons/lights/RectAreaLightUniformsLib.js',
         'lucide-react',
         'motion/react',
         'katex',
+        'jspdf',
+        'pptxgenjs',
       ],
     },
     server: {

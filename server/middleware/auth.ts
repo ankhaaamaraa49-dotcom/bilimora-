@@ -94,6 +94,28 @@ export function requireAuthenticatedUser(req: Request, res: Response, next: Next
   next();
 }
 
+/**
+ * Allows both signed-in accounts and unauthenticated visitors to use AI learning tools.
+ * Visitors receive an isolated, cryptographically signed guest cookie with free-tier rate limits.
+ * Account management, ownership-sensitive mutations, and admin endpoints stay behind requireAuthenticatedUser/requireAdminUser.
+ */
+export function ensureVisitorOrUserSession(req: Request, res: Response, next: NextFunction): void {
+  if (req.auth?.userId) {
+    next();
+    return;
+  }
+  const { session, token } = createGuestSessionWithToken();
+  setSessionCookie(req, res, token);
+  req.auth = {
+    authenticated: false,
+    isGuest: true,
+    userId: session.userId,
+    role: 'user',
+    rawToken: token,
+  };
+  next();
+}
+
 export function requireAdminUser(req: Request, res: Response, next: NextFunction): void {
   if (!req.auth?.authenticated) {
     res.status(401).json({

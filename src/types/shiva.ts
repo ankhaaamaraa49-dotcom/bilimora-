@@ -9,6 +9,7 @@ export type ShivaSectionId =
   | 'neural'
   | 'memory'
   | 'conversation'
+  | 'code'
   | 'analytics';
 
 export type ShivaBodySystemId =

@@ -54,34 +54,106 @@ export interface JuryLiveTelemetryInput {
   activeSection?: string;
 }
 
-export const JURY_CATEGORY_LABELS: Record<JuryCategory, string> = {
-  all: 'Все темы',
-  pedagogy: 'Педагогика и новизна',
-  ai_tech: 'ИИ и IT-архитектура',
-  science_math: 'Физика, химия, матем.',
-  methodology: 'Методика и честность',
-  security: 'Безопасность и защита',
-  impact: 'Школы, экономика, планы',
+export type JuryLocale = 'ru' | 'mn' | 'en';
+
+export const JURY_CATEGORY_LABELS_BY_LANG: Record<JuryLocale, Record<JuryCategory, string>> = {
+  ru: {
+    all: 'Все темы',
+    pedagogy: 'Педагогика и новизна',
+    ai_tech: 'ИИ и IT-архитектура',
+    science_math: 'Физика, химия, матем.',
+    methodology: 'Методика и честность',
+    security: 'Безопасность и защита',
+    impact: 'Школы, экономика, планы',
+  },
+  mn: {
+    all: 'Бүх сэдэв',
+    pedagogy: 'Багшлахуй ба шинэлэг тал',
+    ai_tech: 'AI ба IT архитектур',
+    science_math: 'Физик, хими, математик',
+    methodology: 'Арга зүй ба шударга байдал',
+    security: 'Аюулгүй байдал ба хамгаалалт',
+    impact: 'Сургууль, эдийн засаг, төлөвлөгөө',
+  },
+  en: {
+    all: 'All topics',
+    pedagogy: 'Pedagogy & novelty',
+    ai_tech: 'AI & IT architecture',
+    science_math: 'Physics, chemistry, math',
+    methodology: 'Methodology & integrity',
+    security: 'Security & protection',
+    impact: 'Schools, economics, roadmap',
+  },
 };
 
-export const JURY_PROOF_LABELS: Record<JuryProofActionKey, string> = {
-  act1_socrates: 'Открыть Акт 1: Сократ + барьер Human First',
-  act2_stand: 'Открыть Discovery Lab: стенд F = m·a',
-  act2_naive: 'Проверить контрпример F = m + a в Discovery Lab',
-  act2_correct: 'Вывести закон F = m * a в Discovery Lab',
-  act3_verify: 'Открыть верификатор мифов',
-  act3_graph: 'Показать Граф знаний и границы применимости',
-  lab_pendulum: 'Запустить RK4-маятник и фазовый портрет',
-  lab_lorentz: 'Запустить 3D-аттрактор Лоренца (RK4)',
-  lab_titration: 'Запустить лабораторию титрования pH',
-  lab_fourier: 'Запустить синтезатор рядов Фурье',
-  lab_bohr: 'Запустить симулятор эффекта Бора',
-  lab_surface3d: 'Запустить 3D-анализ градиента и Гессиана',
-  lab_gradient: 'Запустить симулятор SGD-оптимизации',
-  act4_amar: 'Открыть AMAR Bench: 6-DoF Якобиан и ΔG',
-  act4_profile: 'Открыть живой когнитивный профиль',
-  act4_shiva: 'Открыть 3D-лабораторию SHIVA',
+export const JURY_CATEGORY_LABELS: Record<JuryCategory, string> = JURY_CATEGORY_LABELS_BY_LANG.ru;
+
+export function getJuryCategoryLabel(category: JuryCategory, lang: JuryLocale = 'ru'): string {
+  return JURY_CATEGORY_LABELS_BY_LANG[lang]?.[category] || JURY_CATEGORY_LABELS_BY_LANG.ru[category];
+}
+
+export const JURY_PROOF_LABELS_BY_LANG: Record<JuryLocale, Record<JuryProofActionKey, string>> = {
+  ru: {
+    act1_socrates: 'Открыть Акт 1: Сократ + барьер Human First',
+    act2_stand: 'Открыть Discovery Lab: стенд F = m·a',
+    act2_naive: 'Проверить контрпример F = m + a в Discovery Lab',
+    act2_correct: 'Вывести закон F = m * a в Discovery Lab',
+    act3_verify: 'Открыть верификатор мифов',
+    act3_graph: 'Показать Граф знаний и границы применимости',
+    lab_pendulum: 'Запустить RK4-маятник и фазовый портрет',
+    lab_lorentz: 'Запустить 3D-аттрактор Лоренца (RK4)',
+    lab_titration: 'Запустить лабораторию титрования pH',
+    lab_fourier: 'Запустить синтезатор рядов Фурье',
+    lab_bohr: 'Запустить симулятор эффекта Бора',
+    lab_surface3d: 'Запустить 3D-анализ градиента и Гессиана',
+    lab_gradient: 'Запустить симулятор SGD-оптимизации',
+    act4_amar: 'Открыть AMAR Bench: 6-DoF Якобиан и ΔG',
+    act4_profile: 'Открыть живой когнитивный профиль',
+    act4_shiva: 'Открыть 3D-лабораторию SHIVA',
+  },
+  mn: {
+    act1_socrates: '1-р үзэгдэл нээх: Сократ + Human First саад',
+    act2_stand: 'Discovery Lab нээх: F = m·a туршилтын тавцан',
+    act2_naive: 'Discovery Lab дээр F = m + a эсрэг жишээг шалгах',
+    act2_correct: 'Discovery Lab дээр F = m * a хуулийг гаргах',
+    act3_verify: 'Төөрөгдлийн шалгагч нээх',
+    act3_graph: 'Мэдлэгийн граф ба хэрэглээний хязгаарыг харуулах',
+    lab_pendulum: 'RK4 дүүжин ба фазын хөрөг ажиллуулах',
+    lab_lorentz: '3D Лоренцын аттрактор (RK4) ажиллуулах',
+    lab_titration: 'pH титрлэлтийн лаборатори ажиллуулах',
+    lab_fourier: 'Фурьегийн цувааны синтезатор ажиллуулах',
+    lab_bohr: 'Борын эффектийн симулятор ажиллуулах',
+    lab_surface3d: 'Градиент ба Гессианы 3D шинжилгээг ажиллуулах',
+    lab_gradient: 'SGD оновчлолын симулятор ажиллуулах',
+    act4_amar: 'AMAR Bench нээх: 6-DoF Якобиан ба ΔG',
+    act4_profile: 'Бодит танин мэдэхүйн профайл нээх',
+    act4_shiva: 'SHIVA 3D лаборатори нээх',
+  },
+  en: {
+    act1_socrates: 'Open Act 1: Socrates + Human First barrier',
+    act2_stand: 'Open Discovery Lab: F = m·a testbench',
+    act2_naive: 'Test F = m + a counterexample in Discovery Lab',
+    act2_correct: 'Derive F = m * a law in Discovery Lab',
+    act3_verify: 'Open misconception verifier',
+    act3_graph: 'Show Knowledge Graph & validity bounds',
+    lab_pendulum: 'Launch RK4 pendulum & phase portrait',
+    lab_lorentz: 'Launch 3D Lorenz attractor (RK4)',
+    lab_titration: 'Launch pH titration lab',
+    lab_fourier: 'Launch Fourier series synthesizer',
+    lab_bohr: 'Launch Bohr effect simulator',
+    lab_surface3d: 'Launch 3D gradient & Hessian analyzer',
+    lab_gradient: 'Launch SGD optimization simulator',
+    act4_amar: 'Open AMAR Bench: 6-DoF Jacobian & ΔG',
+    act4_profile: 'Open live cognitive profile',
+    act4_shiva: 'Open SHIVA 3D Lab',
+  },
 };
+
+export const JURY_PROOF_LABELS: Record<JuryProofActionKey, string> = JURY_PROOF_LABELS_BY_LANG.ru;
+
+export function getJuryProofLabel(key: JuryProofActionKey, lang: JuryLocale = 'ru'): string {
+  return JURY_PROOF_LABELS_BY_LANG[lang]?.[key] || JURY_PROOF_LABELS_BY_LANG.ru[key];
+}
 
 /**
  * Factual, non-hallucinated architectural specification of Bilimora shared between
@@ -460,11 +532,624 @@ export const JURY_KNOWLEDGE_BASE: JuryKnowledgeItem[] = [
   },
 ];
 
+type LocalizedJuryEntry = {
+  question: string;
+  directThesis: string;
+  evidencePoints: string[];
+  toughFollowUp: string;
+  followUpRebuttal: string;
+  keywords?: string[];
+  phrases?: string[];
+};
+
+const JURY_KB_LOCALES: Record<string, { mn: LocalizedJuryEntry; en: LocalizedJuryEntry }> = {
+  'vs-chatgpt': {
+    mn: {
+      question: 'Bilimora нь ChatGPT, DeepSeek эсвэл энгийн хиймэл оюуны багш нараас юугаараа зарчмын хувьд ялгаатай вэ?',
+      keywords: ['ялгаа', 'чатбот', 'энгийн'],
+      phrases: ['юугаараа ялгаатай', 'ялгаатай вэ', 'different from chatgpt', 'why not chatgpt'],
+      directThesis:
+        'Энгийн чатбот нь текст харилцаа хэвээр үлдэж эхний гуйлтаар л хариуг өгдөг; харин Bilimora бол детерминист физик тавцан, томьёоны AST няцаалт, сурагчийн оролдлогыг тусгаарласан нээлтийн инженерийн орчин юм.',
+      evidencePoints: [
+        '«Human First» саад: сурагчийн таамаглалын талбар харилцаанаас тусдаа бөгөөд Сократ горимд хиймэл оюун эхлээд томьёог задлахгүйгээр сэтгэлгээний алдааг шинжилдэг.',
+        'Discovery Lab дотор сурагчийн томьёог математик AST-шинжлэгч өөрийнх нь хэмжилтийн хүснэгт (±1.8% мэдрэгчийн шуугиантай)-ийн эсрэг шалгаж эсрэг жишээгээр няцаана.',
+        'Өөрийн танин мэдэхүйн телеметр нь Error DNA-ийн 7 ангилал, бие даасан индекс болон зарчмыг шинэ бодлогод шилжүүлэх чадварыг (Transfer Tasks) бүртгэнэ.',
+      ],
+      toughFollowUp: 'ChatGPT дээр зүгээр л «Сократ шиг ажилла» гэж промпт бичиж болохгүй гэж үү?',
+      followUpRebuttal:
+        'Промпт нь өөрийн тоон туршилтын тавцангүй, мэдрэгчийн алдаатай хүснэгт үүсгэж чадахгүй, мөн лабораториудын хооронд Error DNA болон итгэлийн тохируулгын профайлыг хадгалдаггүй.',
+    },
+    en: {
+      question: 'How is Bilimora fundamentally different from ChatGPT, DeepSeek, or ordinary AI tutors?',
+      keywords: ['different', 'distinct', 'wrapper', 'chatbot', 'tutor'],
+      phrases: ['different from chatgpt', 'why not chatgpt', 'how is bilimora different'],
+      directThesis:
+        'A regular chatbot remains a text conversation that easily gives away the final answer; Bilimora is an engineering discovery environment with a deterministic physics bench, AST formula falsification, and separated student attempts.',
+      evidencePoints: [
+        'Human First barrier: the student hypothesis field is isolated from chat, and Socrates mode diagnoses reasoning flaws first without leaking the canonical formula.',
+        'In Discovery Lab, the student formula is evaluated by a safe AST parser against their own measurement table (±1.8% sensor noise) and refuted with a counterexample.',
+        'Native cognitive telemetry tracks 7 Error DNA categories, Independence Ratio, and knowledge transfer to novel scenarios (Transfer Tasks).',
+      ],
+      toughFollowUp: "Can't someone just prompt ChatGPT to 'act like Socrates'?",
+      followUpRebuttal:
+        'A prompt has no numerical experiment bench, cannot generate sensor-noise tables for AST falsification, and does not persist longitudinal Error DNA or confidence calibration across labs.',
+    },
+  },
+  'offline-resilience': {
+    mn: {
+      question: 'Хамгаалалт эсвэл хөдөө орон нутгийн сургуульд интернэт тасарч, API квот дуусвал яах вэ?',
+      keywords: ['офлайн', 'интернэт', 'сүлжээ', 'тасрах'],
+      phrases: ['интернэтгүй', 'интернэт тасарвал', 'without internet', 'api fails'],
+      directThesis:
+        'Bilimora-ийн тооцоолол ба лабораторийн бүх хүрээ LLM-д ганц ч удаа хандахгүйгээр хөтөч болон сервер дээр локалаар детерминист ажилладаг.',
+      evidencePoints: [
+        'Тоон 7 лаборатори (RK4 дүүжин, Лоренц, pH титрлэлт, Фурье, Борын эффект, Гессиан, SGD) болон Discovery Lab-ийн AST үнэлэгч API-гүйгээр ажиллана.',
+        'Инженерийн AMAR Bench тавцан (6-DoF DH-кинематик, Якобиан, Гиббсийн ΔG) болон SHIVA 3D орчин бодит цагт локалаар тооцоологдоно.',
+        'Офлайн сургалтад зориулж хичээл, томьёо, тэмдэглэлийг хэвлэх PDF болон хамгаалалтын протоколыг Markdown болгон экспортлох боломжтой.',
+      ],
+      toughFollowUp: 'Харин Gemini-гүйгээр текст харилцаа бүрэн унтрах уу?',
+      followUpRebuttal:
+        '429/хугацаа хэтрэлтийн үед сервер дээр circuit-breaker, загварын автомат fallback болон шуурхай локал хариулагч ажиллах ба физик-математикийн бүх хэсэг хэвийн хэвээр үлдэнэ.',
+    },
+    en: {
+      question: 'What happens during the defense or in rural schools if the internet drops or API quotas run out?',
+      keywords: ['offline', 'internet', 'network', 'quota', 'outage'],
+      phrases: ['without internet', 'internet drops', 'api quota', 'offline mode'],
+      directThesis:
+        'Bilimora’s entire computational and laboratory core runs deterministically in the browser and server without a single LLM call.',
+      evidencePoints: [
+        'All 7 numerical labs (RK4 pendulum, Lorenz, pH titration, Fourier, Bohr effect, Hessian, SGD) and Discovery Lab’s AST evaluator operate without API calls.',
+        'AMAR Bench (6-DoF DH kinematics, Jacobian, Gibbs ΔG) and SHIVA 3D compute locally in real time.',
+        'Built-in PDF export for printable lessons and Markdown export for defense protocols support fully offline classrooms.',
+      ],
+      toughFollowUp: 'Does the text dialogue completely stop working without Gemini?',
+      followUpRebuttal:
+        'On 429 or timeouts, the server triggers a circuit breaker, automatic model fallback, and instant local defense/tutoring fallbacks while every math and physics simulation stays 100% operational.',
+    },
+  },
+  'metrics-honesty': {
+    mn: {
+      question: 'Танин мэдэхүйн профайлын тоонууд хаанаас гардаг вэ? Шүүгчдэд зориулж хиймлээр өсгөсөн дүн биш үү?',
+      keywords: ['тоо', 'оноо', 'үнэнч', 'хуурамч', 'профайл'],
+      phrases: ['хаанаас гардаг', 'real metrics', 'fake scores', 'cognitive profile'],
+      directThesis:
+        'Bilimora нь зохиомол IQ оноо болон эхлэлтийн «95%»-ийг зарчмын хувьд хассан: бүх үзүүлэлт 0-ээс эхэлж зөвхөн хэрэглэгчийн бодит үйлдлээр шинэчлэгдэнэ.',
+      evidencePoints: [
+        'Бие даасан индекс (Independence Ratio) нь өөрийн оролдлого (selfSolvedCount), зөвлөмж болон шууд хариу авсан тооны харьцаанаас шууд тооцоологдоно.',
+        'Discovery Lab-ийн анти-чит нь утгагүй тэмдэгт бичих, хэмжээс гаргахгүй хуулж тавих, хүснэгтгүй таах оролдлогыг таслан зогсоодог.',
+        'Итгэлийн тохируулга нь шалгахын өмнөх сурагчийн итгэлийг бодит нарийвчлалтай харьцуулна (Даннинг–Крюгерийн оношилгоо).',
+      ],
+      toughFollowUp: 'Сурагч зүгээр л санамсаргүй дарж бие даасан индексээ өсгөхөд юу саад болох вэ?',
+      followUpRebuttal:
+        'Хоосон буюу давтагдсан оролдлогыг анти-чит шалгагч няцааж, буруу дүгнэлт нь индексийг бууруулан Error DNA профайлд бүртгэгдэнэ.',
+    },
+    en: {
+      question: 'Where do cognitive profile numbers come from, and are there inflated mock scores for the jury?',
+      keywords: ['metrics', 'numbers', 'profile', 'honest', 'fake', 'inflated'],
+      phrases: ['where do numbers come from', 'fake scores', 'independence ratio', 'cognitive profile'],
+      directThesis:
+        'Bilimora eliminates fabricated IQ scores and inflated starting percentages: every counter begins at 0 and updates strictly from verified user actions.',
+      evidencePoints: [
+        'Independence Ratio is computed directly from the ratio of self-solved attempts (selfSolvedCount), hints, and direct answer requests.',
+        'Discovery Lab anti-cheat rejects gibberish, copy-pasted text without dimensional derivation, and guesses made without recording table measurements.',
+        'Confidence calibration compares pre-check student certainty against actual hypothesis accuracy (Dunning–Kruger diagnostics).',
+      ],
+      toughFollowUp: 'What stops a student from clicking randomly to boost their independence score?',
+      followUpRebuttal:
+        'Empty or repetitive submissions are blocked by the anti-cheat validator, and incorrect reasoning lowers the ratio and is recorded in Error DNA.',
+    },
+  },
+  'math-rigor': {
+    mn: {
+      question: 'Лабораториудын математик хэр бодитой вэ — жинхэнэ тооцоолол уу эсвэл урьдчилан зурсан хөдөлгөөн үү?',
+      keywords: ['математик', 'тоон', 'бодит', 'хөдөлгөөн'],
+      phrases: ['жинхэнэ тооцоолол', 'real math', 'numerical integration', 'pre-baked animation'],
+      directThesis:
+        'Ямар ч лаборатори бэлэн бичлэг ашигладаггүй: кадр бүр физик-математикийн нарийн тэгшитгэлээр бодит цагт тоон аргаар интеграцлагддаг.',
+      evidencePoints: [
+        'Дүүжингийн динамик ба Лоренцын урхи дахь цэнэгийн хөдөлгөөн нь 4-р эрэмбийн Рунге–Кутта (RK4) аргаар нийт энерги болон Ларморын радиусыг хянан бодогдоно.',
+        'pH титрлэлт нь ионы тэнцвэрийн тэгшитгэл (Ka, Kw)-ээр, Борын эффект нь P50 болон ΔY% тооцоо бүхий шинэчилсэн Хиллийн загвараар бодогдоно.',
+        'Бүх тооцооллын функц цэвэр модульд тусгаарлагдсан бөгөөд энергийн хадгалалт, ΔG инверсийг шалгадаг автомат тестүүдээр баталгаажсан.',
+      ],
+      toughFollowUp: 'Яагаад Unity шиг бэлэн тоглоомын хөдөлгүүр холбож болоогүй вэ?',
+      followUpRebuttal:
+        'Гаднын тоглоомын хөдөлгүүр нь сургуулийн хөтөчид хүнд бөгөөд тоон загварыг нуудаг; манай ил тод модуль энерги, алдаа болон фазын хөргийг бодит цагт шууд шалгах боломж олгоно.',
+    },
+    en: {
+      question: 'How rigorous is the math in the labs—is it real computation or pre-rendered animation?',
+      keywords: ['rigor', 'numerical', 'rk4', 'animation', 'differential', 'simulation'],
+      phrases: ['real math', 'numerical methods', 'real computation', 'pre-rendered'],
+      directThesis:
+        'No lab uses pre-recorded animations: every frame is numerically integrated in real time using strict physics and mathematical equations.',
+      evidencePoints: [
+        'Pendulum dynamics and Lorenz trap trajectories are solved with 4th-order Runge–Kutta (RK4) with live total-energy and Larmor-radius monitoring.',
+        'pH titration solves exact ionic equilibrium equations (Ka, Kw), while the Bohr effect uses a modified Hill model computing P50 and ΔY%.',
+        'All numerical solvers live in pure modules covered by automated unit and integration tests checking energy conservation and ΔG inversion.',
+      ],
+      toughFollowUp: 'Why not just plug in a ready-made game engine like Unity?',
+      followUpRebuttal:
+        'External game engines are heavy for school browsers and hide the math; our transparent solvers let students inspect energy conservation, residuals, and phase portraits directly.',
+    },
+  },
+  'discovery-noise-ast': {
+    mn: {
+      question: 'Discovery Lab яагаад ±1.8% мэдрэгчийн хиймэл шуугиан болон энгийн текст харьцуулалтын оронд AST-шинжлэгч ашигладаг вэ?',
+      keywords: ['шуугиан', 'мэдрэгч', 'алдаа', 'эсрэг жишээ'],
+      phrases: ['мэдрэгчийн шуугиан', 'ast parser', 'counterexample', 'sensor noise'],
+      directThesis:
+        'Жинхэнэ судлаач хэзээ ч төгс бүхэл тоо хардаггүй, харин өөрийн AST-шинжлэгч нь аюултай eval()-гүйгээр a*m ба m*a тэнцүү бичлэгийг таньж шууд эсрэг жишээ олох боломж олгодог.',
+      evidencePoints: [
+        '±1.8% шуугиан нь туршилтын санамсаргүй алдааг загварын зарчмын алдаанаас (жишээ нь F = m + a нь хэдэн арван хувиар зөрдөг) ялгахыг заана.',
+        'Рекурсив AST-шинжлэгч сурагчийн дурын алгебрийн томьёог түүний ажиглалтын хүснэгтийн мөр бүрд тооцоолно.',
+        'Зөрүү гарвал систем үндсэн томьёог нуусан хэвээр Попперийн шалгуураар сурагчийн хүснэгтээс тодорхой эсрэг жишээ гаргана.',
+      ],
+      toughFollowUp: 'Хэрэв сурагч зөв томьёог өөр хэлбэрээр, жишээ нь a = F / m гэж бичвэл яах вэ?',
+      followUpRebuttal:
+        'Ажиглагдсан утгууд дээр AST-аар тооцож зөвшөөрөгдөх алдааны босгоор шалгадаг тул эквивалент алгебрийн хэлбэрүүдийг зөв гэж хүлээн зөвшөөрдөг.',
+    },
+    en: {
+      question: 'Why does Discovery Lab add ±1.8% synthetic sensor noise and use a custom AST parser instead of string matching?',
+      keywords: ['noise', 'sensor', 'ast', 'parser', 'counterexample', 'eval'],
+      phrases: ['sensor noise', 'ast parser', 'string matching', 'why noise'],
+      directThesis:
+        'Real scientists never see exact integers, and a custom AST parser recognizes equivalent algebra like a*m and m*a without unsafe eval() while pinpointing exact counterexamples.',
+      evidencePoints: [
+        '±1.8% noise teaches students to separate experimental uncertainty from structural model failure (e.g., F = m + a diverges by tens of percent).',
+        'A recursive AST evaluator checks any algebraic formula across every row of the student’s observation table.',
+        'When a formula fails, the engine presents a concrete trial from the student’s own table as a Popperian counterexample without revealing the canonical law.',
+      ],
+      toughFollowUp: 'What if a student writes the correct law in an equivalent form like a = F / m?',
+      followUpRebuttal:
+        'Because verification evaluates the AST over observed data values within experimental tolerance, valid algebraic rearrangements are accepted.',
+    },
+  },
+  'amar-bench': {
+    mn: {
+      question: 'Платформд 6-DoF робот болон Гиббсийн термодинамик бүхий AMAR Laboratory тавцан ямар зорилготой вэ?',
+      keywords: ['робот', 'кинематик', 'гиббс', 'термодинамик'],
+      phrases: ['amar bench', '6 dof', 'gibbs energy'],
+      directThesis:
+        'AMAR Bench нь сургуулийн томьёоноос бодит инженерийн судалгаа руу шилжих шатыг харуулна: Денавит–Хартенбергийн матриц ба манипуляторын сингуляр байдлаас эхлээд урвалын аяндаа явах температурын инверсийг тооцоолно.',
+      evidencePoints: [
+        '6-DoF кинематик нь хувиргалтын бүрэн матриц T = ∏ Aᵢ(θᵢ) ба 6×6 тоон Якобианыг тооцоолж, карданы түгжээ (θ₅ = 0) ба чөлөөний зэргийн алдагдлыг илрүүлнэ.',
+        'Термодинамикт ΔG = ΔH − TΔS ба Габер–Бошийн аммиакийн синтезийн тэмдэг солигдох цэг T_inv = ΔH/ΔS тооцоологдоно.',
+        'Тавцан LLM-гүйгээр детерминист ажилладаг бөгөөд олимпиад, инженерийн ангид ч тохиромжтойг шүүгчдэд харуулна.',
+      ],
+      toughFollowUp: 'Сингуляр байдлыг ойролцоогоор тодорхойлдог уу эсвэл Якобианаар уу?',
+      followUpRebuttal:
+        'Урьдчилан бичсэн өнцгөөр бус, тоон Якобиан болон түүний ранг/нөхцөлийн тоогоор шинжилж тодорхойлдог.',
+    },
+    en: {
+      question: 'Why include the AMAR Laboratory bench with a 6-DoF robot and Gibbs thermodynamics?',
+      keywords: ['amar', 'robot', 'kinematics', 'jacobian', 'gibbs', 'thermodynamics', 'singularity'],
+      phrases: ['amar bench', '6 dof', 'gibbs free energy', 'jacobian'],
+      directThesis:
+        'AMAR Bench bridges school formulas and real engineering research: from Denavit–Hartenberg matrices and manipulator singularities to chemical spontaneity inversion temperatures.',
+      evidencePoints: [
+        '6-DoF kinematics computes T = ∏ Aᵢ(θᵢ) and the numerical 6×6 Jacobian, diagnosing gimbal lock (θ₅ = 0) and lost degrees of freedom.',
+        'Thermodynamics calculates ΔG = ΔH − TΔS and the inversion temperature T_inv = ΔH/ΔS for Haber–Bosch ammonia synthesis.',
+        'It runs deterministically without LLMs, demonstrating suitability for advanced STEM and olympiad tracks.',
+      ],
+      toughFollowUp: 'Are singularities hardcoded by angle or detected via the Jacobian?',
+      followUpRebuttal:
+        'They are diagnosed directly through the numerical Jacobian and its condition number / rank analysis rather than hardcoded thresholds.',
+    },
+  },
+  'shiva-3d': {
+    mn: {
+      question: 'SHIVA 3D Lab гэж юу вэ ба сургалтын ямар зорилтыг шийддэг вэ?',
+      keywords: ['орон зай', 'тайз', 'лаборатори'],
+      phrases: ['shiva гэж юу вэ', 'what is shiva', '3d lab'],
+      directThesis:
+        'SHIVA бол сурагч болон хиймэл оюун 3D геометр, траектор болон физик объектуудыг хамтран судлах хөтөч дээрх бие даасан 3D орон зайн сэтгэлгээний лаборатори юм.',
+      evidencePoints: [
+        'Камерын удирдлага, проекц болон гэрэлт/харанхуй загварт зохицох өөрийн HTML5 Canvas 3D рендеринг циклтэй.',
+        'Сургуулийн компьютер дээр хүнд програм суулгахгүйгээр орон зайн ба хийсвэр сэтгэлгээг хөгжүүлэхэд тусална.',
+        'Сцений төлөв нь сессийн эзэмшигчийн эрхийн шалгалттайгаар серверийн сантай синк хийгдэнэ.',
+      ],
+      toughFollowUp: 'Зүгээр л сурах бичгийн зураг ашиглавал яагаад болохгүй гэж?',
+      followUpRebuttal:
+        'Цаасан дээрх хөдөлгөөнгүй зураг нь тэнхлэгийг эргүүлж, параметрийн өөрчлөлт орон зайн геометрийн хэлбэрт хэрхэн нөлөөлөхийг ажиглах боломж олгодоггүй.',
+    },
+    en: {
+      question: 'What is SHIVA 3D Lab and what educational problem does it solve?',
+      keywords: ['shiva', '3d', 'canvas', 'spatial', 'geometry'],
+      phrases: ['what is shiva', '3d lab', 'shiva 3d'],
+      directThesis:
+        'SHIVA is a standalone browser 3D spatial-reasoning sandbox where students and AI inspect 3D geometry, trajectories, and physical objects together.',
+      evidencePoints: [
+        'Custom HTML5 Canvas 3D render loop with camera orbit controls, projection, and automatic light/dark theme adaptation.',
+        'Builds spatial and abstract reasoning without installing heavy desktop software on school PCs.',
+        'Scene state persists to server storage with strict session-owner access validation.',
+      ],
+      toughFollowUp: 'Why not just show static textbook diagrams?',
+      followUpRebuttal:
+        'Static diagrams cannot rotate axes or reveal how parameter shifts reshape 3D geometry in space.',
+    },
+  },
+  'novelty-author': {
+    mn: {
+      question: 'Төслийн шинжлэх ухаан ба инженерийн тодорхой шинэлэг тал юу вэ, зохиогч Амаржаргалын хувийн хувь нэмэр ямар вэ?',
+      keywords: ['шинэлэг', 'хувь нэмэр', 'зохиогч', 'амаржаргал'],
+      phrases: ['хувийн хувь нэмэр', 'шинэлэг тал', 'scientific novelty', 'personal contribution'],
+      directThesis:
+        'Bilimora-ийн шинэлэг тал нь Сократын харилцааг сурагчийн таамаглалын детерминист AST няцаалт болон анти-чит танин мэдэхүйн оношилгоотой нэг вэб архитектурт нэгтгэсэнд оршино.',
+      evidencePoints: [
+        'Амаржаргал өөрөө Архигийн 12 горимт багшлах логик, Discovery Lab-ийн аюулгүй AST үнэлэгч, 7 тоон симулятор, AMAR Bench (6-DoF/Гиббс) болон SHIVA 3D-г зохиож бүтээсэн.',
+        'Сэтгэлгээг бэлэн AI хариугаар орлуулахгүй танин мэдэхүйн мөрийн загвар (Error DNA + бие даасан индекс + Pre/Post Transfer Tasks) боловсруулсан.',
+        'Full-stack архитектур (React + TypeScript + Express + нөөц хуулбар эргэлттэй атомар хадгалалт ба автомат тестүүд) хэрэгжүүлсэн.',
+      ],
+      toughFollowUp: 'Тэгвэл та нар өөрийн мэдрэлийн сүлжээг тэгээс нь сургаагүй, бэлэн LLM ашигласан гэсэн үг үү?',
+      followUpRebuttal:
+        'Тийм ээ, суурь хэлний загвараар бид серверийн гарцаар Gemini API холбосон, харин бидний инженер ба шинжлэх ухааны гол ажил нь багшлах оркестратор, детерминист физик-математикийн цөм, AST няцаагч болон сэтгэлгээ үнэлэх загвар юм.',
+    },
+    en: {
+      question: 'What is the specific scientific and engineering novelty, and what was author Amarjargal’s personal contribution?',
+      keywords: ['novelty', 'contribution', 'author', 'amarjargal', 'built'],
+      phrases: ['scientific novelty', 'personal contribution', 'what did you build'],
+      directThesis:
+        'Bilimora’s novelty lies in unifying Socratic dialogue with deterministic AST falsification of student hypotheses and anti-gaming cognitive diagnostics inside one web architecture.',
+      evidencePoints: [
+        'Amarjargal designed and built Archi’s 12-mode pedagogy, Discovery Lab’s safe AST evaluator, 7 numerical simulators, AMAR Bench (6-DoF/Gibbs), and SHIVA 3D.',
+        'Developed the Cognitive Trace model (Error DNA + Independence Ratio + Pre/Post Transfer Tasks) to prevent AI answer substitution.',
+        'Implemented full-stack React + TypeScript + Express architecture with atomic storage rotation and comprehensive automated tests.',
+      ],
+      toughFollowUp: 'So you did not train your own neural network from scratch, and used an existing LLM?',
+      followUpRebuttal:
+        'Yes—Gemini provides the underlying language model via our server gateway, while our engineering and scientific contribution is the pedagogical orchestrator, deterministic math/physics kernels, AST falsifier, and cognitive measurement framework.',
+    },
+  },
+  'methodology-experiment': {
+    mn: {
+      question: 'Bilimora бодитоор сэтгэн бодохыг заадаг гэдгийг хэрхэн баталж байна вэ? Туршилтын арга зүй бий юу?',
+      keywords: ['арга зүй', 'туршилт', 'баталгаа', 'үр дүн'],
+      phrases: ['туршилтын арга зүй', 'how do you prove', 'pedagogical experiment'],
+      directThesis:
+        'Системд хууль гаргах бие даасан байдлыг энгийн чатботтой бодитоор харьцуулах давтагдах Pre-test / Post-test / Transfer Task квази-туршилтын протокол суулгасан.',
+      evidencePoints: [
+        'Шалгах боломжтой 3 үзүүлэлт хэмжигдэнэ: хариу авахаас өмнөх бие даасан алхмын хувь (Independence Ratio), итгэлийн тохируулгын гүн, шинэ бодлогод шилжүүлэх амжилт.',
+        'Сургалтын бүх сессийг шинжлэх ухааны удирдагч ба шүүгчдэд зориулан бүтэцлэгдсэн судалгааны протокол болгон гаргана.',
+        'Бид бэлэн хэмжилтийн хэрэгслийг сургуульд өргөн хүрээнд урт хугацааны туршилт хийх хэрэгцээнээс шударгаар ялгаж үздэг.',
+      ],
+      toughFollowUp: 'Танд аль хэдийн нэг жилийн хугацаатай 500 сурагчийн түүвэр байгаа юу?',
+      followUpRebuttal:
+        'Бид зохиомол сургуулийн хувь нэмж бичихгүй: платформ нь хэмжилтийн бэлэн хэрэгсэл бөгөөд пилот явуулах Pre/Post болон Transfer модультай.',
+    },
+    en: {
+      question: 'How do you prove Bilimora actually teaches thinking? Is there an experimental methodology?',
+      keywords: ['methodology', 'experiment', 'prove', 'pilot', 'pretest', 'posttest'],
+      phrases: ['how do you prove', 'experimental methodology', 'school pilot'],
+      directThesis:
+        'A reproducible quasi-experimental Pre-test / Post-test / Transfer Task protocol is built directly into the platform to benchmark independent derivation against plain chatbots.',
+      evidencePoints: [
+        'Measures three verifiable metrics: Independence Ratio, confidence calibration error, and Transfer Task success rate.',
+        'All study sessions export into a structured research protocol for advisors and competition judges.',
+        'We honestly distinguish between the finished measurement instrument and the longitudinal classroom pilot still ahead.',
+      ],
+      toughFollowUp: 'Do you already have a year-long sample of 500 students?',
+      followUpRebuttal:
+        'We refuse to fabricate pilot percentages: the platform ships as a ready measurement instrument with built-in Pre/Post and Transfer tracking for school trials.',
+    },
+  },
+  'agents-101': {
+    mn: {
+      question: 'Системд яагаад 101 агент хэрэгтэй вэ? Энэ нь хүсэлт болон хариуны хугацааг удаашруулахгүй юу?',
+      keywords: ['агент', '101', 'хурд', 'оркестр'],
+      phrases: ['101 агент', 'why 101 agents', 'latency'],
+      directThesis:
+        'Хүсэлт бүрд 101 загвар зэрэг ажилладаггүй: чиглүүлэгч миллисекундэд нарийн системийн гэрээ, багажийн багц болон 2 түвшний хязгаартай ганц мэргэжлийн агентыг сонгодог.',
+      evidencePoints: [
+        'Оркестратор нь төгсгөлгүй давталтаас сэргийлэн гүйцэтгэлийг 4 алхам болон 2 түвшний делегацаар хязгаарлана.',
+        'Хөнгөн асуултууд хурдан горим руу (LOW thinking), харин хүнд код, шинжлэх ухаан ба лаборатори нь гүн сэтгэлгээ рүү (XHIGH) чиглэнэ.',
+        'Пост-шалгагч нь сурагчид харуулахаас өмнө KaTeX ($$) болон кодын хаалтыг автоматаар шалгана.',
+      ],
+      toughFollowUp: 'Нэг л ерөнхий системийн промптоор хязгаарлахад юу саад болсон бэ?',
+      followUpRebuttal:
+        'Нарийн гэрээ нь багажуудыг тусгаарлана: төөрөгдөл шалгах агент граф ба баримт шалгалт руу, танин мэдэхүйн агент Error DNA руу, лабораторийн агент тоон шаардлага руу хандана.',
+    },
+    en: {
+      question: 'Why are there 101 agents in the system, and does that bloat latency?',
+      keywords: ['101', 'agents', 'orchestrator', 'latency', 'speed', 'router'],
+      phrases: ['why 101 agents', 'how does orchestrator work', 'latency'],
+      directThesis:
+        '101 models never run simultaneously: a millisecond router selects one specialist agent with a narrow system contract, dedicated tools, and a depth cap of 2 hops.',
+      evidencePoints: [
+        'The orchestrator caps execution at 4 steps and depth 2 to prevent infinite loops.',
+        'Simple questions route to fast LOW thinking, while complex proofs, code, and labs route to deep XHIGH reasoning.',
+        'A post-validator checks KaTeX delimiters and unclosed code fences before responses reach the student.',
+      ],
+      toughFollowUp: 'Why not just use one universal system prompt?',
+      followUpRebuttal:
+        'Focused contracts isolate tools: the myth-verifier agent accesses the knowledge graph, the cognitive agent uses Error DNA, and the lab agent enforces dimensional rigor.',
+    },
+  },
+  'hallucinations': {
+    mn: {
+      question: 'Физик, хими, математик зэрэг нарийн шинжлэх ухаанд хиймэл оюуны хий үзэгдэлтэй (hallucination) хэрхэн тэмцэж байна вэ?',
+      keywords: ['хий үзэгдэл', 'худал', 'алдаа', 'нарийн'],
+      phrases: ['хиймэл оюуны алдаа', 'ai hallucinations', 'fact checking'],
+      directThesis:
+        'Нарийн тооцооллыг LLM-ээс гаргаж детерминист код руу (AST, RK4, DH-матриц, pH тэнцвэр) шилжүүлсэн ба баталгааг Шалгагч болон Мэдлэгийн графаар хянадаг.',
+      evidencePoints: [
+        'Discovery Lab болон 7 симуляторт хэлний загвар туршилтын тоог зохиодоггүй — бүх утгыг математик цөм тооцдог.',
+        'Системийн заавар нь эх сурвалж зохиохыг хориглож, хэмжигдэхүүн ([LHS] = [RHS]) болон хэрэглээний хязгаарыг шалгахыг шаардана.',
+        '«Шалгагч ба Мэдлэгийн граф» модуль хуулийн хязгаарыг (жишээ нь Ньютоны 2-р хууль релятив засвар шаардах үе) олохыг заана.',
+      ],
+      toughFollowUp: 'Хэрэв хиймэл оюун текст тайлбартаа алдвал яах вэ?',
+      followUpRebuttal:
+        'Сократ ба Шүүмжлэгчийн горимд сурагч өөрөө алхмыг эсрэг жишээтэй тулгах ба чухал томьёог тоон тавцанд шууд шалгах боломжтой.',
+    },
+    en: {
+      question: 'How do you combat AI hallucinations in exact sciences like physics, chemistry, and mathematics?',
+      keywords: ['hallucination', 'error', 'fact', 'verify', 'exact'],
+      phrases: ['ai hallucinations', 'fact checking', 'accurate math'],
+      directThesis:
+        'Exact math is moved out of the LLM into deterministic code (AST, RK4, DH matrices, pH equilibrium), while claims are checked against applicability bounds in the Verifier and Knowledge Graph.',
+      evidencePoints: [
+        'The LLM never invents measurement numbers in Discovery Lab or the 7 simulators—math kernels compute every figure.',
+        'System contracts forbid fabricated citations and enforce dimensional consistency ([LHS] = [RHS]) and domain boundaries.',
+        'The Verifier and Knowledge Graph teach students to spot breakdown regimes (such as relativistic limits on Newton’s Second Law).',
+      ],
+      toughFollowUp: 'What if the AI still makes a mistake in a text explanation?',
+      followUpRebuttal:
+        'In Socrates and Checker modes students test steps against counterexamples, and key formulas can be checked immediately in the numerical bench.',
+    },
+  },
+  'security-minors': {
+    mn: {
+      question: 'Сурагчдын хувийн өгөгдөл, насанд хүрээгүй хэрэглэгчид болон API түлхүүрийн хамгаалалтыг хэрхэн шийдсэн бэ?',
+      keywords: ['аюулгүй', 'хамгаалалт', 'түлхүүр', 'хувийн', 'хүүхэд', 'ddos'],
+      phrases: ['аюулгүй байдал', 'api security', 'minor safety', 'pii'],
+      directThesis:
+        'Бүх нууц түлхүүр зөвхөн Express серверийн талд тусгаарлагдсан, сесс HMAC-cookie ба scrypt-ээр хамгаалагдсан, хувийн өгөгдөл (PII) цэвэрлэгдэж, AI зам баталгаажуулалт ба давхар хурдны хязгаарлалттай.',
+      evidencePoints: [
+        'AI API түлхүүр, сессийн гарын үсгийн нууц ба админ нууц хэзээ ч хөтөчид ил гарахгүй (автомат аюулгүй байдлын тестээр шалгадаг).',
+        'minorSafety модуль промптоос PII-г цэвэрлэж сурагчийн текстийг prompt-инжекцээс тусгаарлана; өгөгдөл экспортлох, бүрэн устгах боломжтой.',
+        'Давхар хүсэлтийн хязгаар (IP 15/мин, хэрэглэгч 10/мин), SSRF хамгаалалт болон нууц үг буруу хийхэд 5 минутын түгжээ үйлчилнэ.',
+      ],
+      toughFollowUp: 'Хэрэв хэн нэгэн cookie хуурамчаар үйлдэж өөр хүний танин мэдэхүйн профайл руу орохыг оролдвол яах вэ?',
+      followUpRebuttal:
+        'Гарын үсэггүй эсвэл өөрчилсөн токен 401 алдаагаар няцаагдаж, өөр хэрэглэгчийн профайлыг унших оролдлого (IDOR) 403-оор хатуу хориглогдоно.',
+    },
+    en: {
+      question: 'How are student personal data, minors, and API keys protected against abuse?',
+      keywords: ['security', 'privacy', 'key', 'minors', 'pii', 'ddos', 'rate', 'hacking'],
+      phrases: ['api keys', 'minor safety', 'personal data', 'rate limit'],
+      directThesis:
+        'All secrets stay strictly on the Express backend, sessions use HMAC cookies and scrypt, PII is scrubbed for minors, and AI routes enforce authentication plus dual rate limiting.',
+      evidencePoints: [
+        'AI API keys, session signing secrets, and admin tokens are never bundled into client code (verified by automated security tests).',
+        'The minorSafety module scrubs PII from prompts and isolates student text from prompt injection; users can export or delete all data.',
+        'Dual rate limiting (15/min per IP, 10/min per user), SSRF filtering, and 5-minute login lockout protect endpoints.',
+      ],
+      toughFollowUp: 'What happens if someone forges a cookie or tries to access another user’s cognitive profile?',
+      followUpRebuttal:
+        'Unsigned or tampered tokens are rejected with HTTP 401, and cross-user profile reads (IDOR) are strictly blocked with HTTP 403.',
+    },
+  },
+  'error-dna-calibration': {
+    mn: {
+      question: '«Error DNA» ба итгэлийн тохируулга гэж юу вэ? Энэ нь энгийн «4» эсвэл «5» дүнгээс юугаараа давуу вэ?',
+      keywords: ['алдаа', 'итгэл', 'дүн', 'оношилгоо'],
+      phrases: ['error dna', 'итгэлийн тохируулга', 'confidence calibration'],
+      directThesis:
+        'Бодлого дээрх «3» дүн нь алдааны шалтгааныг тайлбарладаггүй; харин Error DNA алдааны мөн чанарыг 7 төрлөөр ангилж, итгэлийн тохируулга нь мэдлэгийн хуурмаг ойлголтыг илрүүлнэ.',
+      evidencePoints: [
+        'Хянагддаг 7 ангилал: арифметик, алгебр, логик, өгүүлбэр ойлголт, томьёо хэрэглээ, нотолгоо ба нууц шинжлэх ухааны таамаглал.',
+        'Шалгахаас өмнө сурагч өөрийн итгэлийг (0–100%) тавьж, систем итгэл ба бодит нарийвчлалын зөрүүг харуулна.',
+        'Зайтай давталтын хөдөлгүүр (Knowledge Decay) мартагдах магадлал өндөр сэдвүүдийг яг цагт нь буцааж сануулна.',
+      ],
+      toughFollowUp: 'Сурагчид өөрийн итгэлийн хувийг мэдэх ямар хэрэгтэй вэ?',
+      followUpRebuttal:
+        'Шалгахын өмнө таамаглалаа үнэлэх нь мета-сэтгэлгээний гол чадвар: хүн зүгээр л «таасан» эсвэл загварыг жинхэнээсээ ойлгосноо хурдан ялгадаг.',
+    },
+    en: {
+      question: 'What are Error DNA and confidence calibration, and how are they better than ordinary grades?',
+      keywords: ['dna', 'confidence', 'calibration', 'dunning', 'kruger', 'grades'],
+      phrases: ['error dna', 'confidence calibration', 'ordinary grades'],
+      directThesis:
+        'A plain grade never explains why a student failed; Error DNA classifies error root causes across 7 types while confidence calibration exposes illusions of competence.',
+      evidencePoints: [
+        '7 tracked categories: arithmetic, algebra, logic, problem comprehension, formula application, argumentation, and hidden assumptions.',
+        'Students set pre-check certainty (0–100%) so the system measures the gap between perceived and actual mastery.',
+        'Spaced repetition (Knowledge Decay) resurfaces the exact topics with highest forgetting risk.',
+      ],
+      toughFollowUp: 'Why should a student care about their confidence percentage?',
+      followUpRebuttal:
+        'Self-rating before checking is core metacognition: learners quickly spot where they only guessed versus truly understood the model.',
+    },
+  },
+  'reverse-and-transfer': {
+    mn: {
+      question: '«Урвуу сургалт» (Reverse Learning) болон мэдлэг шилжүүлэх бодлогууд (Transfer Tasks) хэрхэн ажилладаг вэ?',
+      keywords: ['урвуу', 'шилжүүлэх', 'фейнман', 'тайлбарлах'],
+      phrases: ['урвуу сургалт', 'мэдлэг шилжүүлэх', 'reverse learning', 'transfer tasks'],
+      directThesis:
+        'Фейнманы техникээр хуулийг бусдад тайлбарлаж чадсан хүн хамгийн сайн ойлгодог; «Урвуу сургалт» дээр сурагч Архид сэдвийг зааж, «Шилжүүлэлт» нь зарчмыг шинэ нөхцөлд шалгана.',
+      evidencePoints: [
+        'Reverse горимд хиймэл оюун анхааралтай сурагчийн дүрд орж зөв логикийг тэмдэглэж, дутуу хэсэгт оновчтой асуулт тавина.',
+        'Transfer Tasks нь сурагч нэг бодлогын загварыг цээжилсэн эсэх, эсвэл өөрчлөгдсөн нөхцөлд ижил хуулийг хэрэглэж чадах эсэхийг шалгана.',
+        'Хоёр механизм хоёулаа Human First профайлын үзүүлэлтэд шууд тусна.',
+      ],
+      toughFollowUp: 'Сурагч Википедиагаас тодорхойлолт хуулаад тавьчихвал яах вэ?',
+      followUpRebuttal:
+        'Захын тохиолдлын тодруулах асуултууд («масс хоёр дахин нэмэгдэх эсвэл үрэлт = 0 үед яах вэ?») ойлголгүй цээжилсэн хариултыг агшин зуур илрүүлдэг.',
+    },
+    en: {
+      question: 'How do Reverse Learning and Transfer Tasks work?',
+      keywords: ['reverse', 'transfer', 'feynman', 'teach', 'explain'],
+      phrases: ['reverse learning', 'transfer tasks', 'feynman technique'],
+      directThesis:
+        'By the Feynman principle, you truly understand what you can teach: in Reverse Learning the student teaches Archi, and Transfer Tasks test the law in unfamiliar situations.',
+      evidencePoints: [
+        'In reverse mode, AI acts as an attentive student—validating sound logic, probing gaps, and grading the explanation.',
+        'Transfer Tasks verify whether a student internalized the underlying principle rather than memorizing one template.',
+        'Both mechanisms feed directly into the Human First mastery profile.',
+      ],
+      toughFollowUp: 'What if a student simply pastes a Wikipedia definition into the box?',
+      followUpRebuttal:
+        'Boundary-case probing questions (“what happens if mass doubles or friction = 0?”) immediately expose rote copying.',
+    },
+  },
+  'pdf-schools': {
+    mn: {
+      question: 'Энгийн сургууль, багш нар болон интернэт муу эсвэл зөөврийн компьютергүй сурагчдад платформ хэрхэн тусалдаг вэ?',
+      keywords: ['сургууль', 'багш', 'хэвлэх', 'экспорт'],
+      phrases: ['pdf экспорт', 'багш нарт', 'for teachers', 'export pdf'],
+      directThesis:
+        'Bilimora дахь дурын хичээл, конспект, тест эсвэл томьёотой хариуг нэг товшилтоор интернэтгүй ангид хэвлэж тараах бүтэцлэгдсэн PDF болгон гаргаж болно.',
+      evidencePoints: [
+        'Суурилуулсан pdfExport хөдөлгүүр (jsPDF + LaTeX тэмдэгтийн хөрвүүлэлттэй өндөр нягтралтай рендеринг) бүрэн хэрэглэгчийн талд ажиллана.',
+        'Багш нэг минутын дотор конспект, тараах карт, тест, танилцуулга үүсгээд PDF хэвлэн офлайн хичээл заах боломжтой.',
+        'Дасан зохицох вэб интерфэйс нь ямар ч апп суулгахгүйгээр утас, таблет, сургуулийн компьютер дээр нээгдэнэ.',
+      ],
+      toughFollowUp: 'PDF экспорт хийхэд кирилл болон томьёо эвдрэхгүй юу?',
+      followUpRebuttal:
+        'Экспорт нь LaTeX бүтцийг уншигдахуйц математик тэмдэглэгээнд хөрвүүлж 200 DPI Canvas-аар буулгадаг тул кирилл үсэг, бутархай, зэрэг гажиггүй харагдана.',
+    },
+    en: {
+      question: 'How does the platform help ordinary schools, teachers, and students with poor internet or no laptops?',
+      keywords: ['schools', 'teachers', 'print', 'pdf', 'export', 'inclusion'],
+      phrases: ['export pdf', 'for teachers', 'for schools', 'offline classroom'],
+      directThesis:
+        'Any lesson, summary, quiz, or formula-rich explanation in Bilimora exports in one click to a print-ready structured PDF for offline classrooms.',
+      evidencePoints: [
+        'Built-in client-side pdfExport (jsPDF + high-DPI Canvas rendering with clean LaTeX conversion) needs zero server calls.',
+        'Teachers can generate lesson notes, handouts, quizzes, and slide decks in a minute and print them for offline instruction.',
+        'Responsive light/dark web UI works across phones, tablets, and legacy school PCs without installation.',
+      ],
+      toughFollowUp: 'Do Cyrillic scripts or math formulas break in the exported PDF?',
+      followUpRebuttal:
+        'The exporter converts LaTeX constructs into readable notation and rasterizes at 200 DPI Canvas resolution, keeping Cyrillic, fractions, and exponents crisp.',
+    },
+  },
+  'scale-economics': {
+    mn: {
+      question: 'Нэг анги эсвэл сургуульд ийм шийдлийг ажиллуулах зардал хэд бэ, өргөжүүлэх боломжтой юу?',
+      keywords: ['зардал', 'үнэ', 'эдийн засаг', 'өргөжүүлэх'],
+      phrases: ['ямар үнэтэй вэ', 'cost per student', 'scale', 'pricing'],
+      directThesis:
+        'Архитектур нь анхнаасаа бага зардлаар ажиллахаар бүтээгдсэн: бүх симулятор ба AST шалгалт сурагчийн төхөөрөмж дээр ажиллаж, LLM нь зөвхөн хэрэгтэй цэгт хэмнэлттэй чиглүүлэлтээр дуудагдана.',
+      evidencePoints: [
+        'Интерактив ажлын 70 гаруй хувь (7 лаборатори, Discovery Lab, AMAR Bench, SHIVA, PDF экспорт) серверийн AI токен зарцуулдаггүй.',
+        'Ухаалаг чиглүүлэгч нь богино асуултыг хамгийн бага токен төсөвтэй хөнгөн загвар руу, хүнд бодлогыг захиалгаар илгээнэ.',
+        'Урьдчилсан кэш, rate-limiting болон stateless хадгалалт нь Node.js/Express инстансуудыг хэвтээ чиглэлд өргөжүүлэх боломжийг олгоно.',
+      ],
+      toughFollowUp: 'Нэг ангийн 30 сурагч зэрэг орж ирвэл яах вэ?',
+      followUpRebuttal:
+        'Лабораторийн дадлага болон Discovery Lab-ийн хувьд API ачаалал тэгтэй тэнцүү бөгөөд зэрэгцсэн чатад хэрэглэгч бүрийн квот, загварын автомат шилжилт тохируулагдсан.',
+    },
+    en: {
+      question: 'What is the operating cost per class or school, and can the architecture scale?',
+      keywords: ['cost', 'price', 'budget', 'economics', 'scale', 'load', 'cheap'],
+      phrases: ['how much does it cost', 'cost per student', 'scale to school'],
+      directThesis:
+        'The architecture is engineered for ultra-low operating cost: simulators and AST verification execute on the client device while LLMs are invoked selectively with tiered model routing.',
+      evidencePoints: [
+        'Over 70% of interactive work (7 numerical labs, Discovery Lab, AMAR Bench, SHIVA, PDF export) consumes zero AI tokens.',
+        'Smart routing sends short prompts to lightweight low-cost models and reserves deep reasoning for hard derivations.',
+        'Pre-generation caching, rate limiting, and modular storage allow horizontal scaling across Node.js/Express instances.',
+      ],
+      toughFollowUp: 'What happens if 30 students in one classroom log in simultaneously?',
+      followUpRebuttal:
+        'Lab work and Discovery Lab place near-zero load on the AI API, while concurrent chats are protected by per-user quotas and automatic fallback routing.',
+    },
+  },
+  'limitations-roadmap': {
+    mn: {
+      question: 'Одоогийн хувилбарт ямар сул тал эсвэл хязгаарлалт байгаа вэ, цаашид юу төлөвлөж байна вэ?',
+      keywords: ['хязгаарлалт', 'сул тал', 'төлөвлөгөө', 'ирээдүй'],
+      phrases: ['сул талууд', 'цаашдын төлөвлөгөө', 'limitations', 'roadmap'],
+      directThesis:
+        'Бид 3 хязгаарыг шударгаар онцолдог: виртуал тавцан нь бодит лабораторийн багажийг орлохгүй (нөхнө), олон сургуулийн урт хугацааны өгөгдөлд кластер мэдээллийн сан хэрэгтэй, мөн үр нөлөө нь урт хугацааны сургуулийн пилот шаардана.',
+      evidencePoints: [
+        'Одоогийн файлын сан үзүүлэн ба нэг зангилаанд тохиромжтой ч хот/бүсийн хэмжээнд профайлыг PostgreSQL / Cloud SQL рүү шилжүүлэхээр төлөвлөсөн.',
+        'Discovery Lab-ийн AST шалгалт одоогоор механик/физикийн гол хуулиудад тохируулагдсан — дараагийн алхам нь багш өөрөө тавцан бүтээх конструктор юм.',
+        'Суурилуулсан Pre/Post ба Transfer модуль дээр тулгуурлан хяналтын ба туршилтын бүлэгтэй хээрийн судалгаа хийхээр төлөвлөсөн.',
+      ],
+      toughFollowUp: 'Яагаад эдгээр сайжруулалтыг одоо шууд хийгээгүй юм бэ?',
+      followUpRebuttal:
+        'Энэ шатанд шалгагдсан математик, аюулгүй байдал, 82 тест бүхий бүрэн ажиллагаатай платформ чухал байсан; үйлчилгээний архитектур модуль учраас цөмийг дахин бичихгүйгээр өгөгдлийн сан болон шинэ тавцангуудыг холбоно.',
+    },
+    en: {
+      question: 'What are the current limitations or weaknesses, and what is on your roadmap?',
+      keywords: ['limitation', 'weakness', 'roadmap', 'future', 'missing'],
+      phrases: ['current limitations', 'future roadmap', 'weaknesses'],
+      directThesis:
+        'We transparently highlight three bounds: virtual benches complement (not replace) physical lab hardware, regional scale requires clustered SQL storage, and pedagogical impact requires a longitudinal classroom trial.',
+      evidencePoints: [
+        'Current file/Firestore persistence works cleanly for single-node demos, with a clean migration path to PostgreSQL / Cloud SQL for district scale.',
+        'Discovery Lab AST checks cover core mechanics/physics today; next is a teacher authoring studio for custom experimental stands.',
+        'Controlled vs. experimental classroom studies are planned using the built-in Pre/Post and Transfer protocol.',
+      ],
+      toughFollowUp: 'Why were these roadmap items not finished already?',
+      followUpRebuttal:
+        'This milestone prioritized a cohesive end-to-end platform with verified solvers, security hardening, and 82 automated tests; the modular services allow plugging in SQL and custom stands without rewriting the core.',
+    },
+  },
+  'philosophy-human-first': {
+    mn: {
+      question: 'Танай гол уриа яагаад «Human First — Teach People How to Think. AI Second» гэж байгаа юм бэ?',
+      keywords: ['гүн ухаан', 'уриа', 'зорилго'],
+      phrases: ['human first', 'ai second', 'уриа', 'philosophy'],
+      directThesis:
+        'Мэдлэг нэг товшилтоор олддог үед гол үнэ цэнэ нь баримт цээжлэх бус, харин өөрөө таамаглал дэвшүүлэх, эсрэг жишээ хайх, загварын хязгаарыг шалгах чадвар юм.',
+      evidencePoints: [
+        'Bilimora интерфэйсэд хүн үргэлж эхний алхмыг хийнэ: оролдлогоо бичнэ, туршилт хийнэ, итгэлээ үнэлнэ.',
+        'Хиймэл оюун сурагчийн тархийг орлох бус, толь (Cognitive Mirror), Сократ болон хатуу шүүмжлэгчийн үүрэг гүйцэтгэнэ.',
+        'Танин мэдэхүйн систем ч бие даасан байдлыг (selfSolvedCount) шагнаж, бодохгүйгээр шууд хариу нэхвэл индексийг бууруулна.',
+      ],
+      toughFollowUp: 'Платформ шууд бэлэн хариу өгөхгүй байгаад сурагчид ядрахгүй юу?',
+      followUpRebuttal:
+        'Бид яриаг хуурай байцаалт болгодоггүй: онол болон програмчлалд шууд горимууд («Архитектор», «Багш») нээлттэй бөгөөд «Сократ» ба Discovery Lab нь сурагч өөрөө жижиг нээлт хийх шаардлагатай үед идэвхждэг.',
+    },
+    en: {
+      question: 'Why is your core motto “Human First — Teach People How to Think. AI Second”?',
+      keywords: ['human', 'second', 'philosophy', 'motto', 'slogan', 'mission', 'think'],
+      phrases: ['human first', 'ai second', 'why human first', 'philosophy'],
+      directThesis:
+        'When answers are a click away, the true value is no longer memorizing facts, but formulating hypotheses, hunting counterexamples, and testing model limits independently.',
+      evidencePoints: [
+        'Throughout Bilimora’s UI, the human moves first: submitting an attempt, running experiments, and logging confidence.',
+        'AI serves as a Cognitive Mirror, Socratic partner, and strict reviewer—never a replacement for the learner’s mind.',
+        'Even the scoring system rewards independence (selfSolvedCount) and penalizes skipping reasoning for direct answers.',
+      ],
+      toughFollowUp: 'Won’t students get frustrated if the platform doesn’t give instant answers?',
+      followUpRebuttal:
+        'We never turn dialogue into a dry interrogation: direct modes (“Architect”, “Teacher”) remain available for theory and engineering, while Socrates and Discovery Lab engage whenever genuine discovery matters.',
+    },
+  },
+};
+
+export function getLocalizedJuryItem(
+  item: JuryKnowledgeItem,
+  lang: JuryLocale = 'ru'
+): JuryKnowledgeItem {
+  if (lang === 'ru') return item;
+  const loc = JURY_KB_LOCALES[item.id]?.[lang];
+  if (!loc) return item;
+  return {
+    ...item,
+    question: loc.question,
+    directThesis: loc.directThesis,
+    evidencePoints: loc.evidencePoints,
+    toughFollowUp: loc.toughFollowUp,
+    followUpRebuttal: loc.followUpRebuttal,
+    proofAction: item.proofAction
+      ? { key: item.proofAction.key, label: getJuryProofLabel(item.proofAction.key, lang) }
+      : undefined,
+  };
+}
+
+export function getLocalizedJuryKnowledgeBase(lang: JuryLocale = 'ru'): JuryKnowledgeItem[] {
+  return JURY_KNOWLEDGE_BASE.map((item) => getLocalizedJuryItem(item, lang));
+}
+
 function normalizeTokens(text: string): string[] {
   return String(text || '')
     .toLowerCase()
     .replace(/ё/g, 'е')
-    .replace(/[^a-zа-я0-9\s-]/gi, ' ')
+    .replace(/[^a-zа-яөү0-9\s-]/gi, ' ')
     .split(/\s+/)
     .filter((w) => w.length >= 2);
 }
@@ -472,8 +1157,10 @@ function normalizeTokens(text: string): string[] {
 function interpolateLiveTelemetry(
   answer: JuryKnowledgeItem,
   profile?: UserCognitiveProfile | null,
-  liveTelemetry?: JuryLiveTelemetryInput
+  liveTelemetry?: JuryLiveTelemetryInput,
+  lang: JuryLocale = 'ru'
 ): JuryDefenseAnswer {
+  const localized = getLocalizedJuryItem(answer, lang);
   const hf = profile?.humanFirst;
   const totalSessions =
     liveTelemetry?.totalSessions ??
@@ -489,24 +1176,36 @@ function interpolateLiveTelemetry(
   const calibrationSamples =
     liveTelemetry?.calibrationSamples ?? profile?.confidenceCalibration?.samples ?? 0;
 
-  const evidencePoints = [...answer.evidencePoints];
-  if (answer.includeLiveMetrics) {
-    evidencePoints[2] =
-      totalSessions > 0
-        ? `Живые замеры этой сессии прямо сейчас: действий=${totalSessions}, самостоятельных=${selfSolved}, индекс=${independenceRatio}%, ошибок DNA=${errorsFound}, калибровок=${calibrationSamples}.`
-        : 'Живая телеметрия текущей сессии сейчас честно показывает 0 замеров — как только выполним Акт 1 или Акт 2, счётчики пересчитаются на глазах у комиссии.';
+  const evidencePoints = [...localized.evidencePoints];
+  if (localized.includeLiveMetrics) {
+    if (lang === 'mn') {
+      evidencePoints[2] =
+        totalSessions > 0
+          ? `Энэ сессийн шууд хэмжилт: үйлдэл=${totalSessions}, бие даасан=${selfSolved}, индекс=${independenceRatio}%, Error DNA=${errorsFound}, калибровк=${calibrationSamples}.`
+          : 'Одоогийн сессийн телеметр шударгаар 0 хэмжилт харуулж байна — 1-р эсвэл 2-р үзэгдлийг ажиллуулмагц шүүгчдийн нүдэн дээр шинэчлэгдэнэ.';
+    } else if (lang === 'en') {
+      evidencePoints[2] =
+        totalSessions > 0
+          ? `Live telemetry for this session right now: actions=${totalSessions}, self-solved=${selfSolved}, independence=${independenceRatio}%, Error DNA=${errorsFound}, calibrations=${calibrationSamples}.`
+          : 'Live telemetry for this session honestly shows 0 actions right now — as soon as we run Act 1 or Act 2, the counters update live in front of the jury.';
+    } else {
+      evidencePoints[2] =
+        totalSessions > 0
+          ? `Живые замеры этой сессии прямо сейчас: действий=${totalSessions}, самостоятельных=${selfSolved}, индекс=${independenceRatio}%, ошибок DNA=${errorsFound}, калибровок=${calibrationSamples}.`
+          : 'Живая телеметрия текущей сессии сейчас честно показывает 0 замеров — как только выполним Акт 1 или Акт 2, счётчики пересчитаются на глазах у комиссии.';
+    }
   }
 
   return {
-    id: answer.id,
-    category: answer.category,
-    categoryLabel: JURY_CATEGORY_LABELS[answer.category],
-    question: answer.question,
-    directThesis: answer.directThesis,
+    id: localized.id,
+    category: localized.category,
+    categoryLabel: getJuryCategoryLabel(localized.category, lang),
+    question: localized.question,
+    directThesis: localized.directThesis,
     evidencePoints,
-    toughFollowUp: answer.toughFollowUp,
-    followUpRebuttal: answer.followUpRebuttal,
-    proofAction: answer.proofAction,
+    toughFollowUp: localized.toughFollowUp,
+    followUpRebuttal: localized.followUpRebuttal,
+    proofAction: localized.proofAction,
     source: 'knowledge_base',
   };
 }
@@ -518,18 +1217,19 @@ export function matchJuryKnowledgeBase(
   query: string,
   category: JuryCategory = 'all',
   profile?: UserCognitiveProfile | null,
-  liveTelemetry?: JuryLiveTelemetryInput
+  liveTelemetry?: JuryLiveTelemetryInput,
+  lang: JuryLocale = 'ru'
 ): JuryDefenseAnswer {
   const raw = String(query || '').trim().toLowerCase().replace(/ё/g, 'е');
   const tokens = normalizeTokens(raw);
 
   // Explicit check if jury asks specifically about live numbers right now
   if (
-    /(какие\s+сейчас|текущ(ая|ие)\s+сесси|сколько\s+сесси|живые\s+показател|реальные\s+цифр)/i.test(raw)
+    /(какие\s+сейчас|текущ(ая|ие)\s+сесси|сколько\s+сесси|живые\s+показател|реальные\s+цифр|live\s+metrics|current\s+session\s+numbers|бодит\s+үзүүлэлт|одоогийн\s+сесс)/i.test(raw)
   ) {
     const metricsItem =
       JURY_KNOWLEDGE_BASE.find((i) => i.id === 'metrics-honesty') || JURY_KNOWLEDGE_BASE[0];
-    return interpolateLiveTelemetry(metricsItem, profile, liveTelemetry);
+    return interpolateLiveTelemetry(metricsItem, profile, liveTelemetry, lang);
   }
 
   let bestItem = JURY_KNOWLEDGE_BASE[0];
@@ -542,13 +1242,18 @@ export function matchJuryKnowledgeBase(
       score += 3;
     }
 
-    for (const phrase of item.phrases) {
+    const extraMn = JURY_KB_LOCALES[item.id]?.mn;
+    const extraEn = JURY_KB_LOCALES[item.id]?.en;
+    const allPhrases = [...item.phrases, ...(extraMn?.phrases || []), ...(extraEn?.phrases || [])];
+    const allKeywords = [...item.keywords, ...(extraMn?.keywords || []), ...(extraEn?.keywords || [])];
+
+    for (const phrase of allPhrases) {
       if (raw.includes(phrase)) {
         score += 10;
       }
     }
 
-    for (const kw of item.keywords) {
+    for (const kw of allKeywords) {
       if (raw.includes(kw)) {
         score += 5;
       }
@@ -559,7 +1264,11 @@ export function matchJuryKnowledgeBase(
       }
     }
 
-    const qTokens = normalizeTokens(item.question);
+    const qTokens = [
+      ...normalizeTokens(item.question),
+      ...(extraMn ? normalizeTokens(extraMn.question) : []),
+      ...(extraEn ? normalizeTokens(extraEn.question) : []),
+    ];
     for (const t of tokens) {
       if (t.length >= 4 && qTokens.some((qt) => qt.startsWith(t.slice(0, 4)) || t.startsWith(qt.slice(0, 4)))) {
         score += 1.5;
@@ -577,5 +1286,5 @@ export function matchJuryKnowledgeBase(
     if (firstInCategory) bestItem = firstInCategory;
   }
 
-  return interpolateLiveTelemetry(bestItem, profile, liveTelemetry);
+  return interpolateLiveTelemetry(bestItem, profile, liveTelemetry, lang);
 }

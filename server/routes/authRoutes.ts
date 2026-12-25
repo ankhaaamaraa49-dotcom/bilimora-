@@ -3,6 +3,7 @@ import { getAllowedGoogleDomains, getAppBaseUrl } from '../config/env.ts';
 import {
   clearSessionCookie,
   createRateLimiter,
+  isOriginAllowed,
   setSessionCookie,
 } from '../middleware/security.ts';
 import {
@@ -19,10 +20,12 @@ import {
   authAdminClaimSchema,
   authForgotPasswordSchema,
   authLoginSchema,
+  authProfileUpdateSchema,
   authRegisterSchema,
   authResendVerificationSchema,
   authResetPasswordSchema,
   authSendCodeSchema,
+  authSendTempPasswordSchema,
   authSetPasswordSchema,
   authVerifyCodeSchema,
   authVerifyEmailSchema,
@@ -35,6 +38,7 @@ import {
 import {
   authenticateRequest,
   issueEmailOtp,
+  issueTempLoginPassword,
   registerWithPassword,
   requestPasswordReset,
   resendVerificationEmail,
@@ -53,8 +57,11 @@ import {
   getUserSafetyPolicy,
   handleUpgradeSubscription,
   isAdminBootstrapAvailable,
+  isNicknameAvailable,
+  listPublicAccountsForAdmin,
   markUserPrunedNow,
   sanitizePublicUser,
+  updateUserProfile,
   updateUserSafetyPolicy,
 } from '../quotaService.ts';
 import {
@@ -86,10 +93,19 @@ function resolveRequestAppBaseUrl(req: Request): string {
   if (configured) return configured;
   const host = req.get('host');
   if (host) {
-    const proto = req.headers['x-forwarded-proto']
-      ? String(req.headers['x-forwarded-proto']).split(',')[0].trim()
-      : req.protocol || 'https';
-    return `${proto}://${host}`;
+    const rawProto = req.headers['x-forwarded-proto']
+      ? String(req.headers['x-forwarded-proto']).split(',')[0].trim().toLowerCase()
+      : (req.protocol || 'https').toLowerCase();
+    const proto = rawProto === 'http' || rawProto === 'https' ? rawProto : 'https';
+    const candidate = `${proto}://${host}`;
+    try {
+      const parsed = new URL(candidate);
+      if (isOriginAllowed(parsed.origin)) {
+        return parsed.origin;
+      }
+    } catch {
+      return '';
+    }
   }
   return '';
 }
@@ -169,6 +185,8 @@ export function createAuthRouter(): Router {
         email: payload.email,
         password: payload.password,
         name: payload.name,
+        nickname: payload.nickname,
+        preferredLang: payload.preferredLang,
         mode: payload.mode,
         isGoogleAuth: payload.isGoogleAuth,
         idToken: payload.idToken,
@@ -201,6 +219,8 @@ export function createAuthRouter(): Router {
         email: payload.email,
         password: payload.password,
         name: payload.name,
+        nickname: payload.nickname,
+        preferredLang: payload.preferredLang,
         appBaseUrl: resolveRequestAppBaseUrl(req),
       });
 
@@ -384,6 +404,78 @@ export function createAuthRouter(): Router {
     }
   );
 
+  router.get('/api/auth/check-nickname', authLimiter, (req: Request, res: Response) => {
+    const raw = typeof req.query.nickname === 'string' ? req.query.nickname : '';
+    const excludeUserId = req.auth?.authenticated ? req.auth.userId : undefined;
+    const check = isNicknameAvailable(raw, excludeUserId);
+    res.json({
+      valid: Boolean(check.normalized),
+      available: check.available,
+      nickname: check.normalized,
+    });
+  });
+
+  router.patch(
+    '/api/auth/profile',
+    requireAuthenticatedUser,
+    (req: Request, res: Response, next) => {
+      try {
+        const payload = validateInput(authProfileUpdateSchema, req.body);
+        const result = updateUserProfile(req.auth!.userId, {
+          name: payload.name,
+          nickname: payload.nickname,
+          preferredLang: payload.preferredLang,
+        });
+        if (!result.success || !result.session) {
+          res.status(result.statusCode || 400).json({
+            error: result.error || 'Не удалось обновить профиль',
+            code: result.errorCode || 'PROFILE_UPDATE_FAILED',
+          });
+          return;
+        }
+        res.json({
+          success: true,
+          user: sanitizePublicUser(result.session),
+        });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post('/api/auth/send-password', otpLimiter, async (req: Request, res: Response, next) => {
+    try {
+      const payload = validateInput(authSendTempPasswordSchema, req.body);
+      const googleAccessToken =
+        typeof req.headers['x-google-token'] === 'string'
+          ? req.headers['x-google-token'].trim()
+          : undefined;
+
+      const result = await issueTempLoginPassword({
+        email: payload.email,
+        lang: payload.lang,
+        googleAccessToken,
+      });
+
+      if (!result.success) {
+        res.status(result.statusCode || 400).json({
+          error: result.error,
+          code: result.errorCode || 'TEMP_PASSWORD_SEND_FAILED',
+          retryAfterSeconds: result.retryAfterSeconds,
+        });
+        return;
+      }
+
+      res.json({
+        success: true,
+        retryAfterSeconds: result.retryAfterSeconds,
+        message: result.message,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.post('/api/auth/send-code', otpLimiter, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(authSendCodeSchema, req.body);
@@ -395,6 +487,8 @@ export function createAuthRouter(): Router {
       const result = await issueEmailOtp({
         email: payload.email,
         name: payload.name,
+        nickname: payload.nickname,
+        lang: payload.lang,
         googleAccessToken,
       });
 
@@ -424,6 +518,8 @@ export function createAuthRouter(): Router {
         email: payload.email,
         code: payload.code,
         name: payload.name,
+        nickname: payload.nickname,
+        preferredLang: payload.preferredLang,
       });
 
       if (!result.success || !result.token || !result.user) {
@@ -622,6 +718,12 @@ export function createAuthRouter(): Router {
       admin: req.auth?.email,
       timestamp: new Date().toISOString(),
     });
+  });
+
+  router.get('/api/admin/accounts', requireAdminUser, (req: Request, res: Response) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 120) : '';
+    const directory = listPublicAccountsForAdmin(q);
+    res.json(directory);
   });
 
   router.get('/api/admin/storage/backup-bundle', requireAdminUser, (_req: Request, res: Response) => {

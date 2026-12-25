@@ -10,7 +10,7 @@ export interface ImageSearchResult {
   proxyUrl?: string;
   title: string;
   author?: string;
-  source: 'Web Search' | 'Wikimedia Commons' | 'Wikipedia' | 'Unsplash' | 'Pexels' | 'Curated HD';
+  source: 'Bilimora UI' | 'Web Search' | 'Wikimedia Commons' | 'Wikipedia' | 'Unsplash' | 'Pexels' | 'Curated HD';
   license?: string;
   width?: number;
   height?: number;
@@ -190,6 +190,249 @@ const CURATED_FALLBACK_IMAGES = [
   },
 ];
 
+interface BilimoraUiAsset {
+  url: string;
+  title: string;
+  author: string;
+  tags: string[];
+  preferredOrder: number;
+}
+
+export const BILIMORA_UI_ASSETS: BilimoraUiAsset[] = [
+  {
+    url: '/assets/bilimora-ui/hero-overview.jpg',
+    title: 'Bilimora — Главный экран и 3D-обсерватория',
+    author: 'Bilimora Interface',
+    tags: [
+      'bilimora', 'билимора', 'главная', 'обзор', 'платформа', 'сайт', 'проект',
+      'интерфейс', 'глобус', 'обсерватория', 'шаг в будущее', 'миссия', 'старт',
+      'hero', 'home', 'overview', 'platform', 'website', 'about', 'globe', 'observatory',
+      'нүүр', 'платформ', 'ерөнхий', 'бөмбөрцөг', 'танилцуулга',
+    ],
+    preferredOrder: 0,
+  },
+  {
+    url: '/assets/bilimora-ui/whiteboard-checker.jpg',
+    title: 'Bilimora — Интерактивная научная доска и проверка решений',
+    author: 'Bilimora Interface',
+    tags: [
+      'доска', 'самбар', 'whiteboard', 'чертеж', 'вектор', 'схема', 'график',
+      'проверка', 'решение', 'задач', 'шаг', 'попытк', 'ошибк', 'разбор', 'подсказк',
+      'solver', 'checker', 'verify', 'attempt', 'diagram', 'force', 'canvas', 'draw',
+      'шалгалт', 'бодлого', 'зурах', 'алхам', 'формул', 'формула',
+    ],
+    preferredOrder: 1,
+  },
+  {
+    url: '/assets/bilimora-ui/lab-3d.jpg',
+    title: 'Bilimora — 3D-лаборатория физики и химии',
+    author: 'Bilimora Interface',
+    tags: [
+      'лаборатори', '3d', 'опыт', 'эксперимент', 'симуляц', 'молекул', 'атом',
+      'орбитал', 'физик', 'хими', 'оптик', 'механик', 'энерг', 'график', 'модель',
+      'lab', 'laboratory', 'simulation', 'physics', 'chemistry', 'atom', 'orbital', 'molecular',
+      'лаборатори', 'туршилт', 'физик', 'хими', 'атом', 'загвар',
+    ],
+    preferredOrder: 2,
+  },
+  {
+    url: '/assets/bilimora-ui/presentation-studio.jpg',
+    title: 'Bilimora Studio — Генератор презентаций и экспорт HTML/PDF',
+    author: 'Bilimora Interface',
+    tags: [
+      'презентац', 'слайд', 'студи', 'генератор', 'экспорт', 'pptx', 'html', 'pdf',
+      'макет', 'шаблон', 'спикер', 'заметк', 'илтгэл', 'дизайн', 'конструктор',
+      'presentation', 'slides', 'studio', 'deck', 'export', 'template', 'speaker', 'notes',
+      'загвар', 'танилцуулга',
+    ],
+    preferredOrder: 3,
+  },
+  {
+    url: '/assets/bilimora-ui/subjects-atlas.jpg',
+    title: 'Bilimora — 18 предметов, научный атлас и 3 языка',
+    author: 'Bilimora Interface',
+    tags: [
+      'предмет', '18', 'атлас', 'энциклопеди', 'открыт', 'истори', 'язык', 'русск',
+      'монгольск', 'английск', 'мультиязычн', 'математик', 'биологи', 'астрономи',
+      'информатик', 'хронологи', 'учёны', 'карта', 'архитектур', 'бесплатн',
+      'subjects', 'atlas', 'encyclopedia', 'discoveries', 'timeline', 'languages',
+      'multilingual', 'biology', 'math', 'astronomy', 'computer', 'ru', 'mn', 'en',
+      'хичээл', 'нээлт', 'хэл', 'нэвтэрхий', 'толь',
+    ],
+    preferredOrder: 4,
+  },
+  {
+    url: '/assets/bilimora-og-card.jpg',
+    title: 'Bilimora — Научная экосистема и развитие проекта',
+    author: 'Bilimora Interface',
+    tags: [
+      'экосистем', 'развит', 'будущ', 'инвестиц', 'план', 'дорожн', 'вывод', 'итог',
+      'финал', 'контакт', 'перспектив', 'roadmap', 'future', 'vision', 'conclusion',
+      'summary', 'ecosystem', 'brand', 'cover', 'обложк', 'мисси', 'дүгнэлт', 'ирээдүй',
+    ],
+    preferredOrder: 5,
+  },
+];
+
+export function isSelfPresentationTopic(text: string): boolean {
+  if (!text) return false;
+  const lower = text.toLowerCase();
+  if (/\bbilimora\b|билимор/i.test(lower)) return true;
+  if (
+    /(про себя|о себе|о сайте|про сайт|про этот сайт|об этом сайте|о платформе|про платформу|об этой платформе|про наш сайт|о нашем сайте|интерфейс сайта|скриншот.{0,20}сайта)/i.test(
+      lower
+    )
+  ) {
+    return true;
+  }
+  if (
+    /(about yourself|about this site|about this website|about this platform|about our platform|this app itself|about itself|platform overview)/i.test(
+      lower
+    )
+  ) {
+    return true;
+  }
+  if (
+    /(өөрийнхөө тухай|энэ сайтын тухай|энэ платформын тухай|өөрөө өөрийгөө|веб сайтын тухай)/i.test(
+      lower
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function isBilimoraUiQuery(query: string): boolean {
+  if (!query) return false;
+  const lower = query.toLowerCase();
+  return (
+    isSelfPresentationTopic(lower) ||
+    /(интерфейс|скриншот|screenshot|ui mockup|site preview|bilimora ui)/i.test(lower)
+  );
+}
+
+export function getBilimoraUiResults(query: string = '', limit: number = 6): ImageSearchResult[] {
+  const lower = query.toLowerCase().trim();
+  const tokens = lower.split(/\s+/).filter((t) => t.length >= 2);
+
+  const ranked = [...BILIMORA_UI_ASSETS]
+    .map((asset) => {
+      let score = 0;
+      if (tokens.length > 0) {
+        for (const token of tokens) {
+          if (asset.title.toLowerCase().includes(token)) score += 3;
+          if (asset.tags.some((tag) => tag.includes(token) || token.includes(tag))) score += 2;
+        }
+      }
+      return { asset, score };
+    })
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.asset.preferredOrder - b.asset.preferredOrder;
+    });
+
+  return ranked.slice(0, limit).map(({ asset }) => ({
+    url: asset.url,
+    thumbnailUrl: asset.url,
+    title: asset.title,
+    author: asset.author,
+    source: 'Bilimora UI' as const,
+    license: 'Bilimora Original Interface',
+    width: 1600,
+    height: 900,
+  }));
+}
+
+export function resolveBilimoraUiImage(
+  slideTitle: string,
+  webSearchQuery?: string,
+  visualConcept?: string,
+  slideIndex: number = 0,
+  usedUrls: Set<string> = new Set()
+): {
+  url: string;
+  thumbnailUrl: string;
+  proxyUrl: string;
+  backupUrls: string[];
+  author: string;
+  source: string;
+  title: string;
+} {
+  const text = `${slideTitle || ''} ${webSearchQuery || ''} ${visualConcept || ''}`.toLowerCase();
+
+  const scored = BILIMORA_UI_ASSETS.map((asset) => {
+    let score = 0;
+    for (const tag of asset.tags) {
+      if (text.includes(tag)) {
+        score += tag.length >= 5 ? 3 : 2;
+      }
+    }
+    // Always strongly prefer hero overview for slide 1
+    if (slideIndex === 0 && asset.url === '/assets/bilimora-ui/hero-overview.jpg') {
+      score += 12;
+    }
+    // Slightly prefer brand cover for closing summary slides if unused
+    if (
+      asset.url === '/assets/bilimora-og-card.jpg' &&
+      /(итог|вывод|финал|roadmap|будущ|дорожн|контакт|перспектив|future|conclusion|summary|дүгнэлт)/.test(text)
+    ) {
+      score += 6;
+    }
+    return { asset, score };
+  }).sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.asset.preferredOrder - b.asset.preferredOrder;
+  });
+
+  const unused = scored.filter(({ asset }) => !usedUrls.has(asset.url));
+  const pool = unused.length > 0 ? unused : scored;
+  const chosen = pool[0]?.asset || BILIMORA_UI_ASSETS[slideIndex % BILIMORA_UI_ASSETS.length];
+
+  usedUrls.add(chosen.url);
+  const backupUrls = scored
+    .map((s) => s.asset.url)
+    .filter((u) => u !== chosen.url)
+    .slice(0, 3);
+
+  return {
+    url: chosen.url,
+    thumbnailUrl: chosen.url,
+    proxyUrl: '',
+    backupUrls,
+    author: chosen.author,
+    source: 'Bilimora UI',
+    title: chosen.title,
+  };
+}
+
+function isAbortOrTimeoutError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const name = (err as { name?: string }).name || '';
+  const message = (err as { message?: string }).message || '';
+  return (
+    name === 'AbortError' ||
+    name === 'TimeoutError' ||
+    /aborted|timed out|timeout/i.test(message)
+  );
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs: number = 5000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Clean search query to extract keywords suitable for search APIs
  */
@@ -198,7 +441,7 @@ export function sanitizeSearchQuery(query: string): string {
   return query
     .replace(/[«»""''`]/g, '')
     .replace(/^(фото|картинка|изображение|слайд|photo of|image of|picture of)\s+/i, '')
-    .replace(/[^\w\sа-яА-ЯёЁ0-9-]/gi, ' ')
+    .replace(/[^\w\sа-яА-ЯёЁөӨүҮ0-9-]/gi, ' ')
     .trim()
     .split(/\s+/)
     .slice(0, 6)
@@ -208,27 +451,24 @@ export function sanitizeSearchQuery(query: string): string {
 /**
  * Live Web Search for Images (powered by DuckDuckGo with high-speed CDN thumbnails)
  * Searches the entire web for real photos, portraits of creators, inventions, diagrams and articles.
+ * Throws on timeout/network errors so webImageSearchBreaker opens and fast-fails repeated hangs.
  */
 export async function searchWebImages(query: string, limit: number = 8): Promise<ImageSearchResult[]> {
   try {
     const cleanQuery = sanitizeSearchQuery(query);
     if (!cleanQuery) return [];
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6000);
-
-    const tokenRes = await fetch(
+    const tokenRes = await fetchWithTimeout(
       `https://duckduckgo.com/?q=${encodeURIComponent(cleanQuery)}&t=h_&iax=images&ia=images`,
       {
-        signal: controller.signal,
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
           Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
           'Accept-Language': 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7',
         },
-      }
+      },
+      4500
     );
-    clearTimeout(timeout);
 
     if (!tokenRes.ok) return [];
     const html = await tokenRes.text();
@@ -237,19 +477,18 @@ export async function searchWebImages(query: string, limit: number = 8): Promise
 
     const vqd = vqdMatch[2] || vqdMatch[1] || vqdMatch[0].replace('vqd=', '').replace(/['"]/g, '');
 
-    const imgController = new AbortController();
-    const imgTimeout = setTimeout(() => imgController.abort(), 6000);
-
     const imgUrl = `https://duckduckgo.com/i.js?l=wt-wt&o=json&q=${encodeURIComponent(cleanQuery)}&vqd=${vqd}&f=,,,;&p=1`;
-    const imgRes = await fetch(imgUrl, {
-      signal: imgController.signal,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        Referer: 'https://duckduckgo.com/',
-        Accept: 'application/json',
+    const imgRes = await fetchWithTimeout(
+      imgUrl,
+      {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          Referer: 'https://duckduckgo.com/',
+          Accept: 'application/json',
+        },
       },
-    });
-    clearTimeout(imgTimeout);
+      4500
+    );
 
     if (!imgRes.ok) return [];
     const json = await imgRes.json();
@@ -286,8 +525,11 @@ export async function searchWebImages(query: string, limit: number = 8): Promise
 
     return results;
   } catch (err) {
-    console.warn('Web image search error:', err);
-    return [];
+    if (isAbortOrTimeoutError(err)) {
+      throw err;
+    }
+    console.warn('Web image search error:', err instanceof Error ? err.message : String(err));
+    throw err;
   }
 }
 
@@ -303,17 +545,16 @@ async function searchWikimediaCommons(query: string, limit: number = 8): Promise
       cleanQuery
     )}&gsrlimit=${limit * 2}&prop=imageinfo&iiprop=url|dimensions|extmetadata&format=json&origin=*`;
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6000);
-
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'BilimoraAI-PresentationEngine/2.0 (contact: info@bilimora.ai)',
-        Accept: 'application/json',
+    const res = await fetchWithTimeout(
+      url,
+      {
+        headers: {
+          'User-Agent': 'BilimoraAI-PresentationEngine/2.0 (contact: info@bilimora.ai)',
+          Accept: 'application/json',
+        },
       },
-    });
-    clearTimeout(timeout);
+      5500
+    );
 
     if (!res.ok) return [];
     const data = await res.json();
@@ -360,7 +601,9 @@ async function searchWikimediaCommons(query: string, limit: number = 8): Promise
 
     return results;
   } catch (err) {
-    console.warn('Wikimedia Commons search error:', err);
+    if (!isAbortOrTimeoutError(err)) {
+      console.warn('Wikimedia Commons search error:', err instanceof Error ? err.message : String(err));
+    }
     return [];
   }
 }
@@ -377,17 +620,16 @@ async function searchWikipediaPageImages(query: string, lang: 'en' | 'ru' = 'ru'
       cleanQuery
     )}&gsrlimit=${limit * 2}&prop=pageimages&piprop=original|thumbnail&pithumbsize=1200&format=json&origin=*`;
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6000);
-
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'BilimoraAI-PresentationEngine/2.0 (contact: info@bilimora.ai)',
-        Accept: 'application/json',
+    const res = await fetchWithTimeout(
+      url,
+      {
+        headers: {
+          'User-Agent': 'BilimoraAI-PresentationEngine/2.0 (contact: info@bilimora.ai)',
+          Accept: 'application/json',
+        },
       },
-    });
-    clearTimeout(timeout);
+      5500
+    );
 
     if (!res.ok) return [];
     const data = await res.json();
@@ -431,7 +673,9 @@ async function searchWikipediaPageImages(query: string, lang: 'en' | 'ru' = 'ru'
 
     return results;
   } catch (err) {
-    console.warn(`Wikipedia (${lang}) search error:`, err);
+    if (!isAbortOrTimeoutError(err)) {
+      console.warn(`Wikipedia (${lang}) search error:`, err instanceof Error ? err.message : String(err));
+    }
     return [];
   }
 }
@@ -447,12 +691,15 @@ async function searchUnsplashAPI(query: string, limit: number = 6): Promise<Imag
     const cleanQuery = sanitizeSearchQuery(query);
     const url = `https://api.unsplash.com/search/photos?query=${encodeURIComponent(cleanQuery)}&per_page=${limit}&orientation=landscape`;
 
-    const res = await fetch(url, {
-      signal: AbortSignal.timeout(6000),
-      headers: {
-        Authorization: `Client-ID ${accessKey}`,
+    const res = await fetchWithTimeout(
+      url,
+      {
+        headers: {
+          Authorization: `Client-ID ${accessKey}`,
+        },
       },
-    });
+      5500
+    );
 
     if (!res.ok) return [];
     const data = await res.json();
@@ -470,7 +717,9 @@ async function searchUnsplashAPI(query: string, limit: number = 6): Promise<Imag
       height: p.height,
     }));
   } catch (err) {
-    console.warn('Unsplash API search error:', err);
+    if (!isAbortOrTimeoutError(err)) {
+      console.warn('Unsplash API search error:', err instanceof Error ? err.message : String(err));
+    }
     return [];
   }
 }
@@ -486,12 +735,15 @@ async function searchPexelsAPI(query: string, limit: number = 6): Promise<ImageS
     const cleanQuery = sanitizeSearchQuery(query);
     const url = `https://api.pexels.com/v1/search?query=${encodeURIComponent(cleanQuery)}&per_page=${limit}&orientation=landscape`;
 
-    const res = await fetch(url, {
-      signal: AbortSignal.timeout(6000),
-      headers: {
-        Authorization: apiKey,
+    const res = await fetchWithTimeout(
+      url,
+      {
+        headers: {
+          Authorization: apiKey,
+        },
       },
-    });
+      5500
+    );
 
     if (!res.ok) return [];
     const data = await res.json();
@@ -509,15 +761,21 @@ async function searchPexelsAPI(query: string, limit: number = 6): Promise<ImageS
       height: p.height,
     }));
   } catch (err) {
-    console.warn('Pexels API search error:', err);
+    if (!isAbortOrTimeoutError(err)) {
+      console.warn('Pexels API search error:', err instanceof Error ? err.message : String(err));
+    }
     return [];
   }
 }
 
 /**
- * Main function to search real images across Web Search, Russian/English Wikipedia, Wikimedia Commons, Unsplash & Pexels
+ * Main function to search real images across Bilimora UI, Web Search, Russian/English Wikipedia, Wikimedia Commons, Unsplash & Pexels
  */
 export async function searchRealImages(query: string, limit: number = 12): Promise<ImageSearchResult[]> {
+  if (isBilimoraUiQuery(query)) {
+    return getBilimoraUiResults(query, limit);
+  }
+
   const clean = sanitizeSearchQuery(query);
   if (!clean) return [];
 

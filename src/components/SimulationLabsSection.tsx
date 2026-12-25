@@ -15,6 +15,11 @@ import {
   Crosshair,
 } from 'lucide-react';
 import { ScientificMarkdown } from './ScientificMarkdown.tsx';
+import { useLanguage } from '../i18n/LanguageContext.tsx';
+import {
+  SIM_LAB_CHALLENGES_I18N,
+  SIM_LAB_TITLES_I18N,
+} from '../i18n/labsTranslations.ts';
 import {
   computeCrossedFieldDriftSpeedMs,
   computeFourierApproximationMetrics,
@@ -48,99 +53,7 @@ interface SimulationLabsSectionProps {
   onRecordSelfAttempt?: (subject: string, topic: string) => void;
 }
 
-interface LabChallenge {
-  question: string;
-  options: string[];
-  correctIndex: number;
-  explanation: string;
-}
-
-const LAB_CHALLENGES: Record<SimulationLabId, LabChallenge> = {
-  pendulum: {
-    question:
-      'Гипотеза: что произойдёт с замкнутым овалом на фазовом портрете (θ, ω), если увеличить коэффициент трения γ от 0 до 0.25?',
-    options: [
-      'Траектория скрутится по спирали к центру (0, 0) — аттрактору покоя',
-      'Площадь петли на фазовом портрете увеличится вдвое',
-      'Траектория останется замкнутой, но сместится вправо',
-    ],
-    correctIndex: 0,
-    explanation:
-      'Диссипация отбирает механическую энергию: дивергенция фазового потока равна -2γ < 0, поэтому фазовая траектория сжимается в спираль к устойчивому фокусу (0, 0).',
-  },
-  surface3d: {
-    question:
-      'Гипотеза: в седловой точке поверхности z = x² − y² при (x₀, y₀) = (0, 0) градиент ∇f равен нулю. Почему это не минимум?',
-    options: [
-      'Вдоль оси x функция растёт (fₓₓ > 0), а вдоль оси y убывает (fᵧᵧ < 0)',
-      'Производная в точке (0, 0) не существует',
-      'Градиент всегда направлен перпендикулярно оси z',
-    ],
-    correctIndex: 0,
-    explanation:
-      'Условие ∇f = 0 является лишь необходимым для экстремума: матрица Гессе имеет собственные значения разных знаков (+2 и -2), образуя седло.',
-  },
-  bohr: {
-    question:
-      'Гипотеза: при интенсивном спринте в мышцах pH крови падает до 7.10, а температура и pCO₂ растут. Как это влияет на доставку O₂?',
-    options: [
-      'P₅₀ увеличивается, кривая сдвигается вправо — гемоглобин легче отдаёт кислород тканям',
-      'P₅₀ уменьшается, гемоглобин прочнее удерживает весь кислород в капиллярах',
-      'Форма кривой не зависит от pH и температуры',
-    ],
-    correctIndex: 0,
-    explanation:
-      'Эффект Бора: ионы H⁺ стабилизируют дезокси-форму гемоглобина (T-состояние), повышая P₅₀ и резко увеличивая полезную отдачу ΔY% в работающих мышцах.',
-  },
-  gradient: {
-    question:
-      'Гипотеза: что происходит в узкой крутой долине, когда шаг обучения η превышает критический порог устойчивости (η > 2/L)?',
-    options: [
-      'SGD начинает перепрыгивать стенки оврага с нарастающей осцилляцией и может разойтись',
-      'SGD мгновенно переходит к точному глобальному минимуму за 1 шаг',
-      'Импульс β всегда уменьшает размер шага до нуля',
-    ],
-    correctIndex: 0,
-    explanation:
-      'Поперёк крутых стенок кривизна велика: при η > 2/λ_max градиентный шаг меняет знак с коэффициентом > 1, вызывая геометрическую расходимость.',
-  },
-  titration: {
-    question:
-      'Гипотеза: при титровании слабой уксусной кислоты CH₃COOH (pKₐ = 4.76) сильным основанием NaOH какой будет pH в точке эквивалентности?',
-    options: [
-      'Выше 7.0 (щелочная среда) из-за гидролиза ацетат-иона CH₃COO⁻',
-      'Строго равна 7.00, как для соляной кислоты HCl',
-      'Ниже 4.0 из-за избытка недиссоциированной кислоты',
-    ],
-    correctIndex: 0,
-    explanation:
-      'В точке эквивалентности вся кислота превращена в соль CH₃COONa; анион CH₃COO⁻ связывает H⁺ из воды (гидролиз), поэтому среда щелочная (pH ≈ 8.7) — идеально подходит фенолфталеин.',
-  },
-  lorentz: {
-    question:
-      'Гипотеза: при чисто магнитном поле (E = 0) протон (1 а.е.м.) и дейтрон (2 а.е.м.) с одинаковыми v₀ и B влетают в камеру. Как соотносятся их радиусы циклотронных орбит?',
-    options: [
-      'Радиус дейтрона ровно в 2 раза больше, так как r_L = mv / (|q|B)',
-      'Радиусы одинаковы, потому что заряды частиц равны',
-      'Дейтрон сразу останавливается из-за большей массы',
-    ],
-    correctIndex: 0,
-    explanation:
-      'Магнитная сила Лоренца перпендикулярна скорости и не совершает работы (v = const). Из равенства mv²/r = |q|vB следует r_L = mv/(|q|B), что лежит в основе масс-спектрометрии.',
-  },
-  fourier: {
-    question:
-      'Гипотеза: при добавлении всё большего числа гармоник N к прямоугольному меандру у разрыва возникает выброс ~9% (явление Гиббса). Исчезнет ли он при N = 1000?',
-    options: [
-      'Нет: ширина выброса сожмётся к нулю, а пик амплитуды останется около 8.95% от скачка',
-      'Да, выброс полностью пропадёт уже после 20-й гармоники',
-      'Пик выброса вырастет до бесконечности пропорционально N',
-    ],
-    correctIndex: 0,
-    explanation:
-      'Интеграл Синуса ∫₀^π (sin t)/t dt / π определяет универсальную константу Гиббса-Вилбрахама: равномерной сходимости у разрыва нет, остаётся локальный звон ~8.95%.',
-  },
-};
+type GdStatusKey = 'idle' | 'start' | 'diverging' | 'converged' | 'searching';
 
 interface RecordedLabTrial {
   id: string;
@@ -150,16 +63,6 @@ interface RecordedLabTrial {
   params: string;
   telemetry: string;
 }
-
-const LAB_TITLES: Record<SimulationLabId, string> = {
-  pendulum: '01. Физика · Фазовый портрет',
-  surface3d: '02. Математика · 3D Градиент',
-  bohr: '03. Биохимия · Эффект Бора',
-  gradient: '04. ИИ · Градиентный спуск',
-  titration: '05. Химия · Титрование и pH',
-  lorentz: '06. Физика · Сила Лоренца',
-  fourier: '07. Математика · Ряды Фурье',
-};
 
 const escapeCsvField = (value: string): string => {
   const safe = value.replace(/"/g, '""');
@@ -172,6 +75,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
   onOpen3DLab,
   onRecordSelfAttempt,
 }) => {
+  const { lang, tr } = useLanguage();
   const [activeLab, setActiveLab] = useState<SimulationLabId>('pendulum');
   const [isRunning, setIsRunning] = useState<boolean>(true);
   const [isDarkCanvas, setIsDarkCanvas] = useState<boolean>(() =>
@@ -228,7 +132,23 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
     mom: { x: -1.6, y: 1.3, vx: 0, vy: 0, path: [[-1.6, 1.3]], losses: [] },
     step: 0,
   });
-  const [gdTelemetry, setGdTelemetry] = useState({ step: 0, lossSgd: 0, lossMom: 0, status: 'Спуск' });
+  const [gdTelemetry, setGdTelemetry] = useState<{
+    step: number;
+    lossSgd: number;
+    lossMom: number;
+    status: GdStatusKey;
+  }>({ step: 0, lossSgd: 0, lossMom: 0, status: 'idle' });
+
+  const formatGdStatus = useCallback(
+    (st: GdStatusKey): string => {
+      if (st === 'start') return tr('Старт оптимизации', 'Оновчлол эхлэл', 'Optimization start');
+      if (st === 'diverging') return tr('Осцилляция / Расходимость', 'Хэлбэлзэл / Сарнилт', 'Oscillation / Divergence');
+      if (st === 'converged') return tr('Сходимость достигнута', 'Нийлэлт хангагдлаа', 'Converged');
+      if (st === 'searching') return tr('Поиск минимума', 'Минимум хайж байна', 'Searching minimum');
+      return tr('Спуск', 'Бууралт', 'Descent');
+    },
+    [tr]
+  );
 
   // --- Lab 5: Chemistry Acid-Base Titration ---
   const [titAcidType, setTitAcidType] = useState<AcidType>('acetic');
@@ -365,7 +285,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
         mom: { x: x0, y: y0, vx: 0, vy: 0, path: [[x0, y0]], losses: [initLoss] },
         step: 0,
       };
-      setGdTelemetry({ step: 0, lossSgd: initLoss, lossMom: initLoss, status: 'Старт оптимизации' });
+      setGdTelemetry({ step: 0, lossSgd: initLoss, lossMom: initLoss, status: 'start' });
     },
     [gdStartX, gdStartY, evalLoss]
   );
@@ -398,8 +318,8 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
     [titAcidType, titAcidVol, titAcidConc, titBaseConc, titEqVol]
   );
   const titIndicatorMeta = useMemo(
-    () => getIndicatorColor(titCurrentPh, titIndicator),
-    [titCurrentPh, titIndicator]
+    () => getIndicatorColor(titCurrentPh, titIndicator, lang),
+    [titCurrentPh, titIndicator, lang]
   );
 
   // Computed Lorentz physics telemetry
@@ -531,7 +451,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
       step: st.step,
       lossSgd: nextL1,
       lossMom: nextL2,
-      status: diverging ? 'Осцилляция / Расходимость' : converged ? 'Сходимость достигнута' : 'Поиск минимума',
+      status: diverging ? 'diverging' : converged ? 'converged' : 'searching',
     });
   }, [evalLoss, gdLr, gdMomentum]);
 
@@ -626,7 +546,11 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
 
             ctx.fillStyle = ink;
             ctx.font = '600 12px Manrope, sans-serif';
-            ctx.fillText('Физический осциллятор', 20, 26);
+            ctx.fillText(
+              tr('Физический осциллятор', 'Физик дүүжин', 'Physical Oscillator'),
+              20,
+              26
+            );
 
             // Right zone: Phase Portrait (theta vs omega)
             const px0 = midX + 24;
@@ -685,7 +609,11 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
 
             ctx.fillStyle = ink;
             ctx.font = '600 12px Manrope, sans-serif';
-            ctx.fillText('Фазовый портрет (θ, dθ/dt)', px0, 26);
+            ctx.fillText(
+              tr('Фазовый портрет (θ, dθ/dt)', 'Фазын хөрөг (θ, dθ/dt)', 'Phase Portrait (θ, dθ/dt)'),
+              px0,
+              26
+            );
           } else if (activeLab === 'surface3d') {
             if (isRunning && !isDragging3D.current) {
               orbitRef.current.yaw += 0.005;
@@ -757,7 +685,15 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
 
             ctx.fillStyle = ink;
             ctx.font = '600 12px Manrope, sans-serif';
-            ctx.fillText('Перетащите мышкой для вращения · Зелёная стрелка = ∇f', 20, 26);
+            ctx.fillText(
+              tr(
+                'Перетащите мышкой для вращения · Зелёная стрелка = ∇f',
+                'Хулганаар чирж эргүүл · Ногоон сум = ∇f',
+                'Drag to rotate · Green arrow = ∇f'
+              ),
+              20,
+              26
+            );
           } else if (activeLab === 'bohr') {
             if (isRunning) rbcPhaseRef.current = (rbcPhaseRef.current + 0.015) % 1;
             const padL = 56;
@@ -836,7 +772,11 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
             ctx.beginPath();
             ctx.arc(tX, tY, 5.5, 0, Math.PI * 2);
             ctx.fill();
-            ctx.fillText(`Ткань: ${tissueSat.toFixed(1)}%`, tX + 8, tY + 12);
+            ctx.fillText(
+              `${tr('Ткань', 'Эд', 'Tissue')}: ${tissueSat.toFixed(1)}%`,
+              tX + 8,
+              tY + 12
+            );
 
             // Capillary blood delivery strip at bottom
             const capY = padT + plotH + 40;
@@ -845,7 +785,15 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
             ctx.strokeRect(padL, capY, plotW, 42);
             ctx.fillStyle = axisC;
             ctx.font = '11px Manrope, sans-serif';
-            ctx.fillText('Капилляр ткани: отдача молекул O₂ пропорциональна ΔY%', padL, capY - 7);
+            ctx.fillText(
+              tr(
+                'Капилляр ткани: отдача молекул O₂ пропорциональна ΔY%',
+                'Эдийн хялгасан судас: O₂ молекулын өгөлт ΔY%-тэй пропорциональ',
+                'Tissue capillary: O₂ release is proportional to ΔY%'
+              ),
+              padL,
+              capY - 7
+            );
 
             const rbcCount = 5;
             for (let i = 0; i < rbcCount; i++) {
@@ -871,7 +819,15 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
 
             ctx.fillStyle = ink;
             ctx.font = '600 12px Manrope, sans-serif';
-            ctx.fillText('Кривая диссоциации гемоглобина (пунктир — норма pH 7.40)', padL, 22);
+            ctx.fillText(
+              tr(
+                'Кривая диссоциации гемоглобина (пунктир — норма pH 7.40)',
+                'Гемоглобины диссоциацийн муруй (тасархай — норм pH 7.40)',
+                'Hemoglobin dissociation curve (dashed — normal pH 7.40)'
+              ),
+              padL,
+              22
+            );
           } else if (activeLab === 'gradient') {
             if (isRunning && frameCount % 4 === 0) {
               stepGradient();
@@ -932,7 +888,15 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
 
             ctx.fillStyle = ink;
             ctx.font = '600 12px Manrope, sans-serif';
-            ctx.fillText('Контуры потерь L(x, y): Синий = SGD · Зелёный = Momentum', 18, 22);
+            ctx.fillText(
+              tr(
+                'Контуры потерь L(x, y): Синий = SGD · Зелёный = Momentum',
+                'Алдагдлын контур L(x, y): Цэнхэр = SGD · Ногоон = Momentum',
+                'Loss contours L(x, y): Blue = SGD · Green = Momentum'
+              ),
+              18,
+              22
+            );
 
             // Right mini-chart: Loss L(t)
             const chartX = leftW + 16;
@@ -962,7 +926,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
 
             ctx.fillStyle = ink;
             ctx.font = '600 11px Manrope, sans-serif';
-            ctx.fillText('Кривая потерь L(t)', chartX, 26);
+            ctx.fillText(tr('Кривая потерь L(t)', 'Алдагдлын муруй L(t)', 'Loss curve L(t)'), chartX, 26);
           } else if (activeLab === 'titration') {
             if (isRunning) {
               titDropPhaseRef.current = (titDropPhaseRef.current + 0.028) % 1;
@@ -1034,7 +998,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
 
             ctx.fillStyle = ink;
             ctx.font = '600 12px Manrope, sans-serif';
-            ctx.fillText('Бюретка (NaOH)', 16, 26);
+            ctx.fillText(tr('Бюретка (NaOH)', 'Бюретк (NaOH)', 'Burette (NaOH)'), 16, 26);
             ctx.font = '600 11px IBM Plex Mono, monospace';
             ctx.fillText(`pH ${titCurrentPh.toFixed(2)}`, cxFlask - 26, flaskBotY + 18);
 
@@ -1109,7 +1073,11 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
               ctx.fill();
               ctx.fillStyle = ink;
               ctx.font = '600 10px IBM Plex Mono, monospace';
-              ctx.fillText(`Т.Э. (${titEqVol.toFixed(1)} мл)`, Math.min(eqX + 7, px0 + pw - 90), eqY - 6);
+              ctx.fillText(
+                `${tr('Т.Э.', 'Э.Ц.', 'Eq.')} (${titEqVol.toFixed(1)} ${tr('мл', 'мл', 'mL')})`,
+                Math.min(eqX + 7, px0 + pw - 90),
+                eqY - 6
+              );
             }
 
             // Current titrant volume marker
@@ -1122,7 +1090,15 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
 
             ctx.fillStyle = ink;
             ctx.font = '600 12px Manrope, sans-serif';
-            ctx.fillText('Кривая титрования pH(V_NaOH) · Точный баланс зарядов', px0, 24);
+            ctx.fillText(
+              tr(
+                'Кривая титрования pH(V_NaOH) · Точный баланс зарядов',
+                'Титрлэлтийн муруй pH(V_NaOH) · Цэнэгийн нарийн тэнцэл',
+                'Titration curve pH(V_NaOH) · Exact charge balance'
+              ),
+              px0,
+              24
+            );
           } else if (activeLab === 'lorentz') {
             if (isRunning) {
               stepLorentz(0.022, frameCount % 3 === 0);
@@ -1182,12 +1158,12 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
             }
 
             // Particle trajectory
-            const tr = lorStateRef.current.trail;
-            if (tr.length > 1) {
+            const trail = lorStateRef.current.trail;
+            if (trail.length > 1) {
               ctx.strokeStyle = accentBlue;
               ctx.lineWidth = 2.4;
               ctx.beginPath();
-              tr.forEach(([px, py], idx) => {
+              trail.forEach(([px, py], idx) => {
                 const sx = cx + px * scale;
                 const sy = cy - py * scale;
                 if (idx === 0) ctx.moveTo(sx, sy);
@@ -1217,7 +1193,11 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
             ctx.fillStyle = ink;
             ctx.font = '600 12px Manrope, sans-serif';
             ctx.fillText(
-              `Масс-спектрометр (B ${lorB >= 0 ? '× от нас' : '• к нам'}) · Синяя траектория · Зелёный вектор v`,
+              `${tr('Масс-спектрометр', 'Масс-спектрометр', 'Mass Spectrometer')} (B ${
+                lorB >= 0
+                  ? tr('× от нас', '× биднээс цааш', '× into page')
+                  : tr('• к нам', '• бид рүү', '• out of page')
+              }) · ${tr('Синяя траектория', 'Цэнхэр траектор', 'Blue trajectory')} · ${tr('Зелёный вектор v', 'Ногоон вектор v', 'Green velocity v')}`,
               18,
               24
             );
@@ -1314,7 +1294,11 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
             const barW = Math.max(6, (w - 40) / Math.max(6, maxBars) - 4);
             ctx.fillStyle = axisC;
             ctx.font = '10px Manrope, sans-serif';
-            ctx.fillText('Спектр амплитуд гармоник |cₙ|', 18, specY0 - specH - 8);
+            ctx.fillText(
+              tr('Спектр амплитуд гармоник |cₙ|', 'Гармоник далайцын спектр |cₙ|', 'Harmonic amplitude spectrum |cₙ|'),
+              18,
+              specY0 - specH - 8
+            );
             for (let i = 0; i < maxBars; i++) {
               const term = terms[i];
               const bh = Math.min(specH, term.amplitude * specH * 0.78);
@@ -1330,7 +1314,15 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
 
             ctx.fillStyle = ink;
             ctx.font = '600 12px Manrope, sans-serif';
-            ctx.fillText(`Эпициклы Фурье (N=${fourierN}) → Частичная сумма S_N(t)`, 18, 24);
+            ctx.fillText(
+              tr(
+                `Эпициклы Фурье (N=${fourierN}) → Частичная сумма S_N(t)`,
+                `Фурье эпицикл (N=${fourierN}) → Хэсэгчилсэн нийлбэр S_N(t)`,
+                `Fourier Epicycles (N=${fourierN}) → Partial sum S_N(t)`
+              ),
+              18,
+              24
+            );
           }
 
           // Precision Crosshair Probe Overlay on Hover
@@ -1362,6 +1354,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
     activeLab,
     isRunning,
     isDarkCanvas,
+    tr,
     pendL,
     pendG,
     pendGamma,
@@ -1391,7 +1384,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
     fourierN,
   ]);
 
-  const activeChallenge = LAB_CHALLENGES[activeLab];
+  const activeChallenge = SIM_LAB_CHALLENGES_I18N[activeLab][lang];
   const challengeChecked = checkedChallenge[activeLab];
   const challengeSelected = selectedAnswers[activeLab];
 
@@ -1416,47 +1409,49 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
   const getCurrentSnapshotStrings = useCallback((): { params: string; telemetry: string } => {
     if (activeLab === 'pendulum') {
       return {
-        params: `L=${pendL.toFixed(2)}м, g=${pendG.toFixed(2)}м/с², γ=${pendGamma.toFixed(2)}с⁻¹, θ₀=${pendTheta0.toFixed(2)}рад`,
-        telemetry: `θ=${pendTelemetry.theta.toFixed(3)} рад, ω=${pendTelemetry.omega.toFixed(3)} рад/с, E=${pendTelemetry.energy.toFixed(3)} Дж/кг`,
+        params: `L=${pendL.toFixed(2)}${tr('м', 'м', 'm')}, g=${pendG.toFixed(2)}${tr('м/с²', 'м/с²', 'm/s²')}, γ=${pendGamma.toFixed(2)}${tr('с⁻¹', 'с⁻¹', 's⁻¹')}, θ₀=${pendTheta0.toFixed(2)}${tr('рад', 'рад', 'rad')}`,
+        telemetry: `θ=${pendTelemetry.theta.toFixed(3)} ${tr('рад', 'рад', 'rad')}, ω=${pendTelemetry.omega.toFixed(3)} ${tr('рад/с', 'рад/с', 'rad/s')}, E=${pendTelemetry.energy.toFixed(3)} ${tr('Дж/кг', 'Ж/кг', 'J/kg')}`,
       };
     }
     if (activeLab === 'surface3d') {
       const res = evalSurface(probeX, probeY);
       return {
-        params: `поверхность=${surfKind}, x₀=${probeX.toFixed(2)}, y₀=${probeY.toFixed(2)}`,
+        params: `${tr('поверхность', 'гадаргуу', 'surface')}=${surfKind}, x₀=${probeX.toFixed(2)}, y₀=${probeY.toFixed(2)}`,
         telemetry: `z=${res.z.toFixed(3)}, ∇f=(${res.gx.toFixed(3)}, ${res.gy.toFixed(3)})`,
       };
     }
     if (activeLab === 'bohr') {
       return {
-        params: `pH=${bloodPh.toFixed(2)}, pCO₂=${bloodCo2} мм рт.ст., T=${bloodTemp.toFixed(1)}°C`,
-        telemetry: `P₅₀=${computedP50.toFixed(1)} мм рт.ст., Отдача ΔY=${o2DeliveryDelta.toFixed(1)}%`,
+        params: `pH=${bloodPh.toFixed(2)}, pCO₂=${bloodCo2} ${tr('мм рт.ст.', 'мм.муб', 'mmHg')}, T=${bloodTemp.toFixed(1)}°C`,
+        telemetry: `P₅₀=${computedP50.toFixed(1)} ${tr('мм рт.ст.', 'мм.муб', 'mmHg')}, ${tr('Отдача', 'Өгөлт', 'Delivery')} ΔY=${o2DeliveryDelta.toFixed(1)}%`,
       };
     }
     if (activeLab === 'gradient') {
       return {
-        params: `ландшафт=${gdLandscape}, η=${gdLr.toFixed(2)}, β=${gdMomentum.toFixed(2)}, старт=(${gdStartX.toFixed(1)}, ${gdStartY.toFixed(1)})`,
-        telemetry: `Шаг=${gdTelemetry.step}, L_SGD=${gdTelemetry.lossSgd.toFixed(4)}, L_Mom=${gdTelemetry.lossMom.toFixed(4)} (${gdTelemetry.status})`,
+        params: `${tr('ландшафт', 'газар', 'landscape')}=${gdLandscape}, η=${gdLr.toFixed(2)}, β=${gdMomentum.toFixed(2)}, ${tr('старт', 'эхлэл', 'start')}=(${gdStartX.toFixed(1)}, ${gdStartY.toFixed(1)})`,
+        telemetry: `${tr('Шаг', 'Алхам', 'Step')}=${gdTelemetry.step}, L_SGD=${gdTelemetry.lossSgd.toFixed(4)}, L_Mom=${gdTelemetry.lossMom.toFixed(4)} (${formatGdStatus(gdTelemetry.status)})`,
       };
     }
     if (activeLab === 'titration') {
       return {
-        params: `кислота=${titAcidType}, Cₐ=${titAcidConc.toFixed(2)}M, C_b=${titBaseConc.toFixed(2)}M, V_NaOH=${titAddedBase.toFixed(1)}мл`,
-        telemetry: `pH=${titCurrentPh.toFixed(2)}, V_ТЭ=${titEqVol.toFixed(1)} мл (pH_ТЭ=${titEqPh.toFixed(2)}), ${titIndicatorMeta.label}`,
+        params: `${tr('кислота', 'хүчил', 'acid')}=${titAcidType}, Cₐ=${titAcidConc.toFixed(2)}M, C_b=${titBaseConc.toFixed(2)}M, V_NaOH=${titAddedBase.toFixed(1)}${tr('мл', 'мл', 'mL')}`,
+        telemetry: `pH=${titCurrentPh.toFixed(2)}, ${tr('V_ТЭ', 'V_ЭЦ', 'V_eq')}=${titEqVol.toFixed(1)} ${tr('мл', 'мл', 'mL')} (${tr('pH_ТЭ', 'pH_ЭЦ', 'pH_eq')}=${titEqPh.toFixed(2)}), ${titIndicatorMeta.label}`,
       };
     }
     if (activeLab === 'lorentz') {
       return {
-        params: `m=${lorMassU.toFixed(1)}u, q=+${lorChargeZ}e, B=${lorB.toFixed(2)}Тл, E=${lorE.toFixed(0)}кВ/м, v₀=${lorSpeedKms}км/с`,
-        telemetry: `r_L=${(lorRadiusMeters * 1000).toFixed(2)} мм, v_d=${lorDriftKms.toFixed(1)} км/с, |v|=${(lorTelemetry.speedNorm * 100).toFixed(1)} км/с`,
+        params: `m=${lorMassU.toFixed(1)}u, q=+${lorChargeZ}e, B=${lorB.toFixed(2)}${tr('Тл', 'Тл', 'T')}, E=${lorE.toFixed(0)}${tr('кВ/м', 'кВ/м', 'kV/m')}, v₀=${lorSpeedKms}${tr('км/с', 'км/с', 'km/s')}`,
+        telemetry: `r_L=${(lorRadiusMeters * 1000).toFixed(2)} ${tr('мм', 'мм', 'mm')}, v_d=${lorDriftKms.toFixed(1)} ${tr('км/с', 'км/с', 'km/s')}, |v|=${(lorTelemetry.speedNorm * 100).toFixed(1)} ${tr('км/с', 'км/с', 'km/s')}`,
       };
     }
     return {
-      params: `форма=${fourierWave}, гармоник N=${fourierN}`,
-      telemetry: `СКО=${fourierMetrics.rmsError.toFixed(4)}, Выброс Гиббса=${fourierMetrics.gibbsOvershootPct.toFixed(2)}%`,
+      params: `${tr('форма', 'хэлбэр', 'waveform')}=${fourierWave}, ${tr('гармоник', 'гармоник', 'harmonics')} N=${fourierN}`,
+      telemetry: `${tr('СКО', 'RMS', 'RMS')}=${fourierMetrics.rmsError.toFixed(4)}, ${tr('Выброс Гиббса', 'Гиббсийн халилт', 'Gibbs overshoot')}=${fourierMetrics.gibbsOvershootPct.toFixed(2)}%`,
     };
   }, [
     activeLab,
+    tr,
+    formatGdStatus,
     pendL,
     pendG,
     pendGamma,
@@ -1498,15 +1493,17 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
     fourierMetrics,
   ]);
 
+  const timeLocale = lang === 'mn' ? 'mn-MN' : lang === 'en' ? 'en-US' : 'ru-RU';
+
   const handleRecordTrial = () => {
     const { params, telemetry } = getCurrentSnapshotStrings();
     const now = new Date();
-    const ts = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const ts = now.toLocaleTimeString(timeLocale, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     setRecordedTrials((prev) => [
       {
         id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         lab: activeLab,
-        labLabel: LAB_TITLES[activeLab],
+        labLabel: SIM_LAB_TITLES_I18N[activeLab][lang],
         timestamp: ts,
         params,
         telemetry,
@@ -1524,8 +1521,8 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
             {
               id: 'current',
               lab: activeLab,
-              labLabel: LAB_TITLES[activeLab],
-              timestamp: new Date().toLocaleTimeString('ru-RU', {
+              labLabel: SIM_LAB_TITLES_I18N[activeLab][lang],
+              timestamp: new Date().toLocaleTimeString(timeLocale, {
                 hour: '2-digit',
                 minute: '2-digit',
                 second: '2-digit',
@@ -1535,7 +1532,12 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
             },
           ];
 
-    const header = ['Лаборатория', 'Время', 'Параметры', 'Результаты_телеметрии'].join(',');
+    const header = [
+      tr('Лаборатория', 'Лаборатори', 'Laboratory'),
+      tr('Время', 'Цаг', 'Time'),
+      tr('Параметры', 'Параметрүүд', 'Parameters'),
+      tr('Результаты_телеметрии', 'Телеметрийн_үр_дүн', 'Telemetry_Results'),
+    ].join(',');
     const body = rows
       .map((r) =>
         [
@@ -1562,13 +1564,30 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
       .filter((t) => t.lab === activeLab)
       .slice(0, 6)
       .reverse()
-      .map((t, idx) => `Замер ${idx + 1} [${t.timestamp}]: ${t.params} -> ${t.telemetry}`)
+      .map((t, idx) => `${tr('Замер', 'Хэмжилт', 'Trial')} ${idx + 1} [${t.timestamp}]: ${t.params} -> ${t.telemetry}`)
       .join('\n');
 
+    const domain =
+      activeLab === 'titration'
+        ? 'chemistry'
+        : activeLab === 'bohr'
+        ? 'biology'
+        : activeLab === 'surface3d' || activeLab === 'fourier'
+        ? 'math'
+        : 'physics';
+
     onOpenAiTeacher(
-      `[SCIENCE_LAB:domain=${activeLab === 'titration' ? 'chemistry' : activeLab === 'bohr' ? 'biology' : activeLab === 'surface3d' || activeLab === 'fourier' ? 'math' : 'physics'},kind=theory] Разбери мои экспериментальные данные в лаборатории «${LAB_TITLES[activeLab]}».\n\nТекущая конфигурация: ${current.params}\nТекущие показания: ${current.telemetry}${
-        labLog ? `\n\nСерия замеров:\n${labLog}` : ''
-      }\n\nОбъясни физический/математический/химический смысл наблюдаемой зависимости, проверь предельные режимы и предложи следующий контрольный эксперимент.`
+      `[SCIENCE_LAB:domain=${domain},kind=theory] ${tr(
+        `Разбери мои экспериментальные данные в лаборатории «${SIM_LAB_TITLES_I18N[activeLab].ru}».\n\nТекущая конфигурация: ${current.params}\nТекущие показания: ${current.telemetry}${
+          labLog ? `\n\nСерия замеров:\n${labLog}` : ''
+        }\n\nОбъясни физический/математический/химический смысл наблюдаемой зависимости, проверь предельные режимы и предложи следующий контрольный эксперимент.`,
+        `«${SIM_LAB_TITLES_I18N[activeLab].mn}» лабораторийн миний туршилтын өгөгдөлд шинжилгээ хийнэ үү.\n\nОдоогийн тохиргоо: ${current.params}\nОдоогийн заалт: ${current.telemetry}${
+          labLog ? `\n\nХэмжилтийн цуврал:\n${labLog}` : ''
+        }\n\nАжиглагдсан хамаарлын физик/математик/химийн утгыг тайлбарлаж, хязгаарын горимуудыг шалгаад дараагийн хяналтын туршилтыг санал болго.`,
+        `Analyze my experimental telemetry from the "${SIM_LAB_TITLES_I18N[activeLab].en}" lab.\n\nCurrent setup: ${current.params}\nCurrent readings: ${current.telemetry}${
+          labLog ? `\n\nRecorded series:\n${labLog}` : ''
+        }\n\nExplain the scientific meaning of the observed behavior, check limiting cases, and propose the next control experiment.`
+      )}`
     );
   };
 
@@ -1592,13 +1611,19 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
         const cy = 36 + ph / 2;
         const theta = ((mx - cx) / (pw / 2)) * 3.5;
         const omega = ((cy - my) / (ph / 2)) * 7.5;
-        setCanvasProbeText(`Зонд (фазовый портрет): θ = ${theta.toFixed(2)} рад · ω = ${omega.toFixed(2)} рад/с`);
+        setCanvasProbeText(
+          `${tr('Зонд (фазовый портрет)', 'Сорьц (фазын хөрөг)', 'Probe (phase portrait)')}: θ = ${theta.toFixed(2)} ${tr('рад', 'рад', 'rad')} · ω = ${omega.toFixed(2)} ${tr('рад/с', 'рад/с', 'rad/s')}`
+        );
       } else {
-        setCanvasProbeText(`Маятник: L=${pendL.toFixed(2)} м · T₀≈${(2 * Math.PI * Math.sqrt(pendL / pendG)).toFixed(2)} с`);
+        setCanvasProbeText(
+          `${tr('Маятник', 'Дүүжин', 'Pendulum')}: L=${pendL.toFixed(2)} ${tr('м', 'м', 'm')} · T₀≈${(2 * Math.PI * Math.sqrt(pendL / pendG)).toFixed(2)} ${tr('с', 'с', 's')}`
+        );
       }
     } else if (activeLab === 'surface3d') {
       const res = evalSurface(probeX, probeY);
-      setCanvasProbeText(`Зонд (${probeX.toFixed(2)}, ${probeY.toFixed(2)}) -> z = ${res.z.toFixed(3)} · |∇f| = ${Math.hypot(res.gx, res.gy).toFixed(2)}`);
+      setCanvasProbeText(
+        `${tr('Зонд', 'Сорьц', 'Probe')} (${probeX.toFixed(2)}, ${probeY.toFixed(2)}) -> z = ${res.z.toFixed(3)} · |∇f| = ${Math.hypot(res.gx, res.gy).toFixed(2)}`
+      );
     } else if (activeLab === 'bohr') {
       const padL = 56;
       const padR = 26;
@@ -1608,7 +1633,9 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
       if (mx >= padL && mx <= padL + plotW && my >= padT && my <= padT + plotH) {
         const po2 = Math.max(0, Math.min(100, ((mx - padL) / plotW) * 100));
         const satAtPo2 = hillSat(po2, computedP50);
-        setCanvasProbeText(`Зонд: pO₂ = ${po2.toFixed(1)} мм рт.ст. · Y(O₂) = ${satAtPo2.toFixed(1)}%`);
+        setCanvasProbeText(
+          `${tr('Зонд', 'Сорьц', 'Probe')}: pO₂ = ${po2.toFixed(1)} ${tr('мм рт.ст.', 'мм.муб', 'mmHg')} · Y(O₂) = ${satAtPo2.toFixed(1)}%`
+        );
       } else {
         setCanvasProbeText(null);
       }
@@ -1621,9 +1648,13 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
         const x = (mx - cX) / scale;
         const y = (cY - my) / scale;
         const { l } = evalLoss(x, y);
-        setCanvasProbeText(`Зонд: (x=${x.toFixed(2)}, y=${y.toFixed(2)}) · L(x,y) = ${l.toFixed(3)}`);
+        setCanvasProbeText(
+          `${tr('Зонд', 'Сорьц', 'Probe')}: (x=${x.toFixed(2)}, y=${y.toFixed(2)}) · L(x,y) = ${l.toFixed(3)}`
+        );
       } else {
-        setCanvasProbeText(`Итерация #${gdTelemetry.step} · L_SGD=${gdTelemetry.lossSgd.toFixed(3)} · L_Mom=${gdTelemetry.lossMom.toFixed(3)}`);
+        setCanvasProbeText(
+          `${tr('Итерация', 'Давталт', 'Iteration')} #${gdTelemetry.step} · L_SGD=${gdTelemetry.lossSgd.toFixed(3)} · L_Mom=${gdTelemetry.lossMom.toFixed(3)}`
+        );
       }
     } else if (activeLab === 'titration') {
       const leftW = w * 0.34;
@@ -1640,9 +1671,13 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
           baseConcM: titBaseConc,
           addedBaseMl: v,
         });
-        setCanvasProbeText(`Зонд кривой: V(NaOH) = ${v.toFixed(1)} мл -> pH = ${phAtV.toFixed(2)}`);
+        setCanvasProbeText(
+          `${tr('Зонд кривой', 'Муруйн сорьц', 'Curve probe')}: V(NaOH) = ${v.toFixed(1)} ${tr('мл', 'мл', 'mL')} -> pH = ${phAtV.toFixed(2)}`
+        );
       } else {
-        setCanvasProbeText(`Колба: pH = ${titCurrentPh.toFixed(2)} (${titIndicatorMeta.label})`);
+        setCanvasProbeText(
+          `${tr('Колба', 'Колбо', 'Flask')}: pH = ${titCurrentPh.toFixed(2)} (${titIndicatorMeta.label})`
+        );
       }
     } else if (activeLab === 'lorentz') {
       const cx = w * 0.5;
@@ -1650,7 +1685,9 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
       const scale = Math.min(w, h) / 5.4;
       const x = (mx - cx) / scale;
       const y = (cy - my) / scale;
-      setCanvasProbeText(`Камера: x = ${x.toFixed(2)} дм · y = ${y.toFixed(2)} дм · r_L = ${(lorRadiusMeters * 1000).toFixed(1)} мм`);
+      setCanvasProbeText(
+        `${tr('Камера', 'Хорго', 'Chamber')}: x = ${x.toFixed(2)} ${tr('дм', 'дм', 'dm')} · y = ${y.toFixed(2)} ${tr('дм', 'дм', 'dm')} · r_L = ${(lorRadiusMeters * 1000).toFixed(1)} ${tr('мм', 'мм', 'mm')}`
+      );
     } else if (activeLab === 'fourier') {
       const waveX0 = w * 0.48;
       const waveW = w - waveX0 - 20;
@@ -1659,9 +1696,13 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
         const t = fourierPhaseRef.current - frac * Math.PI * 2;
         const sVal = evaluateFourierSeries(fourierWave, fourierN, t);
         const fVal = evaluateFourierTarget(fourierWave, t);
-        setCanvasProbeText(`Зонд волны: S_N = ${sVal.toFixed(3)} · Цель = ${fVal.toFixed(3)} · Δ = ${Math.abs(sVal - fVal).toFixed(3)}`);
+        setCanvasProbeText(
+          `${tr('Зонд волны', 'Долгионы сорьц', 'Wave probe')}: S_N = ${sVal.toFixed(3)} · ${tr('Цель', 'Зорилт', 'Target')} = ${fVal.toFixed(3)} · Δ = ${Math.abs(sVal - fVal).toFixed(3)}`
+        );
       } else {
-        setCanvasProbeText(`Гармоники N=${fourierN} · Выброс Гиббса ${fourierMetrics.gibbsOvershootPct.toFixed(2)}%`);
+        setCanvasProbeText(
+          `${tr('Гармоники', 'Гармоник', 'Harmonics')} N=${fourierN} · ${tr('Выброс Гиббса', 'Гиббсийн халилт', 'Gibbs overshoot')} ${fourierMetrics.gibbsOvershootPct.toFixed(2)}%`
+        );
       }
     }
   };
@@ -1676,13 +1717,25 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-2xl">
             <p className="text-xs font-mono tracking-[0.08em] text-[#64748B] dark:text-[#848077] mb-2">
-              09 · Interactive Labs · Предметные симуляции
+              {tr(
+                '09 · Интерактивные лаборатории · Предметные симуляции',
+                '09 · Интерактив лабораториуд · Салбарын симуляци',
+                '09 · Interactive Labs · Subject Simulations'
+              )}
             </p>
             <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight font-editorial">
-              Интерактивные научные лаборатории в реальном времени
+              {tr(
+                'Интерактивные научные лаборатории в реальном времени',
+                'Бодит хугацааны интерактив шинжлэх ухааны лабораториуд',
+                'Real-Time Interactive Science Laboratories'
+              )}
             </h2>
             <p className="mt-2 text-base text-[#475569] dark:text-[#B8B3A8]">
-              Управляйте моделями по физике, химии, математике и биохимии через точные уравнения или создайте собственную виртуальную лабораторию и теорию с Архи.
+              {tr(
+                'Управляйте моделями по физике, химии, математике и биохимии через точные уравнения или создайте собственную виртуальную лабораторию и теорию с Архи.',
+                'Физик, хими, математик болон биохимийн загваруудыг нарийн тэгшитгэлээр удирдах эсвэл Архитай өөрийн виртуал лаборатори, онол бүтээнэ үү.',
+                'Control physics, chemistry, math, and biochemistry models via exact equations, or build your own virtual lab and theory with Archi.'
+              )}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -1693,20 +1746,32 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                 className="px-4 py-2.5 rounded-xl border border-[#1D4ED8] dark:border-[#3B82F6] text-[#1D4ED8] dark:text-[#60A5FA] hover:bg-[#1D4ED8]/10 text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <FlaskConical className="w-3.5 h-3.5" />
-                <span>3D-лаба: пружины и колбы</span>
+                <span>
+                  {tr('3D-лаба: пружины и колбы', '3D-лаб: пүрш ба колбо', '3D Lab: Springs & Flasks')}
+                </span>
               </button>
             )}
             <button
               type="button"
               onClick={() =>
                 onOpenAiTeacher(
-                  '[SCIENCE_LAB:domain=physics,kind=both] Создай собственную интерактивную научную лабораторию с живой симуляцией и строгим выводом теоретической модели.'
+                  `[SCIENCE_LAB:domain=physics,kind=both] ${tr(
+                    'Создай собственную интерактивную научную лабораторию с живой симуляцией и строгим выводом теоретической модели.',
+                    'Амьд симуляци ба онолын загварын нарийн гаргалгаатай өөрийн интерактив шинжлэх ухааны лаборатори бүтээнэ үү.',
+                    'Build a custom interactive science laboratory with live simulation and rigorous theoretical derivation.'
+                  )}`
                 )
               }
               className="px-4 py-2.5 rounded-xl bg-[#0F172A] dark:bg-[#F4F1EA] text-white dark:text-[#0B0C0E] hover:opacity-90 text-xs font-semibold flex items-center gap-2 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Создать свою лабораторию с Архи</span>
+              <span>
+                {tr(
+                  'Создать свою лабораторию с Архи',
+                  'Архитай өөрийн лаборатори үүсгэх',
+                  'Create Custom Lab with Archi'
+                )}
+              </span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -1715,29 +1780,21 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
         {/* Lab Selector Tabs */}
         <div className="border-b border-[#E2E8F0] dark:border-[#262A33] flex items-center gap-5 overflow-x-auto no-scrollbar">
           {(
-            [
-              { id: 'pendulum', label: '01. Физика · Фазовый портрет' },
-              { id: 'surface3d', label: '02. Математика · 3D Градиент' },
-              { id: 'bohr', label: '03. Биохимия · Эффект Бора' },
-              { id: 'gradient', label: '04. ИИ · Градиентный спуск' },
-              { id: 'titration', label: '05. Химия · Титрование и pH' },
-              { id: 'lorentz', label: '06. Физика · Сила Лоренца' },
-              { id: 'fourier', label: '07. Математика · Ряды Фурье' },
-            ] as const
-          ).map((tab) => {
-            const isActive = activeLab === tab.id;
+            ['pendulum', 'surface3d', 'bohr', 'gradient', 'titration', 'lorentz', 'fourier'] as const
+          ).map((tabId) => {
+            const isActive = activeLab === tabId;
             return (
               <button
-                key={tab.id}
+                key={tabId}
                 type="button"
-                onClick={() => setActiveLab(tab.id)}
+                onClick={() => setActiveLab(tabId)}
                 className={`py-3 text-xs sm:text-sm font-semibold border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   isActive
                     ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#0F172A] dark:text-[#F4F1EA]'
                     : 'border-transparent text-[#64748B] dark:text-[#848077] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
                 }`}
               >
-                {tab.label}
+                {SIM_LAB_TITLES_I18N[tabId][lang]}
               </button>
             );
           })}
@@ -1795,7 +1852,11 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   className="px-3.5 py-2 rounded-lg bg-[#1D4ED8] dark:bg-[#3B82F6] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
                   {isRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                  <span>{isRunning ? 'Пауза' : 'Старт'}</span>
+                  <span>
+                    {isRunning
+                      ? tr('Пауза', 'Зогсоох', 'Pause')
+                      : tr('Старт', 'Эхлүүлэх', 'Start')}
+                  </span>
                 </button>
 
                 {(activeLab === 'pendulum' || activeLab === 'gradient' || activeLab === 'lorentz') && (
@@ -1809,7 +1870,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                     className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
                   >
                     <StepForward className="w-3.5 h-3.5" />
-                    <span>Шаг</span>
+                    <span>{tr('Шаг', 'Алхам', 'Step')}</span>
                   </button>
                 )}
 
@@ -1848,23 +1909,31 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Сброс</span>
+                  <span>{tr('Сброс', 'Тэглэх', 'Reset')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleRecordTrial}
                   className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                  title="Зафиксировать текущие параметры и показания в журнал измерений"
+                  title={tr(
+                    'Зафиксировать текущие параметры и показания в журнал измерений',
+                    'Одоогийн параметр ба заалтыг хэмжилтийн дэвтэрт хадгалах',
+                    'Log current parameters and telemetry to trial history'
+                  )}
                 >
                   <BookmarkPlus className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
-                  <span>Замер</span>
+                  <span>{tr('Замер', 'Хэмжилт', 'Record')}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleExportCsv}
                   className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                  title="Скачать журнал измерений в CSV для Excel / Python"
+                  title={tr(
+                    'Скачать журнал измерений в CSV для Excel / Python',
+                    'Хэмжилтийн дэвтрийг Excel / Python-д зориулж CSV-ээр татах',
+                    'Download trial log as CSV for Excel / Python'
+                  )}
                 >
                   <Download className="w-3.5 h-3.5 text-[#059669]" />
                   <span>CSV</span>
@@ -1875,7 +1944,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
               <div className="font-mono text-xs text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
                 {activeLab === 'pendulum' && (
                   <span>
-                    θ={pendTelemetry.theta.toFixed(2)} рад · ω={pendTelemetry.omega.toFixed(2)} рад/с · E={pendTelemetry.energy.toFixed(2)} Дж/кг
+                    θ={pendTelemetry.theta.toFixed(2)} {tr('рад', 'рад', 'rad')} · ω={pendTelemetry.omega.toFixed(2)} {tr('рад/с', 'рад/с', 'rad/s')} · E={pendTelemetry.energy.toFixed(2)} {tr('Дж/кг', 'Ж/кг', 'J/kg')}
                   </span>
                 )}
                 {activeLab === 'surface3d' && (() => {
@@ -1888,27 +1957,27 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                 })()}
                 {activeLab === 'bohr' && (
                   <span>
-                    P₅₀={computedP50.toFixed(1)} мм рт.ст. · Отдача ΔY={o2DeliveryDelta.toFixed(1)}%
+                    P₅₀={computedP50.toFixed(1)} {tr('мм рт.ст.', 'мм.муб', 'mmHg')} · {tr('Отдача', 'Өгөлт', 'Delivery')} ΔY={o2DeliveryDelta.toFixed(1)}%
                   </span>
                 )}
                 {activeLab === 'gradient' && (
                   <span>
-                    Шаг {gdTelemetry.step} · L_SGD={gdTelemetry.lossSgd.toFixed(3)} · L_Mom={gdTelemetry.lossMom.toFixed(3)} · {gdTelemetry.status}
+                    {tr('Шаг', 'Алхам', 'Step')} {gdTelemetry.step} · L_SGD={gdTelemetry.lossSgd.toFixed(3)} · L_Mom={gdTelemetry.lossMom.toFixed(3)} · {formatGdStatus(gdTelemetry.status)}
                   </span>
                 )}
                 {activeLab === 'titration' && (
                   <span>
-                    pH={titCurrentPh.toFixed(2)} · V_ТЭ={titEqVol.toFixed(1)} мл (pH_ТЭ={titEqPh.toFixed(2)}) · {titIndicatorMeta.label}
+                    pH={titCurrentPh.toFixed(2)} · {tr('V_ТЭ', 'V_ЭЦ', 'V_eq')}={titEqVol.toFixed(1)} {tr('мл', 'мл', 'mL')} ({tr('pH_ТЭ', 'pH_ЭЦ', 'pH_eq')}={titEqPh.toFixed(2)}) · {titIndicatorMeta.label}
                   </span>
                 )}
                 {activeLab === 'lorentz' && (
                   <span>
-                    r_L={(lorRadiusMeters * 1000).toFixed(2)} мм · v_d={lorDriftKms.toFixed(1)} км/с · |v|={(lorTelemetry.speedNorm * 100).toFixed(1)} км/с
+                    r_L={(lorRadiusMeters * 1000).toFixed(2)} {tr('мм', 'мм', 'mm')} · v_d={lorDriftKms.toFixed(1)} {tr('км/с', 'км/с', 'km/s')} · |v|={(lorTelemetry.speedNorm * 100).toFixed(1)} {tr('км/с', 'км/с', 'km/s')}
                   </span>
                 )}
                 {activeLab === 'fourier' && (
                   <span>
-                    N={fourierN} · СКО={fourierMetrics.rmsError.toFixed(3)} · Выброс Гиббса={fourierMetrics.gibbsOvershootPct.toFixed(2)}%
+                    N={fourierN} · {tr('СКО', 'RMS', 'RMS')}={fourierMetrics.rmsError.toFixed(3)} · {tr('Выброс Гиббса', 'Гиббсийн халилт', 'Gibbs')}={fourierMetrics.gibbsOvershootPct.toFixed(2)}%
                   </span>
                 )}
               </div>
@@ -1918,7 +1987,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
             <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#262A33] space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                 <span className="font-mono uppercase tracking-wider text-[#64748B] dark:text-[#848077]">
-                  Журнал замеров ({recordedTrials.length})
+                  {tr('Журнал замеров', 'Хэмжилтийн дэвтэр', 'Trial Log')} ({recordedTrials.length})
                 </span>
                 <div className="flex items-center gap-2">
                   {recordedTrials.length > 0 && (
@@ -1928,7 +1997,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                       className="text-[#64748B] hover:text-red-500 flex items-center gap-1 cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" />
-                      <span>Очистить</span>
+                      <span>{tr('Очистить', 'Цэвэрлэх', 'Clear')}</span>
                     </button>
                   )}
                   <button
@@ -1936,7 +2005,9 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                     onClick={handleAnalyzeWithArchi}
                     className="font-semibold text-[#1D4ED8] dark:text-[#3B82F6] hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
-                    <span>Разобрать замеры с Архи</span>
+                    <span>
+                      {tr('Разобрать замеры с Архи', 'Хэмжилтийг Архитай шинжлэх', 'Analyze Trials with Archi')}
+                    </span>
                     <ArrowRight className="w-3 h-3" />
                   </button>
                 </div>
@@ -1964,7 +2035,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
               {/* Formula Card */}
               <div className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] text-xs text-[#0F172A] dark:text-[#F4F1EA] overflow-x-auto">
                 <div className="text-[11px] font-mono text-[#64748B] dark:text-[#848077] mb-1">
-                  Уравнение модели
+                  {tr('Уравнение модели', 'Загварын тэгшитгэл', 'Model Equation')}
                 </div>
                 {activeLab === 'pendulum' && (
                   <ScientificMarkdown content="$\\ddot{\\theta} + 2\\gamma\\dot{\\theta} + \\frac{g}{L}\\sin\\theta = 0$" />
@@ -1992,7 +2063,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
               {/* Scenario Quick-Presets */}
               <div className="space-y-1.5">
                 <div className="text-[11px] font-mono text-[#64748B] dark:text-[#848077]">
-                  Быстрые сценарии
+                  {tr('Быстрые сценарии', 'Шуурхай горимууд', 'Quick Presets')}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {activeLab === 'pendulum' && (
@@ -2007,7 +2078,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Идеальный (γ=0)
+                        {tr('Идеальный (γ=0)', 'Идеал (γ=0)', 'Ideal (γ=0)')}
                       </button>
                       <button
                         type="button"
@@ -2019,7 +2090,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Спираль затухания
+                        {tr('Спираль затухания', 'Унтралтын мушгиа', 'Damping spiral')}
                       </button>
                       <button
                         type="button"
@@ -2030,7 +2101,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Луна (1.62 м/с²)
+                        {tr('Луна (1.62 м/с²)', 'Сар (1.62 м/с²)', 'Moon (1.62 m/s²)')}
                       </button>
                     </>
                   )}
@@ -2045,7 +2116,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Седло (0, 0)
+                        {tr('Седло (0, 0)', 'Эмээл цэг (0, 0)', 'Saddle (0, 0)')}
                       </button>
                       <button
                         type="button"
@@ -2056,7 +2127,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Дно ямы
+                        {tr('Дно ямы', 'Хонхрын ёроол', 'Well bottom')}
                       </button>
                       <button
                         type="button"
@@ -2067,7 +2138,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Гребень волны
+                        {tr('Гребень волны', 'Долгионы орой', 'Wave crest')}
                       </button>
                     </>
                   )}
@@ -2082,7 +2153,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Норма покоя
+                        {tr('Норма покоя', 'Амгалан норм', 'Resting norm')}
                       </button>
                       <button
                         type="button"
@@ -2093,7 +2164,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Спринт (ацидоз)
+                        {tr('Спринт (ацидоз)', 'Спринт (ацидоз)', 'Sprint (acidosis)')}
                       </button>
                       <button
                         type="button"
@@ -2104,7 +2175,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Гипервентиляция
+                        {tr('Гипервентиляция', 'Хэт амьсгалалт', 'Hyperventilation')}
                       </button>
                     </>
                   )}
@@ -2120,7 +2191,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Плавный импульс
+                        {tr('Плавный импульс', 'Зөөлөн импульс', 'Smooth momentum')}
                       </button>
                       <button
                         type="button"
@@ -2132,7 +2203,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Осцилляция η=0.42
+                        {tr('Осцилляция η=0.42', 'Хэлбэлзэл η=0.42', 'Oscillation η=0.42')}
                       </button>
                       <button
                         type="button"
@@ -2144,7 +2215,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Преодоление барьера
+                        {tr('Преодоление барьера', 'Саад давах', 'Escaping barrier')}
                       </button>
                     </>
                   )}
@@ -2161,7 +2232,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Буфер (pH=pKₐ)
+                        {tr('Буфер (pH=pKₐ)', 'Буфер (pH=pKₐ)', 'Buffer (pH=pKₐ)')}
                       </button>
                       <button
                         type="button"
@@ -2170,7 +2241,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Точка эквив.
+                        {tr('Точка эквив.', 'Эквивалент цэг', 'Equiv. point')}
                       </button>
                       <button
                         type="button"
@@ -2201,7 +2272,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Протон (p⁺)
+                        {tr('Протон (p⁺)', 'Протон (p⁺)', 'Proton (p⁺)')}
                       </button>
                       <button
                         type="button"
@@ -2215,7 +2286,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        α-частица (⁴He²⁺)
+                        {tr('α-частица (⁴He²⁺)', 'α-бөөм (⁴He²⁺)', 'α-particle (⁴He²⁺)')}
                       </button>
                       <button
                         type="button"
@@ -2229,7 +2300,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Фильтр скоростей E×B
+                        {tr('Фильтр скоростей E×B', 'Хурд шүүгч E×B', 'Velocity filter E×B')}
                       </button>
                     </>
                   )}
@@ -2243,7 +2314,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Пик Гиббса (N=15)
+                        {tr('Пик Гиббса (N=15)', 'Гиббсийн оргил (N=15)', 'Gibbs Peak (N=15)')}
                       </button>
                       <button
                         type="button"
@@ -2253,7 +2324,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Гладкий 1/n²
+                        {tr('Гладкий 1/n²', 'Тэгш 1/n²', 'Smooth 1/n²')}
                       </button>
                       <button
                         type="button"
@@ -2263,7 +2334,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                         }}
                         className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:border-[#1D4ED8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Пила (1/n)
+                        {tr('Пила (1/n)', 'Хөрөө (1/n)', 'Sawtooth (1/n)')}
                       </button>
                     </>
                   )}
@@ -2275,8 +2346,8 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                 <div className="space-y-3 text-xs">
                   <div>
                     <div className="flex justify-between font-medium mb-1">
-                      <span>Длина нити L</span>
-                      <span className="font-mono tabular-nums">{pendL.toFixed(2)} м</span>
+                      <span>{tr('Длина нити L', 'Утасны урт L', 'String length L')}</span>
+                      <span className="font-mono tabular-nums">{pendL.toFixed(2)} {tr('м', 'м', 'm')}</span>
                     </div>
                     <input
                       type="range"
@@ -2290,8 +2361,8 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   </div>
                   <div>
                     <div className="flex justify-between font-medium mb-1">
-                      <span>Гравитация g</span>
-                      <span className="font-mono tabular-nums">{pendG.toFixed(2)} м/с²</span>
+                      <span>{tr('Гравитация g', 'Таталцал g', 'Gravity g')}</span>
+                      <span className="font-mono tabular-nums">{pendG.toFixed(2)} {tr('м/с²', 'м/с²', 'm/s²')}</span>
                     </div>
                     <input
                       type="range"
@@ -2305,8 +2376,8 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   </div>
                   <div>
                     <div className="flex justify-between font-medium mb-1">
-                      <span>Затухание γ (трение)</span>
-                      <span className="font-mono tabular-nums">{pendGamma.toFixed(2)} с⁻¹</span>
+                      <span>{tr('Затухание γ (трение)', 'Унтралт γ (үрэлт)', 'Damping γ (friction)')}</span>
+                      <span className="font-mono tabular-nums">{pendGamma.toFixed(2)} {tr('с⁻¹', 'с⁻¹', 's⁻¹')}</span>
                     </div>
                     <input
                       type="range"
@@ -2320,8 +2391,8 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   </div>
                   <div>
                     <div className="flex justify-between font-medium mb-1">
-                      <span>Начальный угол θ₀</span>
-                      <span className="font-mono tabular-nums">{pendTheta0.toFixed(2)} рад</span>
+                      <span>{tr('Начальный угол θ₀', 'Анхны өнцөг θ₀', 'Initial angle θ₀')}</span>
+                      <span className="font-mono tabular-nums">{pendTheta0.toFixed(2)} {tr('рад', 'рад', 'rad')}</span>
                     </div>
                     <input
                       type="range"
@@ -2345,10 +2416,10 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   <div className="grid grid-cols-2 gap-1.5">
                     {(
                       [
-                        { id: 'saddle', label: 'Седло x² − y²' },
-                        { id: 'ripple', label: 'Волна sin(r)/r' },
-                        { id: 'double_well', label: 'Двойная яма' },
-                        { id: 'gaussian', label: 'Гауссов пик' },
+                        { id: 'saddle', label: tr('Седло x² − y²', 'Эмээл x² − y²', 'Saddle x² − y²') },
+                        { id: 'ripple', label: tr('Волна sin(r)/r', 'Долгион sin(r)/r', 'Ripple sin(r)/r') },
+                        { id: 'double_well', label: tr('Двойная яма', 'Хоёр хонхор', 'Double well') },
+                        { id: 'gaussian', label: tr('Гауссов пик', 'Гауссын оргил', 'Gaussian peak') },
                       ] as const
                     ).map((s) => (
                       <button
@@ -2367,7 +2438,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   </div>
                   <div>
                     <div className="flex justify-between font-medium mb-1">
-                      <span>Координата зонда x₀</span>
+                      <span>{tr('Координата зонда x₀', 'Сорьцын координат x₀', 'Probe x₀ coordinate')}</span>
                       <span className="font-mono tabular-nums">{probeX.toFixed(2)}</span>
                     </div>
                     <input
@@ -2382,7 +2453,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   </div>
                   <div>
                     <div className="flex justify-between font-medium mb-1">
-                      <span>Координата зонда y₀</span>
+                      <span>{tr('Координата зонда y₀', 'Сорьцын координат y₀', 'Probe y₀ coordinate')}</span>
                       <span className="font-mono tabular-nums">{probeY.toFixed(2)}</span>
                     </div>
                     <input
@@ -2402,8 +2473,8 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                 <div className="space-y-3 text-xs">
                   <div>
                     <div className="flex justify-between font-medium mb-1">
-                      <span>pH крови (норма 7.40)</span>
-                      <span className="font-mono tabular-nums">{bloodPh.toFixed(2)} ед.</span>
+                      <span>{tr('pH крови (норма 7.40)', 'Цусны pH (норм 7.40)', 'Blood pH (normal 7.40)')}</span>
+                      <span className="font-mono tabular-nums">{bloodPh.toFixed(2)} {tr('ед.', 'нэгж', 'u')}</span>
                     </div>
                     <input
                       type="range"
@@ -2417,8 +2488,8 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   </div>
                   <div>
                     <div className="flex justify-between font-medium mb-1">
-                      <span>Парциальное давление pCO₂</span>
-                      <span className="font-mono tabular-nums">{bloodCo2} мм рт.ст.</span>
+                      <span>{tr('Парциальное давление pCO₂', 'pCO₂ парциал даралт', 'Partial pressure pCO₂')}</span>
+                      <span className="font-mono tabular-nums">{bloodCo2} {tr('мм рт.ст.', 'мм.муб', 'mmHg')}</span>
                     </div>
                     <input
                       type="range"
@@ -2432,7 +2503,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   </div>
                   <div>
                     <div className="flex justify-between font-medium mb-1">
-                      <span>Температура тканей</span>
+                      <span>{tr('Температура тканей', 'Эдийн температур', 'Tissue temperature')}</span>
                       <span className="font-mono tabular-nums">{bloodTemp.toFixed(1)} °C</span>
                     </div>
                     <input
@@ -2463,7 +2534,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                           : 'border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8]'
                       }`}
                     >
-                      Узкий овраг
+                      {tr('Узкий овраг', 'Нарийн жалга', 'Narrow ravine')}
                     </button>
                     <button
                       type="button"
@@ -2477,12 +2548,12 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                           : 'border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8]'
                       }`}
                     >
-                      Два минимума
+                      {tr('Два минимума', 'Хоёр минимум', 'Two minima')}
                     </button>
                   </div>
                   <div>
                     <div className="flex justify-between font-medium mb-1">
-                      <span>Шаг обучения η (Learning Rate)</span>
+                      <span>{tr('Шаг обучения η (Learning Rate)', 'Сургалтын алхам η', 'Learning Rate η')}</span>
                       <span className="font-mono tabular-nums">{gdLr.toFixed(2)}</span>
                     </div>
                     <input
@@ -2497,7 +2568,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   </div>
                   <div>
                     <div className="flex justify-between font-medium mb-1">
-                      <span>Коэффициент импульса β</span>
+                      <span>{tr('Коэффициент импульса β', 'Импульсын коэффициент β', 'Momentum β')}</span>
                       <span className="font-mono tabular-nums">{gdMomentum.toFixed(2)}</span>
                     </div>
                     <input
@@ -2513,7 +2584,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <div className="flex justify-between mb-1">
-                        <span>Старт x₀</span>
+                        <span>{tr('Старт x₀', 'Эхлэл x₀', 'Start x₀')}</span>
                         <span className="font-mono tabular-nums">{gdStartX.toFixed(1)}</span>
                       </div>
                       <input
@@ -2532,7 +2603,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                     </div>
                     <div>
                       <div className="flex justify-between mb-1">
-                        <span>Старт y₀</span>
+                        <span>{tr('Старт y₀', 'Эхлэл y₀', 'Start y₀')}</span>
                         <span className="font-mono tabular-nums">{gdStartY.toFixed(1)}</span>
                       </div>
                       <input
@@ -2565,7 +2636,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                           : 'border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8]'
                       }`}
                     >
-                      CH₃COOH (слабая)
+                      {tr('CH₃COOH (слабая)', 'CH₃COOH (сул)', 'CH₃COOH (weak)')}
                     </button>
                     <button
                       type="button"
@@ -2576,15 +2647,15 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                           : 'border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8]'
                       }`}
                     >
-                      HCl (сильная)
+                      {tr('HCl (сильная)', 'HCl (хүчтэй)', 'HCl (strong)')}
                     </button>
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
                     {(
                       [
-                        { id: 'phenolphthalein', label: 'Фенолфталеин' },
-                        { id: 'bromothymol', label: 'Бромтимоловый' },
-                        { id: 'methyl_orange', label: 'Метилоранж' },
+                        { id: 'phenolphthalein', label: tr('Фенолфталеин', 'Фенолфталеин', 'Phenolphthalein') },
+                        { id: 'bromothymol', label: tr('Бромтимоловый', 'Бромтимол хөх', 'Bromothymol') },
+                        { id: 'methyl_orange', label: tr('Метилоранж', 'Метилоранж', 'Methyl orange') },
                       ] as const
                     ).map((ind) => (
                       <button
@@ -2603,8 +2674,8 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   </div>
                   <div>
                     <div className="flex justify-between font-medium mb-1">
-                      <span>Объём титранта NaOH (V)</span>
-                      <span className="font-mono tabular-nums">{titAddedBase.toFixed(1)} мл</span>
+                      <span>{tr('Объём титранта NaOH (V)', 'Титрант NaOH эзлэхүүн (V)', 'Titrant NaOH volume (V)')}</span>
+                      <span className="font-mono tabular-nums">{titAddedBase.toFixed(1)} {tr('мл', 'мл', 'mL')}</span>
                     </div>
                     <input
                       type="range"
@@ -2618,8 +2689,8 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   </div>
                   <div>
                     <div className="flex justify-between font-medium mb-1">
-                      <span>Концентрация кислоты Cₐ</span>
-                      <span className="font-mono tabular-nums">{titAcidConc.toFixed(2)} моль/л</span>
+                      <span>{tr('Концентрация кислоты Cₐ', 'Хүчлийн концентраци Cₐ', 'Acid concentration Cₐ')}</span>
+                      <span className="font-mono tabular-nums">{titAcidConc.toFixed(2)} {tr('моль/л', 'моль/л', 'mol/L')}</span>
                     </div>
                     <input
                       type="range"
@@ -2633,8 +2704,8 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   </div>
                   <div>
                     <div className="flex justify-between font-medium mb-1">
-                      <span>Концентрация NaOH (C_b)</span>
-                      <span className="font-mono tabular-nums">{titBaseConc.toFixed(2)} моль/л</span>
+                      <span>{tr('Концентрация NaOH (C_b)', 'NaOH концентраци (C_b)', 'NaOH concentration (C_b)')}</span>
+                      <span className="font-mono tabular-nums">{titBaseConc.toFixed(2)} {tr('моль/л', 'моль/л', 'mol/L')}</span>
                     </div>
                     <input
                       type="range"
@@ -2653,7 +2724,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                 <div className="space-y-3 text-xs">
                   <div>
                     <div className="flex justify-between font-medium mb-1">
-                      <span>Масса иона m (а.е.м.)</span>
+                      <span>{tr('Масса иона m (а.е.м.)', 'Ионы масс m (а.м.н.)', 'Ion mass m (u)')}</span>
                       <span className="font-mono tabular-nums">{lorMassU.toFixed(1)} u</span>
                     </div>
                     <input
@@ -2668,8 +2739,8 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   </div>
                   <div>
                     <div className="flex justify-between font-medium mb-1">
-                      <span>Магнитная индукция B</span>
-                      <span className="font-mono tabular-nums">{lorB.toFixed(2)} Тл</span>
+                      <span>{tr('Магнитная индукция B', 'Соронзон индукц B', 'Magnetic field B')}</span>
+                      <span className="font-mono tabular-nums">{lorB.toFixed(2)} {tr('Тл', 'Тл', 'T')}</span>
                     </div>
                     <input
                       type="range"
@@ -2683,8 +2754,8 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   </div>
                   <div>
                     <div className="flex justify-between font-medium mb-1">
-                      <span>Скрещённое поле E_y (дрейф E×B)</span>
-                      <span className="font-mono tabular-nums">{lorE.toFixed(0)} кВ/м</span>
+                      <span>{tr('Скрещённое поле E_y (дрейф E×B)', 'Солбисон орон E_y (E×B шилжилт)', 'Crossed field E_y (E×B drift)')}</span>
+                      <span className="font-mono tabular-nums">{lorE.toFixed(0)} {tr('кВ/м', 'кВ/м', 'kV/m')}</span>
                     </div>
                     <input
                       type="range"
@@ -2699,8 +2770,8 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <div className="flex justify-between mb-1">
-                        <span>Скорость v₀</span>
-                        <span className="font-mono tabular-nums">{lorSpeedKms} км/с</span>
+                        <span>{tr('Скорость v₀', 'Хурд v₀', 'Speed v₀')}</span>
+                        <span className="font-mono tabular-nums">{lorSpeedKms} {tr('км/с', 'км/с', 'km/s')}</span>
                       </div>
                       <input
                         type="range"
@@ -2718,7 +2789,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                     </div>
                     <div>
                       <div className="flex justify-between mb-1">
-                        <span>Заряд q</span>
+                        <span>{tr('Заряд q', 'Цэнэг q', 'Charge q')}</span>
                         <span className="font-mono tabular-nums">+{lorChargeZ} e</span>
                       </div>
                       <input
@@ -2740,9 +2811,9 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   <div className="grid grid-cols-2 gap-1.5">
                     {(
                       [
-                        { id: 'square', label: 'Меандр (sgn)' },
-                        { id: 'sawtooth', label: 'Пила' },
-                        { id: 'triangle', label: 'Треугольник' },
+                        { id: 'square', label: tr('Меандр (sgn)', 'Меандр (sgn)', 'Square (sgn)') },
+                        { id: 'sawtooth', label: tr('Пила', 'Хөрөө', 'Sawtooth') },
+                        { id: 'triangle', label: tr('Треугольник', 'Гурвалжин', 'Triangle') },
                         { id: 'rectified', label: '|sin(t)|' },
                       ] as const
                     ).map((wItem) => (
@@ -2762,8 +2833,8 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   </div>
                   <div>
                     <div className="flex justify-between font-medium mb-1">
-                      <span>Число гармоник ряда N</span>
-                      <span className="font-mono tabular-nums">{fourierN} комп.</span>
+                      <span>{tr('Число гармоник ряда N', 'Цувааны гармоник тоо N', 'Number of harmonics N')}</span>
+                      <span className="font-mono tabular-nums">{fourierN} {tr('комп.', 'бүрэлд.', 'terms')}</span>
                     </div>
                     <input
                       type="range"
@@ -2784,18 +2855,28 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-[#0F172A] dark:text-[#F4F1EA] flex items-center gap-1.5">
                   <FlaskConical className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
-                  <span>Проверка гипотезы (Human First)</span>
+                  <span>
+                    {tr(
+                      'Проверка гипотезы (Human First)',
+                      'Таамаглал шалгах (Human First)',
+                      'Hypothesis Check (Human First)'
+                    )}
+                  </span>
                 </span>
                 <button
                   type="button"
                   onClick={() =>
                     onOpenAiTeacher(
-                      `Я экспериментирую в лаборатории «${activeLab}». Проверь мой вывод и задай уточняющий вопрос: ${activeChallenge.question}`
+                      tr(
+                        `Я экспериментирую в лаборатории «${SIM_LAB_TITLES_I18N[activeLab].ru}». Проверь мой вывод и задай уточняющий вопрос: ${activeChallenge.question}`,
+                        `Би «${SIM_LAB_TITLES_I18N[activeLab].mn}» лабораторид туршилт хийж байна. Миний дүгнэлтийг шалгаад тодруулах асуулт асууна уу: ${activeChallenge.question}`,
+                        `I am experimenting in the "${SIM_LAB_TITLES_I18N[activeLab].en}" lab. Check my reasoning and ask a follow-up question: ${activeChallenge.question}`
+                      )
                     )
                   }
                   className="text-[11px] font-semibold text-[#1D4ED8] dark:text-[#3B82F6] hover:underline flex items-center gap-1 cursor-pointer"
                 >
-                  <span>Обсудить с Архи</span>
+                  <span>{tr('Обсудить с Архи', 'Архитай хэлэлцэх', 'Discuss with Archi')}</span>
                   <ArrowRight className="w-3 h-3" />
                 </button>
               </div>
@@ -2841,7 +2922,7 @@ export const SimulationLabsSection: React.FC<SimulationLabsSectionProps> = ({
                   onClick={handleCheckChallenge}
                   className="w-full py-2 rounded-lg bg-[#1D4ED8] dark:bg-[#3B82F6] disabled:opacity-40 text-white text-xs font-semibold cursor-pointer"
                 >
-                  Проверить гипотезу
+                  {tr('Проверить гипотезу', 'Таамаглалыг шалгах', 'Check Hypothesis')}
                 </button>
               ) : (
                 <div className="p-3 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] text-[#0F172A] dark:text-[#F4F1EA] flex items-start gap-2">

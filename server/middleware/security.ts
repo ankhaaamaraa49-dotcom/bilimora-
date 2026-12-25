@@ -79,7 +79,7 @@ export function setSessionCookie(req: Request, res: Response, token: string): vo
     httpOnly: true,
     secure,
     sameSite: secure ? 'none' : 'lax',
-    maxAgeSeconds: 7 * 24 * 60 * 60,
+    maxAgeSeconds: 30 * 24 * 60 * 60,
     path: '/',
   });
 }
@@ -143,6 +143,9 @@ export function securityHeadersMiddleware(req: Request, res: Response, next: Nex
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-XSS-Protection', '0');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  res.setHeader('X-DNS-Prefetch-Control', 'off');
+  res.setHeader('X-Download-Options', 'noopen');
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
 
   const scriptSrc =

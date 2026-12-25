@@ -56,39 +56,65 @@ export function getTitrationEquivalenceVolume(
   return (Math.max(0.1, acidVolMl) * Math.max(1e-5, acidConcM)) / Math.max(1e-5, baseConcM);
 }
 
+import type { Language } from '../i18n/translations.ts';
+
 export function getIndicatorColor(
   ph: number,
-  indicator: IndicatorType
+  indicator: IndicatorType,
+  lang: Language = 'ru'
 ): { fill: string; label: string } {
+  const tr = (ru: string, mn: string, en: string) =>
+    lang === 'mn' ? mn : lang === 'en' ? en : ru;
   if (indicator === 'phenolphthalein') {
     // Colorless < 8.2 -> vibrant magenta >= 10.0
     if (ph < 8.2) {
-      return { fill: 'rgba(219, 234, 254, 0.55)', label: 'Бесцветный' };
+      return { fill: 'rgba(219, 234, 254, 0.55)', label: tr('Бесцветный', 'Өнгөгүй', 'Colorless') };
     }
     const alpha = Math.min(0.88, 0.25 + ((ph - 8.2) / 1.8) * 0.63);
     return {
       fill: `rgba(219, 39, 119, ${alpha.toFixed(2)})`,
-      label: ph >= 9.8 ? 'Малиновый (pH > 9.8)' : 'Бледно-розовый (переход)',
+      label:
+        ph >= 9.8
+          ? tr('Малиновый (pH > 9.8)', 'Хүрэн ягаан (pH > 9.8)', 'Magenta (pH > 9.8)')
+          : tr('Бледно-розовый (переход)', 'Цайвар ягаан (шилжилт)', 'Pale pink (transition)'),
     };
   }
   if (indicator === 'bromothymol') {
     // Yellow < 6.0 -> emerald green 6.0..7.6 -> cobalt blue > 7.6
     if (ph < 6.0) {
-      return { fill: 'rgba(250, 204, 21, 0.78)', label: 'Жёлтый (кислая среда)' };
+      return {
+        fill: 'rgba(250, 204, 21, 0.78)',
+        label: tr('Жёлтый (кислая среда)', 'Шар (хүчиллэг орчин)', 'Yellow (acidic)'),
+      };
     }
     if (ph <= 7.6) {
-      return { fill: 'rgba(16, 185, 129, 0.78)', label: 'Изумрудный (нейтр. зона)' };
+      return {
+        fill: 'rgba(16, 185, 129, 0.78)',
+        label: tr('Изумрудный (нейтр. зона)', 'Маргад ногоон (саармаг)', 'Emerald (neutral zone)'),
+      };
     }
-    return { fill: 'rgba(37, 99, 235, 0.80)', label: 'Синий (щелочная среда)' };
+    return {
+      fill: 'rgba(37, 99, 235, 0.80)',
+      label: tr('Синий (щелочная среда)', 'Цэнхэр (шүлтлэг орчин)', 'Blue (alkaline)'),
+    };
   }
   // methyl_orange: Red < 3.1 -> orange 3.1..4.4 -> yellow > 4.4
   if (ph < 3.1) {
-    return { fill: 'rgba(220, 38, 38, 0.78)', label: 'Красный (сильнокислая)' };
+    return {
+      fill: 'rgba(220, 38, 38, 0.78)',
+      label: tr('Красный (сильнокислая)', 'Улаан (хүчтэй хүчиллэг)', 'Red (strongly acidic)'),
+    };
   }
   if (ph <= 4.4) {
-    return { fill: 'rgba(249, 115, 22, 0.80)', label: 'Оранжевый (переход)' };
+    return {
+      fill: 'rgba(249, 115, 22, 0.80)',
+      label: tr('Оранжевый (переход)', 'Улбар шар (шилжилт)', 'Orange (transition)'),
+    };
   }
-  return { fill: 'rgba(250, 204, 21, 0.74)', label: 'Жёлтый (pH > 4.4)' };
+  return {
+    fill: 'rgba(250, 204, 21, 0.74)',
+    label: tr('Жёлтый (pH > 4.4)', 'Шар (pH > 4.4)', 'Yellow (pH > 4.4)'),
+  };
 }
 
 // =====================================================================

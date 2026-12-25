@@ -12,6 +12,14 @@ import { AGENT_DIVISIONS, BILIMORA_AGENTS, AGENT_BY_ID } from '../data/agentsCat
 import { ScientificMarkdown } from './ScientificMarkdown.tsx';
 import { getVolatileSessionToken, notifyAuthRequired } from '../services/apiClient.ts';
 import { buildChatPdfDocument, downloadStructuredPdf } from '../utils/pdfExport.ts';
+import { MillenniumProofLab, type ExplainStyle } from './MillenniumProofLab.tsx';
+import { useLanguage } from '../i18n/LanguageContext.tsx';
+import {
+  getTeacherModeMeta,
+  getLocalizedDivision,
+  getLocalizedAgent,
+} from '../i18n/agentsTranslations.ts';
+import { loadSavedDeviceChat, saveDeviceChat } from '../utils/deviceAccountStore.ts';
 
 interface AiTeacherSectionProps {
   initialPrompt?: string;
@@ -28,21 +36,6 @@ interface AiTeacherSectionProps {
   onCognitiveUpdated?: () => void;
   onSendToMirror?: (problem: string, attempt: string) => void;
 }
-
-const MODES: Array<{ id: TeacherMode; label: string; desc: string }> = [
-  { id: 'teacher', label: 'Учитель', desc: 'Объяснение от базовых законов с примером' },
-  { id: 'socrates', label: 'Сократ', desc: 'Наводящие вопросы без преждевременного ответа' },
-  { id: 'checker', label: 'Рецензент', desc: 'Проверка логики, знаков и размерностей' },
-  { id: 'examiner', label: 'Экзаменатор', desc: 'Проверка понимания и выявление пробелов' },
-  { id: 'trainer', label: 'Тренер', desc: 'Практика и разбор типовых ошибок' },
-  { id: 'researcher', label: 'Учёный', desc: 'Гипотезы, модели и границы применимости' },
-  { id: 'reverse', label: 'Обратное обучение', desc: 'Вы объясняете тему Архи, Архи ищет пробелы' },
-  { id: 'proof', label: 'Доказательства', desc: 'Формальная логика и поиск контрпримеров' },
-  { id: 'architect', label: 'Архитектор', desc: 'Проектирование систем и алгоритмов' },
-  { id: 'debater', label: 'Оппонент', desc: 'Критика аргументов и проверка доказательств' },
-  { id: 'inventor', label: 'Изобретатель', desc: 'Проработка идей и инженерных решений' },
-  { id: 'challenge', label: 'Испытание', desc: 'Нестандартные междисциплинарные задачи' },
-];
 
 const QUICK_CHIPS_BY_LANG: Record<'ru' | 'mn' | 'en', Array<{ label: string; query: string }>> = {
   ru: [
@@ -74,39 +67,120 @@ const QUICK_CHIPS_BY_LANG: Record<'ru' | 'mn' | 'en', Array<{ label: string; que
   ],
 };
 
-const FOLLOW_UP_SUGGESTIONS = [
-  'Приведи строгое математическое доказательство',
-  'Объясни эту концепцию на жизненном примере',
-  'Дай сложную олимпиадную задачу по этой теме',
-  'В чём заключаются границы применимости этого закона?',
+const MODE_IDS: TeacherMode[] = [
+  'teacher', 'socrates', 'checker', 'examiner', 'trainer', 'researcher',
+  'reverse', 'proof', 'architect', 'debater', 'inventor', 'challenge',
 ];
 
-const MODE_STARTERS: Partial<Record<TeacherMode, Array<{ label: string; query: string }>>> = {
-  socrates: [
-    { label: 'Сократ: импульс при ударе', query: 'Задача: шар массой 2 кг летит со скоростью 6 м/с и упруго отскакивает от стены. Задай мне первый наводящий вопрос (без ответа).' },
+const FOLLOW_UP_SUGGESTIONS_BY_LANG: Record<'ru' | 'mn' | 'en', string[]> = {
+  ru: [
+    'Приведи строгое математическое доказательство',
+    'Объясни эту концепцию на жизненном примере',
+    'Дай сложную олимпиадную задачу по этой теме',
+    'В чём заключаются границы применимости этого закона?',
   ],
-  reverse: [
-    { label: 'Я объясню 2-й закон Ньютона', query: 'Проверь моё объяснение: второй закон Ньютона означает, что сила равна массе, умноженной на ускорение, и действует всегда, даже для ракет с меняющейся массой.' },
-    { label: 'Я объясню градиентный спуск', query: 'Проверь моё объяснение: градиентный спуск всегда находит глобальный минимум любой функции за счёт движения против производной.' },
+  mn: [
+    'Математикийн нарийн баталгаа гаргаж өгөөч',
+    'Энэ ойлголтыг амьдралын жишээн дээр тайлбарлаач',
+    'Энэ сэдвээр олимпиадын хүнд бодлого өгөөч',
+    'Энэ хуулийн үйлчлэх хязгаар юу вэ?',
   ],
-  checker: [
-    { label: 'Аудит с ошибкой знака', query: 'Проверь моё решение уравнения x² - 5x + 6 = 0: по теореме Виета сумма корней равна -5, а произведение 6, значит корни -2 и -3.' },
+  en: [
+    'Provide a rigorous mathematical proof',
+    'Explain this concept with an everyday example',
+    'Give me a challenging Olympiad-level problem on this topic',
+    'What are the boundary conditions of this law?',
   ],
-  proof: [
-    { label: 'Доказать иррациональность √2', query: 'Проверь моё доказательство иррациональности √2 или задай первый шаг строгого доказательства от противного.' },
-  ],
-  architect: [
-    { label: 'Архитектура кеша и очередей', query: 'Спроектируем отказоустойчивую систему тестирования для 50 000 учеников: с чего начинать декомпозицию и где главные узкие места?' },
-  ],
-  debater: [
-    { label: 'Оспорить: «энтропия — просто хаос»', query: 'Оспорь тезис: «Энтропия — это просто беспорядок, поэтому живые организмы нарушают второе начало термодинамики».' },
-  ],
-  inventor: [
-    { label: 'Идея: рекуперация на спуске', query: 'Оцени инженерную идею с первых принципов: можно ли полностью питать электровелосипед только за счёт рекуперативного торможения в городе?' },
-  ],
-  challenge: [
-    { label: 'Междисциплинарное испытание', query: 'Дай мне 1 нестандартную междисциплинарную задачу на стыке физики и информатики. Не подсказывай решение — жди мою гипотезу!' },
-  ],
+};
+
+const MODE_STARTERS_BY_LANG: Record<'ru' | 'mn' | 'en', Partial<Record<TeacherMode, Array<{ label: string; query: string }>>>> = {
+  ru: {
+    socrates: [
+      { label: 'Сократ: импульс при ударе', query: 'Задача: шар массой 2 кг летит со скоростью 6 м/с и упруго отскакивает от стены. Задай мне первый наводящий вопрос (без ответа).' },
+    ],
+    reverse: [
+      { label: 'Я объясню 2-й закон Ньютона', query: 'Проверь моё объяснение: второй закон Ньютона означает, что сила равна массе, умноженной на ускорение, и действует всегда, даже для ракет с меняющейся массой.' },
+      { label: 'Я объясню градиентный спуск', query: 'Проверь моё объяснение: градиентный спуск всегда находит глобальный минимум любой функции за счёт движения против производной.' },
+    ],
+    checker: [
+      { label: 'Аудит с ошибкой знака', query: 'Проверь моё решение уравнения x² - 5x + 6 = 0: по теореме Виета сумма корней равна -5, а произведение 6, значит корни -2 и -3.' },
+    ],
+    proof: [
+      { label: 'Доказать иррациональность √2', query: 'Покажи строгое доказательство иррациональности √2 от противного: сначала интуиция «как ребёнку», затем формальные шаги, проверка и вердикт рецензента.' },
+      { label: 'Базельская задача (π²/6)', query: 'Докажи Базельскую задачу $\\sum_{n=1}^{\\infty} 1/n^2 = \\pi^2/6$ с проверкой частичных сумм и строгостью каждого шага.' },
+      { label: '7 задач тысячелетия', query: 'Сравни статус всех 7 задач тысячелетия Института Клэя: назови единственную решённую и кратко объясни суть остальных 6 как ребёнку.' },
+    ],
+    architect: [
+      { label: 'Архитектура кеша и очередей', query: 'Спроектируем отказоустойчивую систему тестирования для 50 000 учеников: с чего начинать декомпозицию и где главные узкие места?' },
+    ],
+    debater: [
+      { label: 'Оспорить: «энтропия — просто хаос»', query: 'Оспорь тезис: «Энтропия — это просто беспорядок, поэтому живые организмы нарушают второе начало термодинамики».' },
+    ],
+    inventor: [
+      { label: 'Идея: рекуперация на спуске', query: 'Оцени инженерную идею с первых принципов: можно ли полностью питать электровелосипед только за счёт рекуперативного торможения в городе?' },
+    ],
+    challenge: [
+      { label: 'Междисциплинарное испытание', query: 'Дай мне 1 нестандартную междисциплинарную задачу на стыке физики и информатики. Не подсказывай решение — жди мою гипотезу!' },
+    ],
+  },
+  mn: {
+    socrates: [
+      { label: 'Сократ: мөргөлтийн импульс', query: 'Бодлого: 2 кг масстай бөмбөг 6 м/с хурдтай нисэж хананаас уян ойно. Хариуг нь хэлэлгүй эхний чиглүүлэх асуултаа тавиарай.' },
+    ],
+    reverse: [
+      { label: 'Ньютоны 2-р хуулийг тайлбарлая', query: 'Миний тайлбарыг шалгаач: Ньютоны хоёрдугаар хууль бол хүч нь масс ба хурдатгалын үржвэр бөгөөд масс нь өөрчлөгддөг пуужинд ч яг тэр хэвээр үйлчилдэг.' },
+      { label: 'Градиент уруудлыг тайлбарлая', query: 'Миний тайлбарыг шалгаач: градиент уруудал нь уламжлалын эсрэг чигт алхсаар ямар ч функцийн глобал минимумыг үргэлж олдог.' },
+    ],
+    checker: [
+      { label: 'Тэмдгийн алдаатай бодолт шалгах', query: 'x² - 5x + 6 = 0 тэгшитгэлийн миний бодолтыг шалгаач: Виетийн теоремоор язгууруудын нийлбэр -5, үржвэр 6 тул язгуурууд -2 ба -3.' },
+    ],
+    proof: [
+      { label: '√2-ийн иррациональ баталгаа', query: '√2 тоо иррациональ болохыг эсрэгээс нь нарийн баталж харуулна уу: эхлээд «хүүхдэд шиг» ойлгомжтой санаа, дараа нь формал алхмууд ба шүүмжлэгчийн дүгнэлт.' },
+      { label: 'Базелийн бодлого (π²/6)', query: 'Базелийн бодлого $\\sum_{n=1}^{\\infty} 1/n^2 = \\pi^2/6$-г хэсэгчилсэн нийлбэрийн шалгалттайгаар алхам бүрээр нь баталж өгнө үү.' },
+      { label: 'Мянганы 7 бодлого', query: 'Клэй хүрээлэнгийн Мянганы 7 бодлогын статусыг харьцуулаач: шийдэгдсэн цорын ганц бодлогыг нэрлээд үлдсэн 6-г нь хүүхдэд ойлгомжтойгоор тайлбарла.' },
+    ],
+    architect: [
+      { label: 'Кэш ба дарааллын архитектур', query: '50,000 сурагчид зориулсан гэмтэлд тэсвэртэй тестийн систем зохиомжилъё: задралыг юунаас эхлэх вэ, гол нарийн цэгүүд хаана байна?' },
+    ],
+    debater: [
+      { label: 'Маргаан: «энтропи зүгээр л эмх замбараагүй байдал»', query: 'Энэ эшлэлийг няцаагаач: «Энтропи бол зүгээр л эмх замбараагүй байдал учраас амьд организм термодинамикийн 2-р хуулийг зөрчдөг».' },
+    ],
+    inventor: [
+      { label: 'Санаа: уруудах үеийн рекупераци', query: 'Анхдагч зарчмаар инженерчлэлийн санааг үнэлээч: хотод цахилгаан дугуйг зөвхөн сэргээх тоормосоор бүрэн цэнэглэж чадах уу?' },
+    ],
+    challenge: [
+      { label: 'Салбар хоорондын сорилт', query: 'Физик ба мэдээлэл зүйн уулзвар дээрх стандарт бус 1 бодлого өгөөч. Бодолтыг нь бүү хэлээрэй — миний таамаглалыг хүлээ!' },
+    ],
+  },
+  en: {
+    socrates: [
+      { label: 'Socrates: elastic collision', query: 'Problem: a 2 kg ball travels at 6 m/s and bounces elastically off a wall. Ask me the first guiding question without giving away the answer.' },
+    ],
+    reverse: [
+      { label: 'I will explain Newton’s 2nd law', query: 'Audit my explanation: Newton’s second law means force equals mass times acceleration, and always holds in that form even for variable-mass rockets.' },
+      { label: 'I will explain gradient descent', query: 'Audit my explanation: gradient descent always finds the global minimum of any function by stepping opposite the derivative.' },
+    ],
+    checker: [
+      { label: 'Audit sign error in roots', query: 'Check my solution to x² - 5x + 6 = 0: by Vieta’s formulas the sum of roots is -5 and product is 6, so the roots are -2 and -3.' },
+    ],
+    proof: [
+      { label: 'Prove √2 is irrational', query: 'Show a rigorous proof by contradiction that √2 is irrational: first an ELI7 intuition, then formal steps, sanity check, and reviewer verdict.' },
+      { label: 'Basel problem (π²/6)', query: 'Prove the Basel problem $\\sum_{n=1}^{\\infty} 1/n^2 = \\pi^2/6$ with partial sum verification and step-by-step rigor.' },
+      { label: '7 Millennium Prize Problems', query: 'Compare the status of all 7 Clay Millennium Prize Problems: name the single solved one and explain the other 6 like I’m 7.' },
+    ],
+    architect: [
+      { label: 'Cache & queue architecture', query: 'Let’s design a fault-tolerant exam platform for 50,000 concurrent students: where do we start decomposing and where are the bottlenecks?' },
+    ],
+    debater: [
+      { label: 'Challenge: "entropy is just chaos"', query: 'Refute this claim: "Entropy is merely disorder, so living organisms violate the second law of thermodynamics."' },
+    ],
+    inventor: [
+      { label: 'Idea: downhill regen braking', query: 'Evaluate this engineering idea from first principles: can an urban e-bike run purely on regenerative braking energy?' },
+    ],
+    challenge: [
+      { label: 'Cross-disciplinary challenge', query: 'Give me 1 non-standard problem combining physics and computer science. Do not reveal the solution — wait for my hypothesis!' },
+    ],
+  },
 };
 
 export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
@@ -122,6 +196,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
   onCognitiveUpdated,
   onSendToMirror,
 }) => {
+  const { lang, tr } = useLanguage();
   const [selectedMode, setSelectedMode] = useState<TeacherMode>(selectedModeOverride || 'teacher');
   const [internalAgentId, setInternalAgentId] = useState<string>(selectedAgentId || 'auto');
   const activeAgentId = selectedAgentId ?? internalAgentId;
@@ -130,18 +205,25 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     onSelectAgentId?.(id);
   };
   const selectedAgentProfile = activeAgentId !== 'auto' ? AGENT_BY_ID[activeAgentId] : undefined;
+  const localizedSelectedAgent = selectedAgentProfile ? getLocalizedAgent(selectedAgentProfile, lang) : undefined;
 
-  const [answerStyle, setAnswerStyle] = useState<'simple' | 'academic' | 'deep'>('academic');
+  const [answerStyle, setAnswerStyle] = useState<ExplainStyle>('academic');
   const [deepReasoning, setDeepReasoning] = useState<boolean>(false);
+  const [showProofLab, setShowProofLab] = useState<boolean>(selectedModeOverride === 'proof');
   const [aiVersion] = useState<'ultra-3.8' | 'pro-3.8' | 'academic-3.5'>('ultra-3.8');
-  const [activeLang, setActiveLang] = useState<'ru' | 'mn' | 'en'>('ru');
+  const [activeLang, setActiveLang] = useState<'ru' | 'mn' | 'en'>(lang);
+
+  useEffect(() => {
+    setActiveLang(lang);
+  }, [lang]);
+
   const [showAttemptBox, setShowAttemptBox] = useState<boolean>(true);
   const [studentAttempt, setStudentAttempt] = useState<string>('');
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<any>(null);
 
   const [composerAction, setComposerAction] = useState<'chat' | 'code' | 'site' | 'project' | 'science' | 'draw'>('chat');
-  const [codingTask, setCodingTask] = useState<'debug' | 'algorithm' | 'review' | 'refactor' | 'tests' | 'backend'>('debug');
+  const [codingTask, setCodingTask] = useState<'debug' | 'algorithm' | 'review' | 'refactor' | 'tests' | 'backend' | 'full_app' | 'architecture'>('debug');
   const [codingLang, setCodingLang] = useState<'auto' | 'typescript' | 'python' | 'javascript' | 'html' | 'sql' | 'cpp'>('auto');
   const [showCodeContextBox, setShowCodeContextBox] = useState<boolean>(false);
   const [codeContextInput, setCodeContextInput] = useState<string>('');
@@ -160,18 +242,35 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     };
   };
 
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'welcome',
-      role: 'model',
-      text: 'Привет! Я **Архи**, создал меня **Амаржаргал**. Помогаю разбираться в науке, умею писать готовые сайты с живым предпросмотром, говорить голосом и делать рисунки. Что создадим или разберём?',
-      timestamp: 'Сейчас',
-      mode: 'teacher',
-    },
-  ]);
+  const getWelcomeGreeting = () =>
+    tr(
+      'Привет! Я **Архи**, создал меня **Амаржаргал**. Помогаю разбираться в науке, умею писать готовые сайты с живым предпросмотром, говорить голосом и делать рисунки. Что создадим или разберём?',
+      'Сайн байна уу! Намайг **Архи** гэдэг, намайг **Амаржаргал** бүтээсэн. Би шинжлэх ухаан ойлгоход тусалж, шууд урьдчилан харах боломжтой вэбсайт бичиж, дуугаар ярьж, зураг зурж чадна. Юуг бүтээж эсвэл судлах вэ?',
+      'Hello! I am **Archie**, created by **Amarjargal**. I help master science, build interactive websites and labs with live preview, speak aloud, and generate illustrations. What shall we explore or create?'
+    );
+
+  const [messages, setMessages] = useState<ChatMessage[]>(() => {
+    const saved = loadSavedDeviceChat();
+    if (saved && saved.length > 0) return saved;
+    return [
+      {
+        id: 'welcome',
+        role: 'model',
+        text: getWelcomeGreeting(),
+        timestamp: tr('Сейчас', 'Одоо', 'Now'),
+        mode: 'teacher',
+      },
+    ];
+  });
+
+  useEffect(() => {
+    if (messages.length > 0 && !messages.some((m) => m.isStreaming)) {
+      saveDeviceChat(messages);
+    }
+  }, [messages]);
   const [inputValue, setInputValue] = useState(initialPrompt || '');
   const [isLoading, setIsLoading] = useState(false);
-  const [loadingLabel, setLoadingLabel] = useState('Архи анализирует задачу...');
+  const [loadingLabel, setLoadingLabel] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [exportingPdfId, setExportingPdfId] = useState<string | null>(null);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
@@ -270,13 +369,26 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
 
   const handleExportFullChat = () => {
     const textContent = [
-      '# Диалог с Архи (Bilimora)',
-      `*Дата экспорта: ${new Date().toLocaleString('ru-RU')}*`,
-      `*Создатель Архи и платформы Bilimora: Амаржаргал.*\n`,
+      tr('# Диалог с Архи (Bilimora)', '# Архитай хийсэн харилцан яриа (Bilimora)', '# Conversation with Archie (Bilimora)'),
+      `*${tr('Дата экспорта', 'Экспортын огноо', 'Exported')}: ${new Date().toLocaleString(lang === 'mn' ? 'mn-MN' : lang === 'en' ? 'en-US' : 'ru-RU')}*`,
+      `*${tr('Создатель Архи и платформы Bilimora: Амаржаргал.', 'Архи болон Bilimora платформын бүтээгч: Амаржаргал.', 'Creator of Archie & Bilimora: Amarjargal.')}*\n`,
       '---',
       ...messages.map((m) => {
-        const author = m.role === 'user' ? '### Вы' : '### Архи (ИИ)';
-        return `${author} (${m.timestamp})\n\n${m.text}\n\n---`;
+        const displayText =
+          m.id === 'welcome'
+            ? getWelcomeGreeting()
+            : m.id === 'welcome-reset'
+            ? tr(
+                'Чат очищен. Спрашивай любую тему, заказывай сайт или проси нарисовать рисунок.',
+                'Яриаг цэвэрлэлээ. Аль ч сэдвээр асууж, вэбсайт эсвэл зураг захиалаарай.',
+                'Chat cleared. Ask any topic, request a website, or ask me to draw.'
+              )
+            : m.text;
+        const author =
+          m.role === 'user'
+            ? tr('### Вы', '### Та', '### You')
+            : tr('### Архи (ИИ)', '### Архи (AI)', '### Archie (AI)');
+        return `${author} (${m.timestamp})\n\n${displayText}\n\n---`;
       }),
     ].join('\n\n');
 
@@ -305,23 +417,79 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
       return 'Сайн байна уу! Би танд шинжлэх ухаан, математик болон сэтгэлгээний аливаа асуултаар туслахад бэлэн байна.';
     }
 
-    if (q === 'это я' || q === 'я амаржаргал' || q.includes('меня зовут амаржаргал') || q === 'би амаржаргал') {
-      return 'Здравствуй, Амаржаргал! Готов к разбору задач и фундаментальных принципов. Над какой темой поработаем?';
+    if (
+      q === 'это я' ||
+      q === 'я амаржаргал' ||
+      q.includes('меня зовут амаржаргал') ||
+      q === 'би амаржаргал' ||
+      q === 'энэ би байна' ||
+      q === 'i am amarjargal' ||
+      q === "it's me"
+    ) {
+      return tr(
+        'Здравствуй, Амаржаргал! Готов к разбору задач и фундаментальных принципов. Над какой темой поработаем?',
+        'Сайн уу, Амаржаргал! Бодлого болон суурь зарчмуудыг задлан шинжлэхэд бэлэн байна. Ямар сэдвээр ажиллах вэ?',
+        'Hello, Amarjargal! Ready to analyze problems and first principles. Which topic shall we work on?'
+      );
     }
 
-    if (q === 'почему?' || q === 'почему' || q === 'почему так?') {
-      if (lastModelMsg.includes('небо') || lastUserMsg.includes('небо')) {
-        return 'Из-за рэлеевского рассеяния: коротковолновый синий свет рассеивается молекулами атмосферы в ~16 раз сильнее красного ($I \\propto 1/\\lambda^4$).';
+    if (
+      q === 'почему?' ||
+      q === 'почему' ||
+      q === 'почему так?' ||
+      q === 'яагаад?' ||
+      q === 'яагаад' ||
+      q === 'why?' ||
+      q === 'why'
+    ) {
+      if (
+        lastModelMsg.includes('небо') ||
+        lastUserMsg.includes('небо') ||
+        lastModelMsg.includes('тэнгэр') ||
+        lastUserMsg.includes('тэнгэр') ||
+        lastModelMsg.includes('sky') ||
+        lastUserMsg.includes('sky')
+      ) {
+        return tr(
+          'Из-за рэлеевского рассеяния: коротковолновый синий свет рассеивается молекулами атмосферы в ~16 раз сильнее красного ($I \\propto 1/\\lambda^4$).',
+          'Рэлейн сарнилаас болж: богино долгионы хөх гэрэл агаар мандлын молекулуудад улаан гэрлээс ~16 дахин хүчтэй сарнидаг ($I \\propto 1/\\lambda^4$).',
+          'Due to Rayleigh scattering: short-wavelength blue light is scattered by atmospheric molecules ~16x more strongly than red light ($I \\propto 1/\\lambda^4$).'
+        );
       }
-      return 'Этот процесс определяется фундаментальными законами природы: сохранением энергии, импульса и симметриями пространства-времени.';
+      return tr(
+        'Этот процесс определяется фундаментальными законами природы: сохранением энергии, импульса и симметриями пространства-времени.',
+        'Энэ үйл явц нь байгалийн суурь хуулиудаар тодорхойлогдоно: энерги, импульс хадгалагдах болон орон зай-цаг хугацааны тэгш хэм.',
+        'This process is governed by fundamental physical laws: conservation of energy, momentum, and spacetime symmetries.'
+      );
     }
 
-    if (q.includes('почему небо голубое') || q.includes('почему небо синее')) {
-      return '### Почему небо голубое?\n\n1. **Рэлеевское рассеяние:** Молекулы азота и кислорода рассеивают свет пропорционально $1/\\lambda^4$.\n2. **Короткие волны:** Синий свет ($\\approx 450$ нм) рассеивается примерно в 16 раз интенсивнее красного ($\\approx 700$ нм).\n3. **Восприятие глаза:** Колбочки сетчатки более чувствительны к синей области, чем к фиолетовой.';
+    if (
+      q.includes('почему небо голубое') ||
+      q.includes('почему небо синее') ||
+      q.includes('тэнгэр яагаад цэнхэр') ||
+      q.includes('why is the sky blue')
+    ) {
+      return tr(
+        '### Почему небо голубое?\n\n1. **Рэлеевское рассеяние:** Молекулы азота и кислорода рассеивают свет пропорционально $1/\\lambda^4$.\n2. **Короткие волны:** Синий свет ($\\approx 450$ нм) рассеивается примерно в 16 раз интенсивнее красного ($\\approx 700$ нм).\n3. **Восприятие глаза:** Колбочки сетчатки более чувствительны к синей области, чем к фиолетовой.',
+        '### Тэнгэр яагаад цэнхэр харагддаг вэ?\n\n1. **Рэлейн сарнил:** Азот ба хүчилтөрөгчийн молекулууд гэрлийг $1/\\lambda^4$-тэй пропорционалаар сарниулдаг.\n2. **Богино долгион:** Хөх гэрэл ($\\approx 450$ нм) улаанаас ($\\approx 700$ нм) ойролцоогоор 16 дахин хүчтэй сарнина.\n3. **Хүний нүдний мэдрэг чанар:** Торлог бүрхэвчийн конус эсүүд ягаан гэрлээс илүү хөх мужид мэдрэмтгий байдаг.',
+        '### Why Is the Sky Blue?\n\n1. **Rayleigh Scattering:** Nitrogen and oxygen molecules scatter light proportionally to $1/\\lambda^4$.\n2. **Short Wavelengths:** Blue light ($\\approx 450$ nm) scatters roughly 16 times more strongly than red ($\\approx 700$ nm).\n3. **Human Vision:** Retinal cones are much more sensitive to blue wavelengths than to violet.'
+      );
     }
 
-    if (q === 'привет' || q === 'привет!' || q === 'здравствуй' || q === 'здравствуйте') {
-      return 'Привет! На связи. Готов разобрать любую задачу, научную концепцию или формулу.';
+    if (
+      q === 'привет' ||
+      q === 'привет!' ||
+      q === 'здравствуй' ||
+      q === 'здравствуйте' ||
+      q === 'hello' ||
+      q === 'hi' ||
+      q === 'hey'
+    ) {
+      return tr(
+        'Привет! На связи. Готов разобрать любую задачу, научную концепцию или формулу.',
+        'Сайн байна уу! Би холбогдлоо. Ямар ч бодлого, шинжлэх ухааны ойлголт эсвэл томьёог тайлбарлахад бэлэн.',
+        'Hello! Ready to break down any problem, scientific concept, or formula with you.'
+      );
     }
 
     if (
@@ -332,13 +500,34 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
       q.includes('кто автор') ||
       q.includes('кто разработчик') ||
       q === 'кто ты' ||
-      q === 'кто ты?'
+      q === 'кто ты?' ||
+      q.includes('хэн чамайг бүтээсэн') ||
+      q.includes('чи хэн бэ') ||
+      q.includes('who created you') ||
+      q.includes('who made you') ||
+      q === 'who are you' ||
+      q === 'who are you?'
     ) {
-      return 'Меня создал **Амаржаргал**. Я — **Архи**, его ИИ-наставник на платформе **Bilimora**: обучаю самостоятельному мышлению, пишу готовые сайты, говорю голосом и делаю рисунки.';
+      return tr(
+        'Меня создал **Амаржаргал**. Я — **Архи**, его ИИ-наставник на платформе **Bilimora**: обучаю самостоятельному мышлению, пишу готовые сайты, говорю голосом и делаю рисунки.',
+        'Намайг **Амаржаргал** бүтээсэн. Би **Bilimora** платформ дээрх түүний хиймэл оюун багш **Архи**: бие даасан сэтгэлгээнд сургаж, вэбсайт бичиж, дуугаар ярьж, зураг зурдаг.',
+        'I was created by **Amarjargal**. I am **Archie**, his AI mentor on **Bilimora**: teaching first-principles thinking, building interactive sites, speaking aloud, and generating illustrations.'
+      );
     }
 
-    if (q.includes('2x²') || q.includes('x²') || (q.includes('уравнен') && q.includes('реши')) || q.includes('дискриминант')) {
-      return `### Решение квадратного уравнения $2x^2 + 5x - 3 = 0$\n\n1. **Дискриминант:**\n$$D = b^2 - 4ac = 5^2 - 4 \\cdot 2 \\cdot (-3) = 49 = 7^2$$\n\n2. **Корни:**\n$$x_{1,2} = \\frac{-5 \\pm 7}{4} \\Rightarrow x_1 = 0.5,\\; x_2 = -3$$`;
+    if (
+      q.includes('2x²') ||
+      q.includes('x²') ||
+      (q.includes('уравнен') && q.includes('реши')) ||
+      q.includes('дискриминант') ||
+      q.includes('квадрат тэгшитгэл') ||
+      q.includes('quadratic equation')
+    ) {
+      return tr(
+        `### Решение квадратного уравнения $2x^2 + 5x - 3 = 0$\n\n1. **Дискриминант:**\n$$D = b^2 - 4ac = 5^2 - 4 \\cdot 2 \\cdot (-3) = 49 = 7^2$$\n\n2. **Корни:**\n$$x_{1,2} = \\frac{-5 \\pm 7}{4} \\Rightarrow x_1 = 0.5,\\; x_2 = -3$$`,
+        `### Квадрат тэгшитгэл бодох $2x^2 + 5x - 3 = 0$\n\n1. **Дискриминант:**\n$$D = b^2 - 4ac = 5^2 - 4 \\cdot 2 \\cdot (-3) = 49 = 7^2$$\n\n2. **Шийдүүд:**\n$$x_{1,2} = \\frac{-5 \\pm 7}{4} \\Rightarrow x_1 = 0.5,\\; x_2 = -3$$`,
+        `### Solving Quadratic Equation $2x^2 + 5x - 3 = 0$\n\n1. **Discriminant:**\n$$D = b^2 - 4ac = 5^2 - 4 \\cdot 2 \\cdot (-3) = 49 = 7^2$$\n\n2. **Roots:**\n$$x_{1,2} = \\frac{-5 \\pm 7}{4} \\Rightarrow x_1 = 0.5,\\; x_2 = -3$$`
+      );
     }
 
     const graphMatch = KNOWLEDGE_GRAPH_NODES.find(
@@ -347,7 +536,11 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
         (q.length > 4 && n.essence.toLowerCase().includes(q))
     );
     if (graphMatch) {
-      return `### 🧭 Справка из Графа знаний Bilimora: ${graphMatch.title}\n\n**Ключевая формула:** ${graphMatch.coreFormula}\n\n**Суть:** ${graphMatch.essence}\n\n**Границы:** ${graphMatch.boundaryConditions}`;
+      return tr(
+        `### 🧭 Справка из Графа знаний Bilimora: ${graphMatch.title}\n\n**Ключевая формула:** ${graphMatch.coreFormula}\n\n**Суть:** ${graphMatch.essence}\n\n**Границы:** ${graphMatch.boundaryConditions}`,
+        `### 🧭 Bilimora Мэдлэгийн графаас лавлагаа: ${graphMatch.title}\n\n**Гол томьёо:** ${graphMatch.coreFormula}\n\n**Мөн чанар:** ${graphMatch.essence}\n\n**Хязгаар:** ${graphMatch.boundaryConditions}`,
+        `### 🧭 Bilimora Knowledge Graph Reference: ${graphMatch.title}\n\n**Core formula:** ${graphMatch.coreFormula}\n\n**Essence:** ${graphMatch.essence}\n\n**Boundaries:** ${graphMatch.boundaryConditions}`
+      );
     }
 
     for (const sub of SUBJECTS) {
@@ -355,11 +548,19 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
         (l) => l.title.toLowerCase().includes(q) || (q.length > 4 && l.summary.toLowerCase().includes(q))
       );
       if (lesson) {
-        return `### 📚 Урок из базы Bilimora (${TOTAL_LESSONS_COUNT} уроков): ${lesson.title}\n\n**Предмет:** ${sub.name} (${lesson.gradeLevel})\n\n${lesson.summary}\n\n${lesson.theory.map((t) => `- ${t}`).join('\n')}`;
+        return tr(
+          `### 📚 Урок из базы Bilimora (${TOTAL_LESSONS_COUNT} уроков): ${lesson.title}\n\n**Предмет:** ${sub.name} (${lesson.gradeLevel})\n\n${lesson.summary}\n\n${lesson.theory.map((t) => `- ${t}`).join('\n')}`,
+          `### 📚 Bilimora сангийн хичээл (${TOTAL_LESSONS_COUNT} хичээл): ${lesson.title}\n\n**Хичээл:** ${sub.name} (${lesson.gradeLevel})\n\n${lesson.summary}\n\n${lesson.theory.map((t) => `- ${t}`).join('\n')}`,
+          `### 📚 Bilimora Lesson (${TOTAL_LESSONS_COUNT} lessons): ${lesson.title}\n\n**Subject:** ${sub.name} (${lesson.gradeLevel})\n\n${lesson.summary}\n\n${lesson.theory.map((t) => `- ${t}`).join('\n')}`
+        );
       }
       const mod = sub.modules.find((m) => m.toLowerCase().includes(q) || (q.length > 4 && sub.name.toLowerCase().includes(q)));
       if (mod) {
-        return `### 📖 Курс «${sub.name}» (база ${TOTAL_LESSONS_COUNT} уроков): ${mod}\n\n${sub.description}\n\n**Модули:** ${sub.modules.join(' · ')}`;
+        return tr(
+          `### 📖 Курс «${sub.name}» (база ${TOTAL_LESSONS_COUNT} уроков): ${mod}\n\n${sub.description}\n\n**Модули:** ${sub.modules.join(' · ')}`,
+          `### 📖 «${sub.name}» курс (${TOTAL_LESSONS_COUNT} хичээлийн сан): ${mod}\n\n${sub.description}\n\n**Модулиуд:** ${sub.modules.join(' · ')}`,
+          `### 📖 Course "${sub.name}" (${TOTAL_LESSONS_COUNT} lessons): ${mod}\n\n${sub.description}\n\n**Modules:** ${sub.modules.join(' · ')}`
+        );
       }
     }
 
@@ -370,10 +571,22 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     );
 
     if (match) {
-      return `### ${match.discovery} (${match.year < 0 ? Math.abs(match.year) + ' до н.э.' : match.year} г.)\n\n**Первооткрыватель:** ${match.who}\n\n**Суть:**\n${match.explanation}\n\n**Значение:**\n${match.significance}`;
+      const yearLabel =
+        match.year < 0
+          ? `${Math.abs(match.year)} ${tr('до н.э.', 'МЭӨ', 'BCE')}`
+          : `${match.year} ${tr('г.', 'он', '')}`.trim();
+      return tr(
+        `### ${match.discovery} (${yearLabel})\n\n**Первооткрыватель:** ${match.who}\n\n**Суть:**\n${match.explanation}\n\n**Значение:**\n${match.significance}`,
+        `### ${match.discovery} (${yearLabel})\n\n**Нээлт хийгч:** ${match.who}\n\n**Мөн чанар:**\n${match.explanation}\n\n**Ач холбогдол:**\n${match.significance}`,
+        `### ${match.discovery} (${yearLabel})\n\n**Discoverer:** ${match.who}\n\n**Essence:**\n${match.explanation}\n\n**Significance:**\n${match.significance}`
+      );
     }
 
-    return `Не получилось связаться с сервером для ответа на «${text}». Попробуй отправить сообщение ещё раз через пару секунд.`;
+    return tr(
+      `Не получилось связаться с сервером для ответа на «${text}». Попробуй отправить сообщение ещё раз через пару секунд.`,
+      `«${text}» асуултад хариулахын тулд сервертэй холбогдож чадсангүй. Хэдэн секундийн дараа дахин оролдоно уу.`,
+      `Could not reach the server to answer "${text}". Please try sending again in a moment.`
+    );
   };
 
   const detectDrawIntent = (text: string): { isDraw: boolean; prompt: string } => {
@@ -395,9 +608,19 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     a.click();
   };
 
-  const handleSendMessage = async (textToSend?: string) => {
+  const handleSendMessage = async (
+    textToSend?: string,
+    overrides?: {
+      mode?: TeacherMode;
+      answerStyle?: ExplainStyle;
+      deepReasoning?: boolean;
+    }
+  ) => {
     const text = (textToSend || inputValue).trim();
     if (!text || isLoading) return;
+    const requestedMode = overrides?.mode ?? selectedMode;
+    const requestedStyle = overrides?.answerStyle ?? answerStyle;
+    const requestedDeep = overrides?.deepReasoning ?? deepReasoning;
 
     if (onConsumeRequest && !onConsumeRequest()) {
       setMessages((prev) => [
@@ -405,7 +628,11 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
         {
           id: `quota-exceeded-${Date.now()}`,
           role: 'model',
-          text: `Дневной лимит запросов (${maxRequests}) исчерпан.`,
+          text: tr(
+            `Дневной лимит запросов (${maxRequests}) исчерпан.`,
+            `Өдрийн хүсэлтийн хязгаар (${maxRequests}) дууслаа.`,
+            `Daily request limit (${maxRequests}) reached.`
+          ),
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           mode: selectedMode,
         },
@@ -420,10 +647,10 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     const isSciencePrompt =
       composerAction === 'science' ||
       text.includes('[SCIENCE_LAB:') ||
-      /(?:лаборатори[яюий]|построй\s+теори|создай\s+теори|выведи\s+теори)/i.test(text);
+      /(?:лаборатори[яюий]|построй\s+теори|создай\s+теори|выведи\s+теори|interactive\s+.*lab|интерактив\s+лаборатори)/i.test(text);
     const isProjectPrompt =
       composerAction === 'project' ||
-      /(\bмасштабн|\bмногофайлов|multi[-\s]?file|full[-\s]?stack|фулл?стек|\bsaas\b|\bcrm\b|\berp\b|\bdashboard\b|дашборд)/i.test(
+      /(\bмасштабн|\bмногофайлов|multi[-\s]?file|full[-\s]?stack|фулл?стек|\bsaas\b|\bcrm\b|\berp\b|\bdashboard\b|дашборд|олон\s+файлтай)/i.test(
         text
       );
     const isWebsitePrompt =
@@ -431,17 +658,18 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
       (!isProjectPrompt &&
         !isSciencePrompt &&
         composerAction !== 'code' &&
-        /(\bсайт|\bлендинг|веб[-\s]?страниц|\bhtml\b|напиши\s+сайт|сделай\s+сайт|создай\s+сайт|\bwebsite\b)/i.test(
+        /(\bсайт|\bлендинг|веб[-\s]?страниц|\bhtml\b|напиши\s+сайт|сделай\s+сайт|создай\s+сайт|\bwebsite\b|вэбсайт)/i.test(
           text
         ));
     const isCodePrompt = composerAction === 'code' || text.includes('[CODE_TASK:');
 
+    const attemptLabel = tr('Моя попытка', 'Миний оролдлого', 'My attempt');
     const formattedUserText = [
       text,
       trimmedCodeContext
         ? `\`\`\`${codingLang === 'auto' ? '' : codingLang}\n${trimmedCodeContext}\n\`\`\``
         : '',
-      trimmedAttempt ? `Моя попытка: ${trimmedAttempt}` : '',
+      trimmedAttempt ? `${attemptLabel}: ${trimmedAttempt}` : '',
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -463,16 +691,16 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     setIsLoading(true);
     setLoadingLabel(
       shouldDraw
-        ? 'Архи рисует изображение...'
+        ? tr('Архи рисует изображение...', 'Архи зураг зурж байна...', 'Archie is drawing your artwork...')
         : isSciencePrompt
-        ? 'Архи выводит теорию и строит научную лабораторию...'
+        ? tr('Архи выводит теорию и строит научную лабораторию...', 'Архи онол гаргаж шинжлэх ухааны лаборатори бүтээж байна...', 'Archie is deriving the theory and building the science lab...')
         : isProjectPrompt
-        ? 'Архи проектирует архитектуру и пишет файлы проекта...'
+        ? tr('Архи проектирует архитектуру и пишет файлы проекта...', 'Архи архитектур зохиож төслийн файлуудыг бичиж байна...', 'Archie is designing the architecture and writing project files...')
         : isCodePrompt
-        ? 'Архи анализирует код, крайние случаи и асимптотику...'
+        ? tr('Архи анализирует код, крайние случаи и асимптотику...', 'Архи код, хязгаарын тохиолдол болон нарийн төвөгтэй байдлыг шалгаж байна...', 'Archie is analyzing code, edge cases, and complexity...')
         : isWebsitePrompt
-        ? 'Архи пишет код сайта...'
-        : 'Архи анализирует задачу...'
+        ? tr('Архи пишет код сайта...', 'Архи вэбсайтын кодыг бичиж байна...', 'Archie is writing the website code...')
+        : tr('Архи анализирует задачу...', 'Архи бодлогыг шинжилж байна...', 'Archie is analyzing the task...')
     );
 
     try {
@@ -505,7 +733,12 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           } catch {}
           if (res.status === 401) {
             const authMsg =
-              errData?.error || 'Войдите в аккаунт, чтобы создавать изображения с помощью ИИ.';
+              errData?.error ||
+              tr(
+                'Не удалось подтвердить гостевую сессию. Обновите страницу и попробуйте снова.',
+                'Зочны сессийг баталгаажуулж чадсангүй. Хуудсыг шинэчилнэ үү.',
+                'Could not initialize guest session. Please refresh and try again.'
+              );
             notifyAuthRequired(authMsg);
             setMessages((prev) => [
               ...prev,
@@ -521,8 +754,17 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           }
           const rawErr = String(errData?.error || errData?.message || '');
           const cleanErr = /(?:api[-\s]?ключ|биллинг|secrets|gemini_api_key|лимит равен 0|квоту)/i.test(rawErr)
-            ? 'Создание изображений сейчас временно недоступно. Попробуйте текстовый запрос или повторите чуть позже.'
-            : rawErr || 'Не удалось создать рисунок. Попробуйте повторить запрос чуть позже.';
+            ? tr(
+                'Создание изображений сейчас временно недоступно. Попробуйте текстовый запрос или повторите чуть позже.',
+                'Зураг үүсгэлт түр боломжгүй байна. Текст асуулт бичих эсвэл дараа дахин оролдоно уу.',
+                'Image generation is temporarily unavailable. Try a text prompt or retry shortly.'
+              )
+            : rawErr ||
+              tr(
+                'Не удалось создать рисунок. Попробуйте повторить запрос чуть позже.',
+                'Зураг үүсгэж чадсангүй. Хэсэг хугацааны дараа дахин оролдоно уу.',
+                'Failed to generate artwork. Please try again shortly.'
+              );
           setMessages((prev) => [
             ...prev,
             {
@@ -538,7 +780,13 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
 
         const data = await res.json();
         const msgId = `ai-draw-${Date.now()}`;
-        const replyText = data.caption || `Рисунок готов: ${drawCheck.prompt}`;
+        const replyText =
+          data.caption ||
+          tr(
+            `Рисунок готов: ${drawCheck.prompt}`,
+            `Зураг бэлэн боллоо: ${drawCheck.prompt}`,
+            `Artwork ready: ${drawCheck.prompt}`
+          );
         setMessages((prev) => [
           ...prev,
           {
@@ -552,9 +800,9 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
             mode: selectedMode,
             activeAgent: {
               id: 'archi-artist',
-              name: 'Художник Архи',
+              name: tr('Художник Архи', 'Зураач Архи', 'Archie Artist'),
               divisionId: 'featured',
-              divisionTitle: 'Творческая студия Архи',
+              divisionTitle: tr('Творческая студия Архи', 'Архигийн бүтээлч студи', 'Archie Creative Studio'),
               routedBy: 'router',
             },
           },
@@ -576,7 +824,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
       activeRequestAbortRef.current = controller;
       const abortTimer = setTimeout(
         () => controller.abort(),
-        isProjectPrompt || isWebsitePrompt || isSciencePrompt || isCodePrompt ? 180000 : 120000
+        isProjectPrompt || isWebsitePrompt || isSciencePrompt || isCodePrompt ? 360000 : 120000
       );
 
       const effectiveAgentId =
@@ -593,10 +841,14 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
             ? 'code-reviewer'
             : codingTask === 'algorithm'
             ? 'algorithm-agent'
-            : codingTask === 'backend'
+            : codingTask === 'backend' || codingTask === 'architecture'
             ? codingLang === 'python'
               ? 'python-agent'
               : 'backend-agent'
+            : codingTask === 'full_app'
+            ? codingLang === 'python'
+              ? 'python-agent'
+              : 'frontend-agent'
             : codingLang === 'python'
             ? 'python-agent'
             : 'auto'
@@ -611,46 +863,108 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           : 'auto';
 
       const stackLabelMap: Record<typeof projectStack, string> = {
-        'web-multi': 'многофайловое веб-приложение (index.html, styles.css, src/store.js, src/app.js без сборщика)',
-        'react-ts': 'React + TypeScript + Vite (package.json, index.html, src/App.tsx, компоненты и типы)',
-        fullstack: 'Full-Stack проект (React + TypeScript frontend + Node.js/Express backend, схемы и сервисы)',
-        python: 'Python-проект (модульная структура, типы, сервисы, тесты и requirements.txt)',
+        'web-multi': tr(
+          'многофайловое веб-приложение (index.html, styles.css, src/store.js, src/app.js без сборщика)',
+          'олон файлтай вэб програм (index.html, styles.css, src/store.js, src/app.js)',
+          'multi-file web application (index.html, styles.css, src/store.js, src/app.js without bundler)'
+        ),
+        'react-ts': 'React + TypeScript + Vite (package.json, index.html, src/App.tsx)',
+        fullstack: tr(
+          'Full-Stack проект (React + TypeScript frontend + Node.js/Express backend)',
+          'Full-Stack төсөл (React + TypeScript frontend + Node.js/Express backend)',
+          'Full-Stack project (React + TypeScript frontend + Node.js/Express backend)'
+        ),
+        python: tr(
+          'Python-проект (модульная структура, типы, сервисы, тесты и requirements.txt)',
+          'Python төсөл (модуль бүтэц, төрлүүд, тест ба requirements.txt)',
+          'Python project (modular structure, types, services, tests, and requirements.txt)'
+        ),
       };
 
       const codingTaskLabelMap: Record<typeof codingTask, string> = {
-        debug: 'Найди первопричину бага, проверь edge cases и дай исправленный код без заглушек',
-        algorithm: 'Спроектируй оптимальный алгоритм, докажи инвариант, оцени O(·) и добавь тесты',
-        review: 'Проведи строгий Code Review: баги, уязвимости, гонки, edge cases и точечные исправления',
-        refactor: 'Проведи чистый рефакторинг с разделением слоёв, строгой типизацией и сохранением контрактов',
-        tests: 'Напиши исчерпывающие unit-тесты (норма, границы, сбои) в полном тестовом файле',
-        backend: 'Спроектируй надёжный Backend / API с валидацией, безопасной БД и обработкой ошибок',
+        debug: tr(
+          'Найди первопричину бага, проверь edge cases и дай исправленный код без заглушек',
+          'Алдааны үндсэн шалтгааныг олж, хязгаарын тохиолдлыг шалган бүрэн засварласан код өг',
+          'Find the root cause of the bug, check edge cases, and provide complete fixed code'
+        ),
+        algorithm: tr(
+          'Спроектируй оптимальный алгоритм, докажи инвариант, оцени O(·) и добавь тесты',
+          'Оновчтой алгоритм зохиож, инвариантыг баталж, O(·) үнэлгээ ба тест нэм',
+          'Design an optimal algorithm, prove the invariant, analyze O(·), and add tests'
+        ),
+        review: tr(
+          'Проведи строгий Code Review: баги, уязвимости, гонки, edge cases и точечные исправления',
+          'Нарийн Code Review хий: алдаа, эмзэг байдал, race condition ба засварууд',
+          'Perform a strict Code Review: bugs, vulnerabilities, race conditions, edge cases, and targeted fixes'
+        ),
+        refactor: tr(
+          'Проведи чистый рефакторинг с разделением слоёв, строгой типизацией и сохранением контрактов',
+          'Давхаргыг салгаж, хатуу төрөлтэй цэвэр рефакторинг хий',
+          'Perform clean refactoring with layered architecture, strict typing, and preserved contracts'
+        ),
+        tests: tr(
+          'Напиши исчерпывающие unit-тесты (норма, границы, сбои) в полном тестовом файле',
+          'Бүрэн unit тестүүд (энгийн, хязгаар, алдааны тохиолдлууд) бич',
+          'Write comprehensive unit tests (normal, boundary, failure cases) in a full test file'
+        ),
+        backend: tr(
+          'Спроектируй надёжный Backend / API с валидацией, безопасной БД и обработкой ошибок',
+          'Шалгалт, аюулгүй өгөгдлийн сан ба алдааны удирдлагатай найдвартай Backend / API зохио',
+          'Design a robust Backend / API with validation, safe DB queries, and error handling'
+        ),
+        full_app: tr(
+          'Спроектируй и напиши целое рабочее приложение или игру без заглушек (TODO запрещён), с полной логикой правил, обработкой краевых случаев и встроенным UI/движком',
+          'Орлуулагчгүйгээр (TODO хориотой) бүтэн ажиллагаатай програм эсвэл тоглоом зохиож бич: бүх дүрэм, хязгаарын тохиолдол, UI/хөдөлгүүрийн хамт',
+          'Architect and write a complete, production-ready app or game with zero TODO stubs, full rules engine, edge-case guards, and polished UI'
+        ),
+        architecture: tr(
+          'Спроектируй масштабируемую архитектуру (модули, типы, интерфейсы, контракты, состояние, тестирование) и реализуй ключевые файлы без пропусков',
+          'Өргөтгөх боломжтой архитектур (модуль, төрөл, интерфейс, контракт, төлөв, тест) зохиож гол файлуудыг бүрэн хэрэгжүүл',
+          'Architect a scalable system (modules, strict types, contracts, state machine, tests) and implement complete modules without omissions'
+        ),
       };
 
       const scienceDomainLabel: Record<typeof scienceDomain, string> = {
-        physics: 'физике',
-        chemistry: 'химии',
-        math: 'математике',
+        physics: tr('физике', 'физик', 'physics'),
+        chemistry: tr('химии', 'хими', 'chemistry'),
+        math: tr('математике', 'математик', 'mathematics'),
       };
 
       const attachedCodeBlock = trimmedCodeContext
-        ? `\n\nКОД / ОШИБКА ДЛЯ АНАЛИЗА:\n\`\`\`${codingLang === 'auto' ? '' : codingLang}\n${trimmedCodeContext}\n\`\`\``
+        ? `\n\n${tr('КОД / ОШИБКА ДЛЯ АНАЛИЗА', 'ШИНЖЛЭХ КОД / АЛДАА', 'CODE / ERROR TO ANALYZE')}:\n\`\`\`${codingLang === 'auto' ? '' : codingLang}\n${trimmedCodeContext}\n\`\`\``
         : '';
 
       const effectiveMessage =
         composerAction === 'science' && !text.includes('[SCIENCE_LAB:')
           ? `[SCIENCE_LAB:domain=${scienceDomain},kind=${scienceKind}] ${
               scienceKind === 'theory'
-                ? `Построй строгую фальсифицируемую научную теорию по ${scienceDomainLabel[scienceDomain]} с аксиомами, математическим выводом, проверкой размерностей и критериями экспериментальной проверки:`
+                ? tr(
+                    `Построй строгую фальсифицируемую научную теорию по ${scienceDomainLabel[scienceDomain]} с аксиомами, математическим выводом, проверкой размерностей и критериями экспериментальной проверки:`,
+                    `${scienceDomainLabel[scienceDomain]}-ийн аксиом, математик гаргалгаа, хэмжээсийн шалгалт ба туршилтын шалгууртай шинжлэх ухааны хатуу онол бүтээ:`,
+                    `Formulate a rigorous falsifiable scientific theory in ${scienceDomainLabel[scienceDomain]} with axioms, derivation, dimensional analysis, and experimental criteria:`
+                  )
                 : scienceKind === 'lab'
-                ? `Создай интерактивную многофайловую научную лабораторию по ${scienceDomainLabel[scienceDomain]} с реальным расчётным ядром, слайдерами с единицами измерения, Canvas-симуляцией, графиками и экспортом CSV:`
-                : `Построй строгую научную теорию и создай интерактивную многофайловую лабораторию по ${scienceDomainLabel[scienceDomain]}:`
+                ? tr(
+                    `Создай интерактивную многофайловую научную лабораторию по ${scienceDomainLabel[scienceDomain]} с реальным расчётным ядром, слайдерами с единицами измерения, Canvas-симуляцией, графиками и экспортом CSV:`,
+                    `Бодит тооцооллын цөм, хэмжих нэгжтэй гулсагч, Canvas симуляци, график ба CSV экспорттой ${scienceDomainLabel[scienceDomain]}-ийн интерактив лаборатори үүсгэ:`,
+                    `Create an interactive multi-file science lab in ${scienceDomainLabel[scienceDomain]} with a real simulation kernel, unit-labeled sliders, Canvas physics/plots, and CSV export:`
+                  )
+                : tr(
+                    `Построй строгую научную теорию и создай интерактивную многофайловую лабораторию по ${scienceDomainLabel[scienceDomain]}:`,
+                    `${scienceDomainLabel[scienceDomain]}-ийн нарийн онол ба интерактив олон файлт лаборатори бүтээ:`,
+                    `Formulate a rigorous scientific theory and build an interactive multi-file lab in ${scienceDomainLabel[scienceDomain]}:`
+                  )
             } ${text}`
           : composerAction === 'code' && !text.includes('[CODE_TASK:')
           ? `[CODE_TASK:${codingTask},lang=${codingLang}] ${codingTaskLabelMap[codingTask]}: ${text}${attachedCodeBlock}`
           : composerAction === 'project'
-          ? `[PROJECT_STACK:${projectStack}] Спроектируй и напиши полноценный многофайловый проект (${stackLabelMap[projectStack]}) без заглушек TODO: ${text}`
+          ? `[PROJECT_STACK:${projectStack}] ${tr(
+              `Спроектируй и напиши полноценный многофайловый проект (${stackLabelMap[projectStack]}) без заглушек TODO:`,
+              `Бүрэн хэмжээний олон файлт төсөл (${stackLabelMap[projectStack]}) бич:`,
+              `Design and implement a complete multi-file project (${stackLabelMap[projectStack]}) with no TODO placeholders:`
+            )} ${text}`
           : composerAction === 'site' && !isWebsitePrompt
-          ? `Создай готовый сайт: ${text}`
+          ? `${tr('Создай готовый сайт', 'Бэлэн вэбсайт бүтээ', 'Build a complete website')}: ${text}`
           : `${text}${attachedCodeBlock}`;
 
       const effectiveMode =
@@ -664,7 +978,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
             : 'architect'
           : composerAction === 'project' || composerAction === 'site'
           ? 'architect'
-          : selectedMode;
+          : requestedMode;
 
       const streamMsgId = `ai-${Date.now()}`;
       const streamTimestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -686,9 +1000,11 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           agentId: effectiveAgentId,
           history: historyPayload,
           aiVersion,
-          answerStyle,
+          answerStyle: requestedStyle,
           deepReasoning:
-            deepReasoning ||
+            requestedDeep ||
+            effectiveMode === 'proof' ||
+            requestedStyle === 'deep' ||
             composerAction === 'project' ||
             composerAction === 'science' ||
             composerAction === 'code',
@@ -709,7 +1025,12 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
 
         if (res.status === 401) {
           const authMsg =
-            errData?.error || 'Войдите в аккаунт, чтобы задавать вопросы ИИ-учителю Архи.';
+            errData?.error ||
+            tr(
+              'Не удалось подтвердить гостевую сессию. Обновите страницу и попробуйте снова.',
+              'Зочны сессийг баталгаажуулж чадсангүй. Хуудсыг шинэчилнэ үү.',
+              'Could not initialize guest session. Please refresh and try again.'
+            );
           notifyAuthRequired(authMsg);
           setMessages((prev) => [
             ...prev,
@@ -730,9 +1051,14 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           errData?.error === 'AI_QUOTA_EXCEEDED'
         ) {
           const rawQuotaErr = String(errData?.error || errData?.message || '');
+          const overloadedMsg = tr(
+            'Сервер сейчас перегружен. Попробуйте повторить запрос через несколько секунд.',
+            'Сервер одоо ачаалалтай байна. Хэдэн секундийн дараа дахин оролдоно уу.',
+            'The server is currently busy. Please retry in a few seconds.'
+          );
           const cleanQuotaErr = /(?:api[-\s]?ключ|биллинг|secrets|gemini_api_key|лимит равен 0|квоту)/i.test(rawQuotaErr)
-            ? 'Сервер сейчас перегружен. Попробуйте повторить запрос через несколько секунд.'
-            : rawQuotaErr || 'Сервер сейчас перегружен. Попробуйте повторить запрос через несколько секунд.';
+            ? overloadedMsg
+            : rawQuotaErr || overloadedMsg;
           setMessages((prev) => [
             ...prev,
             {
@@ -823,7 +1149,10 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
             accumulatedText += parsed.text;
             upsertStreamingBubble(accumulatedText, streamResolvedAgent, false);
           } else if (eventName === 'done') {
-            const finalText = typeof parsed?.text === 'string' && parsed.text.length > 0 ? parsed.text : accumulatedText || 'Ответ сформирован.';
+            const finalText =
+              typeof parsed?.text === 'string' && parsed.text.length > 0
+                ? parsed.text
+                : accumulatedText || tr('Ответ сформирован.', 'Хариулт бэлэн боллоо.', 'Response complete.');
             accumulatedText = finalText;
             streamResolvedAgent = parsed?.activeAgent || streamResolvedAgent;
             upsertStreamingBubble(finalText, streamResolvedAgent, true);
@@ -879,7 +1208,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
       }
       const data = await res.json();
       const resolvedAgent: ActiveAgentMeta | undefined = data.activeAgent;
-      const replyText = data.text || 'Ответ сформирован.';
+      const replyText = data.text || tr('Ответ сформирован.', 'Хариулт бэлэн боллоо.', 'Response complete.');
       setMessages((prev) => [
         ...prev,
         {
@@ -936,11 +1265,11 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     if (exportingPdfId) return;
     setExportingPdfId(msgId);
     try {
-      const modeObj = MODES.find((m) => m.id === selectedMode);
+      const modeMeta = getTeacherModeMeta(selectedMode, lang);
       const title = promptHint
         ? promptHint.slice(0, 90)
-        : 'Конспект урока с Архи';
-      const doc = buildChatPdfDocument(title, modeObj?.label || 'Учитель', text);
+        : tr('Конспект урока с Архи', 'Архитай хийсэн хичээлийн хураангуй', 'Study Note with Archie');
+      const doc = buildChatPdfDocument(title, modeMeta.label, text, lang);
       await downloadStructuredPdf(doc);
     } finally {
       setExportingPdfId(null);
@@ -951,11 +1280,18 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     if (exportingPdfId) return;
     setExportingPdfId('full-chat');
     try {
+      const studentLabel = tr('Ученик', 'Суралцагч', 'Student');
+      const archiLabel = tr('Архи', 'Архи', 'Archie');
       const compiled = messages
-        .map((m) => `### ${m.role === 'user' ? 'Ученик' : 'Архи'} (${m.timestamp})\n\n${m.text}`)
+        .map((m) => `### ${m.role === 'user' ? studentLabel : archiLabel} (${m.timestamp})\n\n${m.text}`)
         .join('\n\n---\n\n');
-      const modeObj = MODES.find((m) => m.id === selectedMode);
-      const doc = buildChatPdfDocument('Конспект диалога с ИИ-учителем Архи', modeObj?.label || 'Учитель', compiled);
+      const modeMeta = getTeacherModeMeta(selectedMode, lang);
+      const doc = buildChatPdfDocument(
+        tr('Конспект диалога с ИИ-учителем Архи', 'AI багш Архитай хийсэн ярианы хураангуй', 'Transcript with AI Mentor Archie'),
+        modeMeta.label,
+        compiled,
+        lang
+      );
       await downloadStructuredPdf(doc);
     } finally {
       setExportingPdfId(null);
@@ -984,8 +1320,8 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     }
     window.speechSynthesis.cancel();
     const cleaned = text
-      .replace(/```(?:html|htm)[\s\S]*?```/gi, ' Код сайта и живой предпросмотр показаны ниже. ')
-      .replace(/```[\s\S]*?```/g, ' Фрагмент кода приведён ниже. ')
+      .replace(/```(?:html|htm)[\s\S]*?```/gi, ` ${tr('Код сайта и живой предпросмотр показаны ниже.', 'Вэбсайтын код ба шууд урьдчилан харалт доор харагдана.', 'Website code and live preview are shown below.')} `)
+      .replace(/```[\s\S]*?```/g, ` ${tr('Фрагмент кода приведён ниже.', 'Кодын хэсэг доор байна.', 'Code snippet is shown below.')} `)
       .replace(/[*_`>#~[\]$]/g, ' ')
       .replace(/[\u{1F300}-\u{1FAFF}]/gu, ' ')
       .replace(/\s+/g, ' ')
@@ -1058,15 +1394,21 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
 
   const clearChat = () => {
     stopAllSpeech();
-    setMessages([
+    const fresh: ChatMessage[] = [
       {
         id: 'welcome-reset',
         role: 'model',
-        text: 'Чат очищен. Спрашивай любую тему, заказывай сайт или проси нарисовать рисунок.',
-        timestamp: 'Сейчас',
+        text: tr(
+          'Чат очищен. Спрашивай любую тему, заказывай сайт или проси нарисовать рисунок.',
+          'Яриаг цэвэрлэлээ. Аль ч сэдвээр асууж, вэбсайт эсвэл зураг захиалаарай.',
+          'Chat cleared. Ask any topic, request a website, or ask me to draw.'
+        ),
+        timestamp: tr('Сейчас', 'Одоо', 'Now'),
         mode: selectedMode,
       },
-    ]);
+    ];
+    setMessages(fresh);
+    saveDeviceChat(fresh);
   };
 
   return (
@@ -1078,18 +1420,27 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <p className="text-xs font-mono tracking-[0.08em] text-[#64748B] dark:text-[#848077] mb-2">
-              05 · Образовательный наставник · Bilimora
+              {tr('05 · Образовательный наставник · Bilimora', '05 · Боловсролын ментор · Bilimora', '05 · Educational Mentor · Bilimora')}
             </p>
             <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight text-balance">
-              ИИ-наставник Архи
+              {tr('ИИ-наставник Архи', 'AI Ментор Архи', 'AI Mentor Archie')}
             </h2>
             <p className="mt-2 text-base text-[#475569] dark:text-[#B8B3A8]">
-              Живой разбор задач, понятные объяснения и диалог по принципу Human First. AI Second.
+              {tr(
+                'Живой разбор задач, понятные объяснения и диалог по принципу Human First. AI Second.',
+                'Бодлогын амьд задлан шинжилгээ, ойлгомжтой тайлбар ба Human First. AI Second зарчимтай харилцан яриа.',
+                'Interactive problem analysis, crystal-clear explanations, and Human First. AI Second dialogue.'
+              )}
             </p>
           </div>
 
-          <div className="text-xs font-mono text-[#64748B] dark:text-[#848077] tabular-nums whitespace-nowrap shrink-0">
-            Лимит: <strong className="text-[#0F172A] dark:text-[#F4F1EA]">{requestsRemaining}</strong> / {maxRequests}
+          <div className="text-right space-y-0.5 shrink-0">
+            <div className="text-xs font-mono text-[#64748B] dark:text-[#848077] tabular-nums whitespace-nowrap">
+              {tr('Лимит', 'Хязгаар', 'Limit')}: <strong className="text-[#0F172A] dark:text-[#F4F1EA]">{requestsRemaining}</strong> / {maxRequests}
+            </div>
+            <div className="text-[10px] font-mono text-[#059669] dark:text-[#34D399] whitespace-nowrap">
+              {tr('Работает без входа · чат сохранён на устройстве', 'Нэвтрэхгүй ажиллана · түүх хадгалагдана', 'Works without login · saved on device')}
+            </div>
           </div>
         </div>
 
@@ -1101,12 +1452,15 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
               <BrainCircuit className="w-5 h-5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
               <div>
                 <div className="text-sm font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
-                  Архи {selectedAgentProfile ? `· ${selectedAgentProfile.name}` : '· Авто-роутер'}
+                  {tr('Архи', 'Архи', 'Archie')}{' '}
+                  {localizedSelectedAgent
+                    ? `· ${localizedSelectedAgent.name}`
+                    : tr('· Авто-роутер', '· Авто чиглүүлэгч', '· Auto-Router')}
                 </div>
                 <div className="text-[11px] font-mono text-[#64748B] dark:text-[#848077]">
-                  {selectedAgentProfile
-                    ? selectedAgentProfile.purpose
-                    : 'Центральный интеллект Bilimora · 101 агент'}
+                  {localizedSelectedAgent
+                    ? localizedSelectedAgent.purpose
+                    : tr('Центральный интеллект Bilimora · 101 агент', 'Bilimora төв оюун ухаан · 101 агент', 'Bilimora Central Intelligence · 101 Agents')}
                 </div>
               </div>
             </div>
@@ -1114,7 +1468,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-1.5">
                 <select
-                  aria-label="Выбор AI-агента Bilimora"
+                  aria-label={tr('Выбор AI-агента Bilimora', 'Bilimora AI агент сонгох', 'Select Bilimora AI Agent')}
                   value={activeAgentId}
                   onChange={(e) => {
                     const nextId = e.target.value;
@@ -1126,16 +1480,24 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                   }}
                   className="max-w-[210px] px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6] cursor-pointer"
                 >
-                  <option value="auto">ARCHI · Авто-роутер (101)</option>
-                  {AGENT_DIVISIONS.map((div) => (
-                    <optgroup key={div.id} label={`${div.code} · ${div.titleRu}`}>
-                      {BILIMORA_AGENTS.filter((a) => a.divisionId === div.id).map((agent) => (
-                        <option key={agent.id} value={agent.id}>
-                          {agent.name} — {agent.purpose}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
+                  <option value="auto">
+                    {tr('ARCHI · Авто-роутер (101)', 'ARCHI · Авто чиглүүлэгч (101)', 'ARCHI · Auto-Router (101)')}
+                  </option>
+                  {AGENT_DIVISIONS.map((div) => {
+                    const divTr = getLocalizedDivision(div, lang);
+                    return (
+                      <optgroup key={div.id} label={`${div.code} · ${divTr.title}`}>
+                        {BILIMORA_AGENTS.filter((a) => a.divisionId === div.id).map((agent) => {
+                          const agTr = getLocalizedAgent(agent, lang);
+                          return (
+                            <option key={agent.id} value={agent.id}>
+                              {agTr.name} — {agTr.purpose}
+                            </option>
+                          );
+                        })}
+                      </optgroup>
+                    );
+                  })}
                 </select>
                 <button
                   type="button"
@@ -1144,25 +1506,68 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                   }}
                   className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-mono text-[#1D4ED8] dark:text-[#3B82F6] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  Каталог (101) →
+                  {tr('Каталог (101) →', 'Жагсаалт (101) →', 'Catalog (101) →')}
                 </button>
               </div>
-              <div className="flex items-center border border-[#E2E8F0] dark:border-[#262A33] rounded-lg p-0.5 bg-white dark:bg-[#121418]">
+              <div className="flex items-center border border-[#E2E8F0] dark:border-[#262A33] rounded-lg p-0.5 bg-white dark:bg-[#121418] overflow-x-auto max-w-full">
                 {(
                   [
-                    { id: 'simple', label: 'Просто' },
-                    { id: 'academic', label: 'Академ' },
-                    { id: 'deep', label: 'Глубоко' },
+                    {
+                      id: 'child',
+                      label: tr('Ребёнку', 'Хүүхдэд', 'ELI7'),
+                      title: tr(
+                        'Объяснить как 7-летнему ребёнку на простых образах из жизни',
+                        '7 настай хүүхдэд амьдралын энгийн жишээгээр тайлбарлах',
+                        'Explain like to a 7-year-old using everyday analogies'
+                      ),
+                    },
+                    {
+                      id: 'simple',
+                      label: tr('Просто', 'Энгийн', 'Simple'),
+                      title: tr(
+                        'Живой понятный язык с аналогиями',
+                        'Ойлгомжтой энгийн хэл ба зүйрлэл',
+                        'Clear everyday language with analogies'
+                      ),
+                    },
+                    {
+                      id: 'ladder',
+                      label: tr('5 уровней', '5 түвшин', '5 Levels'),
+                      title: tr(
+                        'Лестница понимания: от ребёнка до учёного',
+                        'Ойлголтын шат: хүүхдээс эрдэмтэн хүртэл',
+                        'Ladder of understanding: child to researcher'
+                      ),
+                    },
+                    {
+                      id: 'academic',
+                      label: tr('Академ', 'Академик', 'Academic'),
+                      title: tr(
+                        'Точные определения и формулы KaTeX',
+                        'Нарийн тодорхойлолт ба KaTeX томьёо',
+                        'Formal definitions and KaTeX formulas'
+                      ),
+                    },
+                    {
+                      id: 'deep',
+                      label: tr('Глубоко', 'Гүнзгий', 'Deep'),
+                      title: tr(
+                        'Олимпиадная строгость, двойная проверка и аудит рецензента',
+                        'Олимпиадын нарийвчлал, давхар шалгалт ба шүүмжлэгчийн аудит',
+                        'Olympiad-grade rigor, cross-verification, and reviewer audit'
+                      ),
+                    },
                   ] as const
                 ).map((lvl) => (
                   <button
                     key={lvl.id}
                     type="button"
+                    title={lvl.title}
                     onClick={() => setAnswerStyle(lvl.id)}
-                    className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                    className={`px-2 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       answerStyle === lvl.id
                         ? 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white'
-                        : 'text-[#475569] dark:text-[#B8B3A8]'
+                        : 'text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
                     }`}
                   >
                     {lvl.label}
@@ -1199,23 +1604,31 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                     ? 'bg-[#1D4ED8]/10 dark:bg-[#3B82F6]/15 border-[#1D4ED8] dark:border-[#3B82F6] text-[#1D4ED8] dark:text-[#3B82F6]'
                     : 'border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8]'
                 }`}
-                title="Автоматически озвучивать новые ответы Архи голосом"
+                title={tr(
+                  'Автоматически озвучивать новые ответы Архи голосом',
+                  'Архигийн шинэ хариултыг автоматаар дуугаар унших',
+                  'Automatically read new Archie responses aloud'
+                )}
               >
                 {autoSpeak ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-                <span>Голос Архи</span>
+                <span>{tr('Голос Архи', 'Архи дуу', 'Voice')}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setDeepReasoning(!deepReasoning)}
-                title="Включить режим System 2 · XHIGH: декомпозиция, проверка размерностей и контрпримеры"
+                title={tr(
+                  'Включить режим System 2 · XHIGH: декомпозиция, проверка размерностей и контрпримеры',
+                  'System 2 · XHIGH горимыг асаах: задлал, хэмжээсийн шалгалт ба сөрөг жишээ',
+                  'Enable System 2 · XHIGH mode: decomposition, dimensional checks, and counterexamples'
+                )}
                 className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   deepReasoning
                     ? 'bg-[#1D4ED8]/10 dark:bg-[#3B82F6]/15 border-[#1D4ED8] dark:border-[#3B82F6] text-[#1D4ED8] dark:text-[#3B82F6]'
                     : 'border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8]'
                 }`}
               >
-                Глубокий вывод · System 2
+                {tr('Глубокий вывод · System 2', 'Гүнзгий дүгнэлт · System 2', 'Deep Reasoning · System 2')}
               </button>
 
               <button
@@ -1223,7 +1636,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 onClick={handleExportFullChatPdf}
                 disabled={exportingPdfId === 'full-chat'}
                 className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                title="Скачать весь диалог в PDF для офлайн-изучения"
+                title={tr('Скачать весь диалог в PDF для офлайн-изучения', 'Яриаг бүтнээр нь PDF-ээр татах', 'Download entire conversation as PDF')}
               >
                 {exportingPdfId === 'full-chat' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1247,264 +1660,373 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>Сбросить</span>
+                <span>{tr('Сбросить', 'Шинэчлэх', 'Reset')}</span>
               </button>
             </div>
           </div>
 
           {/* Segmented Mode Tabs */}
           <div className="px-5 border-b border-[#E2E8F0] dark:border-[#262A33] flex items-center gap-4 overflow-x-auto no-scrollbar bg-white dark:bg-[#121418]">
-            {MODES.map((mode) => {
-              const isCurrent = selectedMode === mode.id;
+            {MODE_IDS.map((modeId) => {
+              const modeMeta = getTeacherModeMeta(modeId, lang);
+              const isCurrent = selectedMode === modeId;
               return (
                 <button
-                  key={mode.id}
-                  onClick={() => setSelectedMode(mode.id)}
-                  title={mode.desc}
+                  key={modeId}
+                  onClick={() => {
+                    setSelectedMode(modeId);
+                    if (modeId === 'proof') {
+                      setShowProofLab(true);
+                    }
+                  }}
+                  title={modeMeta.desc}
                   className={`py-2.5 text-xs font-semibold border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap ${
                     isCurrent
                       ? 'border-[#1D4ED8] dark:border-[#3B82F6] text-[#0F172A] dark:text-[#F4F1EA]'
                       : 'border-transparent text-[#64748B] dark:text-[#848077] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
                   }`}
                 >
-                  {mode.label}
+                  {modeMeta.label}
                 </button>
               );
             })}
           </div>
 
+          <MillenniumProofLab
+            isOpen={showProofLab}
+            onToggle={() => setShowProofLab((prev) => !prev)}
+            disabled={isLoading}
+            onLaunchPrompt={({ prompt, mode: nextMode, answerStyle: nextStyle, deepReasoning: nextDeep }) => {
+              setComposerAction('chat');
+              setSelectedMode(nextMode);
+              setAnswerStyle(nextStyle);
+              setDeepReasoning(nextDeep);
+              setShowProofLab(false);
+              void handleSendMessage(prompt, {
+                mode: nextMode,
+                answerStyle: nextStyle,
+                deepReasoning: nextDeep,
+              });
+            }}
+            onOpenProofAudit={() => {
+              setComposerAction('chat');
+              setSelectedMode('proof');
+              setAnswerStyle('deep');
+              setDeepReasoning(true);
+              setShowAttemptBox(true);
+              setShowProofLab(false);
+              setInputValue(
+                tr(
+                  'Проверь мою идею доказательства как строгий математический рецензент: найди ошибки, скрытые допущения, пробелы и возможные контрпримеры.',
+                  'Миний баталгааны санааг хатуу математик шүүмжлэгч шиг шалгаач: алдаа, далд таамаглал, цоорхой ба боломжит сөрөг жишээг олж өгнө үү.',
+                  'Audit my proof attempt as a strict mathematical referee: identify errors, hidden assumptions, gaps, and potential counterexamples.'
+                )
+              );
+            }}
+          />
+
           {/* Chat Feed */}
           <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5 bg-[#FFFFFF]/50 dark:bg-[#0B0C0E]/50">
-            {messages.map((msg, mIdx) => (
-              <div
-                key={msg.id}
-                className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-              >
-                <div
-                  className={`max-w-[85%] sm:max-w-[78%] rounded-xl p-4 sm:p-5 text-sm leading-relaxed ${
-                    msg.role === 'user'
-                      ? 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white'
-                      : 'bg-white dark:bg-[#121418] text-[#0F172A] dark:text-[#F4F1EA] border border-[#E2E8F0] dark:border-[#262A33]'
-                  }`}
-                >
-                  {msg.role === 'model' ? (
-                    <div className="space-y-3">
-                      <ScientificMarkdown
-                        content={msg.text}
-                        onAskArchiFix={isLoading ? undefined : (fixPrompt) => handleSendMessage(fixPrompt)}
-                      />
-                      {msg.imageUrl && (
-                        <div className="rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] p-2.5 space-y-2">
-                          <img
-                            src={msg.imageUrl}
-                            alt={msg.imagePrompt || 'Рисунок Архи'}
-                            className="w-full max-h-[460px] object-contain rounded-lg bg-white dark:bg-[#121418]"
-                          />
-                          <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-[#64748B] dark:text-[#848077]">
-                            <span className="truncate font-mono">
-                              Создал Амаржаргал · Художник Архи
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadImage(msg.imageUrl!, msg.imageMimeType)}
-                              className="px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-[#0F172A] dark:text-[#F4F1EA] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer shrink-0"
-                            >
-                              <Download className="w-3 h-3" />
-                              <span>Скачать рисунок</span>
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="whitespace-pre-wrap">{msg.text}</div>
-                  )}
+            {messages.map((msg, mIdx) => {
+              const displayText =
+                msg.id === 'welcome'
+                  ? getWelcomeGreeting()
+                  : msg.id === 'welcome-reset'
+                  ? tr(
+                      'Чат очищен. Спрашивай любую тему, заказывай сайт или проси нарисовать рисунок.',
+                      'Яриаг цэвэрлэлээ. Аль ч сэдвээр асууж, вэбсайт эсвэл зураг захиалаарай.',
+                      'Chat cleared. Ask any topic, request a website, or ask me to draw.'
+                    )
+                  : msg.text;
+              const displayTimestamp =
+                msg.id === 'welcome' || msg.id === 'welcome-reset'
+                  ? tr('Сейчас', 'Одоо', 'Now')
+                  : msg.timestamp;
+              const resolvedAgentMeta = msg.activeAgent
+                ? AGENT_BY_ID[msg.activeAgent.id]
+                  ? getLocalizedAgent(AGENT_BY_ID[msg.activeAgent.id], lang)
+                  : null
+                : null;
 
-                  {msg.role === 'model' && (
-                    <div className="mt-4 pt-3 border-t border-[#E2E8F0] dark:border-[#262A33] flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#64748B] dark:text-[#848077]">
-                      <div className="flex flex-wrap items-center gap-2 font-mono">
-                        <span>{msg.timestamp}</span>
-                        {msg.isStreaming && (
-                          <span className="inline-flex items-center gap-1.5 text-[#1D4ED8] dark:text-[#3B82F6]">
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                            <span>Печатает...</span>
-                            <button
-                              type="button"
-                              onClick={() => activeRequestAbortRef.current?.abort()}
-                              className="ml-1 px-2 py-0.5 rounded border border-[#E2E8F0] dark:border-[#262A33] text-[11px] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
-                            >
-                              Стоп
-                            </button>
-                          </span>
-                        )}
-                        {msg.activeAgent && (
-                          <>
-                            <span>·</span>
-                            <span className="text-[#1D4ED8] dark:text-[#3B82F6]">
-                              {msg.activeAgent.routedBy === 'router' ? 'Роутер' : 'Агент'}: {msg.activeAgent.name}
-                            </span>
-                          </>
+              return (
+                <div
+                  key={msg.id}
+                  className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                >
+                  <div
+                    className={`max-w-[85%] sm:max-w-[78%] rounded-xl p-4 sm:p-5 text-sm leading-relaxed ${
+                      msg.role === 'user'
+                        ? 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white'
+                        : 'bg-white dark:bg-[#121418] text-[#0F172A] dark:text-[#F4F1EA] border border-[#E2E8F0] dark:border-[#262A33]'
+                    }`}
+                  >
+                    {msg.role === 'model' ? (
+                      <div className="space-y-3">
+                        <ScientificMarkdown
+                          content={displayText}
+                          onAskArchiFix={isLoading ? undefined : (fixPrompt) => handleSendMessage(fixPrompt)}
+                        />
+                        {msg.imageUrl && (
+                          <div className="rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] p-2.5 space-y-2">
+                            <img
+                              src={msg.imageUrl}
+                              alt={msg.imagePrompt || tr('Рисунок Архи', 'Архигийн зураг', 'Archie artwork')}
+                              className="w-full max-h-[460px] object-contain rounded-lg bg-white dark:bg-[#121418]"
+                            />
+                            <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-[#64748B] dark:text-[#848077]">
+                              <span className="truncate font-mono">
+                                {tr('Создал Амаржаргал · Художник Архи', 'Бүтээгч Амаржаргал · Зураач Архи', 'Created by Amarjargal · Archie Artist')}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadImage(msg.imageUrl!, msg.imageMimeType)}
+                                className="px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-[#0F172A] dark:text-[#F4F1EA] hover:border-[#1D4ED8] flex items-center gap-1 cursor-pointer shrink-0"
+                              >
+                                <Download className="w-3 h-3" />
+                                <span>{tr('Скачать рисунок', 'Зураг татах', 'Download image')}</span>
+                              </button>
+                            </div>
+                          </div>
                         )}
                       </div>
-                      <div className="flex flex-wrap items-center gap-3">
-                        {msg.text.includes('```') && !isLoading && (
-                          <>
+                    ) : (
+                      <div className="whitespace-pre-wrap">{displayText}</div>
+                    )}
+
+                    {msg.role === 'model' && (
+                      <div className="mt-4 pt-3 border-t border-[#E2E8F0] dark:border-[#262A33] flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#64748B] dark:text-[#848077]">
+                        <div className="flex flex-wrap items-center gap-2 font-mono">
+                          <span>{displayTimestamp}</span>
+                          {msg.isStreaming && (
+                            <span className="inline-flex items-center gap-1.5 text-[#1D4ED8] dark:text-[#3B82F6]">
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                              <span>{tr('Печатает...', 'Бичиж байна...', 'Typing...')}</span>
+                              <button
+                                type="button"
+                                onClick={() => activeRequestAbortRef.current?.abort()}
+                                className="ml-1 px-2 py-0.5 rounded border border-[#E2E8F0] dark:border-[#262A33] text-[11px] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
+                              >
+                                {tr('Стоп', 'Зогс', 'Stop')}
+                              </button>
+                            </span>
+                          )}
+                          {msg.activeAgent && (
+                            <>
+                              <span>·</span>
+                              <span className="text-[#1D4ED8] dark:text-[#3B82F6]">
+                                {msg.activeAgent.routedBy === 'router'
+                                  ? tr('Роутер', 'Чиглүүлэгч', 'Router')
+                                  : tr('Агент', 'Агент', 'Agent')}
+                                : {resolvedAgentMeta?.name || msg.activeAgent.name}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3">
+                          {displayText.includes('```') && !isLoading && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleSendMessage(
+                                    tr(
+                                      'Доработай и расширь этот проект: добавь новые полезные модули, улучши архитектуру, обработку ошибок и сохрани полную совместимость файлов.',
+                                      'Энэ төслийг сайжруулж өргөжүүлнэ үү: шинэ модулиуд, илүү сайн архитектур, алдааны удирдлага нэмээд файлуудын нийцтэй байдлыг хадгал.',
+                                      'Extend and refine this project: add useful modules, improve architecture and error handling while preserving full file compatibility.'
+                                    )
+                                  )
+                                }
+                                className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
+                              >
+                                {tr('Доработать проект →', 'Төсөл сайжруулах →', 'Extend project →')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleSendMessage(
+                                    tr(
+                                      'Проведи строгий Code Review этого кода: проверь граничные случаи, XSS/безопасность, асимптотику и при необходимости выдай исправленные файлы.',
+                                      'Энэ кодод нарийн Code Review хийнэ үү: хязгаарын тохиолдол, XSS/аюулгүй байдал, асимптотик ба шаардлагатай бол зассан файлуудыг өгнө үү.',
+                                      'Perform a strict Code Review: check edge cases, XSS/security, complexity, and provide fixed files if needed.'
+                                    )
+                                  )
+                                }
+                                className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
+                              >
+                                Code Review
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleSendMessage(
+                                    tr(
+                                      'Напиши полноценные unit-тесты для этого проекта (отдельным файлом file="tests/..." с проверкой основных сценариев и крайних случаев).',
+                                      'Энэ төсөлд бүрэн unit тест бичнэ үү (file="tests/..." тусдаа файлд үндсэн болон хязгаарын тохиолдлуудыг шалгана).',
+                                      'Write full unit tests for this project (in a separate file="tests/..." covering core and edge cases).'
+                                    )
+                                  )
+                                }
+                                className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
+                              >
+                                {tr('+ Тесты', '+ Тестүүд', '+ Tests')}
+                              </button>
+                            </>
+                          )}
+                          {!displayText.includes('```') && mIdx > 0 && !msg.imageUrl && !isLoading && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAnswerStyle('child');
+                                  void handleSendMessage(
+                                    tr(
+                                      'Объясни этот же самый ответ так, чтобы его легко и с интересом понял 7-летний ребёнок: на простых примерах из жизни, без формул и жаргона.',
+                                      'Яг энэ хариултыг 7 настай хүүхэд ч сонирхон амархан ойлгохоор томьёо, хүнд нэр томьёогүйгээр энгийн жишээгээр тайлбарлаач.',
+                                      'Explain this exact answer so a curious 7-year-old can easily understand it with real-life examples and no jargon.'
+                                    ),
+                                    { answerStyle: 'child', mode: 'teacher', deepReasoning: false }
+                                  );
+                                }}
+                                className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
+                              >
+                                {tr('Как ребёнку', 'Хүүхэд шиг', 'Like I’m 7')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleSendMessage(
+                                    tr(
+                                      '[SCIENCE_LAB:domain=physics,kind=both] Преврати это объяснение и уравнения в живую интерактивную научную лабораторию в браузере (Canvas + управление параметрами + графики в реальном времени).',
+                                      '[SCIENCE_LAB:domain=physics,kind=both] Энэ тайлбар ба тэгшитгэлүүдийг хөтөч дээрх амьд интерактив лаборатори болгооч (Canvas + параметр тохируулга + бодит график).',
+                                      '[SCIENCE_LAB:domain=physics,kind=both] Turn this explanation and its equations into a live interactive browser science lab (Canvas + parameter sliders + real-time plots).'
+                                    )
+                                  )
+                                }
+                                className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
+                              >
+                                {tr('Сделать лабораторию →', 'Лаборатори болгох →', 'Build Lab →')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleSendMessage(
+                                    tr(
+                                      'Проверь эту идею или теорию на граничных случаях и приведи строгий контрпример или экспериментальный тест для проверки.',
+                                      'Энэ санаа буюу онолыг хязгаарын тохиолдол дээр шалгаж, хатуу сөрөг жишээ эсвэл туршилтын тест гаргаж өгнө үү.',
+                                      'Stress-test this idea or theory on boundary cases and provide a strict counterexample or experimental check.'
+                                    )
+                                  )
+                                }
+                                className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
+                              >
+                                {tr('Контрпример', 'Сөрөг жишээ', 'Counterexample')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleSendMessage(
+                                    tr(
+                                      'Собери структурированный краткий конспект по твоему ответу: ключевые определения, формулы в LaTeX и 3 проверочных вопроса.',
+                                      'Хариулт дээрээ тулгуурлан цэгцтэй товч тэмдэглэл бэлдэнэ үү: гол тодорхойлолт, LaTeX томьёо ба шалгах 3 асуулт.',
+                                      'Compile a structured study summary of your answer: key definitions, LaTeX formulas, and 3 self-check questions.'
+                                    )
+                                  )
+                                }
+                                className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
+                              >
+                                {tr('Конспект', 'Хураангуй', 'Summary')}
+                              </button>
+                            </>
+                          )}
+                          {onSendToMirror && mIdx > 0 && !msg.imageUrl && (
                             <button
                               type="button"
-                              onClick={() =>
-                                handleSendMessage(
-                                  'Доработай и расширь этот проект: добавь новые полезные модули, улучши архитектуру, обработку ошибок и сохрани полную совместимость файлов.'
-                                )
-                              }
+                              onClick={() => {
+                                const prevUser = [...messages]
+                                  .slice(0, mIdx)
+                                  .reverse()
+                                  .find((m) => m.role === 'user');
+                                onSendToMirror(
+                                  prevUser?.text || tr('Задача из диалога с Архи', 'Архитай хийсэн ярианы бодлого', 'Problem from Archie dialogue'),
+                                  prevUser?.studentAttempt || ''
+                                );
+                              }}
                               className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
                             >
-                              Доработать проект →
+                              {tr('В Cognitive Mirror →', 'Cognitive Mirror руу →', 'Send to Cognitive Mirror →')}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleSendMessage(
-                                  'Проведи строгий Code Review этого кода: проверь граничные случаи, XSS/безопасность, асимптотику и при необходимости выдай исправленные файлы.'
-                                )
-                              }
-                              className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
-                            >
-                              Code Review
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleSendMessage(
-                                  'Напиши полноценные unit-тесты для этого проекта (отдельным файлом file="tests/..." с проверкой основных сценариев и крайних случаев).'
-                                )
-                              }
-                              className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
-                            >
-                              + Тесты
-                            </button>
-                          </>
-                        )}
-                        {!msg.text.includes('```') && mIdx > 0 && !msg.imageUrl && !isLoading && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleSendMessage(
-                                  '[SCIENCE_LAB:domain=physics,kind=both] Преврати это объяснение и уравнения в живую интерактивную научную лабораторию в браузере (Canvas + управление параметрами + графики в реальном времени).'
-                                )
-                              }
-                              className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
-                            >
-                              Сделать лабораторию →
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleSendMessage(
-                                  'Проверь эту идею или теорию на граничных случаях и приведи строгий контрпример или экспериментальный тест для проверки.'
-                                )
-                              }
-                              className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
-                            >
-                              Контрпример
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleSendMessage(
-                                  'Собери структурированный краткий конспект по твоему ответу: ключевые определения, формулы в LaTeX и 3 проверочных вопроса.'
-                                )
-                              }
-                              className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
-                            >
-                              Конспект
-                            </button>
-                          </>
-                        )}
-                        {onSendToMirror && mIdx > 0 && !msg.imageUrl && (
+                          )}
                           <button
                             type="button"
+                            onClick={() => handleSpeak(displayText, msg.id)}
+                            className="hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
+                          >
+                            {ttsLoadingId === msg.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1D4ED8]" />
+                            ) : (
+                              <Volume2 className={`w-3.5 h-3.5 ${speakingMessageId === msg.id ? 'text-[#1D4ED8]' : ''}`} />
+                            )}
+                            <span>
+                              {ttsLoadingId === msg.id
+                                ? tr('Голос...', 'Дуу...', 'Voice...')
+                                : speakingMessageId === msg.id
+                                ? tr('Стоп', 'Зогс', 'Stop')
+                                : tr('Озвучить', 'Унших', 'Speak')}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(displayText, msg.id)}
+                            className="hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
+                          >
+                            {copiedId === msg.id ? <Check className="w-3.5 h-3.5 text-[#1D4ED8]" /> : <Copy className="w-3.5 h-3.5" />}
+                            <span>
+                              {copiedId === msg.id
+                                ? tr('Скопировано', 'Хуулагдлаа', 'Copied')
+                                : tr('Копировать', 'Хуулах', 'Copy')}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadNote(displayText)}
+                            className="hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>.md</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={exportingPdfId === msg.id}
                             onClick={() => {
                               const prevUser = [...messages]
                                 .slice(0, mIdx)
                                 .reverse()
                                 .find((m) => m.role === 'user');
-                              onSendToMirror(
-                                prevUser?.text || 'Задача из диалога с Архи',
-                                prevUser?.studentAttempt || ''
-                              );
+                              handleDownloadNotePdf(displayText, msg.id, prevUser?.text);
                             }}
-                            className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] cursor-pointer font-medium"
+                            className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] flex items-center gap-1 cursor-pointer font-semibold disabled:opacity-60"
+                            title={tr('Скачать ответ как PDF-конспект', 'Хариултыг PDF тэмдэглэл хэлбэрээр татах', 'Download response as PDF note')}
                           >
-                            В Cognitive Mirror →
+                            {exportingPdfId === msg.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <FileDown className="w-3.5 h-3.5" />
+                            )}
+                            <span>PDF</span>
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleSpeak(msg.text, msg.id)}
-                          className="hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
-                        >
-                          {ttsLoadingId === msg.id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1D4ED8]" />
-                          ) : (
-                            <Volume2 className={`w-3.5 h-3.5 ${speakingMessageId === msg.id ? 'text-[#1D4ED8]' : ''}`} />
-                          )}
-                          <span>
-                            {ttsLoadingId === msg.id
-                              ? 'Голос...'
-                              : speakingMessageId === msg.id
-                              ? 'Стоп'
-                              : 'Озвучить'}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(msg.text, msg.id)}
-                          className="hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
-                        >
-                          {copiedId === msg.id ? <Check className="w-3.5 h-3.5 text-[#1D4ED8]" /> : <Copy className="w-3.5 h-3.5" />}
-                          <span>{copiedId === msg.id ? 'Скопировано' : 'Копировать'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDownloadNote(msg.text)}
-                          className="hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                          <span>.md</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={exportingPdfId === msg.id}
-                          onClick={() => {
-                            const prevUser = [...messages]
-                              .slice(0, mIdx)
-                              .reverse()
-                              .find((m) => m.role === 'user');
-                            handleDownloadNotePdf(msg.text, msg.id, prevUser?.text);
-                          }}
-                          className="hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] flex items-center gap-1 cursor-pointer font-semibold disabled:opacity-60"
-                          title="Скачать ответ как PDF-конспект"
-                        >
-                          {exportingPdfId === msg.id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <FileDown className="w-3.5 h-3.5" />
-                          )}
-                          <span>PDF</span>
-                        </button>
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
 
             {isLoading && !messages.some((m) => m.isStreaming) && (
               <div className="flex justify-start animate-fadeIn">
                 <div className="bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] rounded-xl px-4 py-3 text-xs text-[#475569] dark:text-[#B8B3A8] flex items-center gap-2.5">
                   <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#1D4ED8] dark:text-[#3B82F6]" />
-                  <span>{loadingLabel}</span>
+                  <span>{loadingLabel || tr('Архи анализирует задачу...', 'Архи бодлогыг шинжилж байна...', 'Archie is analyzing the task...')}</span>
                   {composerAction !== 'draw' && (
                     <button
                       type="button"
@@ -1512,7 +2034,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                       className="ml-1 px-2 py-0.5 rounded border border-[#E2E8F0] dark:border-[#262A33] text-[11px] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
                     >
                       <X className="w-3 h-3" />
-                      <span>Отмена</span>
+                      <span>{tr('Отмена', 'Цуцлах', 'Cancel')}</span>
                     </button>
                   )}
                 </div>
@@ -1524,7 +2046,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
 
           {/* Quick Prompt Row (Adaptive per Active Mode + Language) */}
           <div className="px-5 py-2.5 border-t border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#1A1D23] overflow-x-auto flex gap-2 no-scrollbar">
-            {(MODE_STARTERS[selectedMode] || []).map((starter, sIdx) => (
+            {(MODE_STARTERS_BY_LANG[lang][selectedMode] || []).map((starter, sIdx) => (
               <button
                 key={`ms-${sIdx}`}
                 type="button"
@@ -1544,7 +2066,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
               </button>
             ))}
             {selectedMode === 'socrates' &&
-              FOLLOW_UP_SUGGESTIONS.slice(0, 2).map((s, idx) => (
+              FOLLOW_UP_SUGGESTIONS_BY_LANG[lang].slice(0, 2).map((s, idx) => (
                 <button
                   key={`f-${idx}`}
                   onClick={() => handleSendMessage(s)}
@@ -1566,7 +2088,13 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
             {requestsRemaining <= 0 && (
               <div className="px-3 py-2 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] text-xs text-[#0F172A] dark:text-[#F4F1EA] flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6]" />
-                <span>Дневной лимит ({maxRequests}) исчерпан.</span>
+                <span>
+                  {tr(
+                    `Дневной лимит (${maxRequests}) исчерпан.`,
+                    `Өдрийн хязгаар (${maxRequests}) дууслаа.`,
+                    `Daily limit (${maxRequests}) reached.`
+                  )}
+                </span>
               </div>
             )}
 
@@ -1582,7 +2110,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                         : 'text-[#475569] dark:text-[#B8B3A8]'
                     }`}
                   >
-                    Диалог
+                    {tr('Диалог', 'Яриа', 'Chat')}
                   </button>
                   <button
                     type="button"
@@ -1594,7 +2122,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                     }`}
                   >
                     <Code2 className="w-3 h-3" />
-                    <span>Код / Отладка</span>
+                    <span>{tr('Код / Отладка', 'Код / Шалгах', 'Code / Debug')}</span>
                   </button>
                   <button
                     type="button"
@@ -1606,7 +2134,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                     }`}
                   >
                     <Globe className="w-3 h-3" />
-                    <span>Сайт</span>
+                    <span>{tr('Сайт', 'Вэбсайт', 'Website')}</span>
                   </button>
                   <button
                     type="button"
@@ -1618,7 +2146,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                     }`}
                   >
                     <Layers className="w-3 h-3" />
-                    <span>Проект</span>
+                    <span>{tr('Проект', 'Төсөл', 'Project')}</span>
                   </button>
                   <button
                     type="button"
@@ -1630,7 +2158,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                     }`}
                   >
                     <FlaskConical className="w-3 h-3" />
-                    <span>Наука / Лаб</span>
+                    <span>{tr('Наука / Лаб', 'Шинжлэх ухаан / Лаб', 'Science / Lab')}</span>
                   </button>
                   <button
                     type="button"
@@ -1642,27 +2170,29 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                     }`}
                   >
                     <Palette className="w-3 h-3" />
-                    <span>Нарисовать</span>
+                    <span>{tr('Нарисовать', 'Зурах', 'Draw')}</span>
                   </button>
                 </div>
 
                 {composerAction === 'code' && (
                   <div className="flex flex-wrap items-center gap-1.5">
                     <select
-                      aria-label="Задача программирования"
+                      aria-label={tr('Задача программирования', 'Програмчлалын даалгавар', 'Coding task')}
                       value={codingTask}
                       onChange={(e) => setCodingTask(e.target.value as any)}
                       className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-[11px] text-[#0F172A] dark:text-[#F4F1EA]"
                     >
-                      <option value="debug">Отладка / Баг</option>
-                      <option value="algorithm">Алгоритм / O(·)</option>
-                      <option value="review">Код-ревью</option>
-                      <option value="refactor">Рефакторинг</option>
-                      <option value="tests">Unit-тесты</option>
+                      <option value="debug">{tr('Отладка / Баг', 'Алдаа засах / Debug', 'Debug / Bugfix')}</option>
+                      <option value="algorithm">{tr('Алгоритм / O(·)', 'Алгоритм / O(·)', 'Algorithm / O(·)')}</option>
+                      <option value="review">{tr('Код-ревью', 'Код шалгалт', 'Code Review')}</option>
+                      <option value="refactor">{tr('Рефакторинг', 'Рефакторинг', 'Refactor')}</option>
+                      <option value="tests">{tr('Unit-тесты', 'Unit тестүүд', 'Unit Tests')}</option>
                       <option value="backend">Backend / API</option>
+                      <option value="full_app">{tr('Целое приложение / Игра', 'Бүтэн програм / Тоглоом', 'Full App / Game')}</option>
+                      <option value="architecture">{tr('Системная архитектура', 'Системийн архитектур', 'System Architecture')}</option>
                     </select>
                     <select
-                      aria-label="Язык программирования"
+                      aria-label={tr('Язык программирования', 'Програмчлалын хэл', 'Programming language')}
                       value={codingLang}
                       onChange={(e) => setCodingLang(e.target.value as any)}
                       className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-[11px] font-mono text-[#0F172A] dark:text-[#F4F1EA]"
@@ -1684,19 +2214,79 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                           : 'border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8]'
                       }`}
                     >
-                      {showCodeContextBox ? 'Скрыть код' : '+ Код / стектрейс'}
+                      {showCodeContextBox
+                        ? tr('Скрыть код', 'Код нуух', 'Hide code')
+                        : tr('+ Код / стектрейс', '+ Код / стектрейс', '+ Code / stacktrace')}
+                    </button>
+                  </div>
+                )}
+
+                {(composerAction === 'code' || composerAction === 'project' || composerAction === 'site') && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setComposerAction('code');
+                        setCodingTask('full_app');
+                        setCodingLang('html');
+                        setInputValue(
+                          tr(
+                            'Напиши полноценные шахматы без багов в одном самодостаточном index.html: полные правила ФИДЕ (легальные ходы с проверкой шаха/мата/пата, рокировка с проверкой битых полей, взятие на проходе, превращение пешки в модальном окне, 50 ходов и троекратное повторение), сильный ИИ на альфа-бета отсечении с таблицами позиций, отмена хода, нотация SAN, переворот доски и подсветка последнего хода.',
+                            'Нэг бүрэн index.html дотор алдаагүй шатар бич: ФИДЕ бүрэн дүрэм (шаг/мат/пат шалгах, сэлгээ, эн-пассант, хүү дэвших цонх), альфа-бета AI, буцаах, SAN тэмдэглэгээ, самбар эргүүлэх болон сүүлийн нүүдлийн тодруулгатай.',
+                            'Write a complete bug-free Chess game in a standalone index.html: full FIDE rules (legal move validation, check/checkmate/stalemate, castling rights and attacked squares, en passant, promotion modal, threefold repetition/50-move rule), alpha-beta AI with piece-square tables, undo move, SAN move log, board flip, and last-move highlights.'
+                          )
+                        );
+                      }}
+                      className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#171A21] hover:border-[#1D4ED8] text-[11px] font-medium text-[#0F172A] dark:text-[#F4F1EA] cursor-pointer whitespace-nowrap"
+                    >
+                      {tr('Шахматы (FIDE + ИИ)', 'Шатар (ФИДЕ + AI)', 'Chess (FIDE + AI)')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setComposerAction('code');
+                        setCodingTask('full_app');
+                        setCodingLang('html');
+                        setInputValue(
+                          tr(
+                            'Создай интерактивный 2D физический движок и песочницу на Canvas (index.html): твёрдые тела, упругие соударения, гравитация, пружины, вектор скорости и энергии в реальном времени, с инструментами рисования тел без багов и утечек анимации.',
+                            'Canvas дээр интерактив 2D физик хөдөлгүүр (index.html) бүтээ: хатуу биет, уян мөргөлдөөн, таталцал, пүрш, хурд ба энергийн график, алдаагүй зурах хэрэгслүүд.',
+                            'Build an interactive 2D physics sandbox on Canvas (index.html): rigid bodies, elastic collisions, gravity, springs, live velocity/energy plots, and interactive spawn tools.'
+                          )
+                        );
+                      }}
+                      className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#171A21] hover:border-[#1D4ED8] text-[11px] font-medium text-[#0F172A] dark:text-[#F4F1EA] cursor-pointer whitespace-nowrap"
+                    >
+                      {tr('2D Физический движок', '2D Физик хөдөлгүүр', '2D Physics Engine')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setComposerAction('project');
+                        setProjectStack('web-multi');
+                        setInputValue(
+                          tr(
+                            'Спроектируй многофайловую канбан-систему с аналитикой (index.html, styles.css, src/store.js, src/app.js): перетаскивание задач, фильтры, поиск, графики нагрузки, сохранение в localStorage без заглушек.',
+                            'Аналитиктай олон файлт канбан систем (index.html, styles.css, src/store.js, src/app.js) бүтээ: чирж зөөх, шүүлтүүр, хайлт, ачааллын график, localStorage хадгалалт.',
+                            'Architect a multi-file Kanban & analytics workspace (index.html, styles.css, src/store.js, src/app.js): drag-and-drop cards, filters, search, workload charts, localStorage persistence.'
+                          )
+                        );
+                      }}
+                      className="px-2 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#171A21] hover:border-[#1D4ED8] text-[11px] font-medium text-[#0F172A] dark:text-[#F4F1EA] cursor-pointer whitespace-nowrap"
+                    >
+                      {tr('Канбан + Аналитика', 'Канбан + Аналитик', 'Kanban + Analytics')}
                     </button>
                   </div>
                 )}
 
                 {composerAction === 'project' && (
                   <select
-                    aria-label="Стек проекта"
+                    aria-label={tr('Стек проекта', 'Төслийн стек', 'Project stack')}
                     value={projectStack}
                     onChange={(e) => setProjectStack(e.target.value as any)}
                     className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-[11px] text-[#0F172A] dark:text-[#F4F1EA]"
                   >
-                    <option value="web-multi">Веб-проект (HTML/CSS/JS · Live)</option>
+                    <option value="web-multi">{tr('Веб-проект (HTML/CSS/JS · Live)', 'Вэб төсөл (HTML/CSS/JS · Live)', 'Web Project (HTML/CSS/JS · Live)')}</option>
                     <option value="react-ts">React + TypeScript</option>
                     <option value="fullstack">Full-Stack (React + Node.js)</option>
                     <option value="python">Python / Backend</option>
@@ -1706,24 +2296,24 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 {composerAction === 'science' && (
                   <div className="flex items-center gap-1.5">
                     <select
-                      aria-label="Научная дисциплина"
+                      aria-label={tr('Научная дисциплина', 'Шинжлэх ухааны салбар', 'Science domain')}
                       value={scienceDomain}
                       onChange={(e) => setScienceDomain(e.target.value as any)}
                       className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-[11px] text-[#0F172A] dark:text-[#F4F1EA]"
                     >
-                      <option value="physics">Физика</option>
-                      <option value="chemistry">Химия</option>
-                      <option value="math">Математика</option>
+                      <option value="physics">{tr('Физика', 'Физик', 'Physics')}</option>
+                      <option value="chemistry">{tr('Химия', 'Хими', 'Chemistry')}</option>
+                      <option value="math">{tr('Математика', 'Математик', 'Mathematics')}</option>
                     </select>
                     <select
-                      aria-label="Формат научного режима"
+                      aria-label={tr('Формат научного режима', 'Шинжлэх ухааны горим', 'Science mode format')}
                       value={scienceKind}
                       onChange={(e) => setScienceKind(e.target.value as any)}
                       className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-[11px] text-[#0F172A] dark:text-[#F4F1EA]"
                     >
-                      <option value="both">Теория + Лаборатория</option>
-                      <option value="lab">Только лаборатория (Live)</option>
-                      <option value="theory">Только теория и вывод</option>
+                      <option value="both">{tr('Теория + Лаборатория', 'Онол + Лаборатори', 'Theory + Lab')}</option>
+                      <option value="lab">{tr('Только лаборатория (Live)', 'Зөвхөн лаборатори (Live)', 'Lab Only (Live)')}</option>
+                      <option value="theory">{tr('Только теория и вывод', 'Зөвхөн онол ба гаргалгаа', 'Theory & Derivation Only')}</option>
                     </select>
                   </div>
                 )}
@@ -1731,19 +2321,19 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 {composerAction === 'draw' && (
                   <div className="flex items-center gap-1.5">
                     <select
-                      aria-label="Стиль рисунка"
+                      aria-label={tr('Стиль рисунка', 'Зургийн хэв маяг', 'Artwork style')}
                       value={drawStyle}
                       onChange={(e) => setDrawStyle(e.target.value as any)}
                       className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-[11px] text-[#0F172A] dark:text-[#F4F1EA]"
                     >
-                      <option value="illustration">Иллюстрация</option>
-                      <option value="realistic">Реализм</option>
-                      <option value="concept">Концепт-арт</option>
-                      <option value="diagram">Научная схема</option>
-                      <option value="sketch">Скетч</option>
+                      <option value="illustration">{tr('Иллюстрация', 'Зураглал', 'Illustration')}</option>
+                      <option value="realistic">{tr('Реализм', 'Бодит хэв маяг', 'Realistic')}</option>
+                      <option value="concept">{tr('Концепт-арт', 'Концепт арт', 'Concept Art')}</option>
+                      <option value="diagram">{tr('Научная схема', 'Шинжлэх ухааны схем', 'Scientific Diagram')}</option>
+                      <option value="sketch">{tr('Скетч', 'Ноорог', 'Sketch')}</option>
                     </select>
                     <select
-                      aria-label="Соотношение сторон рисунка"
+                      aria-label={tr('Соотношение сторон рисунка', 'Зургийн харьцаа', 'Aspect ratio')}
                       value={drawAspectRatio}
                       onChange={(e) => setDrawAspectRatio(e.target.value as any)}
                       className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-[11px] font-mono text-[#0F172A] dark:text-[#F4F1EA]"
@@ -1767,7 +2357,9 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                         : 'border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
                     }`}
                   >
-                    {showAttemptBox ? 'Скрыть мою попытку' : '+ Моя попытка (Human First)'}
+                    {showAttemptBox
+                      ? tr('Скрыть мою попытку', 'Миний оролдлогыг нуух', 'Hide my attempt')
+                      : tr('+ Моя попытка (Human First)', '+ Миний оролдлого (Human First)', '+ My Attempt (Human First)')}
                   </button>
                 )}
               </div>
@@ -1777,7 +2369,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                   onClick={() => onSendToMirror(inputValue.trim(), studentAttempt.trim())}
                   className="text-[11px] font-medium text-[#1D4ED8] dark:text-[#3B82F6] hover:underline cursor-pointer"
                 >
-                  Разобрать ход мысли в Cognitive Mirror →
+                  {tr('Разобрать ход мысли в Cognitive Mirror →', 'Cognitive Mirror дотор сэтгэлгээгээ шинжлэх →', 'Analyze reasoning in Cognitive Mirror →')}
                 </button>
               )}
             </div>
@@ -1788,7 +2380,11 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 onChange={(e) => setCodeContextInput(e.target.value)}
                 rows={4}
                 spellCheck={false}
-                placeholder="Вставьте фрагмент кода, стектрейс ошибки или тест — Архи проверит каждую строку и крайние случаи..."
+                placeholder={tr(
+                  'Вставьте фрагмент кода, стектрейс ошибки или тест — Архи проверит каждую строку и крайние случаи...',
+                  'Код, алдааны стектрейс эсвэл тестээ буулгана уу — Архи мөр бүрийг шалгана...',
+                  'Paste your code snippet, stacktrace, or test — Archie will inspect every line and edge case...'
+                )}
                 className="w-full bg-[#F8FAFC]/80 dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] rounded-lg px-4 py-2 font-mono text-xs text-[#0F172A] dark:text-[#E2E8F0] placeholder-[#64748B] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6] resize-y"
               />
             )}
@@ -1798,7 +2394,11 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 value={studentAttempt}
                 onChange={(e) => setStudentAttempt(e.target.value)}
                 rows={2}
-                placeholder="Опишите вашу гипотезу, выбранный закон или первые шаги решения — Архи проверит именно их..."
+                placeholder={tr(
+                  'Опишите вашу гипотезу, выбранный закон или первые шаги решения — Архи проверит именно их...',
+                  'Өөрийн таамаглал, сонгосон хууль эсвэл эхний алхмуудаа бичнэ үү — Архи яг түүнийг шалгана...',
+                  'Describe your hypothesis, chosen law, or initial steps — Archie will check your reasoning first...'
+                )}
                 className="w-full bg-[#F8FAFC]/70 dark:bg-[#1A1D23] border border-[#E2E8F0] dark:border-[#262A33] rounded-lg px-4 py-2 text-xs text-[#0F172A] dark:text-[#F4F1EA] placeholder-[#64748B] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6] resize-none"
               />
             )}
@@ -1816,22 +2416,46 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 rows={2}
                 placeholder={
                   composerAction === 'draw'
-                    ? 'Опишите рисунок для Архи (например: золотая сова над горной обсерваторией)...'
+                    ? tr(
+                        'Опишите рисунок для Архи (например: золотая сова над горной обсерваторией)...',
+                        'Архид зориулсан зургаа тайлбарлана уу (жишээ: уулын одон орон судлалын станц дээрх алтан шар шувуу)...',
+                        'Describe artwork for Archie (e.g., golden owl flying over a mountain observatory)...'
+                      )
                     : composerAction === 'code'
-                    ? 'Опишите баг, алгоритм, API или рефакторинг (при необходимости вставьте код кнопкой «+ Код / стектрейс»)...'
+                    ? tr(
+                        'Опишите баг, алгоритм, API или рефакторинг (при необходимости вставьте код кнопкой «+ Код / стектрейс»)...',
+                        'Алдаа, алгоритм, API эсвэл рефакторингоо бичнэ үү («+ Код / стектрейс» товчоор код нэмэх боломжтой)...',
+                        'Describe the bug, algorithm, API, or refactor (paste code via "+ Code / stacktrace" if needed)...'
+                      )
                     : composerAction === 'science'
-                    ? 'Опишите явление, теорию или лабораторию (например: титрование уксусной кислоты, орбиты 3 тел, ряды Фурье)...'
+                    ? tr(
+                        'Опишите явление, теорию или лабораторию (например: титрование уксусной кислоты, орбиты 3 тел, ряды Фурье)...',
+                        'Үзэгдэл, онол эсвэл лабораторио бичнэ үү (жишээ: цууны хүчлийн титрлэлт, 3 биетийн тойрог зам, Фурье цуваа)...',
+                        'Describe a phenomenon, theory, or lab (e.g., acetic acid titration, 3-body orbits, Fourier series)...'
+                      )
                     : composerAction === 'project'
-                    ? 'Опишите масштабный проект (например: CRM с аналитикой, канбан-доска, трекер задач, платформа)...'
+                    ? tr(
+                        'Опишите масштабный проект (например: CRM с аналитикой, канбан-доска, трекер задач, платформа)...',
+                        'Том төслөө тайлбарлана уу (жишээ: аналитиктай CRM, канбан самбар, даалгаврын хөтөч)...',
+                        'Describe a full project (e.g., CRM with analytics, Kanban board, task tracker, platform)...'
+                      )
                     : composerAction === 'site'
-                    ? 'Опишите сайт, который должен написать Архи (например: лендинг кофейни, портфолио, трекер)...'
+                    ? tr(
+                        'Опишите сайт, который должен написать Архи (например: лендинг кофейни, портфолио, трекер)...',
+                        'Архигийн бичих вэбсайтыг тайлбарлана уу (жишээ: кофе шопын вэбсайт, портфолио)...',
+                        'Describe the website Archie should build (e.g., coffee shop landing, portfolio, tracker)...'
+                      )
                     : selectedMode === 'reverse'
-                    ? 'Объясните тему своими словами так, как будто обучаете Архи...'
-                    : activeLang === 'mn'
-                    ? 'Архиас асуух асуултаа бичнэ үү...'
-                    : activeLang === 'en'
-                    ? 'Ask Archie to solve a problem, write a website, or draw something...'
-                    : 'Задайте вопрос, попросите построить теорию, создать лабораторию или написать сайт (Enter — отправить)...'
+                    ? tr(
+                        'Объясните тему своими словами так, как будто обучаете Архи...',
+                        'Архид зааж байгаа мэтээр сэдвээ өөрийн үгээр тайлбарлана уу...',
+                        'Explain the topic in your own words as if teaching Archie...'
+                      )
+                    : tr(
+                        'Задайте вопрос, попросите построить теорию, создать лабораторию или написать сайт (Enter — отправить)...',
+                        'Архиас асуух асуултаа бичнэ үү...',
+                        'Ask Archie to solve a problem, write a website, or draw something...'
+                      )
                 }
                 className="flex-1 bg-[#FFFFFF] dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] rounded-lg px-4 py-2.5 text-sm text-[#0F172A] dark:text-[#F4F1EA] placeholder-[#64748B] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6] resize-none max-h-32"
               />
@@ -1843,7 +2467,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                     ? 'bg-red-600 text-white border-red-600'
                     : 'border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
                 }`}
-                title="Голосовой ввод"
+                title={tr('Голосовой ввод', 'Дуугаар оруулах', 'Voice input')}
               >
                 <Mic className="w-4 h-4" />
               </button>
@@ -1852,7 +2476,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 disabled={!inputValue.trim() || isLoading}
                 className="px-5 py-3 rounded-lg bg-[#1D4ED8] dark:bg-[#3B82F6] hover:bg-[#1E40AF] dark:hover:bg-[#2563EB] disabled:opacity-40 text-white text-sm font-semibold transition-colors cursor-pointer flex items-center gap-2 shrink-0"
               >
-                <span className="hidden sm:inline">Отправить</span>
+                <span className="hidden sm:inline">{tr('Отправить', 'Илгээх', 'Send')}</span>
                 <Send className="w-4 h-4" />
               </button>
             </div>

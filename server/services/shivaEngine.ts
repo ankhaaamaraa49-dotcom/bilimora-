@@ -36,6 +36,7 @@ import {
   applyMedicalTreatment,
 } from '../../src/simulation/shivaLifeEngine.ts';
 import { HttpError } from '../middleware/security.ts';
+import { classifyCodingIntent, classifyScientificIntent } from '../geminiService.ts';
 import { orchestrateArchiChat } from './agentOrchestrator.ts';
 import {
   generateContentWithTextFallback,
@@ -1228,6 +1229,7 @@ export async function converseWithShivaAgent(params: {
   agentId: ShivaAgentId;
   message: string;
   history?: Array<{ role: 'user' | 'model'; parts: string }>;
+  language?: 'ru' | 'mn' | 'en';
 }): Promise<{
   reply: string;
   execution: ShivaAiExecutionTelemetry;
@@ -1242,6 +1244,18 @@ export async function converseWithShivaAgent(params: {
   const inv = state.inventory || [];
   const structs = state.structures || [];
   const startMs = Date.now();
+  const targetLang = params.language || 'ru';
+
+  const historyText = (params.history || []).map((h) => h.parts).join('\n');
+  const historyHasCode = /```|<html|<!doctype\s+html/i.test(historyText);
+  const historyHasMultiFileProject = /```[a-z0-9_+-]*:[^\n]+/i.test(historyText);
+  const scientificIntent = classifyScientificIntent(params.message);
+  const codingIntent = classifyCodingIntent(params.message, {
+    historyHasCode,
+    historyHasMultiFileProject,
+    isScienceLab: scientificIntent.isScienceLab,
+  });
+  const isCodeOrArchitectureMode = codingIntent.isCodingRequest || scientificIntent.isScienceLab;
 
   const recentMemories = state.memories
     .filter((m) => m.agentId === params.agentId)
@@ -1270,7 +1284,7 @@ ${recentMemories}
 1. Создатель проекта — Амаржаргал (Амара).
 2. Отвечай строго с опорой на реальные показатели, инвентарь, постройки и память выше — ничего не выдумывай.
 3. Не заявляй о биологическом сознании или человеческих чувствах — это программная симуляция автономной жизни.
-4. Отвечай по-русски тепло, развёрнуто, живо и с искренним исследовательским любопытством: делись деталями своих наблюдений из памяти, рассуждай «а что если...», предлагай идеи опытов или построек и задавай собеседнику встречный вопрос, чтобы вам обоим было интересно общаться.`;
+4. Отвечай тепло, развёрнуто, живо и с искренним исследовательским любопытством: делись деталями своих наблюдений из памяти, рассуждай «а что если...», предлагай идеи опытов или построек и задавай собеседнику встречный вопрос.`;
 
   let replyText = '';
   let isLiveApi = false;
@@ -1280,12 +1294,15 @@ ${recentMemories}
   if (isAiConfigured()) {
     try {
       const orchestrated = await orchestrateArchiChat({
-        message: `${params.message}\n\n[ВНУТРЕННИЙ КОНТЕКСТ СРЕДЫ SHIVA — используй для точных фактов о жизни Арчи]\n${contextEnvelope}`,
-        mode: 'teacher',
+        message: isCodeOrArchitectureMode
+          ? `${params.message}\n\n[РЕЖИМ СТУДИИ КОДА SHIVA — создатель Амаржаргал. Пиши максимально качественный, полный, самодостаточный рабочий код без багов, без заглушек TODO и БЕЗ ролевого текста о выживании, волках или голоде.]`
+          : `${params.message}\n\n[ВНУТРЕННИЙ КОНТЕКСТ СРЕДЫ SHIVA — используй для точных фактов о жизни Арчи]\n${contextEnvelope}`,
+        mode: isCodeOrArchitectureMode ? 'architect' : 'teacher',
         history: params.history || [],
-        answerStyle: 'academic',
-        deepReasoning: false,
-        lang: 'ru',
+        aiVersion: isCodeOrArchitectureMode ? 'ultra-3.8' : undefined,
+        answerStyle: isCodeOrArchitectureMode ? 'deep' : 'academic',
+        deepReasoning: isCodeOrArchitectureMode,
+        lang: targetLang,
         userKey: params.userKey,
       });
       replyText = orchestrated.reply;
@@ -1298,7 +1315,9 @@ ${recentMemories}
   }
 
   if (!replyText) {
-    replyText = `Я Арчи, созданный Амаржаргалом (День ${state.environment.dayCount || 1}, сектор «${agent.currentZone}», вокруг ${state.environment.weather === 'clear' ? 'ясно' : state.environment.weather}). Сейчас сытость ${Math.round(needs.hunger)}%, жажда ${Math.round(needs.thirst)}%, здоровье ${Math.round(needs.health)}% (${inf.status === 'healthy' ? 'здоров, чувствую себя стабильно' : inf.status}). Постройки (${structs.length}): ${structs.map((s) => s.name).join(', ') || 'пока нет'}, оружие: ${equip.weaponType}, а в планах — «${state.cognitive?.currentGoal || 'исследование долины'}». По твоему вопросу «${params.message}»: мне самому любопытно проверить, как местные ресурсы и постройки поведут себя дальше — что предложишь исследовать первым делом?`;
+    replyText = isCodeOrArchitectureMode
+      ? `Студия кода SHIVA сейчас работает в офлайн-режиме без активного нейроузла. Подключите серверный ключ ИИ, чтобы я сгенерировал полный проект по задаче: «${params.message.slice(0, 140)}».`
+      : `Я Арчи, созданный Амаржаргалом (День ${state.environment.dayCount || 1}, сектор «${agent.currentZone}», вокруг ${state.environment.weather === 'clear' ? 'ясно' : state.environment.weather}). Сейчас сытость ${Math.round(needs.hunger)}%, жажда ${Math.round(needs.thirst)}%, здоровье ${Math.round(needs.health)}% (${inf.status === 'healthy' ? 'здоров, чувствую себя стабильно' : inf.status}). Постройки (${structs.length}): ${structs.map((s) => s.name).join(', ') || 'пока нет'}, оружие: ${equip.weaponType}, а в планах — «${state.cognitive?.currentGoal || 'исследование долины'}». По твоему вопросу «${params.message}»: мне самому любопытно проверить, как местные ресурсы и постройки поведут себя дальше — что предложишь исследовать первым делом?`;
   }
 
   const latencyMs = Math.max(1, Date.now() - startMs);

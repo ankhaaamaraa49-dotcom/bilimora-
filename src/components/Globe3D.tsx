@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Compass, RotateCw, Globe as GlobeIcon, ArrowRight } from 'lucide-react';
 import {
+  addStudioSoftboxes,
   createDegreeDialTexture,
   createEarthTexturePack,
   createGlowSpriteTexture,
@@ -11,13 +12,20 @@ import {
   scheduleNextLoopFrame,
 } from './shiva/three/shiva3dShared.ts';
 
+import { useLanguage } from '../i18n/LanguageContext.tsx';
+import { getDiscoveryCategoryLabel } from '../i18n/catalogTranslations.ts';
+
 interface Hotspot {
   id: string;
   name: string;
+  nameMn: string;
+  nameEn: string;
   category: string;
   lat: number;
   lon: number;
   description: string;
+  descriptionMn: string;
+  descriptionEn: string;
   color: string;
 }
 
@@ -25,55 +33,79 @@ const KNOWLEDGE_HOTSPOTS: Hotspot[] = [
   {
     id: 'physics',
     name: 'Фундаментальная физика',
+    nameMn: 'Суурь физик',
+    nameEn: 'Fundamental Physics',
     category: 'Физика',
     lat: 52,
     lon: 13,
     description: 'Квантовая механика, теория относительности и оптика',
+    descriptionMn: 'Квант механик, харьцангуйн онол ба оптик',
+    descriptionEn: 'Quantum mechanics, relativity theory, and optics',
     color: '#38bdf8',
   },
   {
     id: 'astronomy',
     name: 'Астрономия и космос',
+    nameMn: 'Одон орон ба сансар',
+    nameEn: 'Astronomy & Space',
     category: 'Астрономия',
     lat: 38,
     lon: -77,
     description: 'Орбиты планет, телескопы и эволюция Вселенной',
+    descriptionMn: 'Гарагуудын тойрог зам, дуран авай ба Орчлон ертөнцийн хувьсал',
+    descriptionEn: 'Planetary orbits, telescopes, and cosmic evolution',
     color: '#60a5fa',
   },
   {
     id: 'history',
     name: 'История цивилизаций',
+    nameMn: 'Иргэншлийн түүх',
+    nameEn: 'History of Civilizations',
     category: 'История',
     lat: 37,
     lon: 23,
     description: 'Античность, эпоха Просвещения и научные революции',
+    descriptionMn: 'Эртний үе, Соён гэгээрлийн эрин ба шинжлэх ухааны хувьсгал',
+    descriptionEn: 'Antiquity, the Enlightenment, and scientific revolutions',
     color: '#f59e0b',
   },
   {
     id: 'biology',
     name: 'Биосфера и генетика',
+    nameMn: 'Биосфер ба генетик',
+    nameEn: 'Biosphere & Genetics',
     category: 'Биология',
     lat: -3,
     lon: -60,
     description: 'ДНК, эволюция Дарвина и клеточная биохимия',
+    descriptionMn: 'ДНХ, Дарвины хувьсал ба эсийн биохими',
+    descriptionEn: 'DNA, Darwinian evolution, and cellular biochemistry',
     color: '#34d399',
   },
   {
     id: 'tech',
     name: 'Алгоритмы и ИИ',
+    nameMn: 'Алгоритм ба хиймэл оюун',
+    nameEn: 'Algorithms & AI',
     category: 'Информатика',
     lat: 35,
     lon: 139,
     description: 'Вычислимость Тьюринга, микропроцессоры и криптография',
+    descriptionMn: 'Тьюрингийн тооцоолол, микропроцессор ба криптограф',
+    descriptionEn: 'Turing computability, microprocessors, and cryptography',
     color: '#a78bfa',
   },
   {
     id: 'chemistry',
     name: 'Химия и элементы',
+    nameMn: 'Хими ба элементүүд',
+    nameEn: 'Chemistry & Elements',
     category: 'Химия',
     lat: 59,
     lon: 30,
     description: 'Периодический закон Менделеева и строение вещества',
+    descriptionMn: 'Менделеевийн үелэх хууль ба бодисын бүтэц',
+    descriptionEn: "Mendeleev's periodic law and the structure of matter",
     color: '#f472b6',
   },
 ];
@@ -94,6 +126,7 @@ export const Globe3D: React.FC<Globe3DProps> = ({
   onExploreKnowledge,
   className = '',
 }) => {
+  const { lang, tr } = useLanguage();
   const containerRef = useRef<HTMLDivElement>(null);
   const [activeHotspot, setActiveHotspot] = useState<Hotspot>(KNOWLEDGE_HOTSPOTS[0]);
   const [isSpinningFast, setIsSpinningFast] = useState(false);
@@ -171,9 +204,15 @@ export const Globe3D: React.FC<Globe3DProps> = ({
     sunLight.position.set(4.5, 3.2, 4.2);
     scene.add(sunLight);
 
-    const rimLight = new THREE.DirectionalLight('#38BDF8', 1.25);
+    const rimLight = new THREE.DirectionalLight('#38BDF8', 1.38);
     rimLight.position.set(-4.2, -1.8, -3.2);
     scene.add(rimLight);
+
+    const fillWarm = new THREE.DirectionalLight('#FDE68A', 0.55);
+    fillWarm.position.set(-3.4, 2.2, 3.6);
+    scene.add(fillWarm);
+
+    addStudioSoftboxes(scene, isSoftwareGl, 'light');
 
     const globeGroup = new THREE.Group();
     globeGroup.rotation.x = 0.22;
@@ -667,11 +706,15 @@ export const Globe3D: React.FC<Globe3DProps> = ({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        title="Перетаскивайте для вращения глобуса или нажмите на маркер науки"
+        title={tr(
+          'Перетаскивайте для вращения глобуса или нажмите на маркер науки',
+          'Бөмбөрцгийг чирж эргүүлэх эсвэл шинжлэх ухааны тэмдэгт дээр дарна уу',
+          'Drag to rotate the globe or click a science beacon'
+        )}
       >
         <div className="absolute top-3.5 left-4 right-4 flex items-center justify-between pointer-events-auto z-10">
           <span className="text-[11px] font-mono uppercase tracking-widest text-[#475569] dark:text-[#CBD5E1]">
-            3D Глобус науки · Lat/Lon
+            {tr('3D Глобус науки · Lat/Lon', 'Шинжлэх ухааны 3D бөмбөрцөг · Lat/Lon', '3D Science Globe · Lat/Lon')}
           </span>
           <button
             onClick={(e) => {
@@ -690,9 +733,11 @@ export const Globe3D: React.FC<Globe3DProps> = ({
         {(!isWebGlSupported || contextLost) && (
           <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#F8FAFC] dark:bg-[#101827] text-[#0F172A] dark:text-[#F1F5F9]">
             <GlobeIcon className="w-12 h-12 text-[#2563EB] mb-3" />
-            <p className="text-sm font-editorial font-semibold">Глобальный атлас науки</p>
+            <p className="text-sm font-editorial font-semibold">
+              {tr('Глобальный атлас науки', 'Шинжлэх ухааны дэлхийн атлас', 'Global Science Atlas')}
+            </p>
             <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-              6 фундаментальных центров открытий
+              {tr('6 фундаментальных центров открытий', 'Нээлтийн 6 суурь төв', '6 fundamental centers of discovery')}
             </p>
           </div>
         )}
@@ -700,7 +745,13 @@ export const Globe3D: React.FC<Globe3DProps> = ({
         <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between text-[11px] text-[#475569] dark:text-[#CBD5E1] pointer-events-none z-10">
           <span className="flex items-center gap-1.5">
             <Compass className="w-3.5 h-3.5 text-[#2563EB]" />
-            <span>Тяните мышью или нажмите на точку</span>
+            <span>
+              {tr(
+                'Тяните мышью или нажмите на точку',
+                'Хулганаар чирэх эсвэл цэг дээр дарна уу',
+                'Drag or click a beacon'
+              )}
+            </span>
           </span>
           <span className="font-mono">Three.js WebGL</span>
         </div>
@@ -720,7 +771,9 @@ export const Globe3D: React.FC<Globe3DProps> = ({
                   : 'bg-[#FFFFFF] dark:bg-[#182438] border-[#E2E8F0] dark:border-[#283852] text-[#475569] dark:text-[#94A3B8] hover:border-[#2563EB]/50'
               }`}
             >
-              <div className="text-[11px] font-semibold truncate">{spot.category}</div>
+              <div className="text-[11px] font-semibold truncate">
+                {getDiscoveryCategoryLabel(spot.category, lang)}
+              </div>
             </button>
           );
         })}
@@ -730,10 +783,10 @@ export const Globe3D: React.FC<Globe3DProps> = ({
       <div className="mt-2.5 p-3 rounded-lg bg-[#FFFFFF] dark:bg-[#182438] border border-[#E2E8F0] dark:border-[#283852] flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9] truncate">
-            {activeHotspot.name}
+            {tr(activeHotspot.name, activeHotspot.nameMn, activeHotspot.nameEn)}
           </div>
           <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">
-            {activeHotspot.description}
+            {tr(activeHotspot.description, activeHotspot.descriptionMn, activeHotspot.descriptionEn)}
           </p>
         </div>
         <button
@@ -743,7 +796,7 @@ export const Globe3D: React.FC<Globe3DProps> = ({
           }}
           className="px-3 py-1.5 rounded-md bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] font-semibold shrink-0 flex items-center gap-1 cursor-pointer transition-colors"
         >
-          <span>Открыть</span>
+          <span>{tr('Открыть', 'Нээх', 'Open')}</span>
           <ArrowRight className="w-3 h-3" />
         </button>
       </div>

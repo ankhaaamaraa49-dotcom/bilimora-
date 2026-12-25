@@ -4,7 +4,8 @@ import {
   Layers, Lightbulb, ChevronLeft, ChevronRight, Copy, Check, 
   RefreshCw, Download, Edit3, Image as ImageIcon, Plus, Trash2, 
   Printer, ArrowLeft, ArrowRight, Maximize2, Minimize2, Film, 
-  Wand2, Palette, Type, ScrollText, X, RotateCcw, CopyPlus, FileDown
+  Wand2, Palette, Type, ScrollText, X, RotateCcw, CopyPlus, FileDown,
+  LayoutGrid, Timer, Play, Pause, Crosshair, EyeOff
 } from 'lucide-react';
 import type {
   MaterialFormat,
@@ -29,6 +30,8 @@ import {
   printStructuredDocument,
 } from '../utils/pdfExport.ts';
 import { notifyAuthRequired } from '../services/apiClient.ts';
+import { useLanguage } from '../i18n/LanguageContext.tsx';
+import { LAYOUT_LABELS_I18N, pickTri, SLIDE_THEMES_I18N } from '../i18n/slidesTranslations.ts';
 
 const THEMES: Record<TemplateId, ThemeConfig> = {
   'theme-dark': { 
@@ -170,44 +173,36 @@ const THEMES: Record<TemplateId, ThemeConfig> = {
   'architectural': { name: 'Architectural', bg: 'f5f5f4', title: '1c1917', subtitle: '57534e', text: '292524', accent: 'a16207', isDark: false },
 };
 
-const FORMAT_CONFIG: Record<MaterialFormat, { label: string; icon: React.ElementType; hint: string }> = {
-  presentation: {
-    label: 'Презентация',
-    icon: Presentation,
-    hint: '💡 Слайды с заголовками, фактами, дизайном и заметками спикера',
-  },
-  lesson: {
-    label: 'Урок',
-    icon: BookOpen,
-    hint: '📘 Полноценный структурированный урок с теорией и практическими примерами',
-  },
-  summary: {
-    label: 'Конспект',
-    icon: FileText,
-    hint: '📝 Краткая выжимка с тезисами, терминами и ключевыми формулами',
-  },
-  test: {
-    label: 'Тест',
-    icon: CheckCircle2,
-    hint: '🎯 Интерактивный тест с вариантами ответов, проверкой и пояснениями',
-  },
-  flashcards: {
-    label: 'Карточки',
-    hint: '🗂️ Интерактивные флеш-карточки для интервального запоминания',
-    icon: Layers,
-  },
-  explanation: {
-    label: 'Объяснение',
-    icon: Lightbulb,
-    hint: '💡 Простое объяснение сложной темы «на пальцах» для любого возраста',
-  },
+const FORMAT_ICONS: Record<MaterialFormat, React.ElementType> = {
+  presentation: Presentation,
+  lesson: BookOpen,
+  summary: FileText,
+  test: CheckCircle2,
+  flashcards: Layers,
+  explanation: Lightbulb,
 };
 
-const PRESET_TOPICS = [
-  'Сделай презентацию про изобретения XIX века на 8 слайдов…',
-  'Вторая мировая война: причины и итоги',
-  'Фотосинтез для 8 класса — 6 слайдов',
-  'Как работают квантовые компьютеры простыми словами',
+const PRESET_TOPICS_I18N = [
+  {
+    ru: 'Сделай презентацию про изобретения XIX века на 8 слайдов…',
+    mn: 'XIX зууны нээлтүүдийн тухай 8 слайдтай илтгэл хийгээч…',
+    en: 'Create an 8-slide presentation on 19th-century inventions…',
+  },
+  {
+    ru: 'Вторая мировая война: причины и итоги',
+    mn: 'Дэлхийн хоёрдугаар дайн: шалтгаан ба үр дүн',
+    en: 'World War II: causes and outcomes',
+  },
+  {
+    ru: 'Фотосинтез для 8 класса — 6 слайдов',
+    mn: '8-р ангид зориулсан фотосинтез — 6 слайд',
+    en: 'Photosynthesis for 8th grade — 6 slides',
+  },
+  {
+    ru: 'Как работают квантовые компьютеры простыми словами',
+    mn: 'Квант компьютер хэрхэн ажилладгийг энгийнээр тайлбарла',
+    en: 'How quantum computers work in simple terms',
+  },
 ];
 
 function createSlideBackdropDataUrl(theme: ThemeConfig): string {
@@ -230,6 +225,12 @@ function createSlideBackdropDataUrl(theme: ThemeConfig): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+const DEFAULT_TOPIC_BY_LANG: Record<string, string> = {
+  ru: 'Изобретения XIX века — 8 слайдов',
+  mn: 'XIX зууны нээлтүүд — 8 слайд',
+  en: '19th-Century Inventions — 8 Slides',
+};
+
 interface MaterialGeneratorSectionProps {
   onOpenSchoolPresentations?: () => void;
   onOpenAiTeacher?: (presetPrompt?: string) => void;
@@ -251,12 +252,90 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
   onOpenPricing,
   presetTopic,
 }) => {
+  const { language, tr } = useLanguage();
   const [selectedFormat, setSelectedFormat] = useState<MaterialFormat>('presentation');
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateId>('theme-dark');
   const [aiVersion, setAiVersion] = useState<'ultra-3.8' | 'pro-3.8' | 'academic-3.5'>('ultra-3.8');
-  const [topicInput, setTopicInput] = useState('Изобретения XIX века — 8 слайдов');
+  const [topicInput, setTopicInput] = useState(DEFAULT_TOPIC_BY_LANG[language] || DEFAULT_TOPIC_BY_LANG.ru);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedResult, setGeneratedResult] = useState<any>(null);
+
+  const getThemeName = (tid: TemplateId) => {
+    const i18n = SLIDE_THEMES_I18N[tid];
+    return i18n ? pickTri(i18n.name, language) : THEMES[tid]?.name || tid;
+  };
+  const getThemeDesc = (tid: TemplateId, fallback?: string) => {
+    const i18n = SLIDE_THEMES_I18N[tid];
+    return i18n?.styleDescription
+      ? pickTri(i18n.styleDescription, language)
+      : fallback || tr('Шаблон презентации', 'Илтгэлийн загвар', 'Presentation theme');
+  };
+
+  const formatMeta: Record<MaterialFormat, { label: string; icon: React.ElementType; hint: string }> = {
+    presentation: {
+      label: tr('Презентация', 'Илтгэл', 'Presentation'),
+      icon: FORMAT_ICONS.presentation,
+      hint: tr(
+        '💡 Слайды с заголовками, фактами, дизайном и заметками спикера',
+        '💡 Гарчиг, баримт, дизайн, илтгэгчийн тэмдэглэлтэй слайдууд',
+        '💡 Slides with structured headings, facts, themes, and speaker notes'
+      ),
+    },
+    lesson: {
+      label: tr('Урок', 'Хичээл', 'Lesson'),
+      icon: FORMAT_ICONS.lesson,
+      hint: tr(
+        '📘 Полноценный структурированный урок с теорией и практическими примерами',
+        '📘 Онол, практик жишээтэй бүрэн бүтэцлэгдсэн хичээл',
+        '📘 Complete structured lesson with theory and worked examples'
+      ),
+    },
+    summary: {
+      label: tr('Конспект', 'Хураангуй', 'Summary'),
+      icon: FORMAT_ICONS.summary,
+      hint: tr(
+        '📝 Краткая выжимка с тезисами, терминами и ключевыми формулами',
+        '📝 Гол санаа, нэр томьёо, түлхүүр томьёо бүхий товч хураангуй',
+        '📝 Concise cheat sheet with key takeaways, terms, and formulas'
+      ),
+    },
+    test: {
+      label: tr('Тест', 'Тест', 'Quiz'),
+      icon: FORMAT_ICONS.test,
+      hint: tr(
+        '🎯 Интерактивный тест с вариантами ответов, проверкой и пояснениями',
+        '🎯 Хариултын сонголт, шалгалт, тайлбартай интерактив тест',
+        '🎯 Interactive multiple-choice quiz with instant grading and explanations'
+      ),
+    },
+    flashcards: {
+      label: tr('Карточки', 'Флэш-карт', 'Flashcards'),
+      icon: FORMAT_ICONS.flashcards,
+      hint: tr(
+        '🗂️ Интерактивные флеш-карточки для интервального запоминания',
+        '🗂️ Интервал давталтаар цээжлэх интерактив флэш-картууд',
+        '🗂️ Interactive flashcards designed for spaced-repetition mastery'
+      ),
+    },
+    explanation: {
+      label: tr('Объяснение', 'Тайлбар', 'Explanation'),
+      icon: FORMAT_ICONS.explanation,
+      hint: tr(
+        '💡 Простое объяснение сложной темы «на пальцах» для любого возраста',
+        '💡 Нарийн сэдвийг ямар ч насныханд энгийнээр тайлбарлах нь',
+        '💡 Clear intuitive explanation of a complex topic for any level'
+      ),
+    },
+  };
+
+  const presetTopics = PRESET_TOPICS_I18N.map((item) => pickTri(item, language));
+
+  React.useEffect(() => {
+    setTopicInput((prev) => {
+      const isDefault = Object.values(DEFAULT_TOPIC_BY_LANG).includes(prev);
+      return isDefault ? (DEFAULT_TOPIC_BY_LANG[language] || DEFAULT_TOPIC_BY_LANG.ru) : prev;
+    });
+  }, [language]);
 
   React.useEffect(() => {
     if (presetTopic) {
@@ -290,31 +369,100 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
   const [previewNonce, setPreviewNonce] = useState(0);
   const [isFullscreenMode, setIsFullscreenMode] = useState(false);
   const [showFullscreenNotes, setShowFullscreenNotes] = useState(false);
+  const [showSlideGrid, setShowSlideGrid] = useState(false);
+  const [showInlineNotes, setShowInlineNotes] = useState(false);
+  const [rehearsalRunning, setRehearsalRunning] = useState(false);
+  const [rehearsalSec, setRehearsalSec] = useState(0);
+  const [autoPlay, setAutoPlay] = useState(false);
+  const [autoPlaySec, setAutoPlaySec] = useState<5 | 10 | 15>(10);
+  const [laserOn, setLaserOn] = useState(false);
+  const [laserPos, setLaserPos] = useState<{ x: number; y: number } | null>(null);
+  const [blackout, setBlackout] = useState(false);
   const [isRegeneratingSlide, setIsRegeneratingSlide] = useState(false);
   const [isRefiningSlide, setIsRefiningSlide] = useState(false);
   const [currentStylePreset, setCurrentStylePreset] = useState('Академический');
   const [lastSlideRequest, setLastSlideRequest] = useState<{ topic: string; options: any } | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
 
+  const formatTimer = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+
+  const handleUpdateSpeakerNotes = (idx: number, value: string) => {
+    if (!generatedResult?.slides?.[idx]) return;
+    const nextSlides = [...generatedResult.slides];
+    nextSlides[idx] = { ...nextSlides[idx], speakerNotes: value };
+    setGeneratedResult({ ...generatedResult, slides: nextSlides });
+  };
+
+  const handleMoveSlideAt = (fromIdx: number, dir: 'left' | 'right') => {
+    if (!generatedResult?.slides) return;
+    const toIdx = dir === 'left' ? fromIdx - 1 : fromIdx + 1;
+    if (toIdx < 0 || toIdx >= generatedResult.slides.length) return;
+    const nextSlides = [...generatedResult.slides];
+    const [moved] = nextSlides.splice(fromIdx, 1);
+    nextSlides.splice(toIdx, 0, moved);
+    setGeneratedResult({ ...generatedResult, slides: nextSlides });
+    if (currentSlideIndex === fromIdx) setCurrentSlideIndex(toIdx);
+    else if (currentSlideIndex === toIdx) setCurrentSlideIndex(fromIdx);
+  };
+
   useEffect(() => {
-    if (!isFullscreenMode) return;
+    if (!rehearsalRunning) return;
+    const id = window.setInterval(() => setRehearsalSec((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [rehearsalRunning]);
+
+  useEffect(() => {
+    if (!isFullscreenMode || !autoPlay || blackout || showSlideGrid) return;
+    const total = generatedResult?.slides?.length || 0;
+    if (total <= 1) return;
+    const id = window.setInterval(() => {
+      setCurrentSlideIndex((prev) => (prev + 1 >= total ? 0 : prev + 1));
+    }, autoPlaySec * 1000);
+    return () => window.clearInterval(id);
+  }, [isFullscreenMode, autoPlay, autoPlaySec, blackout, showSlideGrid, generatedResult]);
+
+  useEffect(() => {
+    if (!isFullscreenMode) {
+      setBlackout(false);
+      setLaserOn(false);
+      setAutoPlay(false);
+      setRehearsalRunning(false);
+      return;
+    }
     const total = generatedResult?.slides?.length || 0;
     const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
       if (e.key === 'Escape') {
-        setIsFullscreenMode(false);
-      } else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+        if (blackout) setBlackout(false);
+        else if (showSlideGrid) setShowSlideGrid(false);
+        else setIsFullscreenMode(false);
+        return;
+      }
+      if (typing) return;
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
         e.preventDefault();
         setCurrentSlideIndex((prev) => Math.min(Math.max(total - 1, 0), prev + 1));
       } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
         e.preventDefault();
         setCurrentSlideIndex((prev) => Math.max(0, prev - 1));
-      } else if (e.key.toLowerCase() === 'n') {
-        setShowFullscreenNotes((prev) => !prev);
+      } else if (typeof e.key === 'string') {
+        const k = e.key.toLowerCase();
+        if (k === 'n') setShowFullscreenNotes((prev) => !prev);
+        else if (k === 'g') setShowSlideGrid((prev) => !prev);
+        else if (k === 't') setRehearsalRunning((prev) => !prev);
+        else if (k === 'a') setAutoPlay((prev) => !prev);
+        else if (k === 'l') setLaserOn((prev) => !prev);
+        else if (k === 'b') setBlackout((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isFullscreenMode, generatedResult]);
+  }, [isFullscreenMode, generatedResult, blackout, showSlideGrid]);
 
   // Keyboard shortcuts for Flashcards mode (Space = flip, Arrows = prev/next)
   useEffect(() => {
@@ -412,11 +560,15 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
         let errJson: any = null;
         try { errJson = await res.json(); } catch {}
         if (res.status === 401) {
-          const authMsg = errJson?.error || 'Войдите в аккаунт, чтобы редактировать слайды с ИИ.';
+          const authMsg = errJson?.error || tr(
+            'Войдите в аккаунт, чтобы редактировать слайды с ИИ.',
+            'Хиймэл оюунаар слайд засахын тулд бүртгэлээрээ нэвтэрнэ үү.',
+            'Sign in to edit slides with AI.'
+          );
           notifyAuthRequired(authMsg);
           throw new Error(authMsg);
         }
-        throw new Error(errJson?.error || errJson?.message || 'Не удалось улучшить слайд');
+        throw new Error(errJson?.error || errJson?.message || tr('Не удалось улучшить слайд', 'Слайдыг сайжруулж чадсангүй', 'Failed to refine slide'));
       }
       const data = await res.json();
       if (data.slide) {
@@ -428,7 +580,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
         setGeneratedResult({ ...generatedResult, slides: newSlides });
       }
     } catch (err: any) {
-      setApiError(err?.message || 'Ошибка при доработке слайда с ИИ');
+      setApiError(err?.message || tr('Ошибка при доработке слайда с ИИ', 'Хиймэл оюунаар слайд засахад алдаа гарлаа', 'Failed to refine slide with AI'));
     } finally {
       setIsRefiningSlide(false);
     }
@@ -464,11 +616,15 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
         let errJson: any = null;
         try { errJson = await res.json(); } catch {}
         if (res.status === 401) {
-          const authMsg = errJson?.error || 'Войдите в аккаунт, чтобы перегенерировать слайды с ИИ.';
+          const authMsg = errJson?.error || tr(
+            'Войдите в аккаунт, чтобы перегенерировать слайды с ИИ.',
+            'Хиймэл оюунаар слайд дахин үүсгэхийн тулд нэвтэрнэ үү.',
+            'Sign in to regenerate slides with AI.'
+          );
           notifyAuthRequired(authMsg);
           throw new Error(authMsg);
         }
-        throw new Error(errJson?.error || errJson?.message || 'Ошибка обновления слайда');
+        throw new Error(errJson?.error || errJson?.message || tr('Ошибка обновления слайда', 'Слайд шинэчлэхэд алдаа гарлаа', 'Error updating slide'));
       }
       const data = await res.json();
       if (data.slide) {
@@ -480,7 +636,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
         setGeneratedResult({ ...generatedResult, slides: newSlides });
       }
     } catch (err: any) {
-      setApiError(err?.message || 'Не удалось перегенерировать слайд.');
+      setApiError(err?.message || tr('Не удалось перегенерировать слайд.', 'Слайдыг дахин үүсгэж чадсангүй.', 'Could not regenerate slide.'));
     } finally {
       setIsRegeneratingSlide(false);
     }
@@ -493,13 +649,17 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
     const newSlide = {
       slideNumber: newSlideNum,
       layout: 'hero-split',
-      title: `Новый слайд ${newSlideNum}`,
-      subtitle: 'Дополнительный раздел презентации',
-      bulletPoints: ['Первый ключевой тезис раздела', 'Второй важный аспект темы', 'Практический вывод и значение'],
-      highlightFact: 'Ключевая мысль или метрика темы',
-      speakerNotes: 'Заметки для доклада спикера по данному слайду.',
+      title: tr(`Новый слайд ${newSlideNum}`, `Шинэ слайд ${newSlideNum}`, `New Slide ${newSlideNum}`),
+      subtitle: tr('Дополнительный раздел презентации', 'Илтгэлийн нэмэлт хэсэг', 'Additional presentation section'),
+      bulletPoints: [
+        tr('Первый ключевой тезис раздела', 'Хэсгийн эхний гол санаа', 'First key point of the section'),
+        tr('Второй важный аспект темы', 'Сэдвийн хоёр дахь чухал тал', 'Second important aspect of the topic'),
+        tr('Практический вывод и значение', 'Практик дүгнэлт ба ач холбогдол', 'Practical takeaway and significance'),
+      ],
+      highlightFact: tr('Ключевая мысль или метрика темы', 'Гол санаа эсвэл гол үзүүлэлт', 'Key insight or headline metric'),
+      speakerNotes: tr('Заметки для доклада спикера по данному слайду.', 'Энэ слайдтай холбоотой илтгэгчийн тэмдэглэл.', 'Speaker notes for presenting this slide.'),
       imageUrl: createSlideBackdropDataUrl(activeTheme),
-      imageSource: 'Векторная схема темы',
+      imageSource: tr('Векторная схема темы', 'Загварын вектор дүрс', 'Theme vector backdrop'),
       imageAuthor: 'Bilimora Studio',
     };
     const updatedSlides = [...generatedResult.slides, newSlide];
@@ -513,7 +673,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
     if (!source) return;
     const copy = {
       ...source,
-      title: `${source.title || 'Слайд'} (копия)`,
+      title: `${source.title || tr('Слайд', 'Слайд', 'Slide')} ${tr('(копия)', '(хуулбар)', '(copy)')}`,
     };
     const inserted = [
       ...generatedResult.slides.slice(0, currentSlideIndex + 1),
@@ -563,7 +723,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
       window.print();
       return;
     }
-    const doc = buildMaterialPdfDocument(selectedFormat, topicInput, generatedResult);
+    const doc = buildMaterialPdfDocument(selectedFormat, topicInput, generatedResult, language);
     printStructuredDocument(doc);
   };
 
@@ -571,10 +731,10 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
     if (!generatedResult || isExportingPdf) return;
     setIsExportingPdf(true);
     try {
-      const doc = buildMaterialPdfDocument(selectedFormat, topicInput, generatedResult);
+      const doc = buildMaterialPdfDocument(selectedFormat, topicInput, generatedResult, language);
       await downloadStructuredPdf(doc);
     } catch (err: any) {
-      setApiError(err?.message || 'Не удалось экспортировать материал в PDF');
+      setApiError(err?.message || tr('Не удалось экспортировать материал в PDF', 'Материалыг PDF болгож экспортлож чадсангүй', 'Failed to export material to PDF'));
     } finally {
       setIsExportingPdf(false);
     }
@@ -665,32 +825,40 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
         let errJson: any = null;
         try { errJson = await res.json(); } catch {}
         if (res.status === 401) {
-          const authMsg = errJson?.error || 'Войдите в аккаунт, чтобы генерировать презентации с ИИ.';
+          const authMsg = errJson?.error || tr(
+            'Войдите в аккаунт, чтобы генерировать презентации с ИИ.',
+            'Хиймэл оюунаар илтгэл үүсгэхийн тулд нэвтэрнэ үү.',
+            'Sign in to generate presentations with AI.'
+          );
           notifyAuthRequired(authMsg);
           setApiError(authMsg);
           return;
         }
         if (res.status === 429 || errJson?.code === 'AI_QUOTA_EXCEEDED' || errJson?.error === 'AI_QUOTA_EXCEEDED') {
-          setApiError(errJson?.error || errJson?.message || 'Сервер сейчас перегружен. Попробуйте повторить запрос чуть позже.');
+          setApiError(errJson?.error || errJson?.message || tr('Сервер сейчас перегружен. Попробуйте повторить запрос чуть позже.', 'Сервер одоогоор ачаалалтай байна. Түр хүлээгээд дахин оролдоно уу.', 'Server is currently busy. Please try again shortly.'));
           return;
         }
         if (res.status === 503 || errJson?.error === 'AI_TEMPORARILY_UNAVAILABLE') {
-          setApiError(errJson?.message || 'ИИ временно перегружен. Повторите генерацию через несколько секунд.');
+          setApiError(errJson?.message || tr('ИИ временно перегружен. Повторите генерацию через несколько секунд.', 'Хиймэл оюун түр ачаалалтай байна. Хэдэн секундийн дараа дахин үүсгэнэ үү.', 'AI is temporarily overloaded. Please retry in a few seconds.'));
           return;
         }
-        throw new Error(errJson?.error || errJson?.message || 'Ошибка генерации презентации');
+        throw new Error(errJson?.error || errJson?.message || tr('Ошибка генерации презентации', 'Илтгэл үүсгэхэд алдаа гарлаа', 'Presentation generation error'));
       }
 
       const data = await res.json();
       if (!data.material || !Array.isArray(data.material.slides) || data.material.slides.length === 0) {
-        throw new Error('ИИ вернул пустую структуру презентации. Попробуйте ещё раз.');
+        throw new Error(tr(
+          'ИИ вернул пустую структуру презентации. Попробуйте ещё раз.',
+          'Хиймэл оюун хоосон илтгэл буцаалаа. Дахин оролдоно уу.',
+          'AI returned an empty presentation structure. Please try again.'
+        ));
       }
       setGeneratedResult({
         ...data.material,
         fontFamily: options.fontFamily || selectedFont,
       });
     } catch (err: any) {
-      setApiError(err?.message || 'Не удалось сгенерировать презентацию. Попробуйте еще раз.');
+      setApiError(err?.message || tr('Не удалось сгенерировать презентацию. Попробуйте еще раз.', 'Илтгэл үүсгэж чадсангүй. Дахин оролдоно уу.', 'Failed to generate presentation. Please try again.'));
     } finally {
       setIsGenerating(false);
     }
@@ -740,26 +908,30 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
         let errJson: any = null;
         try { errJson = await res.json(); } catch {}
         if (res.status === 401) {
-          const authMsg = errJson?.error || 'Войдите в аккаунт, чтобы создавать учебные материалы с ИИ.';
+          const authMsg = errJson?.error || tr(
+            'Войдите в аккаунт, чтобы создавать учебные материалы с ИИ.',
+            'Хиймэл оюунаар сургалтын материал үүсгэхийн тулд нэвтэрнэ үү.',
+            'Sign in to create study materials with AI.'
+          );
           notifyAuthRequired(authMsg);
           setApiError(authMsg);
           return;
         }
         if (res.status === 429 || errJson?.code === 'AI_QUOTA_EXCEEDED' || errJson?.error === 'AI_QUOTA_EXCEEDED') {
-          setApiError(errJson?.error || errJson?.message || 'Сервер сейчас перегружен. Попробуйте повторить запрос чуть позже.');
+          setApiError(errJson?.error || errJson?.message || tr('Сервер сейчас перегружен. Попробуйте повторить запрос чуть позже.', 'Сервер одоогоор ачаалалтай байна. Түр хүлээгээд дахин оролдоно уу.', 'Server is currently busy. Please try again shortly.'));
           return;
         }
         if (res.status === 503 || errJson?.error === 'AI_TEMPORARILY_UNAVAILABLE') {
-          setApiError(errJson?.message || 'ИИ временно перегружен. Повторите попытку через несколько секунд.');
+          setApiError(errJson?.message || tr('ИИ временно перегружен. Повторите попытку через несколько секунд.', 'Хиймэл оюун түр ачаалалтай байна. Хэдэн секундийн дараа дахин оролдоно уу.', 'AI is temporarily overloaded. Please try again in a few seconds.'));
           return;
         }
-        throw new Error(errJson?.error || errJson?.message || 'Ошибка сервера при генерации');
+        throw new Error(errJson?.error || errJson?.message || tr('Ошибка сервера при генерации', 'Үүсгэх үед серверийн алдаа гарлаа', 'Server error during generation'));
       }
 
       const data = await res.json();
       setGeneratedResult(data.material);
     } catch (err: any) {
-      setApiError(err?.message || 'Не удалось создать учебный материал. Повторите попытку.');
+      setApiError(err?.message || tr('Не удалось создать учебный материал. Повторите попытку.', 'Сургалтын материал үүсгэж чадсангүй. Дахин оролдоно уу.', 'Could not generate study material. Please try again.'));
     } finally {
       setIsGenerating(false);
     }
@@ -770,33 +942,39 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
     if (typeof generatedResult === 'string') return generatedResult;
     const title = generatedResult.title || generatedResult.testTitle || generatedResult.deckTitle || topicInput;
     if (Array.isArray(generatedResult.slides)) {
+      const slideLabel = tr('Слайд', 'Слайд', 'Slide');
+      const keyFactLabel = tr('Ключевой факт', 'Гол баримт', 'Key Fact');
+      const speakerNotesLabel = tr('Заметки спикера', 'Илтгэгчийн тэмдэглэл', 'Speaker Notes');
       const slidesMd = (generatedResult.slides as PresentationSlide[])
         .map((s, idx) => {
-          const lines: string[] = [`## Слайд ${idx + 1}: ${s.title || ''}`];
+          const lines: string[] = [`## ${slideLabel} ${idx + 1}: ${s.title || ''}`];
           if (s.subtitle) lines.push(`*${s.subtitle}*`);
           if (s.formula) lines.push(`$$\n${s.formula}\n$$`);
           if (s.bulletPoints?.length) {
             lines.push(s.bulletPoints.map((b) => `- ${b}`).join('\n'));
           }
-          if (s.highlightFact) lines.push(`> Ключевой факт: ${s.highlightFact}`);
-          if (s.speakerNotes) lines.push(`**Заметки спикера:** ${s.speakerNotes}`);
+          if (s.highlightFact) lines.push(`> ${keyFactLabel}: ${s.highlightFact}`);
+          if (s.speakerNotes) lines.push(`**${speakerNotesLabel}:** ${s.speakerNotes}`);
           return lines.join('\n\n');
         })
         .join('\n\n---\n\n');
       return `# ${title}\n\n${slidesMd}`;
     }
     if (Array.isArray(generatedResult.questions)) {
+      const explLabel = tr('Пояснение', 'Тайлбар', 'Explanation');
       const qsMd = generatedResult.questions
         .map((q: any, i: number) => {
           const opts = (q.options || []).map((o: string, oi: number) => `- [${oi === q.correctIndex ? 'x' : ' '}] ${o}`).join('\n');
-          return `### ${i + 1}. ${q.question}\n${opts}\n\n*Пояснение:* ${q.explanation || ''}`;
+          return `### ${i + 1}. ${q.question}\n${opts}\n\n*${explLabel}:* ${q.explanation || ''}`;
         })
         .join('\n\n');
       return `# ${title}\n\n${qsMd}`;
     }
     if (Array.isArray(generatedResult.cards)) {
+      const ansLabel = tr('Ответ', 'Хариулт', 'Answer');
+      const hintLabel = tr('Подсказка', 'Сануулга', 'Hint');
       const cardsMd = generatedResult.cards
-        .map((c: any, i: number) => `**${i + 1}. ${c.front}**\nОтвет: ${c.back}${c.hint ? ` _(Подсказка: ${c.hint})_` : ''}`)
+        .map((c: any, i: number) => `**${i + 1}. ${c.front}**\n${ansLabel}: ${c.back}${c.hint ? ` _(${hintLabel}: ${c.hint})_` : ''}`)
         .join('\n\n');
       return `# ${title}\n\n${cardsMd}`;
     }
@@ -864,8 +1042,9 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
         }
 
         // Slide kicker + number header
+        const pptSlideWord = tr('Слайд', 'Слайд', 'Slide');
         slide.addText(
-          `${slideData.kicker ? `${stripMd(slideData.kicker)}  ·  ` : ''}Слайд ${slideData.slideNumber}`,
+          `${slideData.kicker ? `${stripMd(slideData.kicker)}  ·  ` : ''}${pptSlideWord} ${slideData.slideNumber}`,
           {
             x: 0.7,
             y: 0.28,
@@ -878,7 +1057,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
         );
 
         // Title
-        slide.addText(stripMd(slideData.title || 'Слайд'), {
+        slide.addText(stripMd(slideData.title || pptSlideWord), {
           x: 0.7,
           y: 0.58,
           w: layout === 'hero-split' && base64Data ? 6.8 : 11.9,
@@ -968,7 +1147,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
             slideData.cards && slideData.cards.length > 0
               ? slideData.cards.slice(0, 4)
               : (slideData.bulletPoints || []).slice(0, 4).map((bp, idx) => ({
-                  title: `Аспект 0${idx + 1}`,
+                  title: `${tr('Аспект', 'Тал', 'Aspect')} 0${idx + 1}`,
                   body: bp,
                   metric: undefined,
                 }));
@@ -1026,7 +1205,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
             line: { color: theme.accent, pt: 1.5 },
             rectRadius: 0.12,
           });
-          slide.addText(stripMd(slideData.statLabel || 'Ключевой показатель'), {
+          slide.addText(stripMd(slideData.statLabel || tr('Ключевой показатель', 'Гол үзүүлэлт', 'Key Metric')), {
             x: 0.95,
             y: contentTop + 0.15,
             w: leftW - 0.5,
@@ -1083,8 +1262,8 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
             slideData.timelineSteps && slideData.timelineSteps.length > 0
               ? slideData.timelineSteps.slice(0, 4)
               : (slideData.bulletPoints || []).slice(0, 4).map((bp, idx) => ({
-                  period: `Этап 0${idx + 1}`,
-                  title: `Шаг ${idx + 1}`,
+                  period: `${tr('Этап', 'Үе шат', 'Stage')} 0${idx + 1}`,
+                  title: `${tr('Шаг', 'Алхам', 'Step')} ${idx + 1}`,
                   detail: bp,
                 }));
 
@@ -1132,8 +1311,8 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
           });
         } else if (layout === 'comparison-table') {
           const colW = base64Data ? 3.8 : 5.8;
-          const leftTitle = stripMd(slideData.comparison?.leftTitle || 'До / Классический подход');
-          const rightTitle = stripMd(slideData.comparison?.rightTitle || 'После / Современный подход');
+          const leftTitle = stripMd(slideData.comparison?.leftTitle || tr('До / Классический подход', 'Өмнө / Сонгодог арга', 'Before / Classic Approach'));
+          const rightTitle = stripMd(slideData.comparison?.rightTitle || tr('После / Современный подход', 'Дараа / Орчин үеийн арга', 'After / Modern Approach'));
           const leftItems = (slideData.comparison?.leftItems || slideData.bulletPoints?.slice(0, 2) || []).map((t) => ({
             text: stripMd(t),
             options: { bullet: { type: 'bullet' as const, color: theme.subtitle }, fontSize: 12, color: theme.text, breakLine: true, spaceAfter: 8 },
@@ -1291,14 +1470,16 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
   const handleDownloadInteractiveHtml = () => {
     if (!generatedResult || !generatedResult.slides) return;
     const theme = THEMES[selectedTemplate] || THEMES['theme-dark'];
+    const localizedThemeName = getThemeName(selectedTemplate);
     const htmlContent = generatePresentonHtmlBundle(
       {
         ...generatedResult,
         template: selectedTemplate,
-        templateName: theme.name,
+        templateName: localizedThemeName,
         fontFamily: selectedFont,
       },
-      theme
+      { ...theme, name: localizedThemeName },
+      language
     );
     const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -1318,13 +1499,21 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
           <div className="max-w-2xl">
             <p className="text-xs font-mono tracking-[0.08em] text-[#64748B] dark:text-[#848077] mb-2">
-              11 · Material & Presentation Studio · Академическая вёрстка
+              {tr(
+                '11 · Material & Presentation Studio · Академическая вёрстка',
+                '11 · Материал ба Илтгэлийн Студи · Академик эх бэлтгэл',
+                '11 · Material & Presentation Studio · Academic Typesetting'
+              )}
             </p>
             <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight font-editorial">
-              Генератор учебных материалов
+              {tr('Генератор учебных материалов', 'Сургалтын материал үүсгэгч', 'Study Material Generator')}
             </h2>
             <p className="mt-2 text-base text-[#475569] dark:text-[#B8B3A8]">
-              Выберите формат: интерактивные презентации с формулами, структурированные уроки, конспекты, тесты и карточки для запоминания.
+              {tr(
+                'Выберите формат: интерактивные презентации с формулами, структурированные уроки, конспекты, тесты и карточки для запоминания.',
+                'Хэлбэрээ сонгоно уу: томьёотой интерактив илтгэл, бүтэцлэгдсэн хичээл, хураангуй, тест болон флэш-карт.',
+                'Choose a format: interactive formula-rich presentations, structured lessons, summaries, quizzes, and spaced-repetition flashcards.'
+              )}
             </p>
           </div>
 
@@ -1335,7 +1524,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
               className="self-start lg:self-end px-4 py-2.5 rounded-lg bg-[#1D4ED8] dark:bg-[#3B82F6] hover:bg-[#1E40AF] dark:hover:bg-[#2563EB] text-white text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
             >
               <BookOpen className="w-4 h-4 text-white" />
-              <span>Школьные презентации и темы</span>
+              <span>{tr('Школьные презентации и темы', 'Сургуулийн илтгэл ба сэдвүүд', 'School Presentations & Topics')}</span>
             </button>
           )}
         </div>
@@ -1351,7 +1540,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                   onClick={() => handleSlidesGeneratorGenerate(lastSlideRequest.topic, lastSlideRequest.options)}
                   className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs cursor-pointer whitespace-nowrap"
                 >
-                  Повторить
+                  {tr('Повторить', 'Дахин оролдох', 'Retry')}
                 </button>
               )}
               <button
@@ -1369,10 +1558,10 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
         <div className="mb-8">
           <div className="flex items-center justify-between mb-3">
             <span className="text-xs font-mono text-[#64748B] dark:text-[#848077]">
-              Фирменные стили оформления презентаций
+              {tr('Фирменные стили оформления презентаций', 'Илтгэлийн нэрийн загварууд', 'Signature Presentation Styles')}
             </span>
             <span className="text-xs text-[#64748B] dark:text-[#848077] font-medium">
-              Активный: <strong className="text-[#0F172A] dark:text-[#F4F1EA]">{THEMES[selectedTemplate]?.name}</strong>
+              {tr('Активный:', 'Идэвхтэй:', 'Active:')} <strong className="text-[#0F172A] dark:text-[#F4F1EA]">{getThemeName(selectedTemplate)}</strong>
             </span>
           </div>
 
@@ -1402,16 +1591,16 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
 
                   <div>
                     <h5 className="text-xs font-bold text-[#0F172A] dark:text-[#F4F1EA] leading-tight mb-1">
-                      {th.name.replace(/^[^\s]+\s/, '')}
+                      {getThemeName(tid).replace(/^[^\s]+\s/, '')}
                     </h5>
                     <p className="text-[11px] text-[#64748B] dark:text-[#848077] line-clamp-2 leading-tight">
-                      {th.styleDescription || 'Шаблон презентации'}
+                      {getThemeDesc(tid, th.styleDescription)}
                     </p>
                   </div>
 
                   {isSelected && (
                     <div className="mt-2 pt-1.5 border-t border-[#E2E8F0] dark:border-[#262A33] flex items-center justify-between text-[11px] font-semibold text-[#1D4ED8] dark:text-[#3B82F6]">
-                      <span>Выбран</span>
+                      <span>{tr('Выбран', 'Сонгосон', 'Selected')}</span>
                       <span className="font-mono text-[#64748B] dark:text-[#848077]">16:9</span>
                     </div>
                   )}
@@ -1425,7 +1614,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
             <div className="flex items-center gap-1.5 mb-2">
               <span className="text-[11px] font-mono text-[#64748B] dark:text-[#848077] flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
-                <span>Коллекция стилей Presenton AI:</span>
+                <span>{tr('Коллекция стилей Presenton AI:', 'Presenton AI загварын цуглуулга:', 'Presenton AI Style Collection:')}</span>
               </span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
@@ -1453,16 +1642,16 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
 
                     <div>
                       <h5 className="text-xs font-bold text-[#0F172A] dark:text-[#F4F1EA] leading-tight mb-1">
-                        {th.name.replace(/^[^\s]+\s/, '')}
+                        {getThemeName(tid).replace(/^[^\s]+\s/, '')}
                       </h5>
                       <p className="text-[11px] text-[#64748B] dark:text-[#848077] line-clamp-2 leading-tight">
-                        {th.styleDescription || 'Шаблон Presenton'}
+                        {getThemeDesc(tid, th.styleDescription)}
                       </p>
                     </div>
 
                     {isSelected && (
                       <div className="mt-2 pt-1.5 border-t border-[#E2E8F0] dark:border-[#262A33] flex items-center justify-between text-[11px] font-semibold text-[#1D4ED8] dark:text-[#3B82F6]">
-                        <span>Выбран</span>
+                        <span>{tr('Выбран', 'Сонгосон', 'Selected')}</span>
                         <span className="font-mono text-[#64748B] dark:text-[#848077]">Presenton</span>
                       </div>
                     )}
@@ -1474,7 +1663,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
 
           {/* Other classic templates */}
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
-            <span className="text-[11px] text-[#64748B] dark:text-[#848077] font-mono mr-1">Классика:</span>
+            <span className="text-[11px] text-[#64748B] dark:text-[#848077] font-mono mr-1">{tr('Классика:', 'Сонгодог:', 'Classic:')}</span>
             {(['business-graphic', 'bento-ui', 'black-fold', 'premium-research', 'monochrome', 'architectural'] as TemplateId[]).map((tid) => (
               <button
                 key={tid}
@@ -1486,7 +1675,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                     : 'bg-[#F8FAFC] dark:bg-[#121418] text-[#475569] dark:text-[#B8B3A8] border-[#E2E8F0] dark:border-[#262A33] hover:bg-white dark:hover:bg-[#171B22] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
                 }`}
               >
-                {THEMES[tid].name}
+                {getThemeName(tid)}
               </button>
             ))}
           </div>
@@ -1494,8 +1683,8 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
 
         {/* Format Selector */}
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 mb-4">
-          {(Object.keys(FORMAT_CONFIG) as MaterialFormat[]).map((fmt) => {
-            const config = FORMAT_CONFIG[fmt];
+          {(Object.keys(formatMeta) as MaterialFormat[]).map((fmt) => {
+            const config = formatMeta[fmt];
             const Icon = config.icon;
             const isSelected = selectedFormat === fmt;
 
@@ -1519,7 +1708,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
 
         {/* Dynamic Hint */}
         <div className="text-xs text-[#64748B] dark:text-[#848077] font-medium mb-6">
-          {FORMAT_CONFIG[selectedFormat].hint}
+          {formatMeta[selectedFormat].hint}
         </div>
 
         {/* Input Field + Action Button or SlidesGenerator */}
@@ -1539,11 +1728,19 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
           <div className="p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] flex items-center justify-between text-xs">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
-                Тариф: {userPlan === 'ultra' ? 'ULTRA (1000 зап./день)' : userPlan === 'pro' ? 'PRO (100 зап./день)' : 'Стандартный (15 зап./день)'}
+                {tr('Тариф:', 'Багц:', 'Plan:')}{' '}
+                {userPlan === 'ultra'
+                  ? tr('ULTRA (1000 зап./день)', 'ULTRA (өдөрт 1000 хүсэлт)', 'ULTRA (1000 req/day)')
+                  : userPlan === 'pro'
+                  ? tr('PRO (100 зап./день)', 'PRO (өдөрт 100 хүсэлт)', 'PRO (100 req/day)')
+                  : tr('Стандартный (15 зап./день)', 'Стандарт (өдөрт 15 хүсэлт)', 'Standard (15 req/day)')}
               </span>
               <span className="text-[#64748B] dark:text-[#848077]">·</span>
               <span className="text-[#475569] dark:text-[#B8B3A8] tabular-nums">
-                Осталось: <strong className={requestsRemaining > 0 ? 'text-[#0F172A] dark:text-[#F4F1EA]' : 'text-slate-400'}>{requestsRemaining} из {maxRequests}</strong>
+                {tr('Осталось:', 'Үлдсэн:', 'Remaining:')}{' '}
+                <strong className={requestsRemaining > 0 ? 'text-[#0F172A] dark:text-[#F4F1EA]' : 'text-slate-400'}>
+                  {requestsRemaining} {tr('из', '/', 'of')} {maxRequests}
+                </strong>
               </span>
             </div>
             {onOpenPricing && userPlan !== 'ultra' && (
@@ -1552,14 +1749,18 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                 onClick={onOpenPricing}
                 className="text-[11px] font-semibold text-[#1D4ED8] dark:text-[#3B82F6] hover:underline cursor-pointer transition-colors whitespace-nowrap shrink-0"
               >
-                {userPlan === 'pro' ? 'ULTRA (1000 зап.) →' : 'PRO / ULTRA →'}
+                {userPlan === 'pro'
+                  ? tr('ULTRA (1000 зап.) →', 'ULTRA (1000 хүсэлт) →', 'ULTRA (1000 req) →')
+                  : 'PRO / ULTRA →'}
               </button>
             )}
           </div>
 
           {/* Analytics Mode Selector */}
           <div className="flex items-center justify-center gap-2">
-            <span className="text-xs text-[#64748B] dark:text-[#848077] font-medium">Режим аналитики:</span>
+            <span className="text-xs text-[#64748B] dark:text-[#848077] font-medium">
+              {tr('Режим аналитики:', 'Шинжилгээний горим:', 'Analytics mode:')}
+            </span>
             <div className="inline-flex items-center bg-[#F8FAFC] dark:bg-[#121418] p-1 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs">
               <button
                 type="button"
@@ -1568,7 +1769,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                   aiVersion === 'ultra-3.8' ? 'bg-white dark:bg-[#1F242D] text-[#0F172A] dark:text-[#F4F1EA]' : 'text-[#64748B] dark:text-[#848077] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
                 }`}
               >
-                Архи 3.8 Ultra
+                {tr('Архи 3.8 Ultra', 'Архи 3.8 Ultra', 'Archi 3.8 Ultra')}
               </button>
               <button
                 type="button"
@@ -1577,7 +1778,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                   aiVersion === 'pro-3.8' ? 'bg-white dark:bg-[#1F242D] text-[#0F172A] dark:text-[#F4F1EA]' : 'text-[#64748B] dark:text-[#848077] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
                 }`}
               >
-                Архи 3.8 Pro
+                {tr('Архи 3.8 Pro', 'Архи 3.8 Pro', 'Archi 3.8 Pro')}
               </button>
               <button
                 type="button"
@@ -1586,7 +1787,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                   aiVersion === 'academic-3.5' ? 'bg-white dark:bg-[#1F242D] text-[#0F172A] dark:text-[#F4F1EA]' : 'text-[#64748B] dark:text-[#848077] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
                 }`}
               >
-                Архи 3.5 Academic
+                {tr('Архи 3.5 Academic', 'Архи 3.5 Academic', 'Archi 3.5 Academic')}
               </button>
             </div>
           </div>
@@ -1601,7 +1802,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                   handleGenerate();
                 }
               }}
-              placeholder="Введите тему материала…"
+              placeholder={tr('Введите тему материала…', 'Материалын сэдвийг оруулна уу…', 'Enter material topic…')}
               className="flex-1 bg-transparent px-3.5 py-2.5 text-sm text-[#0F172A] dark:text-[#F4F1EA] placeholder-[#64748B] dark:placeholder-[#848077] focus:outline-none"
             />
             <button
@@ -1617,14 +1818,14 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
               {isGenerating ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin text-white" />
-                  <span>Создаём…</span>
+                  <span>{tr('Создаём…', 'Үүсгэж байна…', 'Generating…')}</span>
                 </>
               ) : requestsRemaining <= 0 ? (
-                <span>Лимит исчерпан</span>
+                <span>{tr('Лимит исчерпан', 'Хязгаар дууссан', 'Limit reached')}</span>
               ) : (
                 <>
                   <Sparkles className="w-4 h-4 text-white" />
-                  <span>Создать</span>
+                  <span>{tr('Создать', 'Үүсгэх', 'Generate')}</span>
                 </>
               )}
             </button>
@@ -1632,8 +1833,8 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
 
           {/* Preset Prompts */}
           <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs">
-            <span className="text-[#64748B] dark:text-[#848077]">Примеры:</span>
-            {PRESET_TOPICS.map((topic, i) => (
+            <span className="text-[#64748B] dark:text-[#848077]">{tr('Примеры:', 'Жишээ:', 'Examples:')}</span>
+            {presetTopics.map((topic, i) => (
               <button
                 key={i}
                 type="button"
@@ -1654,7 +1855,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
             <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-[#262A33] mb-6">
               <div>
                 <span className="text-xs uppercase font-extrabold tracking-wider text-blue-600 dark:text-[#3B82F6]">
-                  {FORMAT_CONFIG[selectedFormat].label}
+                  {formatMeta[selectedFormat].label}
                 </span>
                 <h3 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-[#F4F1EA] mt-0.5">
                   {generatedResult.title || generatedResult.testTitle || generatedResult.deckTitle || topicInput}
@@ -1666,24 +1867,24 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                   type="button"
                   onClick={handlePrintPdf}
                   className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#1A1D23] hover:bg-slate-100 dark:hover:bg-[#232832] text-slate-700 dark:text-[#F4F1EA] transition-all cursor-pointer text-xs flex items-center gap-1.5 border border-slate-200 dark:border-[#262A33] shadow-xs whitespace-nowrap"
-                  title="Распечатать материал (Ctrl+P)"
+                  title={tr('Распечатать материал (Ctrl+P)', 'Материалыг хэвлэх (Ctrl+P)', 'Print material (Ctrl+P)')}
                 >
                   <Printer className="w-4 h-4 text-slate-500 dark:text-[#848077]" />
-                  <span className="hidden sm:inline">Печать</span>
+                  <span className="hidden sm:inline">{tr('Печать', 'Хэвлэх', 'Print')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleDownloadPdf}
                   disabled={isExportingPdf}
                   className="px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-[#F4F1EA] hover:bg-slate-800 dark:hover:bg-white disabled:opacity-60 text-white dark:text-[#0B0C0E] font-bold transition-all cursor-pointer text-xs flex items-center gap-1.5 shadow-xs whitespace-nowrap"
-                  title="Скачать PDF-конспект для печати и офлайн-изучения"
+                  title={tr('Скачать PDF-конспект для печати и офлайн-изучения', 'Хэвлэх болон офлайн судлах PDF татах', 'Download PDF handout for print & offline study')}
                 >
                   {isExportingPdf ? (
                     <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                   ) : (
                     <FileDown className="w-3.5 h-3.5" />
                   )}
-                  <span>{isExportingPdf ? 'PDF…' : 'Скачать PDF'}</span>
+                  <span>{isExportingPdf ? 'PDF…' : tr('Скачать PDF', 'PDF татах', 'Download PDF')}</span>
                 </button>
                 {selectedFormat === 'presentation' && generatedResult.slides && (
                   <>
@@ -1691,7 +1892,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                       onClick={handleDownloadPptx}
                       disabled={isExportingPptx}
                       className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold transition-all cursor-pointer text-xs flex items-center gap-2 shadow-sm whitespace-nowrap"
-                      title="Скачать презентацию в PowerPoint (.pptx)"
+                      title={tr('Скачать презентацию в PowerPoint (.pptx)', 'PowerPoint (.pptx) татах', 'Download PowerPoint deck (.pptx)')}
                     >
                       {isExportingPptx ? (
                         <>
@@ -1708,7 +1909,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                     <button
                       onClick={handleDownloadInteractiveHtml}
                       className="px-3.5 py-2 rounded-xl bg-white dark:bg-[#1A1D23] hover:bg-slate-50 dark:hover:bg-[#232832] text-slate-800 dark:text-[#F4F1EA] border border-slate-200 dark:border-[#262A33] hover:border-blue-400 font-bold transition-all cursor-pointer text-xs flex items-center gap-1.5 shadow-xs whitespace-nowrap"
-                      title="Скачать автономный интерактивный веб-файл презентации (Presenton Standalone HTML)"
+                      title={tr('Скачать автономный интерактивный веб-файл презентации (Presenton Standalone HTML)', 'Бие даасан интерактив HTML татах (Presenton HTML)', 'Download standalone interactive HTML presentation')}
                     >
                       <Sparkles className="w-4 h-4 text-blue-600 dark:text-[#3B82F6]" />
                       <span>HTML</span>
@@ -1719,7 +1920,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                   type="button"
                   onClick={handleDownloadMarkdown}
                   className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#1A1D23] hover:bg-slate-100 dark:hover:bg-[#232832] text-slate-700 dark:text-[#F4F1EA] transition-colors cursor-pointer text-xs flex items-center gap-1.5 border border-slate-200 dark:border-[#262A33] whitespace-nowrap"
-                  title="Скачать материал в Markdown (.md)"
+                  title={tr('Скачать материал в Markdown (.md)', 'Markdown (.md) татах', 'Download Markdown (.md)')}
                 >
                   <FileDown className="w-4 h-4 text-[#059669]" />
                   <span className="hidden sm:inline">.MD</span>
@@ -1727,10 +1928,12 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                 <button
                   onClick={handleCopyText}
                   className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#1A1D23] hover:bg-slate-100 dark:hover:bg-[#232832] text-slate-700 dark:text-[#F4F1EA] transition-colors cursor-pointer text-xs flex items-center gap-1.5 border border-slate-200 dark:border-[#262A33] whitespace-nowrap"
-                  title="Скопировать текст в буфер"
+                  title={tr('Скопировать текст в буфер', 'Текстийг хуулах', 'Copy text to clipboard')}
                 >
                   {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-                  <span className="hidden sm:inline">{copied ? 'Скопировано' : 'Копировать'}</span>
+                  <span className="hidden sm:inline">
+                    {copied ? tr('Скопировано', 'Хуулсан', 'Copied') : tr('Копировать', 'Хуулах', 'Copy')}
+                  </span>
                 </button>
               </div>
             </div>
@@ -1745,41 +1948,49 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                       type="button"
                       onClick={() => setIsEditModalOpen(true)}
                       className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#121418] hover:bg-slate-100 dark:hover:bg-[#232832] text-slate-800 dark:text-[#F4F1EA] border border-slate-200 dark:border-[#262A33] font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      title="Редактировать тексты, тезисы, макет или улучшить слайд с ИИ"
+                      title={tr('Редактировать тексты, тезисы, макет или улучшить слайд с ИИ', 'Текст, санаа, бүтэц засах эсвэл ХИ-ээр сайжруулах', 'Edit copy, bullets, layout, or refine with AI')}
                     >
                       <Edit3 className="w-3.5 h-3.5" />
-                      <span>Редактировать</span>
+                      <span>{tr('Редактировать', 'Засах', 'Edit')}</span>
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => handleRefineCurrentSlide('Сделай слайд более выразительным, конкретным и визуально ёмким с проверяемыми фактами')}
+                      onClick={() =>
+                        handleRefineCurrentSlide(
+                          tr(
+                            'Сделай слайд более выразительным, конкретным и визуально ёмким с проверяемыми фактами',
+                            'Слайдыг баталгаатай баримттай, тодорхой, харагдац сайтай болгож сайжруул',
+                            'Make this slide sharper, more concise, and visually impactful with verifiable facts'
+                          )
+                        )
+                      }
                       disabled={isRefiningSlide}
                       className="px-3 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 text-blue-700 dark:text-[#60A5FA] border border-blue-200 dark:border-blue-800/60 font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
-                      title="Быстро улучшить текущий слайд через ИИ"
+                      title={tr('Быстро улучшить текущий слайд через ИИ', 'Одоогийн слайдыг ХИ-ээр шуурхай сайжруулах', 'Quick-refine current slide with AI')}
                     >
                       <Wand2 className={`w-3.5 h-3.5 ${isRefiningSlide ? 'animate-spin' : ''}`} />
-                      <span>{isRefiningSlide ? 'Улучшаем…' : 'Улучшить ИИ'}</span>
+                      <span>{isRefiningSlide ? tr('Улучшаем…', 'Сайжруулж байна…', 'Refining…') : tr('Улучшить ИИ', 'ХИ-ээр сайжруулах', 'AI Refine')}</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setIsImageModalOpen(true)}
                       className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#121418] hover:bg-slate-100 dark:hover:bg-[#232832] text-slate-800 dark:text-[#F4F1EA] border border-slate-200 dark:border-[#262A33] font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      title="Поиск реальных фотографий в Wikimedia Commons и Unsplash"
+                      title={tr('Поиск реальных фотографий в Wikimedia Commons и Unsplash', 'Wikimedia Commons болон Unsplash-аас бодит зураг хайх', 'Search real photos on Wikimedia Commons & Unsplash')}
                     >
                       <ImageIcon className="w-3.5 h-3.5" />
-                      <span>Фото</span>
+                      <span>{tr('Фото', 'Зураг', 'Photo')}</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setIsAnimationModalOpen(true)}
                       className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#121418] hover:bg-slate-100 dark:hover:bg-[#232832] text-slate-800 dark:text-[#F4F1EA] border border-slate-200 dark:border-[#262A33] font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      title="Настроить переходы и анимацию слайда"
+                      title={tr('Настроить переходы и анимацию слайда', 'Слайдын шилжилт ба хөдөлгөөн тохируулах', 'Configure slide transitions & motion')}
                     >
                       <Film className="w-3.5 h-3.5" />
-                      <span>Анимация</span>
+                      <span>{tr('Анимация', 'Хөдөлгөөн', 'Motion')}</span>
                     </button>
 
                     <button
@@ -1787,10 +1998,10 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                       onClick={handleRegenerateCurrentSlide}
                       disabled={isRegeneratingSlide}
                       className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#121418] hover:bg-slate-100 dark:hover:bg-[#232832] border border-slate-200 dark:border-[#262A33] disabled:opacity-50 text-slate-700 dark:text-[#F4F1EA] font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      title="Полностью перегенерировать этот слайд"
+                      title={tr('Полностью перегенерировать этот слайд', 'Энэ слайдыг бүрэн дахин үүсгэх', 'Regenerate this slide from scratch')}
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${isRegeneratingSlide ? 'animate-spin text-blue-600' : ''}`} />
-                      <span>{isRegeneratingSlide ? 'Обновляем…' : 'Пересоздать'}</span>
+                      <span>{isRegeneratingSlide ? tr('Обновляем…', 'Шинэчилж байна…', 'Updating…') : tr('Пересоздать', 'Дахин үүсгэх', 'Regenerate')}</span>
                     </button>
                   </div>
 
@@ -1800,7 +2011,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                       onClick={() => handleMoveSlide('left')}
                       disabled={currentSlideIndex === 0}
                       className="p-1.5 rounded-lg bg-white dark:bg-[#121418] hover:bg-slate-100 dark:hover:bg-[#232832] border border-slate-200 dark:border-[#262A33] disabled:opacity-30 text-slate-700 dark:text-[#F4F1EA] cursor-pointer"
-                      title="Переместить слайд левее"
+                      title={tr('Переместить слайд левее', 'Слайдыг зүүн тийш зөөх', 'Move slide earlier')}
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
                     </button>
@@ -1810,7 +2021,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                       onClick={() => handleMoveSlide('right')}
                       disabled={currentSlideIndex === generatedResult.slides.length - 1}
                       className="p-1.5 rounded-lg bg-white dark:bg-[#121418] hover:bg-slate-100 dark:hover:bg-[#232832] border border-slate-200 dark:border-[#262A33] disabled:opacity-30 text-slate-700 dark:text-[#F4F1EA] cursor-pointer"
-                      title="Переместить слайд правее"
+                      title={tr('Переместить слайд правее', 'Слайдыг баруун тийш зөөх', 'Move slide later')}
                     >
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
@@ -1819,7 +2030,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                       type="button"
                       onClick={handleDuplicateSlide}
                       className="p-1.5 rounded-lg bg-white dark:bg-[#121418] hover:bg-slate-100 dark:hover:bg-[#232832] border border-slate-200 dark:border-[#262A33] text-slate-700 dark:text-[#F4F1EA] cursor-pointer"
-                      title="Дублировать текущий слайд"
+                      title={tr('Дублировать текущий слайд', 'Одоогийн слайдыг хувилах', 'Duplicate current slide')}
                     >
                       <CopyPlus className="w-3.5 h-3.5" />
                     </button>
@@ -1828,10 +2039,10 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                       type="button"
                       onClick={handleAddSlide}
                       className="px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-                      title="Добавить новый слайд"
+                      title={tr('Добавить новый слайд', 'Шинэ слайд нэмэх', 'Add a new slide')}
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Слайд</span>
+                      <span className="hidden sm:inline">{tr('Слайд', 'Слайд', 'Slide')}</span>
                     </button>
 
                     {generatedResult.slides.length > 1 && (
@@ -1839,7 +2050,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                         type="button"
                         onClick={() => handleDeleteSlide(currentSlideIndex)}
                         className="p-1.5 rounded-lg bg-white dark:bg-[#121418] hover:bg-rose-50 dark:hover:bg-rose-950/30 border border-slate-200 dark:border-[#262A33] text-slate-500 hover:text-rose-600 cursor-pointer"
-                        title="Удалить этот слайд"
+                        title={tr('Удалить этот слайд', 'Энэ слайдыг устгах', 'Delete this slide')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1847,12 +2058,34 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
 
                     <button
                       type="button"
+                      onClick={() => setShowSlideGrid(true)}
+                      className="p-1.5 rounded-lg bg-white dark:bg-[#121418] hover:bg-slate-100 dark:hover:bg-[#232832] border border-slate-200 dark:border-[#262A33] text-slate-700 dark:text-[#F4F1EA] cursor-pointer"
+                      title={tr('Обзор всех слайдов [G]', 'Бүх слайдын тор [G]', 'Slide overview grid [G]')}
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowInlineNotes((v) => !v)}
+                      className={`p-1.5 rounded-lg border cursor-pointer ${
+                        showInlineNotes
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white dark:bg-[#121418] hover:bg-slate-100 dark:hover:bg-[#232832] border-slate-200 dark:border-[#262A33] text-slate-700 dark:text-[#F4F1EA]'
+                      }`}
+                      title={tr('Редактор заметок спикера', 'Илтгэгчийн тэмдэглэл засах', 'Toggle speaker notes editor')}
+                    >
+                      <ScrollText className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => setIsFullscreenMode(true)}
                       className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-                      title="Запустить полноэкранный показ слайдов"
+                      title={tr('Запустить полноэкранный показ слайдов', 'Бүтэн дэлгэцээр илтгэл үзүүлэх', 'Start fullscreen slideshow')}
                     >
                       <Maximize2 className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Показ</span>
+                      <span className="hidden sm:inline">{tr('Показ', 'Үзүүлэх', 'Present')}</span>
                     </button>
                   </div>
                 </div>
@@ -1861,7 +2094,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                 <div className="no-print flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#1A1D23] border border-slate-200 dark:border-[#262A33] text-xs">
                   <div className="flex items-center gap-2 min-w-0">
                     <Palette className="w-3.5 h-3.5 text-slate-500 dark:text-[#848077] shrink-0" />
-                    <span className="text-slate-600 dark:text-[#B8B3A8] font-medium shrink-0">Тема:</span>
+                    <span className="text-slate-600 dark:text-[#B8B3A8] font-medium shrink-0">{tr('Тема:', 'Загвар:', 'Theme:')}</span>
                     <select
                       value={selectedTemplate}
                       onChange={(e) => setSelectedTemplate(e.target.value as TemplateId)}
@@ -1884,7 +2117,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                         ] as TemplateId[]
                       ).map((tid) => (
                         <option key={tid} value={tid}>
-                          {THEMES[tid].name}
+                          {getThemeName(tid)}
                         </option>
                       ))}
                     </select>
@@ -1892,25 +2125,23 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
 
                   <div className="flex items-center gap-2 min-w-0">
                     <Layers className="w-3.5 h-3.5 text-slate-500 dark:text-[#848077] shrink-0" />
-                    <span className="text-slate-600 dark:text-[#B8B3A8] font-medium shrink-0">Макет:</span>
+                    <span className="text-slate-600 dark:text-[#B8B3A8] font-medium shrink-0">{tr('Макет:', 'Бүтэц:', 'Layout:')}</span>
                     <select
                       value={generatedResult.slides[currentSlideIndex]?.layout || 'hero-split'}
                       onChange={(e) => handleChangeSlideLayout(e.target.value)}
                       className="bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] rounded-lg px-2.5 py-1 text-xs text-slate-900 dark:text-[#F4F1EA] focus:outline-none focus:border-blue-600 cursor-pointer"
                     >
-                      <option value="hero-split">Hero Split (Текст + Фото)</option>
-                      <option value="bento-grid">Bento Grid (Сетка карточек)</option>
-                      <option value="stat-highlight">Stat Highlight (Крупная метрика)</option>
-                      <option value="data-chart">Data Chart (График / Диаграмма)</option>
-                      <option value="comparison-table">Comparison (Сравнение)</option>
-                      <option value="timeline-roadmap">Timeline (Хронология этапов)</option>
-                      <option value="key-concept">Key Concept (Формула / Тезис)</option>
+                      {['hero-split', 'bento-grid', 'stat-highlight', 'data-chart', 'comparison-table', 'timeline-roadmap', 'key-concept'].map((layoutKey) => (
+                        <option key={layoutKey} value={layoutKey}>
+                          {LAYOUT_LABELS_I18N[layoutKey] ? pickTri(LAYOUT_LABELS_I18N[layoutKey].optionLabel, language) : layoutKey}
+                        </option>
+                      ))}
                     </select>
                   </div>
 
                   <div className="flex items-center gap-2 min-w-0">
                     <Type className="w-3.5 h-3.5 text-slate-500 dark:text-[#848077] shrink-0" />
-                    <span className="text-slate-600 dark:text-[#B8B3A8] font-medium shrink-0">Шрифт:</span>
+                    <span className="text-slate-600 dark:text-[#B8B3A8] font-medium shrink-0">{tr('Шрифт:', 'Үсэг:', 'Font:')}</span>
                     <select
                       value={selectedFont}
                       onChange={(e) => setSelectedFont(e.target.value as PresentationFontFamily)}
@@ -1966,16 +2197,48 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                             #{idx + 1}
                           </span>
                           <span className="truncate ml-2 opacity-75">
-                            {s.layout || 'hero-split'}
+                            {LAYOUT_LABELS_I18N[s.layout || 'hero-split']
+                              ? pickTri(LAYOUT_LABELS_I18N[s.layout || 'hero-split'].label, language)
+                              : s.layout || 'hero-split'}
                           </span>
                         </div>
                         <div className="text-xs font-semibold line-clamp-1">
-                          {stripMd(s.title) || `Слайд ${idx + 1}`}
+                          {stripMd(s.title) || `${tr('Слайд', 'Слайд', 'Slide')} ${idx + 1}`}
                         </div>
                       </button>
                     );
                   })}
                 </div>
+
+                {/* Inline Live Speaker Notes Editor */}
+                {showInlineNotes && generatedResult.slides[currentSlideIndex] && (
+                  <div className="no-print p-3.5 rounded-xl bg-slate-50 dark:bg-[#1A1D23] border border-slate-200 dark:border-[#262A33] space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-800 dark:text-[#F4F1EA] flex items-center gap-1.5">
+                        <ScrollText className="w-3.5 h-3.5 text-blue-600 dark:text-[#60A5FA]" />
+                        <span>
+                          {tr('Заметки спикера — слайд', 'Илтгэгчийн тэмдэглэл — слайд', 'Speaker notes — slide')}{' '}
+                          #{currentSlideIndex + 1}
+                        </span>
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-500 dark:text-[#848077] tabular-nums">
+                        {(generatedResult.slides[currentSlideIndex].speakerNotes || '').split(/\s+/).filter(Boolean).length}{' '}
+                        {tr('слов', 'үг', 'words')}
+                      </span>
+                    </div>
+                    <textarea
+                      rows={3}
+                      value={generatedResult.slides[currentSlideIndex].speakerNotes || ''}
+                      onChange={(e) => handleUpdateSpeakerNotes(currentSlideIndex, e.target.value)}
+                      placeholder={tr(
+                        'Добавьте тезисы для выступления, вопросы аудитории или тайминг...',
+                        'Илтгэлийн гол санаа, асуулт, хугацааны тэмдэглэл бичнэ үү...',
+                        'Add talking points, audience cues, or timing reminders...'
+                      )}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#262A33] bg-white dark:bg-[#121418] text-xs text-slate-900 dark:text-[#F4F1EA] focus:outline-none focus:border-blue-600"
+                    />
+                  </div>
+                )}
 
                 {/* Slides Prev/Next Bar */}
                 <div className="no-print flex items-center justify-between pt-1">
@@ -1985,11 +2248,11 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                     disabled={currentSlideIndex === 0}
                     className="px-4 py-2 rounded-xl bg-white dark:bg-[#1A1D23] hover:bg-slate-50 dark:hover:bg-[#232832] disabled:opacity-30 text-slate-700 dark:text-[#F4F1EA] text-xs font-bold flex items-center gap-1.5 cursor-pointer border border-slate-200 dark:border-[#262A33]"
                   >
-                    <ChevronLeft className="w-4 h-4" /> Назад
+                    <ChevronLeft className="w-4 h-4" /> {tr('Назад', 'Өмнөх', 'Previous')}
                   </button>
 
                   <span className="text-xs text-slate-500 dark:text-[#848077] font-mono tabular-nums">
-                    Слайд {currentSlideIndex + 1} / {generatedResult.slides.length}
+                    {tr('Слайд', 'Слайд', 'Slide')} {currentSlideIndex + 1} / {generatedResult.slides.length}
                   </span>
 
                   <button
@@ -1998,7 +2261,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                     disabled={currentSlideIndex === generatedResult.slides.length - 1}
                     className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-30 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm"
                   >
-                    Вперед <ChevronRight className="w-4 h-4" />
+                    {tr('Вперед', 'Дараах', 'Next')} <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -2020,7 +2283,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                   <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#1A1D23] border border-slate-200 dark:border-[#262A33] flex flex-wrap items-center justify-between gap-3 text-xs">
                     <div className="space-y-1">
                       <div className="font-mono tabular-nums font-bold text-slate-900 dark:text-[#F4F1EA]">
-                        Отвечено: {answeredCount} из {questions.length} · Верно: {correctCount} ({pct}%)
+                        {tr('Отвечено:', 'Хариулсан:', 'Answered:')} {answeredCount} {tr('из', '/', 'of')} {questions.length} · {tr('Верно:', 'Зөв:', 'Correct:')} {correctCount} ({pct}%)
                       </div>
                       <div className="w-48 h-1.5 rounded-full bg-slate-200 dark:bg-[#262A33] overflow-hidden">
                         <div
@@ -2038,7 +2301,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                           className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#262A33] bg-white dark:bg-[#121418] text-slate-700 dark:text-[#F4F1EA] font-semibold flex items-center gap-1 cursor-pointer hover:bg-slate-50"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
-                          <span>Пройти заново</span>
+                          <span>{tr('Пройти заново', 'Дахин өгөх', 'Retake')}</span>
                         </button>
                       )}
                       {onOpenAiTeacher && wrongQuestions.length > 0 && (
@@ -2047,15 +2310,19 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                           onClick={() => {
                             const summary = wrongQuestions
                               .slice(0, 4)
-                              .map((q) => `• «${q.question}» (мой ответ: ${q.options[userAnswers[q.id]]}, верный: ${q.options[q.correctIndex]})`)
+                              .map((q) => `• «${q.question}» (${tr('мой ответ:', 'миний хариулт:', 'my answer:')} ${q.options[userAnswers[q.id]]}, ${tr('верный:', 'зөв нь:', 'correct:')} ${q.options[q.correctIndex]})`)
                               .join('\n');
                             onOpenAiTeacher(
-                              `Разбери мои ошибки в тесте «${generatedResult.testTitle || topicInput}» и объясни ловушки:\n${summary}`
+                              tr(
+                                `Разбери мои ошибки в тесте «${generatedResult.testTitle || topicInput}» и объясни ловушки:\n${summary}`,
+                                `«${generatedResult.testTitle || topicInput}» тест дээрх миний алдааг задалж, эргэлзээтэй хэсгийг тайлбарлаж өгөөч:\n${summary}`,
+                                `Review my mistakes on the quiz "${generatedResult.testTitle || topicInput}" and explain the traps:\n${summary}`
+                              )
                             );
                           }}
                           className="px-3 py-1.5 rounded-lg bg-[#1D4ED8] dark:bg-[#3B82F6] text-white font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                         >
-                          <span>Разобрать ошибки с Архи</span>
+                          <span>{tr('Разобрать ошибки с Архи', 'Архитай хамт алдаагаа шалгах', 'Review Mistakes with Archi')}</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </button>
                       )}
@@ -2108,7 +2375,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                         {hasAnswered && (
                           <div className="mt-3 p-3.5 rounded-xl text-xs leading-relaxed bg-white dark:bg-[#121418] text-slate-700 dark:text-[#B8B3A8] border border-slate-200 dark:border-[#262A33]">
                             <div className="font-bold mb-1 text-slate-900 dark:text-[#F4F1EA]">
-                              {isCorrect ? '✓ Верно!' : 'Пояснение:'}
+                              {isCorrect ? tr('✓ Верно!', '✓ Зөв!', '✓ Correct!') : tr('Пояснение:', 'Тайлбар:', 'Explanation:')}
                             </div>
                             {q.explanation}
                           </div>
@@ -2137,7 +2404,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                   {/* Mastery Tracker */}
                   <div className="flex items-center justify-between text-xs text-slate-600 dark:text-[#B8B3A8]">
                     <span className="font-mono tabular-nums">
-                      Освоено: <strong className="text-[#059669]">{knownCount}</strong> / {allCards.length}
+                      {tr('Освоено:', 'Эзэмшсэн:', 'Mastered:')} <strong className="text-[#059669]">{knownCount}</strong> / {allCards.length}
                     </span>
                     {reviewIndices.length > 0 && (
                       <button
@@ -2156,7 +2423,9 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                             : 'border-slate-200 dark:border-[#262A33] text-slate-600 dark:text-[#B8B3A8]'
                         }`}
                       >
-                        {onlyReviewCards ? `Сложные (${reviewIndices.length})` : `Повторить сложные (${reviewIndices.length})`}
+                        {onlyReviewCards
+                          ? `${tr('Сложные', 'Хэцүү', 'Hard')} (${reviewIndices.length})`
+                          : `${tr('Повторить сложные', 'Хэцүүг давтах', 'Review Hard')} (${reviewIndices.length})`}
                       </button>
                     )}
                   </div>
@@ -2166,7 +2435,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                     className="rounded-3xl bg-slate-50 dark:bg-[#1A1D23] border border-slate-200 dark:border-[#262A33] p-10 min-h-[250px] flex flex-col items-center justify-center cursor-pointer shadow-md hover:border-blue-400 transition-all select-none"
                   >
                     <span className="text-[10px] uppercase font-bold tracking-widest text-blue-600 dark:text-[#3B82F6] mb-3">
-                      {isCardFlipped ? 'ОТВЕТ' : 'ВОПРОС'} · Пробел или клик
+                      {isCardFlipped ? tr('ОТВЕТ', 'ХАРИУЛТ', 'ANSWER') : tr('ВОПРОС', 'АСУУЛТ', 'QUESTION')} · {tr('Пробел или клик', 'Зай эсвэл товших', 'Space or click')}
                     </span>
 
                     <div className="text-xl font-bold text-slate-900 dark:text-[#F4F1EA] mb-2 leading-relaxed">
@@ -2175,7 +2444,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
 
                     {!isCardFlipped && card.hint && (
                       <div className="text-xs text-slate-500 dark:text-[#848077] mt-3 font-medium">
-                        Подсказка: {card.hint}
+                        {tr('Подсказка:', 'Сануулга:', 'Hint:')} {card.hint}
                       </div>
                     )}
                   </div>
@@ -2196,7 +2465,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                           : 'bg-white dark:bg-[#121418] border-slate-200 dark:border-[#262A33] text-amber-700 dark:text-amber-400 hover:bg-amber-50'
                       }`}
                     >
-                      Повторить позже
+                      {tr('Повторить позже', 'Дараа давтах', 'Review Later')}
                     </button>
                     <button
                       type="button"
@@ -2212,7 +2481,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                           : 'bg-white dark:bg-[#121418] border-slate-200 dark:border-[#262A33] text-[#059669] hover:bg-emerald-50'
                       }`}
                     >
-                      Знаю уверенно
+                      {tr('Знаю уверенно', 'Сайн мэдэж байна', 'Know It Well')}
                     </button>
                   </div>
 
@@ -2226,7 +2495,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                       disabled={clampedPoolPos === 0}
                       className="px-4 py-2 rounded-xl bg-white dark:bg-[#1A1D23] hover:bg-slate-50 dark:hover:bg-[#232832] disabled:opacity-30 text-xs font-bold text-slate-700 dark:text-[#F4F1EA] border border-slate-200 dark:border-[#262A33] cursor-pointer"
                     >
-                      ← Назад
+                      ← {tr('Назад', 'Өмнөх', 'Prev')}
                     </button>
                     <span className="text-xs text-slate-500 dark:text-[#848077] font-mono tabular-nums font-semibold">
                       {clampedPoolPos + 1} / {activePool.length}
@@ -2240,7 +2509,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                       disabled={clampedPoolPos === activePool.length - 1}
                       className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-30 text-xs font-bold text-white shadow-sm cursor-pointer"
                     >
-                      Далее →
+                      {tr('Далее', 'Дараах', 'Next')} →
                     </button>
                   </div>
                 </div>
@@ -2296,11 +2565,109 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
               </>
             )}
 
-            {/* Full-Screen Presenter Mode */}
+            {/* Slide Overview Grid Sorter (usable both inline and inside Presenter) */}
+            {showSlideGrid && (
+              <div className="fixed inset-0 z-[60] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6">
+                <div className="max-w-5xl w-full max-h-[88vh] flex flex-col rounded-2xl bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] shadow-2xl overflow-hidden">
+                  <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-[#262A33]">
+                    <div>
+                      <h4 className="font-bold text-sm text-slate-900 dark:text-[#F4F1EA]">
+                        {tr('Сортировщик слайдов', 'Слайд эрэмбэлэгч', 'Slide Overview Sorter')} ({generatedResult.slides.length})
+                      </h4>
+                      <p className="text-[11px] text-slate-500 dark:text-[#848077]">
+                        {tr('Нажмите на слайд для перехода или используйте стрелки для изменения порядка.', 'Слайд дээр дарж шилжих эсвэл сумаар дарааллыг солино уу.', 'Click a slide to jump, or use arrows to reorder.')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowSlideGrid(false)}
+                      className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1A1D23] text-slate-500 hover:text-slate-900 dark:hover:text-[#F4F1EA] cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {generatedResult.slides.map((s: PresentationSlide, idx: number) => {
+                      const isActive = idx === currentSlideIndex;
+                      return (
+                        <div
+                          key={idx}
+                          className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 transition-colors ${
+                            isActive
+                              ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/30'
+                              : 'border-slate-200 dark:border-[#262A33] bg-slate-50 dark:bg-[#0B0C0E] hover:border-slate-400'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCurrentSlideIndex(idx);
+                              setShowSlideGrid(false);
+                            }}
+                            className="text-left space-y-1 cursor-pointer"
+                          >
+                            <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-[#848077]">
+                              <span className={isActive ? 'text-blue-700 dark:text-[#60A5FA] font-bold' : ''}>#{idx + 1}</span>
+                              <span>
+                                {LAYOUT_LABELS_I18N[s.layout || 'hero-split']
+                                  ? pickTri(LAYOUT_LABELS_I18N[s.layout || 'hero-split'].label, language)
+                                  : s.layout || 'hero-split'}
+                              </span>
+                            </div>
+                            <div className="text-xs font-bold text-slate-900 dark:text-[#F4F1EA] line-clamp-2">
+                              {stripMd(s.title) || `${tr('Слайд', 'Слайд', 'Slide')} ${idx + 1}`}
+                            </div>
+                            {s.subtitle && (
+                              <div className="text-[11px] text-slate-500 dark:text-[#848077] line-clamp-2">
+                                {stripMd(s.subtitle)}
+                              </div>
+                            )}
+                          </button>
+                          <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-[#262A33]">
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => handleMoveSlideAt(idx, 'left')}
+                                className="p-1 rounded border border-slate-200 dark:border-[#262A33] bg-white dark:bg-[#121418] disabled:opacity-30 cursor-pointer"
+                                title={tr('Раньше', 'Өмнө', 'Move earlier')}
+                              >
+                                <ArrowLeft className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === generatedResult.slides.length - 1}
+                                onClick={() => handleMoveSlideAt(idx, 'right')}
+                                className="p-1 rounded border border-slate-200 dark:border-[#262A33] bg-white dark:bg-[#121418] disabled:opacity-30 cursor-pointer"
+                                title={tr('Позже', 'Хойш', 'Move later')}
+                              >
+                                <ArrowRight className="w-3 h-3" />
+                              </button>
+                            </div>
+                            {generatedResult.slides.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteSlide(idx)}
+                                className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                title={tr('Удалить', 'Устгах', 'Delete')}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Full-Screen Presenter Console */}
             {isFullscreenMode && generatedResult.slides[currentSlideIndex] && (
-              <div className="fixed inset-0 z-50 bg-slate-50/98 backdrop-blur-lg flex flex-col justify-between p-4 sm:p-6">
+              <div className="fixed inset-0 z-50 bg-slate-50/98 dark:bg-[#0B0C0E]/98 backdrop-blur-lg flex flex-col justify-between p-4 sm:p-6">
                 {/* Progress Bar */}
-                <div className="fixed top-0 left-0 right-0 h-1 bg-slate-200">
+                <div className="fixed top-0 left-0 right-0 h-1 bg-slate-200 dark:bg-[#1E232B]">
                   <div
                     className="h-full bg-blue-600 transition-all duration-300"
                     style={{
@@ -2309,37 +2676,140 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                   />
                 </div>
 
+                {/* Blackout pause overlay */}
+                {blackout && (
+                  <div
+                    onClick={() => setBlackout(false)}
+                    className="fixed inset-0 z-[70] bg-black flex flex-col items-center justify-center text-white/60 text-xs font-mono cursor-pointer select-none"
+                  >
+                    <EyeOff className="w-6 h-6 mb-2 opacity-50" />
+                    <span>{tr('Пауза (нажмите B или кликните, чтобы вернуться)', 'Түр зогсолт (B дарах эсвэл товшиж буцна уу)', 'Blackout pause (press B or click to resume)')}</span>
+                  </div>
+                )}
+
                 {/* Presenter Top Controls */}
-                <div className="flex items-center justify-between gap-4 text-xs text-slate-700 max-w-6xl w-full mx-auto pt-1">
-                  <div className="font-bold text-slate-900 truncate">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 dark:text-[#B8B3A8] max-w-7xl w-full mx-auto pt-1">
+                  <div className="font-bold text-slate-900 dark:text-[#F4F1EA] truncate max-w-xs sm:max-w-sm">
                     {generatedResult.title || topicInput}
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {/* Rehearsal stopwatch */}
+                    <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] font-mono tabular-nums">
+                      <Timer className={`w-3.5 h-3.5 ${rehearsalRunning ? 'text-blue-600 dark:text-[#60A5FA]' : 'text-slate-400'}`} />
+                      <span className="font-bold text-slate-900 dark:text-[#F4F1EA]">{formatTimer(rehearsalSec)}</span>
+                      <button
+                        type="button"
+                        onClick={() => setRehearsalRunning((r) => !r)}
+                        className="p-0.5 hover:text-blue-600 cursor-pointer"
+                        title={tr('Старт/пауза таймера [T]', 'Цаг тохируулагч [T]', 'Toggle rehearsal timer [T]')}
+                      >
+                        {rehearsalRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                      </button>
+                      {rehearsalSec > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRehearsalRunning(false);
+                            setRehearsalSec(0);
+                          }}
+                          className="p-0.5 hover:text-rose-600 cursor-pointer"
+                          title={tr('Сбросить таймер', 'Цаг тэглэх', 'Reset timer')}
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Auto-play kiosk */}
+                    <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33]">
+                      <button
+                        type="button"
+                        onClick={() => setAutoPlay((v) => !v)}
+                        className={`text-xs font-bold flex items-center gap-1 cursor-pointer ${autoPlay ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-700 dark:text-[#B8B3A8]'}`}
+                        title={tr('Автопоказ [A]', 'Авто шилжих [A]', 'Auto-play [A]')}
+                      >
+                        {autoPlay ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                        <span className="hidden md:inline">{tr('Авто', 'Авто', 'Auto')}</span>
+                      </button>
+                      <select
+                        value={autoPlaySec}
+                        onChange={(e) => setAutoPlaySec(Number(e.target.value) as 5 | 10 | 15)}
+                        className="bg-transparent text-[11px] font-mono outline-none cursor-pointer"
+                      >
+                        <option value={5}>5s</option>
+                        <option value={10}>10s</option>
+                        <option value={15}>15s</option>
+                      </select>
+                    </div>
+
+                    {/* Laser pointer toggle */}
+                    <button
+                      type="button"
+                      onClick={() => setLaserOn((v) => !v)}
+                      className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                        laserOn
+                          ? 'bg-rose-600 text-white border-rose-600'
+                          : 'bg-white dark:bg-[#121418] text-slate-700 dark:text-[#B8B3A8] border-slate-200 dark:border-[#262A33]'
+                      }`}
+                      title={tr('Лазерная указка [L]', 'Лазер заагч [L]', 'Laser pointer [L]')}
+                    >
+                      <Crosshair className="w-3.5 h-3.5" />
+                      <span className="hidden lg:inline">{tr('Указка', 'Заагч', 'Laser')}</span>
+                    </button>
+
+                    {/* Overview grid */}
+                    <button
+                      type="button"
+                      onClick={() => setShowSlideGrid(true)}
+                      className="px-2.5 py-1.5 rounded-lg border bg-white dark:bg-[#121418] text-slate-700 dark:text-[#B8B3A8] border-slate-200 dark:border-[#262A33] hover:text-slate-900 dark:hover:text-[#F4F1EA] text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      title={tr('Сетка слайдов [G]', 'Слайдын тор [G]', 'Overview grid [G]')}
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setBlackout(true)}
+                      className="px-2.5 py-1.5 rounded-lg border bg-white dark:bg-[#121418] text-slate-700 dark:text-[#B8B3A8] border-slate-200 dark:border-[#262A33] hover:text-slate-900 dark:hover:text-[#F4F1EA] text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      title={tr('Чёрный экран [B]', 'Хар дэлгэц [B]', 'Blackout [B]')}
+                    >
+                      <EyeOff className="w-3.5 h-3.5" />
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => setShowFullscreenNotes((prev) => !prev)}
                       className={`px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                         showFullscreenNotes
                           ? 'bg-blue-600 text-white border-blue-600'
-                          : 'bg-white text-slate-700 border-slate-200 hover:text-slate-900'
+                          : 'bg-white dark:bg-[#121418] text-slate-700 dark:text-[#B8B3A8] border-slate-200 dark:border-[#262A33] hover:text-slate-900 dark:hover:text-[#F4F1EA]'
                       }`}
                     >
                       <ScrollText className="w-3.5 h-3.5" />
-                      <span>Заметки [N]</span>
+                      <span>{tr('Заметки [N]', 'Тэмдэглэл [N]', 'Notes [N]')}</span>
                     </button>
+
                     <button
                       type="button"
                       onClick={() => setIsFullscreenMode(false)}
-                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-900 border border-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#121418] hover:bg-slate-100 dark:hover:bg-[#1A1D23] text-slate-900 dark:text-[#F4F1EA] border border-slate-200 dark:border-[#262A33] text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
                       <Minimize2 className="w-3.5 h-3.5" />
-                      <span>Выход [Esc]</span>
+                      <span>{tr('Выход [Esc]', 'Гарах [Esc]', 'Exit [Esc]')}</span>
                     </button>
                   </div>
                 </div>
 
-                {/* Centered Slide Stage */}
-                <div className="flex-1 flex items-center justify-center overflow-y-auto py-4">
+                {/* Centered Slide Stage with optional Laser Pointer */}
+                <div
+                  className={`flex-1 flex items-center justify-center overflow-y-auto py-4 relative ${laserOn ? 'cursor-none' : ''}`}
+                  onMouseMove={(e) => {
+                    if (!laserOn) return;
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setLaserPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+                  }}
+                  onMouseLeave={() => setLaserPos(null)}
+                >
                   <SlideRenderer
                     slide={generatedResult.slides[currentSlideIndex]}
                     slideIndex={currentSlideIndex}
@@ -2352,40 +2822,85 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                     previewNonce={previewNonce}
                     isFullscreen
                   />
+                  {laserOn && laserPos && (
+                    <div
+                      className="pointer-events-none absolute w-4 h-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-rose-500 shadow-[0_0_14px_5px_rgba(244,63,94,0.8)] border border-white z-40"
+                      style={{ left: laserPos.x, top: laserPos.y }}
+                    />
+                  )}
                 </div>
 
-                {/* Optional Teleprompter Notes Drawer */}
+                {/* Teleprompter Notes Drawer + Next Slide Preview */}
                 {showFullscreenNotes && (
-                  <div className="max-w-4xl w-full mx-auto mb-3 p-4 rounded-2xl bg-white border border-slate-200 shadow-lg text-xs sm:text-sm text-slate-700 leading-relaxed flex items-start justify-between gap-4">
-                    <div>
-                      <span className="font-bold text-blue-600 block mb-1">Заметки спикера:</span>
-                      <p>{generatedResult.slides[currentSlideIndex].speakerNotes || 'Для этого слайда нет заметок.'}</p>
+                  <div className="max-w-5xl w-full mx-auto mb-3 p-4 rounded-2xl bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] shadow-lg text-xs text-slate-700 dark:text-[#B8B3A8] grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+                    <div className="md:col-span-8 space-y-1.5">
+                      <span className="font-bold text-blue-600 dark:text-[#60A5FA] block">
+                        {tr('Заметки спикера (можно править прямо сейчас):', 'Илтгэгчийн тэмдэглэл (шууд засах боломжтой):', 'Speaker notes (live editable):')}
+                      </span>
+                      <textarea
+                        rows={3}
+                        value={generatedResult.slides[currentSlideIndex].speakerNotes || ''}
+                        onChange={(e) => handleUpdateSpeakerNotes(currentSlideIndex, e.target.value)}
+                        placeholder={tr('Для этого слайда нет заметок.', 'Энэ слайд дээр тэмдэглэл алга.', 'No notes for this slide.')}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#262A33] bg-slate-50 dark:bg-[#0B0C0E] text-xs text-slate-900 dark:text-[#F4F1EA] focus:outline-none focus:border-blue-600"
+                      />
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowFullscreenNotes(false)}
-                      className="p-1 text-slate-400 hover:text-slate-900 cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
+                    <div className="md:col-span-4 flex flex-col justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33]">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500 dark:text-[#848077]">
+                          {tr('Следующий слайд', 'Дараагийн слайд', 'Up Next')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowFullscreenNotes(false)}
+                          className="p-0.5 text-slate-400 hover:text-slate-900 dark:hover:text-[#F4F1EA] cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      {generatedResult.slides[currentSlideIndex + 1] ? (
+                        <button
+                          type="button"
+                          onClick={() => setCurrentSlideIndex(currentSlideIndex + 1)}
+                          className="text-left cursor-pointer hover:text-blue-600 dark:hover:text-[#60A5FA]"
+                        >
+                          <div className="font-bold text-slate-900 dark:text-[#F4F1EA] line-clamp-2">
+                            #{currentSlideIndex + 2} · {stripMd(generatedResult.slides[currentSlideIndex + 1].title)}
+                          </div>
+                          {generatedResult.slides[currentSlideIndex + 1].subtitle && (
+                            <div className="mt-0.5 text-[11px] text-slate-500 dark:text-[#848077] line-clamp-2">
+                              {stripMd(generatedResult.slides[currentSlideIndex + 1].subtitle)}
+                            </div>
+                          )}
+                        </button>
+                      ) : (
+                        <div className="text-[11px] text-slate-500 dark:text-[#848077]">
+                          {tr('Финальный слайд презентации', 'Илтгэлийн сүүлчийн слайд', 'End of presentation')}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
 
                 {/* Presenter Bottom Nav */}
-                <div className="flex items-center justify-between max-w-6xl w-full mx-auto text-xs text-slate-500">
-                  <div className="hidden sm:block">
-                    Стрелки ← / → или Пробел для переключения · N — заметки · Esc — выход
+                <div className="flex items-center justify-between max-w-7xl w-full mx-auto text-xs text-slate-500 dark:text-[#848077]">
+                  <div className="hidden md:block">
+                    {tr(
+                      '← / → или Пробел · G сетка · N заметки · T таймер · L указка · A авто · B пауза · Esc выход',
+                      '← / → эсвэл Зай · G тор · N тэмдэглэл · T цаг · L заагч · A авто · B завсарлага · Esc гарах',
+                      '← / → or Space · G grid · N notes · T timer · L laser · A auto · B blackout · Esc exit'
+                    )}
                   </div>
                   <div className="flex items-center gap-3 ml-auto">
                     <button
                       type="button"
                       onClick={() => setCurrentSlideIndex(Math.max(0, currentSlideIndex - 1))}
                       disabled={currentSlideIndex === 0}
-                      className="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 disabled:opacity-30 text-slate-800 font-bold flex items-center gap-1.5 cursor-pointer border border-slate-200"
+                      className="px-4 py-2 rounded-xl bg-white dark:bg-[#121418] hover:bg-slate-100 dark:hover:bg-[#1A1D23] disabled:opacity-30 text-slate-800 dark:text-[#F4F1EA] font-bold flex items-center gap-1.5 cursor-pointer border border-slate-200 dark:border-[#262A33]"
                     >
-                      <ChevronLeft className="w-4 h-4" /> Назад
+                      <ChevronLeft className="w-4 h-4" /> {tr('Назад', 'Өмнөх', 'Previous')}
                     </button>
-                    <span className="font-mono font-bold text-slate-900 tabular-nums">
+                    <span className="font-mono font-bold text-slate-900 dark:text-[#F4F1EA] tabular-nums">
                       {currentSlideIndex + 1} / {generatedResult.slides.length}
                     </span>
                     <button
@@ -2398,7 +2913,7 @@ export const MaterialGeneratorSection: React.FC<MaterialGeneratorSectionProps> =
                       disabled={currentSlideIndex === generatedResult.slides.length - 1}
                       className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-30 text-white font-bold flex items-center gap-1.5 cursor-pointer"
                     >
-                      Вперёд <ChevronRight className="w-4 h-4" />
+                      {tr('Вперёд', 'Дараах', 'Next')} <ChevronRight className="w-4 h-4" />
                     </button>
                   </div>
                 </div>

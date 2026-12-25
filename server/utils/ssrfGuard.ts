@@ -97,6 +97,10 @@ export async function validateExternalImageUrl(
     return { safe: false, reason: 'Учётные данные в URL запрещены' };
   }
 
+  if (parsed.port && parsed.port !== '80' && parsed.port !== '443') {
+    return { safe: false, reason: 'Разрешены только стандартные порты HTTP/HTTPS (80, 443)' };
+  }
+
   const host = parsed.hostname.toLowerCase().replace(/\.$/, '');
   if (!host) {
     return { safe: false, reason: 'Пустое имя хоста' };
@@ -218,10 +222,19 @@ export async function safeFetchImage(rawUrl: string): Promise<
         chunks.push(Buffer.from(value));
       }
 
+      const finalBuffer = Buffer.concat(chunks);
+      if (!hasMatchingImageSignature(finalBuffer, contentType)) {
+        return {
+          ok: false,
+          status: 415,
+          reason: 'Содержимое файла не соответствует заявленному формату изображения',
+        };
+      }
+
       return {
         ok: true,
         contentType,
-        buffer: Buffer.concat(chunks),
+        buffer: finalBuffer,
       };
     } catch {
       return { ok: false, status: 502, reason: 'Не удалось загрузить изображение' };
@@ -231,4 +244,37 @@ export async function safeFetchImage(rawUrl: string): Promise<
   }
 
   return { ok: false, status: 508, reason: 'Слишком много перенаправлений' };
+}
+
+export function hasMatchingImageSignature(buf: Buffer, mime: string): boolean {
+  if (!buf || buf.length < 12) return false;
+  switch (mime) {
+    case 'image/png':
+      return (
+        buf[0] === 0x89 &&
+        buf[1] === 0x50 &&
+        buf[2] === 0x4e &&
+        buf[3] === 0x47 &&
+        buf[4] === 0x0d &&
+        buf[5] === 0x0a &&
+        buf[6] === 0x1a &&
+        buf[7] === 0x0a
+      );
+    case 'image/jpeg':
+    case 'image/jpg':
+      return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    case 'image/gif': {
+      const sig = buf.subarray(0, 6).toString('ascii');
+      return sig === 'GIF87a' || sig === 'GIF89a';
+    }
+    case 'image/webp':
+      return (
+        buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        buf.subarray(8, 12).toString('ascii') === 'WEBP'
+      );
+    case 'image/avif':
+      return buf.subarray(4, 8).toString('ascii') === 'ftyp';
+    default:
+      return false;
+  }
 }

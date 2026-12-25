@@ -1059,5 +1059,183 @@ describe('Bilimora Integration Tests — Unified Express API', () => {
       }
     }
   });
+
+  it('supports account & unique nickname database, profile editing, admin directory, emailed temp password, Amarjargal login, and RU/MN/EN translations', async () => {
+    const { setEmailTransportForTests } = await import('../server/services/emailService.ts');
+    const { resetAuthChallengesForTests } = await import('../server/services/authService.ts');
+    const { translations } = await import('../src/i18n/translations.ts');
+    const sentEmails: Array<{ to: string; subject: string; text: string; purpose: string }> = [];
+
+    // 1. Translation parity across RU / MN / EN
+    const ruKeys = Object.keys(translations.ru).sort();
+    const mnKeys = Object.keys(translations.mn).sort();
+    const enKeys = Object.keys(translations.en).sort();
+    assert.deepEqual(enKeys, ruKeys);
+    assert.deepEqual(mnKeys, ruKeys);
+
+    resetAuthChallengesForTests();
+    setEmailTransportForTests((msg) => {
+      sentEmails.push(msg);
+    });
+
+    const prevAdminSecret = process.env.ADMIN_SECRET;
+    const prevAdminEmail = process.env.ADMIN_EMAIL;
+    process.env.ADMIN_EMAIL = 'ankhaaamaraa49@gmail.com';
+    process.env.ADMIN_SECRET = 'Амар1234!';
+
+    try {
+      // 2. Amarjargal logs in directly with ONLY email + password (no OTP required)
+      const amaraLogin = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'ankhaaamaraa49@gmail.com',
+          password: 'Амар1234!',
+          mode: 'login',
+        }),
+      });
+      assert.equal(amaraLogin.status, 200);
+      const amaraJson = (await amaraLogin.json()) as any;
+      assert.equal(amaraJson.user?.role, 'admin');
+      assert.equal(amaraJson.user?.email, 'ankhaaamaraa49@gmail.com');
+      const amaraCookie = extractCookieHeader(amaraLogin.headers.getSetCookie?.() || []);
+
+      // 3. Unique nickname availability check & registration
+      const checkFree = await fetch(
+        `${baseUrl}/api/auth/check-nickname?nickname=${encodeURIComponent('temuulen_mn')}`
+      );
+      assert.equal(checkFree.status, 200);
+      const checkFreeJson = (await checkFree.json()) as any;
+      assert.equal(checkFreeJson.valid, true);
+      assert.equal(checkFreeJson.available, true);
+      assert.equal('email' in checkFreeJson, false);
+
+      const userEmail = 'temuulen.learner@example.com';
+      const permPass = 'TemuulenPass#2026';
+      const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: userEmail,
+          name: 'Тэмүүлэн',
+          nickname: 'temuulen_mn',
+          preferredLang: 'mn',
+          password: permPass,
+          confirmPassword: permPass,
+        }),
+      });
+      assert.equal(regRes.status, 201);
+      const verifyCode = sentEmails[sentEmails.length - 1].text.match(/(\d{6})/)![1];
+      const verifyRes = await fetch(`${baseUrl}/api/auth/verify-email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: userEmail, code: verifyCode }),
+      });
+      assert.equal(verifyRes.status, 200);
+      const userJson = (await verifyRes.json()) as any;
+      assert.equal(userJson.user.nickname, 'temuulen_mn');
+      assert.equal(userJson.user.preferredLang, 'mn');
+      const userCookie = extractCookieHeader(verifyRes.headers.getSetCookie?.() || []);
+
+      // Duplicate nickname (case-insensitive) blocked with 409 NICKNAME_TAKEN
+      const dupNickRes = await fetch(`${baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'other.temuulen@example.com',
+          name: 'Other User',
+          nickname: 'Temuulen_MN',
+          preferredLang: 'en',
+          password: permPass,
+          confirmPassword: permPass,
+        }),
+      });
+      assert.equal(dupNickRes.status, 409);
+      const dupNickJson = (await dupNickRes.json()) as any;
+      assert.equal(dupNickJson.code, 'NICKNAME_TAKEN');
+
+      // 4. Profile update changes name, nickname, and preferredLang
+      const patchRes = await fetch(`${baseUrl}/api/auth/profile`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Cookie: userCookie },
+        body: JSON.stringify({
+          name: 'Тэмүүлэн Б.',
+          nickname: 'temuulen_pro',
+          preferredLang: 'en',
+        }),
+      });
+      assert.equal(patchRes.status, 200);
+      const patchJson = (await patchRes.json()) as any;
+      assert.equal(patchJson.user.name, 'Тэмүүлэн Б.');
+      assert.equal(patchJson.user.nickname, 'temuulen_pro');
+      assert.equal(patchJson.user.preferredLang, 'en');
+
+      // 5. Admin accounts directory enforces RBAC & omits sensitive secrets
+      const anonDir = await fetch(`${baseUrl}/api/admin/accounts`);
+      assert.equal(anonDir.status, 401);
+      const studentDir = await fetch(`${baseUrl}/api/admin/accounts`, {
+        headers: { Cookie: userCookie },
+      });
+      assert.equal(studentDir.status, 403);
+
+      const adminDir = await fetch(`${baseUrl}/api/admin/accounts?q=temuulen_pro`, {
+        headers: { Cookie: amaraCookie },
+      });
+      assert.equal(adminDir.status, 200);
+      const dirJson = (await adminDir.json()) as any;
+      assert.ok(dirJson.total >= 1);
+      const found = dirJson.accounts.find((a: any) => a.email === userEmail);
+      assert.ok(found);
+      assert.equal(found.nickname, 'temuulen_pro');
+      assert.equal('passwordHash' in found, false);
+
+      // 6. Send one-time login password to email without returning secret or overwriting permanent password
+      const sendPassRes = await fetch(`${baseUrl}/api/auth/send-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: userEmail, lang: 'en' }),
+      });
+      assert.equal(sendPassRes.status, 200);
+      const sendPassBody = await sendPassRes.text();
+      assert.equal(/BLM-[A-Z0-9]{4}-[A-Z0-9]{4}/.test(sendPassBody), false);
+
+      const tempPassMail = sentEmails[sentEmails.length - 1];
+      const tempPassMatch = tempPassMail.text.match(/(BLM-[A-Z0-9]{4}-[A-Z0-9]{4})/);
+      assert.ok(tempPassMatch, 'Email must include one-time BLM-XXXX-XXXX password');
+      const tempPass = tempPassMatch![1];
+
+      // Login succeeds once with emailed temporary password
+      const tempLogin = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: userEmail, password: tempPass, mode: 'login' }),
+      });
+      assert.equal(tempLogin.status, 200);
+
+      // Reuse of single-use temp password fails
+      const reuseTemp = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: userEmail, password: tempPass, mode: 'login' }),
+      });
+      assert.equal(reuseTemp.status, 401);
+
+      // Permanent password STILL works!
+      const permLogin = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: userEmail, password: permPass, mode: 'login' }),
+      });
+      assert.equal(permLogin.status, 200);
+    } finally {
+      setEmailTransportForTests(null);
+      resetAuthChallengesForTests();
+      if (prevAdminSecret === undefined) delete process.env.ADMIN_SECRET;
+      else process.env.ADMIN_SECRET = prevAdminSecret;
+      if (prevAdminEmail === undefined) delete process.env.ADMIN_EMAIL;
+      else process.env.ADMIN_EMAIL = prevAdminEmail;
+    }
+  });
 });
+
 

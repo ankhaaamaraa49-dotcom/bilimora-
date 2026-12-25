@@ -202,7 +202,7 @@ export async function executeGeminiWithResilience<T>(
 
               throw new GeminiQuotaExceededError(
                 classification.isZeroLimitPaidModel
-                  ? 'Этот режим сейчас временно недоступен. Попробуйте текстовый запрос или повторите чуть позже.'
+                  ? 'Для создания иллюстраций требуется подключённый платный API-ключ (биллинг Google AI Studio).'
                   : 'Сервер сейчас перегружен. Попробуйте повторить запрос чуть позже.',
                 classification.retryAfterSeconds
               );

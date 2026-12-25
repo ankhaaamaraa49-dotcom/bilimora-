@@ -3,41 +3,47 @@ import { COGNITIVE_PHASES_ORDER } from '../../simulation/shivaCognitiveEngine.ts
 import { STUMP_POSITION } from '../../simulation/shivaWorldData.ts';
 import type {
   ShivaAnimalState,
-  ShivaCognitivePhase,
   ShivaPersistedState,
 } from '../../types/shiva.ts';
-
-const PHASE_LABELS: Record<ShivaCognitivePhase, string> = {
-  perception: 'Восприятие',
-  analysis: 'Анализ',
-  memory_retrieval: 'Память',
-  goal_selection: 'Выбор цели',
-  planning: 'Планирование',
-  action: 'Действие',
-  evaluation: 'Оценка',
-  learning: 'Адаптация',
-};
-
-const HORIZON_RU: Record<string, string> = {
-  immediate: 'Мгновенный',
-  short: 'Краткосрочный',
-  long: 'Долгосрочный',
-};
+import { useLanguage } from '../../i18n/LanguageContext.tsx';
+import {
+  SHIVA_COGNITIVE_PHASE_LABELS,
+  SHIVA_HORIZON_LABELS,
+} from '../../i18n/shivaTranslations.ts';
 
 export const ShivaArchiMindMonitor: React.FC<{
   state: ShivaPersistedState;
   userDirective: string | null | undefined;
   onSetDirective: (d: string | null) => void;
 }> = ({ state, userDirective, onSetDirective }) => {
+  const { lang, tr } = useLanguage();
   const cog = state.cognitive!;
   const [directiveDraft, setDirectiveDraft] = React.useState(userDirective || '');
 
   const weightMetrics = [
-    { label: 'Поиск ресурсов', value: Math.round(cog.strategyWeights.foragingBias * 100), color: '#059669' },
-    { label: 'Смелость в бою', value: Math.round(cog.strategyWeights.combatCourage * 100), color: '#DC2626' },
-    { label: 'Приоритет базы', value: Math.round(cog.strategyWeights.shelterPriority * 100), color: '#D97706' },
-    { label: 'Технологический фокус', value: Math.round(cog.strategyWeights.techFocus * 100), color: '#2563EB' },
+    {
+      label: tr('Поиск ресурсов', 'Нөөц хайх', 'Resource Foraging'),
+      value: Math.round(cog.strategyWeights.foragingBias * 100),
+      color: '#059669',
+    },
+    {
+      label: tr('Смелость в бою', 'Тулааны зориг', 'Combat Courage'),
+      value: Math.round(cog.strategyWeights.combatCourage * 100),
+      color: '#DC2626',
+    },
+    {
+      label: tr('Приоритет базы', 'Баазын тэргүүлэл', 'Base Priority'),
+      value: Math.round(cog.strategyWeights.shelterPriority * 100),
+      color: '#D97706',
+    },
+    {
+      label: tr('Технологический фокус', 'Технологийн чиглэл', 'Tech Focus'),
+      value: Math.round(cog.strategyWeights.techFocus * 100),
+      color: '#2563EB',
+    },
   ];
+
+  const horizonLabel = SHIVA_HORIZON_LABELS[cog.goalHorizon]?.[lang] || cog.goalHorizon;
 
   return (
     <div className="space-y-6">
@@ -46,14 +52,22 @@ export const ShivaArchiMindMonitor: React.FC<{
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] dark:border-[#262A33] pb-3.5">
           <div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-[#F4F1EA]">
-              ARCHIE MIND — Когнитивный цикл агента (8 фаз)
+              {tr(
+                'ARCHIE MIND — Когнитивный цикл агента (8 фаз)',
+                'ARCHIE MIND — Агентын танин мэдэхүйн мөчлөг (8 үе шат)',
+                'ARCHIE MIND — Agent Cognitive Cycle (8 Phases)'
+              )}
             </h3>
             <p className="text-xs text-slate-500 dark:text-[#848077] mt-0.5">
-              Прозрачная трассировка восприятия, памяти, планирования и адаптации без имитации человеческих эмоций.
+              {tr(
+                'Прозрачная трассировка восприятия, памяти, планирования и адаптации без имитации человеческих эмоций.',
+                'Хүний сэтгэл хөдлөлийг дуурайхгүйгээр мэдрэхүй, ой санамж, төлөвлөлт ба дасан зохицлын ил тод мөрдөлт.',
+                'Transparent trace of perception, memory retrieval, planning, and adaptation without simulating human emotions.'
+              )}
             </p>
           </div>
           <span className="font-mono text-xs text-slate-600 dark:text-[#B8B3A8] tabular-nums">
-            Цикл #{cog.cycleCount} · Горизонт: {HORIZON_RU[cog.goalHorizon] || cog.goalHorizon}
+            {tr('Цикл', 'Мөчлөг', 'Cycle')} #{cog.cycleCount} · {tr('Горизонт', 'Хязгаар', 'Horizon')}: {horizonLabel}
           </span>
         </div>
 
@@ -72,7 +86,7 @@ export const ShivaArchiMindMonitor: React.FC<{
                 <div className={`font-mono text-[10px] tabular-nums mb-1 ${active ? 'text-blue-600 dark:text-[#60A5FA]' : 'text-slate-400 dark:text-[#64748B]'}`}>
                   0{idx + 1}
                 </div>
-                <div className="truncate">{PHASE_LABELS[ph]}</div>
+                <div className="truncate">{SHIVA_COGNITIVE_PHASE_LABELS[ph][lang]}</div>
               </div>
             );
           })}
@@ -81,16 +95,22 @@ export const ShivaArchiMindMonitor: React.FC<{
         <div className="grid lg:grid-cols-12 gap-5 pt-1 text-xs">
           <div className="lg:col-span-6 space-y-4">
             <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-[#171A21] border border-[#E2E8F0] dark:border-[#262A33] space-y-2">
-              <div className="text-slate-500 dark:text-[#848077] font-medium">Текущая цель Арчи</div>
+              <div className="text-slate-500 dark:text-[#848077] font-medium">
+                {tr('Текущая цель Арчи', 'Арчигийн одоогийн зорилго', 'ARCHI’s Current Goal')}
+              </div>
               <div className="text-sm font-semibold text-slate-900 dark:text-[#F4F1EA] leading-snug">{cog.currentGoal}</div>
               <div className="text-slate-600 dark:text-[#B8B3A8] pt-1 border-t border-slate-200/70 dark:border-[#262A33] leading-relaxed">
-                <span className="font-medium text-slate-800 dark:text-[#F4F1EA]">Активная гипотеза:</span>{' '}
+                <span className="font-medium text-slate-800 dark:text-[#F4F1EA]">
+                  {tr('Активная гипотеза:', 'Идэвхтэй таамаглал:', 'Active Hypothesis:')}
+                </span>{' '}
                 {cog.currentHypothesis}
               </div>
             </div>
 
             <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] space-y-2.5">
-              <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">Текущий план действий</div>
+              <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">
+                {tr('Текущий план действий', 'Одоогийн үйлдлийн төлөвлөгөө', 'Current Action Plan')}
+              </div>
               <ol className="space-y-2 text-slate-700 dark:text-[#B8B3A8]">
                 {cog.planSteps.map((step, i) => (
                   <li
@@ -111,7 +131,9 @@ export const ShivaArchiMindMonitor: React.FC<{
 
           <div className="lg:col-span-6 space-y-4">
             <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] space-y-2">
-              <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">Восприятие среды (сенсоры)</div>
+              <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">
+                {tr('Восприятие среды (сенсоры)', 'Орчны мэдрэхүй (мэдрэгч)', 'Environment Perception (Sensors)')}
+              </div>
               <ul className="space-y-1.5 text-slate-700 dark:text-[#B8B3A8] list-disc pl-4">
                 {cog.perceptions.map((p, idx) => (
                   <li key={`${idx}-${p.slice(0, 12)}`}>{p}</li>
@@ -120,10 +142,12 @@ export const ShivaArchiMindMonitor: React.FC<{
             </div>
 
             <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] space-y-2">
-              <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">Извлечённые ориентиры памяти</div>
+              <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">
+                {tr('Извлечённые ориентиры памяти', 'Сэргээсэн ой санамжийн чиглэл', 'Retrieved Memory Anchors')}
+              </div>
               <ul className="space-y-1.5 text-slate-600 dark:text-[#B8B3A8] list-disc pl-4">
                 {cog.retrievedMemories.length === 0 ? (
-                  <li>Базовые правила инициализации</li>
+                  <li>{tr('Базовые правила инициализации', 'Эхлүүлэх суурь дүрэм', 'Baseline initialization rules')}</li>
                 ) : (
                   cog.retrievedMemories.map((rm, idx) => <li key={`${idx}-${rm.slice(0, 12)}`}>{rm}</li>)
                 )}
@@ -131,7 +155,9 @@ export const ShivaArchiMindMonitor: React.FC<{
             </div>
 
             <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-slate-50/70 dark:bg-[#171A21] space-y-2.5">
-              <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">Адаптивные веса стратегий</div>
+              <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">
+                {tr('Адаптивные веса стратегий', 'Стратегийн дасан зохицох жин', 'Adaptive Strategy Weights')}
+              </div>
               <div className="grid grid-cols-2 gap-x-5 gap-y-2">
                 {weightMetrics.map((wm) => (
                   <div key={wm.label} className="space-y-1">
@@ -161,14 +187,18 @@ export const ShivaArchiMindMonitor: React.FC<{
             type="text"
             value={directiveDraft}
             onChange={(e) => setDirectiveDraft(e.target.value)}
-            placeholder="Дать Арчи долгосрочный ориентир (например: собрать ресурсы и сделать пистолет)..."
+            placeholder={tr(
+              'Дать Арчи долгосрочный ориентир (например: собрать ресурсы и сделать пистолет)...',
+              'Арчид урт хугацааны зорилт өгөх (жнь: нөөц цуглуулж гар буу угсрах)...',
+              'Give ARCHI a long-term mission directive (e.g., gather ore and build the pistol)...'
+            )}
             className="flex-1 bg-slate-50 dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] rounded-lg px-3.5 py-2.5 text-slate-900 dark:text-[#F4F1EA] focus:bg-white dark:focus:bg-[#121418] focus:outline-none focus:border-blue-600"
           />
           <button
             type="submit"
             className="px-4 py-2.5 rounded-lg bg-slate-900 dark:bg-[#1D4ED8] hover:bg-slate-800 dark:hover:bg-[#1E40AF] text-white font-semibold cursor-pointer transition-colors whitespace-nowrap"
           >
-            Назначить ориентир
+            {tr('Назначить ориентир', 'Зорилт тогтоох', 'Assign Directive')}
           </button>
           {userDirective && (
             <button
@@ -179,7 +209,7 @@ export const ShivaArchiMindMonitor: React.FC<{
               }}
               className="px-3.5 py-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] hover:bg-slate-50 dark:hover:bg-[#1A1D23] text-slate-600 dark:text-[#B8B3A8] cursor-pointer whitespace-nowrap"
             >
-              Сбросить
+              {tr('Сбросить', 'Цуцлах', 'Clear')}
             </button>
           )}
         </form>
@@ -188,19 +218,27 @@ export const ShivaArchiMindMonitor: React.FC<{
       {/* Learning from Outcomes & Failures */}
       <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] p-6 space-y-3">
         <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F4F1EA]">
-          Журнал обучения и адаптации на ошибках ({cog.learningEvents.length})
+          {tr('Журнал обучения и адаптации на ошибках', 'Алдаанаас суралцах ба дасан зохицох бүртгэл', 'Failure Analysis & Adaptation Log')} ({cog.learningEvents.length})
         </h3>
         {cog.learningEvents.length === 0 ? (
           <p className="text-xs text-slate-500 dark:text-[#848077] leading-relaxed">
-            При возникновении травм, нехватки тепла или неудачных экспериментов Арчи сохранит вывод здесь и скорректирует веса поведения.
+            {tr(
+              'При возникновении травм, нехватки тепла или неудачных экспериментов Арчи сохранит вывод здесь и скорректирует веса поведения.',
+              'Гэмтэл, дааралт эсвэл амжилтгүй туршилтын үед Арчи энд дүгнэлтээ хадгалж, зан төлөвийн жингээ шинэчилнэ.',
+              'Whenever injuries, cold exposure, or failed experiments occur, ARCHI logs lessons here and adjusts behavior weights.'
+            )}
           </p>
         ) : (
           <div className="divide-y divide-[#E2E8F0] dark:divide-[#262A33] text-xs">
             {cog.learningEvents.map((ev) => (
               <div key={ev.id} className="py-3 space-y-1">
                 <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">{ev.lesson}</div>
-                <div className="text-slate-600 dark:text-[#B8B3A8]">Причина: {ev.cause}</div>
-                <div className="text-blue-700 dark:text-[#60A5FA] font-medium">Коррекция: {ev.adjustment}</div>
+                <div className="text-slate-600 dark:text-[#B8B3A8]">
+                  {tr('Причина:', 'Шалтгаан:', 'Cause:')} {ev.cause}
+                </div>
+                <div className="text-blue-700 dark:text-[#60A5FA] font-medium">
+                  {tr('Коррекция:', 'Засвар:', 'Adjustment:')} {ev.adjustment}
+                </div>
               </div>
             ))}
           </div>
@@ -214,6 +252,7 @@ export const ShivaSpatialMap2D: React.FC<{
   state: ShivaPersistedState;
   animals: ShivaAnimalState[];
 }> = ({ state, animals }) => {
+  const { tr } = useLanguage();
   // Map world coordinates [-20..20] -> [0..600 x 360] SVG
   const W = 600;
   const H = 360;
@@ -250,24 +289,30 @@ export const ShivaSpatialMap2D: React.FC<{
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-base font-semibold text-slate-900 dark:text-[#F4F1EA]">
-            Пространственная топографическая карта долины SHIVA
+            {tr(
+              'Пространственная топографическая карта долины SHIVA',
+              'SHIVA хөндийн орон зайн байр зүйн зураг',
+              'SHIVA Valley Spatial Topographic Map'
+            )}
           </h3>
           <p className="text-xs text-slate-500 dark:text-[#848077] mt-0.5">
-            Открытых зон: {(state.discoveredZones || []).length}/5 · Построек: {(state.structures || []).length} · Координаты Арчи: ({archiPos.x.toFixed(1)}, {archiPos.z.toFixed(1)})
+            {tr('Открытых зон:', 'Нээсэн бүс:', 'Discovered zones:')} {(state.discoveredZones || []).length}/5 ·{' '}
+            {tr('Построек:', 'Барилга:', 'Structures:')} {(state.structures || []).length} ·{' '}
+            {tr('Координаты Арчи:', 'Арчигийн координат:', 'ARCHI coords:')} ({archiPos.x.toFixed(1)}, {archiPos.z.toFixed(1)})
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-600 dark:text-[#B8B3A8]">
           <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-blue-600 inline-block" /> Арчи
+            <span className="w-2.5 h-2.5 rounded-xs bg-blue-600 inline-block" /> {tr('Арчи', 'Арчи', 'ARCHI')}
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-amber-600 inline-block" /> Постройки
+            <span className="w-2.5 h-2.5 rounded-xs bg-amber-600 inline-block" /> {tr('Постройки', 'Барилгууд', 'Structures')}
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600 inline-block" /> Ресурсы
+            <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600 inline-block" /> {tr('Ресурсы', 'Нөөц', 'Resources')}
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-rose-600 inline-block" /> Хищники
+            <span className="w-2.5 h-2.5 rounded-xs bg-rose-600 inline-block" /> {tr('Хищники', 'Махчин', 'Predators')}
           </span>
         </div>
       </div>
@@ -325,13 +370,13 @@ export const ShivaSpatialMap2D: React.FC<{
 
           {/* Cartographic Zone Labels */}
           <text x={stumpPt.cx} y={stumpPt.cy + 24} textAnchor="middle" fontSize="9.5" fill="#475569" fontWeight="600">
-            Поляна у пенька
+            {tr('Поляна у пенька', 'Хожуулын цэвэрлэгээ', 'Stump Clearing')}
           </text>
           <text x={lakePt.cx} y={lakePt.cy + 56} textAnchor="middle" fontSize="9" fill="#0369A1" fontWeight="500">
-            Восточное озеро
+            {tr('Восточное озеро', 'Зүүн нуур', 'Eastern Lake')}
           </text>
           <text x={cavePt.cx} y={cavePt.cy - 14} textAnchor="middle" fontSize="9" fill="#0284C7" fontWeight="600">
-            Кристальная пещера
+            {tr('Кристальная пещера', 'Талст агуй', 'Crystal Cave')}
           </text>
 
           {/* Crystal Cave Diamond Marker */}
@@ -420,7 +465,7 @@ export const ShivaSpatialMap2D: React.FC<{
             <line x1={0} y1={-3} x2={0} y2={3} stroke="#64748B" strokeWidth={1.5} />
             <line x1={60} y1={-3} x2={60} y2={3} stroke="#64748B" strokeWidth={1.5} />
             <text x={30} y={-5} textAnchor="middle" fontSize="8" fill="#64748B" fontFamily="monospace">
-              4 м
+              {tr('4 м', '4 м', '4 m')}
             </text>
           </g>
         </svg>

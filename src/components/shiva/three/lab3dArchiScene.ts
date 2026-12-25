@@ -6,6 +6,7 @@ import {
   disposeObjectTree,
 } from './shiva3dShared.ts';
 import type { Archi3DSimSpec } from '../../../utils/archiLab3dEngine.ts';
+import type { Language } from '../../../i18n/translations.ts';
 
 export interface Archi3DSceneInstance {
   group: THREE.Group;
@@ -100,7 +101,7 @@ function createPlanetBandTexture(label: string, baseHex: string): THREE.CanvasTe
     ctx.fillStyle = baseHex;
     ctx.fillRect(0, 0, 512, 256);
     const l = label.toLowerCase();
-    if (l.includes('лун') || l.includes('меркури')) {
+    if (l.includes('лун') || l.includes('сар') || l.includes('moon') || l.includes('меркури') || l.includes('буд') || l.includes('mercury')) {
       for (let i = 0; i < 160; i++) {
         const x = (i * 73) % 512;
         const y = (i * 59) % 256;
@@ -110,8 +111,8 @@ function createPlanetBandTexture(label: string, baseHex: string): THREE.CanvasTe
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
       }
-    } else if (l.includes('юпитер') || l.includes('сатурн')) {
-      const bands = l.includes('юпитер')
+    } else if (l.includes('юпитер') || l.includes('бархасбадь') || l.includes('jupiter') || l.includes('сатурн') || l.includes('санчир') || l.includes('saturn')) {
+      const bands = (l.includes('юпитер') || l.includes('бархасбадь') || l.includes('jupiter'))
         ? ['#B45309', '#FDE68A', '#92400E', '#FDBA74', '#78350F', '#FEF3C7']
         : ['#EAB308', '#FEF08A', '#CA8A04', '#FEF9C3', '#A16207'];
       for (let y = 0; y < 256; y += 16) {
@@ -120,7 +121,7 @@ function createPlanetBandTexture(label: string, baseHex: string): THREE.CanvasTe
         ctx.fillRect(0, y, 512, 16);
       }
       ctx.globalAlpha = 1;
-      if (l.includes('юпитер')) {
+      if (l.includes('юпитер') || l.includes('бархасбадь') || l.includes('jupiter')) {
         ctx.fillStyle = 'rgba(185, 28, 28, 0.72)';
         ctx.beginPath();
         ctx.ellipse(310, 160, 32, 18, 0, 0, Math.PI * 2);
@@ -201,7 +202,8 @@ function createAtmosphereHalo(radius: number, hexColor: number): THREE.Mesh {
 
 function buildAstronomyScene(
   spec: Archi3DSimSpec,
-  renderer: THREE.WebGLRenderer
+  renderer: THREE.WebGLRenderer,
+  lang: Language = 'ru'
 ): Archi3DSceneInstance {
   const group = new THREE.Group();
   const stars = createStarfield();
@@ -210,11 +212,11 @@ function buildAstronomyScene(
   const p = spec.params;
   const rA = p.bodyARadius ?? 0.7;
   const rB = p.bodyBRadius ?? 0.24;
-  const labelA = p.bodyALabel ?? 'Солнце';
-  const labelB = p.bodyBLabel ?? 'Земля';
-  const isSunA = /солн|sun/i.test(labelA);
-  const isEarthA = /земл|earth/i.test(labelA);
-  const isEarthB = /земл|earth/i.test(labelB);
+  const labelA = p.bodyALabel ?? (lang === 'mn' ? 'Нар' : lang === 'en' ? 'Sun' : 'Солнце');
+  const labelB = p.bodyBLabel ?? (lang === 'mn' ? 'Дэлхий' : lang === 'en' ? 'Earth' : 'Земля');
+  const isSunA = /солн|нар|sun/i.test(labelA);
+  const isEarthA = /земл|дэлхи|earth/i.test(labelA);
+  const isEarthB = /земл|дэлхи|earth/i.test(labelB);
 
   const orbitR = 2.65;
   const glowTex = createGlowSpriteTexture();
@@ -271,7 +273,8 @@ function buildAstronomyScene(
     bodyAGroup.add(new THREE.Mesh(new THREE.SphereGeometry(rA, 36, 36), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 })));
   }
 
-  const spriteA = createTextSprite(labelA, isSunA ? 'Звезда G2V' : undefined, '#F59E0B', 0.78);
+  const starSub = lang === 'mn' ? 'G2V од' : lang === 'en' ? 'G2V Star' : 'Звезда G2V';
+  const spriteA = createTextSprite(labelA, isSunA ? starSub : undefined, '#F59E0B', 0.78);
   spriteA.position.set(0, rA + 0.36, 0);
   bodyAGroup.add(spriteA);
   group.add(bodyAGroup);
@@ -299,7 +302,7 @@ function buildAstronomyScene(
   } else {
     const tex = createPlanetBandTexture(labelB, p.bodyBColor ?? '#94A3B8');
     bodyBGroup.add(new THREE.Mesh(new THREE.SphereGeometry(rB, 36, 36), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.72 })));
-    if (/сатурн|saturn/i.test(labelB)) {
+    if (/сатурн|санчир|saturn/i.test(labelB)) {
       const satRing = new THREE.Mesh(
         new THREE.RingGeometry(rB * 1.35, rB * 2.25, 48),
         new THREE.MeshStandardMaterial({ color: 0xfde68a, transparent: true, opacity: 0.68, side: THREE.DoubleSide })
@@ -309,10 +312,13 @@ function buildAstronomyScene(
     }
   }
 
+  const millionKm = lang === 'mn' ? 'сая км' : lang === 'en' ? 'M km' : 'млн км';
+  const kmUnit = lang === 'en' ? 'km' : 'км';
+  const locale = lang === 'mn' ? 'mn-MN' : lang === 'en' ? 'en-US' : 'ru-RU';
   const distLabel = p.distanceKm
     ? p.distanceKm > 1e6
-      ? `${(p.distanceKm / 1e6).toFixed(1)} млн км`
-      : `${Math.round(p.distanceKm).toLocaleString('ru-RU')} км`
+      ? `${(p.distanceKm / 1e6).toFixed(1)} ${millionKm}`
+      : `${Math.round(p.distanceKm).toLocaleString(locale)} ${kmUnit}`
     : undefined;
   const spriteB = createTextSprite(labelB, distLabel, '#60A5FA', 0.78);
   spriteB.position.set(0, rB + 0.36, 0);
@@ -353,9 +359,17 @@ function buildAstronomyScene(
   photonGroup.add(photonCore, photonHalo);
   group.add(photonGroup);
 
+  const minU = lang === 'mn' ? 'мин' : lang === 'en' ? 'm' : 'м';
+  const secU = lang === 'en' ? 's' : 'с';
   const midBadge = createTextSprite(
-    distLabel || 'Расстояние',
-    p.lightTimeSeconds ? `c · ${p.lightTimeSeconds >= 60 ? `${Math.floor(p.lightTimeSeconds / 60)}м ${Math.round(p.lightTimeSeconds % 60)}с` : `${p.lightTimeSeconds.toFixed(2)}с`}` : undefined,
+    distLabel || (lang === 'mn' ? 'Зай' : lang === 'en' ? 'Distance' : 'Расстояние'),
+    p.lightTimeSeconds
+      ? `c · ${
+          p.lightTimeSeconds >= 60
+            ? `${Math.floor(p.lightTimeSeconds / 60)}${minU} ${Math.round(p.lightTimeSeconds % 60)}${secU}`
+            : `${p.lightTimeSeconds.toFixed(2)}${secU}`
+        }`
+      : undefined,
     '#38BDF8',
     0.72
   );
@@ -384,13 +398,13 @@ function buildAstronomyScene(
   };
 }
 
-function buildFreeFallScene(spec: Archi3DSimSpec): Archi3DSceneInstance {
+function buildFreeFallScene(spec: Archi3DSimSpec, lang: Language = 'ru'): Archi3DSceneInstance {
   const group = new THREE.Group();
   const h = spec.params.dropHeightM ?? 20;
   const g1 = spec.params.g1Ms2 ?? 9.81;
   const g2 = spec.params.g2Ms2 ?? 1.62;
-  const w1 = spec.params.world1Label ?? 'Земля';
-  const w2 = spec.params.world2Label ?? 'Луна';
+  const w1 = spec.params.world1Label ?? (lang === 'mn' ? 'Дэлхий' : lang === 'en' ? 'Earth' : 'Земля');
+  const w2 = spec.params.world2Label ?? (lang === 'mn' ? 'Сар' : lang === 'en' ? 'Moon' : 'Луна');
 
   const towerH = 2.6;
   const t1Max = Math.sqrt((2 * h) / g1);
@@ -398,7 +412,7 @@ function buildFreeFallScene(spec: Archi3DSimSpec): Archi3DSceneInstance {
   const cycleSec = Math.max(t1Max, t2Max) + 1.0;
 
   const matAlu = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.85 });
-  const padColors = [0x15803d, w2.toLowerCase().includes('марс') ? 0xb45309 : 0x64748b];
+  const padColors = [0x15803d, /марс|ангараг|mars/i.test(w2) ? 0xb45309 : 0x64748b];
 
   const balls: THREE.Mesh[] = [];
   const ripples: THREE.Mesh[] = [];
@@ -443,9 +457,10 @@ function buildFreeFallScene(spec: Archi3DSimSpec): Archi3DSceneInstance {
     group.add(ripple);
     ripples.push(ripple);
 
+    const gUnit = lang === 'en' ? 'm/s²' : 'м/с²';
     const lbl = createTextSprite(
       idx === 0 ? w1 : w2,
-      `g = ${(idx === 0 ? g1 : g2).toFixed(2)} м/с²`,
+      `g = ${(idx === 0 ? g1 : g2).toFixed(2)} ${gUnit}`,
       idx === 0 ? '#38BDF8' : '#F59E0B',
       0.72
     );
@@ -484,7 +499,7 @@ function buildFreeFallScene(spec: Archi3DSimSpec): Archi3DSceneInstance {
   };
 }
 
-function buildAtomicBohrScene(spec: Archi3DSimSpec): Archi3DSceneInstance {
+function buildAtomicBohrScene(spec: Archi3DSimSpec, lang: Language = 'ru'): Archi3DSceneInstance {
   const group = new THREE.Group();
   const center = new THREE.Group();
   center.position.set(0, 1.45, 0);
@@ -493,7 +508,7 @@ function buildAtomicBohrScene(spec: Archi3DSimSpec): Archi3DSceneInstance {
   const z = spec.params.atomicNumber ?? 79;
   const shells = spec.params.shells ?? [2, 8, 18, 32, 18, 1];
   const sym = spec.params.elementSymbol ?? 'Au';
-  const nameRu = spec.params.elementNameRu ?? 'Золото';
+  const nameRu = spec.params.elementNameRu ?? (lang === 'mn' ? 'Алт' : lang === 'en' ? 'Gold' : 'Золото');
 
   // Clustered multi-nucleon core (protons + neutrons)
   const nucleonCount = Math.min(54, Math.max(8, z));
@@ -562,7 +577,7 @@ function buildAtomicBohrScene(spec: Archi3DSimSpec): Archi3DSceneInstance {
   };
 }
 
-function buildOpticsPrismScene(renderer: THREE.WebGLRenderer): Archi3DSceneInstance {
+function buildOpticsPrismScene(renderer: THREE.WebGLRenderer, lang: Language = 'ru'): Archi3DSceneInstance {
   const group = new THREE.Group();
 
   // Optical bench rail + turntable pedestal
@@ -658,7 +673,16 @@ function buildOpticsPrismScene(renderer: THREE.WebGLRenderer): Archi3DSceneInsta
   screen.position.set(2.22, 1.22, 0);
   group.add(screen);
 
-  const label = createTextSprite('Дисперсия света', 'n_фиол > n_красн (Закон Снеллиуса)', '#A855F7', 0.78);
+  const label = createTextSprite(
+    lang === 'mn' ? 'Гэрлийн дисперс' : lang === 'en' ? 'Light Dispersion' : 'Дисперсия света',
+    lang === 'mn'
+      ? 'n_ягаан > n_улаан (Снеллийн хууль)'
+      : lang === 'en'
+      ? 'n_violet > n_red (Snell’s Law)'
+      : 'n_фиол > n_красн (Закон Снеллиуса)',
+    '#A855F7',
+    0.78
+  );
   label.position.set(0, 2.52, 0);
   group.add(label);
 
@@ -673,7 +697,7 @@ function buildOpticsPrismScene(renderer: THREE.WebGLRenderer): Archi3DSceneInsta
   };
 }
 
-function buildElectrostaticsScene(spec: Archi3DSimSpec): Archi3DSceneInstance {
+function buildElectrostaticsScene(spec: Archi3DSimSpec, lang: Language = 'ru'): Archi3DSceneInstance {
   const group = new THREE.Group();
   const q1 = spec.params.q1MicroC ?? 4;
   const q2 = spec.params.q2MicroC ?? -2;
@@ -703,8 +727,9 @@ function buildElectrostaticsScene(spec: Archi3DSimSpec): Archi3DSceneInstance {
     sphere.position.copy(pos);
     group.add(sphere);
 
+    const ucUnit = lang === 'en' ? 'µC' : 'мкКл';
     const tag = createTextSprite(
-      idx === 0 ? `q₁ = ${q1 >= 0 ? '+' : ''}${q1} мкКл` : `q₂ = ${q2 >= 0 ? '+' : ''}${q2} мкКл`,
+      idx === 0 ? `q₁ = ${q1 >= 0 ? '+' : ''}${q1} ${ucUnit}` : `q₂ = ${q2 >= 0 ? '+' : ''}${q2} ${ucUnit}`,
       undefined,
       idx === 0 ? '#EF4444' : '#3B82F6',
       0.66
@@ -747,7 +772,7 @@ function buildElectrostaticsScene(spec: Archi3DSimSpec): Archi3DSceneInstance {
   };
 }
 
-function buildChemicalMoleculeScene(spec: Archi3DSimSpec): Archi3DSceneInstance {
+function buildChemicalMoleculeScene(spec: Archi3DSimSpec, lang: Language = 'ru'): Archi3DSceneInstance {
   const group = new THREE.Group();
   const mol = new THREE.Group();
   mol.position.set(0, 1.48, 0);
@@ -805,7 +830,12 @@ function buildChemicalMoleculeScene(spec: Archi3DSimSpec): Archi3DSceneInstance 
   holoRing.position.set(0, 0.58, 0);
   group.add(holoRing);
 
-  const label = createTextSprite(spec.params.moleculeFormula || 'Молекула', spec.title, '#14B8A6', 0.78);
+  const label = createTextSprite(
+    spec.params.moleculeFormula || (lang === 'mn' ? 'Молекул' : lang === 'en' ? 'Molecule' : 'Молекула'),
+    spec.title,
+    '#14B8A6',
+    0.78
+  );
   label.position.set(0, 2.55, 0);
   group.add(label);
 
@@ -824,22 +854,23 @@ function buildChemicalMoleculeScene(spec: Archi3DSimSpec): Archi3DSceneInstance 
 
 export function buildArchi3DExperimentScene(
   spec: Archi3DSimSpec,
-  renderer: THREE.WebGLRenderer
+  renderer: THREE.WebGLRenderer,
+  lang: Language = 'ru'
 ): Archi3DSceneInstance {
   switch (spec.archetype) {
     case 'astronomy_distance':
-      return buildAstronomyScene(spec, renderer);
+      return buildAstronomyScene(spec, renderer, lang);
     case 'free_fall_gravity':
-      return buildFreeFallScene(spec);
+      return buildFreeFallScene(spec, lang);
     case 'atomic_bohr':
-      return buildAtomicBohrScene(spec);
+      return buildAtomicBohrScene(spec, lang);
     case 'optics_prism':
-      return buildOpticsPrismScene(renderer);
+      return buildOpticsPrismScene(renderer, lang);
     case 'electrostatics_coulomb':
-      return buildElectrostaticsScene(spec);
+      return buildElectrostaticsScene(spec, lang);
     case 'chemical_molecule':
-      return buildChemicalMoleculeScene(spec);
+      return buildChemicalMoleculeScene(spec, lang);
     default:
-      return buildAstronomyScene(spec, renderer);
+      return buildAstronomyScene(spec, renderer, lang);
   }
 }

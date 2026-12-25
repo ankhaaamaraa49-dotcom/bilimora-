@@ -2,7 +2,10 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // Bilimora Hardened Security Rules:
-    // Strictly isolates /users/{userId} and cognitive summary profiles to the authenticated owner.
+    // Split-collection architecture:
+    // - /users/{userId} holds private PII strictly isolated to its authenticated owner.
+    // - /public_profiles/{userId} holds only non-PII display fields (name, nickname, language).
+    // - /nicknames/{nicknameKey} reserves unique lowercase nicknames per owner.
 
     function isAuthenticated() {
       return request.auth != null;
@@ -12,20 +15,75 @@ service cloud.firestore {
       return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidNicknameKey(key) {
+      return key is string && key.size() >= 2 && key.size() <= 32 && key.matches('^[a-z0-9_.\\-а-яёөү]+$');
+    }
+
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId && userId.size() <= 128;
     }
 
     function isValidUserDoc(data, userId) {
       return data.keys().hasAll(['userId', 'email', 'role', 'plan'])
-        && data.keys().hasOnly(['userId', 'email', 'name', 'role', 'plan', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'userId',
+          'email',
+          'name',
+          'nickname',
+          'nicknameLower',
+          'preferredLang',
+          'role',
+          'plan',
+          'emailVerified',
+          'authProviders',
+          'createdAt',
+          'updatedAt'
+        ])
         && data.userId == userId
         && data.email is string && data.email.size() > 0 && data.email.size() <= 180
         && (!('name' in data) || (data.name is string && data.name.size() <= 120))
+        && (!('nickname' in data) || (data.nickname is string && data.nickname.size() <= 32))
+        && (!('nicknameLower' in data) || (data.nicknameLower is string && data.nicknameLower.size() <= 32))
+        && (!('preferredLang' in data) || (data.preferredLang in ['ru', 'mn', 'en']))
         && data.role == 'user'
         && data.plan in ['free', 'pro', 'ultra']
+        && (!('emailVerified' in data) || (data.emailVerified is bool))
+        && (!('authProviders' in data) || (
+          data.authProviders is list
+          && data.authProviders.size() <= 5
+          && (data.authProviders.size() == 0 || data.authProviders[0] is string)
+        ))
         && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
         && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidPublicProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'name', 'updatedAt'])
+        && data.keys().hasOnly([
+          'userId',
+          'name',
+          'nickname',
+          'nicknameLower',
+          'preferredLang',
+          'avatarInitial',
+          'updatedAt'
+        ])
+        && data.userId == userId
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 120
+        && (!('nickname' in data) || (data.nickname is string && data.nickname.size() <= 32))
+        && (!('nicknameLower' in data) || (data.nicknameLower is string && data.nicknameLower.size() <= 32))
+        && (!('preferredLang' in data) || (data.preferredLang in ['ru', 'mn', 'en']))
+        && (!('avatarInitial' in data) || (data.avatarInitial is string && data.avatarInitial.size() <= 4))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidNicknameEntry(data, nicknameKey) {
+      return data.keys().hasAll(['userId', 'nickname', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'nickname', 'updatedAt'])
+        && data.userId == request.auth.uid
+        && data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 32
+        && data.nickname.lower() == nicknameKey
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
     }
 
     function isValidCognitiveSummary(data, userId) {
@@ -54,16 +112,24 @@ service cloud.firestore {
         && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
     }
 
-    // User document: strictly scoped to the authenticated owner
+    // Default deny catch-all safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Private user document (contains email/PII): strictly scoped to authenticated owner
     match /users/{userId} {
-      allow read: if isOwner(userId) && isValidId(userId);
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
       allow create: if isOwner(userId) && isValidId(userId) && isValidUserDoc(request.resource.data, userId);
       allow update: if isOwner(userId) && isValidId(userId) && isValidUserDoc(request.resource.data, userId)
-        && request.resource.data.userId == resource.data.userId;
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.role == resource.data.role;
       allow delete: if isOwner(userId) && isValidId(userId);
 
       match /cognitive_profiles/{profileId} {
-        allow read: if isOwner(userId) && isValidId(userId) && isValidId(profileId);
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(profileId);
+        allow list: if isOwner(userId) && isValidId(userId);
         allow create: if isOwner(userId) && isValidId(userId) && isValidId(profileId)
           && isValidCognitiveSummary(request.resource.data, userId);
         allow update: if isOwner(userId) && isValidId(userId) && isValidId(profileId)
@@ -73,9 +139,33 @@ service cloud.firestore {
       }
     }
 
+    // Public-safe profiles (no email/PII): authenticated users can look up names & nicknames
+    match /public_profiles/{userId} {
+      allow get: if isAuthenticated() && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidId(userId) && isValidPublicProfile(request.resource.data, userId);
+      allow update: if isOwner(userId) && isValidId(userId) && isValidPublicProfile(request.resource.data, userId)
+        && request.resource.data.userId == resource.data.userId;
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // Unique nickname reservation table (no scraping via list; get checks availability)
+    match /nicknames/{nicknameKey} {
+      allow get: if isAuthenticated() && isValidNicknameKey(nicknameKey);
+      allow list: if false;
+      allow create: if isAuthenticated() && isValidNicknameKey(nicknameKey)
+        && isValidNicknameEntry(request.resource.data, nicknameKey);
+      allow update: if isAuthenticated() && isValidNicknameKey(nicknameKey)
+        && resource.data.userId == request.auth.uid
+        && isValidNicknameEntry(request.resource.data, nicknameKey);
+      allow delete: if isAuthenticated() && isValidNicknameKey(nicknameKey)
+        && resource.data.userId == request.auth.uid;
+    }
+
     // Legacy cognitive profile path alias: strictly scoped to the authenticated owner
     match /cognitive_profiles/{userId} {
-      allow read: if isOwner(userId) && isValidId(userId);
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
       allow create: if isOwner(userId) && isValidId(userId) && isValidCognitiveSummary(request.resource.data, userId);
       allow update: if isOwner(userId) && isValidId(userId) && isValidCognitiveSummary(request.resource.data, userId)
         && request.resource.data.userId == resource.data.userId;
@@ -84,13 +174,8 @@ service cloud.firestore {
 
     // Read-only health check probe
     match /test/{docId} {
-      allow read: if true;
-      allow write: if false;
-    }
-
-    // Default deny for all other collections and documents
-    match /{document=**} {
-      allow read, write: if false;
+      allow get: if true;
+      allow list, write: if false;
     }
   }
 }

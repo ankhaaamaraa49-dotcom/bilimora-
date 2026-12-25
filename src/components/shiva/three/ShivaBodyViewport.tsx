@@ -8,16 +8,78 @@ import type {
   ShivaBodyViewMode,
 } from '../../../types/shiva.ts';
 import {
+  addStudioSoftboxes,
+  createArmorPanelNormalMap,
   createArmorPanelTexture,
+  createBrushedMetalNormalMap,
   createBrushedMetalTexture,
+  createCarbonWeaveTexture,
   createCircuitPanelTexture,
   createCorticalBumpTexture,
+  createCorticalNormalMap,
   createLabDeckTexture,
   createRadialShadowTexture,
   createShivaStudioRenderer,
   disposeObjectTree,
   scheduleNextLoopFrame,
 } from './shiva3dShared.ts';
+import { useLanguage } from '../../../i18n/LanguageContext.tsx';
+import {
+  SHIVA_BODY_SYSTEM_META,
+  getLocalizedBodyPart,
+} from '../../../i18n/shivaTranslations.ts';
+
+type ArmorFinishId = 'ceramic' | 'titanium' | 'graphite' | 'gold';
+
+const ARMOR_FINISH_PRESETS: Record<
+  ArmorFinishId,
+  {
+    label: string;
+    primary: string;
+    metalness: number;
+    roughness: number;
+    accent: string;
+    accentEmissive: string;
+    swatch: string;
+  }
+> = {
+  ceramic: {
+    label: 'Керамика',
+    primary: '#F1F5F9',
+    metalness: 0.22,
+    roughness: 0.16,
+    accent: '#0EA5E9',
+    accentEmissive: '#0284C7',
+    swatch: '#F1F5F9',
+  },
+  titanium: {
+    label: 'Титан',
+    primary: '#94A3B8',
+    metalness: 0.88,
+    roughness: 0.22,
+    accent: '#38BDF8',
+    accentEmissive: '#0284C7',
+    swatch: '#94A3B8',
+  },
+  graphite: {
+    label: 'Графит',
+    primary: '#1E293B',
+    metalness: 0.72,
+    roughness: 0.26,
+    accent: '#22D3EE',
+    accentEmissive: '#0891B2',
+    swatch: '#1E293B',
+  },
+  gold: {
+    label: 'Золото',
+    primary: '#EAB308',
+    metalness: 0.92,
+    roughness: 0.18,
+    accent: '#F59E0B',
+    accentEmissive: '#B45309',
+    swatch: '#D4AF37',
+  },
+};
 
 export interface BodyPartSpec {
   id: string;
@@ -225,6 +287,7 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
   defaultViewMode = 'solid',
   modeTitle,
 }) => {
+  const { lang, tr } = useLanguage();
   const mountRef = useRef<HTMLDivElement | null>(null);
 
   const [viewMode, setViewMode] = useState<ShivaBodyViewMode>(defaultViewMode);
@@ -242,6 +305,8 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
   const [selectedPart, setSelectedPart] = useState<BodyPartSpec | null>(null);
   const [dockCollapsed, setDockCollapsed] = useState<boolean>(false);
   const [cameraPreset, setCameraPreset] = useState<'front' | 'profile' | 'top' | 'core'>('front');
+  const [studioTheme, setStudioTheme] = useState<'dark' | 'light'>('dark');
+  const [armorFinish, setArmorFinish] = useState<ArmorFinishId>('ceramic');
   const [webGlUnavailable, setWebGlUnavailable] = useState(false);
 
   const stateRef = useRef({
@@ -252,6 +317,8 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
     showShell,
     cameraPreset,
     cameraAnimating: false,
+    studioTheme: 'dark' as 'dark' | 'light',
+    armorFinish: 'ceramic' as ArmorFinishId,
   });
 
   useEffect(() => {
@@ -268,7 +335,9 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
     stateRef.current.explodeRatio = explodePercent / 100;
     stateRef.current.visibleSystems = visibleSystems;
     stateRef.current.showShell = showShell;
-  }, [agentId, viewMode, explodePercent, visibleSystems, showShell]);
+    stateRef.current.studioTheme = studioTheme;
+    stateRef.current.armorFinish = armorFinish;
+  }, [agentId, viewMode, explodePercent, visibleSystems, showShell, studioTheme, armorFinish]);
 
   const applyCameraPreset = (preset: 'front' | 'profile' | 'top' | 'core') => {
     setCameraPreset(preset);
@@ -287,23 +356,25 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
     }
     const { renderer, isSoftwareGl, envMap, cleanupEnv } = studio;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#F8FAFC');
-    scene.fog = new THREE.FogExp2('#F8FAFC', 0.026);
+    const bgDark = new THREE.Color('#070C18');
+    const bgLight = new THREE.Color('#F1F5F9');
+    scene.background = bgDark.clone();
+    scene.fog = new THREE.FogExp2('#070C18', 0.032);
     if (envMap) scene.environment = envMap;
 
     const camera = new THREE.PerspectiveCamera(
-      40,
+      38,
       Math.max(container.clientWidth, 320) / Math.max(container.clientHeight, 260),
       0.1,
       60
     );
-    camera.position.set(1.85, 2.05, 4.35);
+    camera.position.set(1.65, 1.98, 4.35);
 
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 1.5, 0);
+    controls.target.set(0, 1.48, 0);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.07;
-    controls.minDistance = 1.15;
+    controls.minDistance = 1.1;
     controls.maxDistance = 9.2;
     controls.maxPolarAngle = Math.PI * 0.62;
     controls.update();
@@ -312,11 +383,11 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
       stateRef.current.cameraAnimating = false;
     });
 
-    // Studio Three-Point Lighting
-    const hemi = new THREE.HemisphereLight('#FFFFFF', '#CBD5E1', 1.25);
+    // Studio Three-Point Lighting + Area Softboxes
+    const hemi = new THREE.HemisphereLight('#DCEEFF', '#0F172A', 0.85);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#FFFBEB', 1.95);
+    const keyLight = new THREE.DirectionalLight('#FFF7ED', 2.25);
     keyLight.position.set(4.5, 7.5, 5.2);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -330,50 +401,121 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight('#E0F2FE', 0.8);
-    fillLight.position.set(-4, 2.5, 3);
+    const fillLight = new THREE.DirectionalLight('#7DD3FC', 0.95);
+    fillLight.position.set(-4.2, 2.5, 3.0);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight('#38BDF8', 1.2);
-    rimLight.position.set(-4.2, 4.5, -4.5);
+    const rimLight = new THREE.DirectionalLight('#38BDF8', 2.35);
+    rimLight.position.set(-3.8, 4.4, -4.6);
     scene.add(rimLight);
 
-    // Calibrated Dual-Tier Architectural Studio Pedestal
-    const deckTex = createLabDeckTexture(renderer, '#2563EB');
+    const softboxes = addStudioSoftboxes(scene, isSoftwareGl, 'dark');
+
+    // Subtle colored underglow light from pedestal reactor ring
+    const deckGlowLight = new THREE.PointLight('#0EA5E9', 2.2, 5.2, 1.5);
+    deckGlowLight.position.set(0, 0.25, 0);
+    scene.add(deckGlowLight);
+
+    // Calibrated Dual-Tier Architectural Studio Pedestal (with dark & light textures)
+    const deckDarkTex = createLabDeckTexture(renderer, '#38BDF8', 'dark');
+    const deckLightTex = createLabDeckTexture(renderer, '#2563EB', 'light');
     const deckGroup = new THREE.Group();
+    const deckUpperMat = new THREE.MeshPhysicalMaterial({
+      map: deckDarkTex,
+      roughness: 0.26,
+      metalness: 0.35,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.14,
+    });
     const deckUpper = new THREE.Mesh(
       new THREE.CylinderGeometry(2.15, 2.28, 0.08, 64),
-      new THREE.MeshStandardMaterial({ map: deckTex, roughness: 0.34, metalness: 0.14 })
+      deckUpperMat
     );
     deckUpper.position.y = -0.04;
     deckUpper.receiveShadow = true;
     deckGroup.add(deckUpper);
 
+    const deckBezelMat = new THREE.MeshStandardMaterial({
+      color: '#38BDF8',
+      emissive: new THREE.Color('#0284C7'),
+      emissiveIntensity: 1.15,
+      metalness: 0.88,
+      roughness: 0.18,
+    });
     const deckBezel = new THREE.Mesh(
-      new THREE.TorusGeometry(2.16, 0.018, 12, 72),
-      new THREE.MeshStandardMaterial({ color: '#94A3B8', metalness: 0.88, roughness: 0.22 })
+      new THREE.TorusGeometry(2.155, 0.016, 12, 72),
+      deckBezelMat
     );
     deckBezel.rotation.x = Math.PI / 2;
     deckBezel.position.y = 0.002;
     deckGroup.add(deckBezel);
 
-    const deckBase = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.38, 2.55, 0.1, 64),
-      new THREE.MeshStandardMaterial({ color: '#E2E8F0', roughness: 0.45, metalness: 0.22 })
+    const deckInnerGlowRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.12, 0.009, 10, 64),
+      deckBezelMat
     );
-    deckBase.position.y = -0.13;
+    deckInnerGlowRing.rotation.x = Math.PI / 2;
+    deckInnerGlowRing.position.y = 0.003;
+    deckGroup.add(deckInnerGlowRing);
+
+    const deckBaseMat = new THREE.MeshStandardMaterial({
+      color: '#0F172A',
+      roughness: 0.38,
+      metalness: 0.42,
+    });
+    const deckBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.38, 2.58, 0.11, 64),
+      deckBaseMat
+    );
+    deckBase.position.y = -0.135;
     deckBase.receiveShadow = true;
     deckGroup.add(deckBase);
 
-    // Precision perimeter alignment pins around pedestal
-    const pinGeo = new THREE.CylinderGeometry(0.025, 0.032, 0.04, 12);
-    const pinMat = new THREE.MeshStandardMaterial({ color: '#2563EB', metalness: 0.8, roughness: 0.2 });
-    for (let p = 0; p < 12; p++) {
-      const ang = (p / 12) * Math.PI * 2;
-      const pin = new THREE.Mesh(pinGeo, pinMat);
-      pin.position.set(Math.cos(ang) * 2.02, 0.01, Math.sin(ang) * 2.02);
-      deckGroup.add(pin);
+    // Instanced precision perimeter hex bolts around pedestal rim
+    const hexBoltGeo = new THREE.CylinderGeometry(0.022, 0.026, 0.032, 6);
+    const hexBoltMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', metalness: 0.92, roughness: 0.18 });
+    const pedestalBolts = new THREE.InstancedMesh(hexBoltGeo, hexBoltMat, 24);
+    const dummyObj = new THREE.Object3D();
+    for (let p = 0; p < 24; p++) {
+      const ang = (p / 24) * Math.PI * 2;
+      const r = p % 2 === 0 ? 2.02 : 2.28;
+      dummyObj.position.set(Math.cos(ang) * r, p % 2 === 0 ? 0.012 : -0.08, Math.sin(ang) * r);
+      dummyObj.rotation.set(0, -ang, 0);
+      dummyObj.scale.setScalar(p % 2 === 0 ? 1.0 : 0.72);
+      dummyObj.updateMatrix();
+      pedestalBolts.setMatrixAt(p, dummyObj.matrix);
     }
+    pedestalBolts.instanceMatrix.needsUpdate = true;
+    pedestalBolts.computeBoundingSphere();
+    deckGroup.add(pedestalBolts);
+
+    // Holographic vertical diagnostic scan ring sweeping around humanoid
+    const scanRingGroup = new THREE.Group();
+    const scanRingMat = new THREE.MeshBasicMaterial({
+      color: '#38BDF8',
+      transparent: true,
+      opacity: 0.24,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const scanBand = new THREE.Mesh(new THREE.RingGeometry(1.18, 1.24, 64), scanRingMat);
+    scanBand.rotation.x = -Math.PI / 2;
+    scanRingGroup.add(scanBand);
+    const scanLine = new THREE.Mesh(
+      new THREE.TorusGeometry(1.21, 0.004, 8, 72),
+      new THREE.MeshBasicMaterial({
+        color: '#7DD3FC',
+        transparent: true,
+        opacity: 0.55,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    scanLine.rotation.x = Math.PI / 2;
+    scanRingGroup.add(scanLine);
+    scene.add(scanRingGroup);
+
     scene.add(deckGroup);
 
     const shadowTex = createRadialShadowTexture();
@@ -383,7 +525,7 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
         map: shadowTex,
         transparent: true,
         depthWrite: false,
-        opacity: 0.62,
+        opacity: 0.68,
       })
     );
     contactShadow.rotation.x = -Math.PI / 2;
@@ -423,76 +565,95 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
     };
 
     const brushedTex = createBrushedMetalTexture(renderer);
+    const brushedNormTex = createBrushedMetalNormalMap(renderer);
     const armorPanelTex = createArmorPanelTexture(renderer);
+    const armorNormalTex = createArmorPanelNormalMap(renderer);
+    const carbonWeaveTex = createCarbonWeaveTexture(renderer);
     const corticalBumpTex = createCorticalBumpTexture(renderer);
+    const corticalNormalTex = createCorticalNormalMap(renderer);
 
-    // Luxury Ceramic Porcelain White (with panel seam lines) & Anodized Graphite Titanium Materials
+    // Luxury Ceramic Porcelain White / Finish-switchable & Carbon-Weave Titanium Materials
     const shellPrimaryMat = new THREE.MeshPhysicalMaterial({
-      color: '#F8FAFC',
+      color: '#F1F5F9',
       map: armorPanelTex,
+      normalMap: armorNormalTex,
+      normalScale: new THREE.Vector2(0.55, 0.55),
       roughnessMap: brushedTex,
-      metalness: 0.2,
+      metalness: 0.22,
       roughness: 0.16,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
-      iridescence: 0.28,
-      iridescenceIOR: 1.3,
+      clearcoatRoughness: 0.05,
+      iridescence: 0.36,
+      iridescenceIOR: 1.38,
       transparent: false,
       opacity: 1,
     });
     const shellAccentMat = new THREE.MeshPhysicalMaterial({
-      color: '#2563EB',
-      metalness: 0.72,
-      roughness: 0.16,
-      emissive: new THREE.Color('#1D4ED8'),
-      emissiveIntensity: 0.34,
-      clearcoat: 0.94,
-      iridescence: 0.35,
+      color: '#0EA5E9',
+      metalness: 0.78,
+      roughness: 0.14,
+      emissive: new THREE.Color('#0284C7'),
+      emissiveIntensity: 0.62,
+      clearcoat: 1.0,
+      iridescence: 0.42,
       transparent: false,
       opacity: 1,
     });
     const darkCarbonMat = new THREE.MeshPhysicalMaterial({
       color: '#1E293B',
-      roughnessMap: brushedTex,
-      metalness: 0.82,
+      map: carbonWeaveTex,
+      normalMap: brushedNormTex,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      metalness: 0.68,
       roughness: 0.28,
-      clearcoat: 0.45,
+      clearcoat: 0.62,
+      clearcoatRoughness: 0.16,
     });
     const chromePistonMat = new THREE.MeshPhysicalMaterial({
       color: '#E2E8F0',
-      metalness: 0.96,
-      roughness: 0.09,
-      anisotropy: 0.65,
-      clearcoat: 0.6,
+      normalMap: brushedNormTex,
+      normalScale: new THREE.Vector2(0.18, 0.18),
+      metalness: 0.98,
+      roughness: 0.08,
+      anisotropy: 0.78,
+      clearcoat: 0.72,
     });
     const copperCoilMat = new THREE.MeshPhysicalMaterial({
       color: '#D97706',
-      metalness: 0.92,
-      roughness: 0.18,
-      anisotropy: 0.55,
-      clearcoat: 0.4,
+      normalMap: brushedNormTex,
+      normalScale: new THREE.Vector2(0.24, 0.24),
+      metalness: 0.94,
+      roughness: 0.16,
+      anisotropy: 0.65,
+      clearcoat: 0.5,
     });
     const skeletonMat = new THREE.MeshPhysicalMaterial({
       color: '#64748B',
       roughnessMap: brushedTex,
+      normalMap: brushedNormTex,
+      normalScale: new THREE.Vector2(0.32, 0.32),
       metalness: 0.92,
       roughness: 0.22,
-      anisotropy: 0.5,
+      anisotropy: 0.58,
     });
-    const jointMat = new THREE.MeshStandardMaterial({
+    const jointMat = new THREE.MeshPhysicalMaterial({
       color: '#334155',
-      metalness: 0.86,
-      roughness: 0.28,
+      map: carbonWeaveTex,
+      metalness: 0.82,
+      roughness: 0.26,
+      clearcoat: 0.35,
     });
     const neuralMat = new THREE.MeshPhysicalMaterial({
-      color: '#7C3AED',
-      emissive: new THREE.Color('#6D28D9'),
-      emissiveIntensity: 1.0,
+      color: '#A78BFA',
+      emissive: new THREE.Color('#7C3AED'),
+      emissiveIntensity: 1.25,
+      normalMap: corticalNormalTex,
+      normalScale: new THREE.Vector2(0.9, 0.9),
       bumpMap: corticalBumpTex,
-      bumpScale: 0.025,
-      roughness: 0.22,
+      bumpScale: 0.018,
+      roughness: 0.2,
       metalness: 0.18,
-      clearcoat: 0.85,
+      clearcoat: 0.92,
     });
     const energyMat = new THREE.MeshStandardMaterial({
       color: '#F59E0B',
@@ -1043,7 +1204,114 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
       new THREE.Vector3(0.55, 0.32, -0.88)
     );
 
+    // Armored translucent thoracic glass rib-window framing the golden reactor core
+    const reactorWindowGroup = new THREE.Group();
+    reactorWindowGroup.position.set(0, 1.66, 0.165);
+    const windowRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.118, 0.012, 12, 36),
+      chromePistonMat
+    );
+    reactorWindowGroup.add(windowRing);
+    const windowLens = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.112, 0.112, 0.012, 32),
+      glassDomeMat
+    );
+    windowLens.rotation.x = Math.PI / 2;
+    reactorWindowGroup.add(windowLens);
+    for (let r = 0; r < 3; r++) {
+      const a = (r / 3) * Math.PI * 2 + Math.PI / 6;
+      const ribBar = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.12, 0.016), darkCarbonMat);
+      ribBar.position.set(Math.cos(a) * 0.068, Math.sin(a) * 0.068, 0.006);
+      ribBar.rotation.z = a + Math.PI / 2;
+      reactorWindowGroup.add(ribBar);
+    }
+    registerPart(
+      reactorWindowGroup,
+      {
+        id: 'thoracic-window',
+        label: 'Сапфировое окно реактора',
+        system: 'shell',
+        systemLabel: 'Внешняя оболочка',
+        description: 'Бронированный кварцевый иллюминатор с титановым ободом и тремя защитными рёбрами.',
+        telemetryNote: 'Термостойкость: 950°C',
+      },
+      new THREE.Vector3(0, -0.08, 0.98)
+    );
+
+    // Braided fiber-optic energy cables linking core -> shoulders -> cranial dome
+    const fiberCableGroup = new THREE.Group();
+    [-1, 1].forEach((dir) => {
+      const shoulderCable = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(dir * 0.09, 1.72, 0.04),
+        new THREE.Vector3(dir * 0.28, 1.98, -0.06),
+        new THREE.Vector3(dir * 0.42, 2.22, -0.02),
+      ]);
+      fiberCableGroup.add(
+        new THREE.Mesh(new THREE.TubeGeometry(shoulderCable, 20, 0.012, 8, false), darkCarbonMat)
+      );
+      const fiberGlow = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(dir * 0.09, 1.73, 0.052),
+        new THREE.Vector3(dir * 0.27, 1.99, -0.048),
+        new THREE.Vector3(dir * 0.41, 2.23, -0.008),
+      ]);
+      fiberCableGroup.add(
+        new THREE.Mesh(new THREE.TubeGeometry(fiberGlow, 20, 0.005, 6, false), shellAccentMat)
+      );
+      const neckCable = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(dir * 0.06, 2.18, -0.14),
+        new THREE.Vector3(dir * 0.11, 2.38, -0.09),
+        new THREE.Vector3(dir * 0.08, 2.54, -0.05),
+      ]);
+      fiberCableGroup.add(
+        new THREE.Mesh(new THREE.TubeGeometry(neckCable, 16, 0.008, 8, false), sensorMat)
+      );
+    });
+    registerPart(
+      fiberCableGroup,
+      {
+        id: 'fiber-cables',
+        label: 'Оптоволоконные силовые жгуты',
+        system: 'neural',
+        systemLabel: 'Нейрошина',
+        description: 'Армированные каналы питания и телеметрии, соединяющие реактор с плечами и куполом.',
+        telemetryNote: 'Задержка: 0.18 мс',
+      },
+      new THREE.Vector3(0, 0.28, -0.45)
+    );
+
+    // Beveled dorsal wing-vents / thruster cowls flanking tensor compute blades
+    const dorsalVentGroup = new THREE.Group();
+    dorsalVentGroup.position.set(0, 2.1, -0.24);
+    [-1, 1].forEach((dir) => {
+      const cowl = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.072, 0.34, 6), darkCarbonMat);
+      cowl.position.set(dir * 0.27, 0.04, -0.02);
+      cowl.rotation.z = dir * -0.34;
+      cowl.rotation.x = 0.22;
+      dorsalVentGroup.add(cowl);
+      const ventStrip = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.18, 4, 8), sensorMat);
+      ventStrip.position.set(dir * 0.295, 0.05, -0.07);
+      ventStrip.rotation.z = dir * -0.34;
+      ventStrip.rotation.x = 0.22;
+      dorsalVentGroup.add(ventStrip);
+    });
+    const rearStatusStrip = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.018, 0.016), shellAccentMat);
+    rearStatusStrip.position.set(0, -0.24, -0.03);
+    dorsalVentGroup.add(rearStatusStrip);
+    registerPart(
+      dorsalVentGroup,
+      {
+        id: 'dorsal-vents',
+        label: 'Дорсальные воздухозаборники и сопла',
+        system: 'cooling',
+        systemLabel: 'Охлаждение',
+        description: 'Парные профилированные каналы отвода тепла с оптоиндикаторами нагрузки.',
+        telemetryNote: 'Темп.: 36.4°C',
+      },
+      new THREE.Vector3(0, 0.26, -1.12)
+    );
+
     // --- 8. CERAMIC CHEST PLATES & STERNUM CREST ---
+    const chestPlateRefs: Array<{ obj: THREE.Group; baseY: number }> = [];
     ([-1, 1] as const).forEach((dir) => {
       const chestPlate = new THREE.Group();
       chestPlate.position.set(dir * 0.18, 1.98, 0.17);
@@ -1061,11 +1329,15 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
       shoulderFlange.position.set(dir * 0.075, 0.2, -0.04);
       chestPlate.add(shoulderFlange);
 
-      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.018, 6), chromePistonMat);
-      bolt.rotation.x = Math.PI / 2;
-      bolt.position.set(dir * 0.08, 0.14, 0.066);
-      chestPlate.add(bolt);
+      // Pair of hex bolts per chest plate
+      [0.14, -0.1].forEach((by) => {
+        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.018, 6), chromePistonMat);
+        bolt.rotation.x = Math.PI / 2;
+        bolt.position.set(dir * 0.08, by, 0.066);
+        chestPlate.add(bolt);
+      });
 
+      chestPlateRefs.push({ obj: chestPlate, baseY: 1.98 });
       registerPart(
         chestPlate,
         {
@@ -1399,12 +1671,58 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
 
     const tmpVec = new THREE.Vector3();
+    const tmpColor = new THREE.Color();
+    const tmpAccent = new THREE.Color();
+    const tmpEmissive = new THREE.Color();
+    let appliedTheme: 'dark' | 'light' = 'dark';
+    let appliedFinish: ArmorFinishId = 'ceramic';
 
     const tick = () => {
       if (disposed) return;
       const delta = Math.min(clock.getDelta(), 0.1);
       const elapsed = clock.getElapsedTime();
       const s = stateRef.current;
+
+      // Dynamic studio theme switch (zero context teardown)
+      if (s.studioTheme !== appliedTheme) {
+        appliedTheme = s.studioTheme;
+        const isDark = appliedTheme === 'dark';
+        const targetBg = isDark ? bgDark : bgLight;
+        (scene.background as THREE.Color).copy(targetBg);
+        (scene.fog as THREE.FogExp2).color.copy(targetBg);
+        (scene.fog as THREE.FogExp2).density = isDark ? 0.032 : 0.022;
+        hemi.color.set(isDark ? '#DCEEFF' : '#FFFFFF');
+        hemi.groundColor.set(isDark ? '#0F172A' : '#CBD5E1');
+        hemi.intensity = isDark ? 0.85 : 1.25;
+        keyLight.intensity = isDark ? 2.25 : 1.95;
+        rimLight.intensity = isDark ? 2.35 : 1.2;
+        deckGlowLight.intensity = isDark ? 2.2 : 0.4;
+        deckUpperMat.map = isDark ? deckDarkTex : deckLightTex;
+        deckUpperMat.needsUpdate = true;
+        deckBaseMat.color.set(isDark ? '#0F172A' : '#E2E8F0');
+        deckBezelMat.color.set(isDark ? '#38BDF8' : '#2563EB');
+        deckBezelMat.emissiveIntensity = isDark ? 1.15 : 0.18;
+        scanRingGroup.visible = isDark;
+        if (softboxes.length === 3) {
+          softboxes[0].intensity = isDark ? 4.2 : 2.1;
+          softboxes[1].intensity = isDark ? 3.2 : 1.7;
+          softboxes[2].intensity = isDark ? 5.6 : 2.4;
+        }
+      }
+
+      // Dynamic armor finish switch
+      if (s.armorFinish !== appliedFinish) {
+        appliedFinish = s.armorFinish;
+        const preset = ARMOR_FINISH_PRESETS[appliedFinish];
+        tmpColor.set(preset.primary);
+        tmpAccent.set(preset.accent);
+        tmpEmissive.set(preset.accentEmissive);
+        shellPrimaryMat.color.copy(tmpColor);
+        shellPrimaryMat.metalness = preset.metalness;
+        shellPrimaryMat.roughness = preset.roughness;
+        shellAccentMat.color.copy(tmpAccent);
+        shellAccentMat.emissive.copy(tmpEmissive);
+      }
 
       if (s.viewMode === 'solid') {
         shellPrimaryMat.transparent = false;
@@ -1420,7 +1738,7 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
         shellPrimaryMat.wireframe = false;
         shellPrimaryMat.depthWrite = false;
         shellAccentMat.transparent = true;
-        shellAccentMat.opacity = 0.52;
+        shellAccentMat.opacity = 0.56;
         shellAccentMat.wireframe = false;
       } else {
         shellPrimaryMat.transparent = true;
@@ -1428,10 +1746,11 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
         shellPrimaryMat.wireframe = true;
         shellPrimaryMat.depthWrite = false;
         shellAccentMat.transparent = true;
-        shellAccentMat.opacity = 0.72;
+        shellAccentMat.opacity = 0.78;
         shellAccentMat.wireframe = true;
       }
 
+      const breathOffset = Math.sin(elapsed * 1.65) * 0.012;
       for (const node of explodableNodes) {
         const isVisible =
           node.layerKey === 'shell'
@@ -1439,8 +1758,12 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
             : Boolean(s.visibleSystems[node.layerKey]);
         node.object.visible = isVisible;
 
+        const extraBreath =
+          node.object === chestPlateRefs[0]?.obj || node.object === chestPlateRefs[1]?.obj
+            ? breathOffset
+            : 0;
         const tx = node.basePos.x + node.explodeVec.x * s.explodeRatio;
-        const ty = node.basePos.y + node.explodeVec.y * s.explodeRatio;
+        const ty = node.basePos.y + node.explodeVec.y * s.explodeRatio + extraBreath;
         const tz = node.basePos.z + node.explodeVec.z * s.explodeRatio;
         node.object.position.x = THREE.MathUtils.damp(node.object.position.x, tx, 6.5, delta);
         node.object.position.y = THREE.MathUtils.damp(node.object.position.y, ty, 6.5, delta);
@@ -1459,11 +1782,18 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
       coreInnerGyro.rotation.x += delta * 1.4;
       coreInnerGyro.rotation.y += delta * 1.1;
       coreSphere.rotation.y += delta * 1.25;
+      energyMat.emissiveIntensity = 1.15 + Math.sin(elapsed * 3.8) * 0.28;
       cranialBrainGroup.rotation.y -= delta * 0.65;
-      cranialBrainGroup.scale.setScalar(1 + Math.sin(elapsed * 3.1) * 0.07);
+      cranialBrainGroup.scale.setScalar(1 + Math.sin(elapsed * 3.1) * 0.065);
       cranialOrbitRing.rotation.x = Math.PI * 0.4 + Math.sin(elapsed * 1.7) * 0.32;
       cranialOrbitRing.rotation.y += delta * 1.25;
-      rootGroup.position.y = Math.sin(elapsed * 1.3) * 0.01;
+      // Gentle alive head micro-scan
+      headShell.rotation.y = Math.sin(elapsed * 0.68) * 0.14;
+      sensorGroup.rotation.y = headShell.rotation.y;
+      rootGroup.position.y = Math.sin(elapsed * 1.3) * 0.012;
+      // Holographic diagnostic scan sweep
+      scanRingGroup.position.y = 1.38 + Math.sin(elapsed * 0.72) * 1.18;
+      scanRingMat.opacity = 0.16 + 0.1 * Math.abs(Math.cos(elapsed * 0.72));
 
       if (s.cameraAnimating) {
         if (s.cameraPreset === 'front') {
@@ -1521,6 +1851,14 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
     setVisibleSystems((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
+  const localizedPart = selectedPart ? getLocalizedBodyPart(selectedPart.id, selectedPart, lang) : null;
+  const armorFinishLabels: Record<ArmorFinishId, string> = {
+    ceramic: tr('Керамика', 'Керамик', 'Ceramic'),
+    titanium: tr('Титан', 'Титан', 'Titanium'),
+    graphite: tr('Графит', 'Графит', 'Graphite'),
+    gold: tr('Золото', 'Алт', 'Gold'),
+  };
+
   return (
     <div className="relative w-full h-[640px] lg:h-[720px] rounded-2xl overflow-hidden border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC] dark:bg-[#0B0C0E] shadow-xs">
       <div ref={mountRef} className="w-full h-full" />
@@ -1528,9 +1866,15 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
       {webGlUnavailable && (
         <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#F8FAFC] dark:bg-[#0B0C0E] text-[#0F172A] dark:text-[#F4F1EA]">
           <Eye className="w-10 h-10 text-[#1D4ED8] mb-2" />
-          <p className="font-serif text-base font-semibold">3D-анатомия Арчи (WebGL недоступен)</p>
+          <p className="font-serif text-base font-semibold">
+            {tr('3D-анатомия Арчи (WebGL недоступен)', 'Арчигийн 3D анатоми (WebGL боломжгүй)', 'ARCHI 3D Anatomy (WebGL Unavailable)')}
+          </p>
           <p className="text-xs text-[#64748B] dark:text-[#848077] mt-1 max-w-md">
-            Откройте вкладку «Анатомия» для подробного разбора модулей без 3D-ускорения.
+            {tr(
+              'Откройте вкладку «Анатомия» для подробного разбора модулей без 3D-ускорения.',
+              '3D хурдасгуургүйгээр модулиудыг судлахын тулд «Анатоми» табыг нээнэ үү.',
+              'Open the Anatomy tab for detailed module inspection without 3D acceleration.'
+            )}
           </p>
         </div>
       )}
@@ -1540,10 +1884,10 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
         <div className="pointer-events-auto px-4 py-2 rounded-xl bg-white/95 dark:bg-[#121418]/95 border border-[#E2E8F0] dark:border-[#262A33] shadow-sm text-xs text-slate-600 dark:text-[#B8B3A8] flex items-center gap-2.5">
           <span className="font-semibold text-slate-900 dark:text-[#F4F1EA] whitespace-nowrap">{modeTitle}</span>
           <span aria-hidden="true" className="text-slate-300 dark:text-[#444A54]">·</span>
-          <span className="text-blue-700 dark:text-blue-400 font-medium whitespace-nowrap">Арчи</span>
+          <span className="text-blue-700 dark:text-blue-400 font-medium whitespace-nowrap">{tr('Арчи', 'Арчи', 'ARCHI')}</span>
           <span aria-hidden="true" className="hidden sm:inline text-slate-300 dark:text-[#444A54]">·</span>
           <span className="hidden sm:inline text-slate-500 dark:text-[#848077]">
-            Нажмите на модуль для осмотра
+            {tr('Нажмите на модуль для осмотра', 'Шалгахын тулд модуль дээр дарна уу', 'Click any module to inspect')}
           </span>
         </div>
 
@@ -1552,28 +1896,28 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
           className="pointer-events-auto px-3.5 py-2 rounded-xl bg-white/95 dark:bg-[#121418]/95 border border-[#E2E8F0] dark:border-[#262A33] shadow-sm hover:border-slate-300 dark:hover:border-[#3A404D] text-xs font-medium text-slate-700 dark:text-[#D5D0C5] flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
         >
           <RotateCcw className="w-3.5 h-3.5 text-slate-500 dark:text-[#848077]" />
-          <span>Сброс камеры</span>
+          <span>{tr('Сброс камеры', 'Камер шинэчлэх', 'Reset Camera')}</span>
         </button>
       </div>
 
       {/* Compact Inspected Part Card tucked cleanly top-right */}
-      {selectedPart && (
+      {localizedPart && (
         <div className="absolute top-16 right-4 w-[min(328px,88vw)] px-4 py-3.5 rounded-2xl bg-white/95 dark:bg-[#121418]/95 border border-[#E2E8F0] dark:border-[#262A33] shadow-md text-xs text-slate-700 dark:text-[#B8B3A8] space-y-1.5">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">{selectedPart.label}</div>
+              <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">{localizedPart.label}</div>
               <div className="text-[11px] text-blue-700 dark:text-blue-400 font-medium mt-0.5">
-                {selectedPart.systemLabel} · {selectedPart.telemetryNote}
+                {localizedPart.systemLabel} · {localizedPart.telemetryNote}
               </div>
             </div>
             <button
               onClick={() => setSelectedPart(null)}
               className="text-[11px] text-slate-500 dark:text-[#848077] hover:text-slate-900 dark:hover:text-[#F4F1EA] cursor-pointer"
             >
-              Закрыть
+              {tr('Закрыть', 'Хаах', 'Close')}
             </button>
           </div>
-          <p className="text-slate-600 dark:text-[#B8B3A8] leading-relaxed pt-1 border-t border-slate-100 dark:border-[#262A33]">{selectedPart.description}</p>
+          <p className="text-slate-600 dark:text-[#B8B3A8] leading-relaxed pt-1 border-t border-slate-100 dark:border-[#262A33]">{localizedPart.description}</p>
         </div>
       )}
 
@@ -1589,7 +1933,7 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
             className="px-3.5 py-1 rounded-t-xl bg-white/95 dark:bg-[#121418]/95 border border-b-0 border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-slate-600 dark:text-[#B8B3A8] hover:text-slate-900 dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer shadow-xs"
           >
             {dockCollapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            <span>{dockCollapsed ? 'Показать управление' : 'Свернуть панель'}</span>
+            <span>{dockCollapsed ? tr('Показать управление', 'Удирдлага харуулах', 'Show Controls') : tr('Свернуть панель', 'Самбар хураах', 'Collapse')}</span>
           </button>
         </div>
 
@@ -1598,9 +1942,9 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
             <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33]">
               {(
                 [
-                  { id: 'solid', label: 'Корпус' },
-                  { id: 'transparent', label: 'Прозрачный' },
-                  { id: 'xray', label: 'Рентген' },
+                  { id: 'solid', label: tr('Корпус', 'Их бие', 'Solid') },
+                  { id: 'transparent', label: tr('Прозрачный', 'Тунгалаг', 'Translucent') },
+                  { id: 'xray', label: tr('Рентген', 'Рентген', 'X-Ray') },
                 ] as const
               ).map((vm) => (
                 <button
@@ -1618,7 +1962,9 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
             </div>
 
             <div className="flex items-center gap-2 min-w-[200px] flex-1 max-w-[270px]">
-              <span className="text-[11px] text-slate-600 dark:text-[#B8B3A8] whitespace-nowrap font-medium">Разбор слоёв</span>
+              <span className="text-[11px] text-slate-600 dark:text-[#B8B3A8] whitespace-nowrap font-medium">
+                {tr('Разбор слоёв', 'Давхарга салгагч', 'Explode Layers')}
+              </span>
               <input
                 type="range"
                 min={0}
@@ -1626,7 +1972,7 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
                 value={explodePercent}
                 onChange={(e) => setExplodePercent(Number(e.target.value))}
                 className="w-full accent-blue-600 cursor-pointer"
-                aria-label="Разбор слоёв"
+                aria-label={tr('Разбор слоёв', 'Давхарга салгагч', 'Explode Layers')}
               />
               <span className="font-mono text-[11px] text-slate-800 dark:text-[#F4F1EA] font-semibold tabular-nums w-8 text-right">
                 {explodePercent}%
@@ -1636,10 +1982,10 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
             <div className="flex items-center gap-1">
               {(
                 [
-                  { id: 'front', label: 'Фронт' },
-                  { id: 'profile', label: 'Профиль' },
-                  { id: 'core', label: 'Ядро' },
-                  { id: 'top', label: 'Сверху' },
+                  { id: 'front', label: tr('Фронт', 'Урд', 'Front') },
+                  { id: 'profile', label: tr('Профиль', 'Хажуу', 'Side') },
+                  { id: 'core', label: tr('Ядро', 'Цөм', 'Core') },
+                  { id: 'top', label: tr('Сверху', 'Дээрээс', 'Top') },
                 ] as const
               ).map((cam) => (
                 <button
@@ -1657,38 +2003,79 @@ export const ShivaBodyViewport: React.FC<ShivaBodyViewportProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#E2E8F0] dark:border-[#262A33]">
-            <span className="text-[11px] text-slate-500 dark:text-[#848077] mr-1 font-medium">Системы:</span>
-            <button
-              onClick={() => setShowShell((p) => !p)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border whitespace-nowrap cursor-pointer flex items-center gap-1 transition-colors ${
-                showShell
-                  ? 'border-slate-900 dark:border-[#F4F1EA] bg-slate-900 dark:bg-[#F4F1EA] text-white dark:text-[#0B0C0E]'
-                  : 'border-slate-200 dark:border-[#262A33] bg-slate-50 dark:bg-[#0B0C0E] text-slate-400 dark:text-[#66635B]'
-              }`}
-            >
-              <Eye className="w-3 h-3" />
-              Оболочка
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#262A33]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-slate-500 dark:text-[#848077] mr-1 font-medium">
+                {tr('Системы:', 'Системүүд:', 'Systems:')}
+              </span>
+              <button
+                onClick={() => setShowShell((p) => !p)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border whitespace-nowrap cursor-pointer flex items-center gap-1 transition-colors ${
+                  showShell
+                    ? 'border-slate-900 dark:border-[#F4F1EA] bg-slate-900 dark:bg-[#F4F1EA] text-white dark:text-[#0B0C0E]'
+                    : 'border-slate-200 dark:border-[#262A33] bg-slate-50 dark:bg-[#0B0C0E] text-slate-400 dark:text-[#66635B]'
+                }`}
+              >
+                <Eye className="w-3 h-3" />
+                {tr('Оболочка', 'Бүрхүүл', 'Shell')}
+              </button>
 
-            {(Object.keys(SYSTEM_META) as ShivaBodySystemId[]).map((sysId) => {
-              const active = visibleSystems[sysId];
-              const meta = SYSTEM_META[sysId];
-              return (
-                <button
-                  key={sysId}
-                  onClick={() => toggleSystem(sysId)}
-                  title={meta.shortDesc}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border whitespace-nowrap cursor-pointer transition-colors ${
-                    active
-                      ? 'border-blue-200 dark:border-blue-500/40 bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300'
-                      : 'border-slate-200 dark:border-[#262A33] bg-slate-50 dark:bg-[#0B0C0E] text-slate-400 dark:text-[#66635B]'
-                  }`}
-                >
-                  {meta.label}
-                </button>
-              );
-            })}
+              {(Object.keys(SYSTEM_META) as ShivaBodySystemId[]).map((sysId) => {
+                const active = visibleSystems[sysId];
+                const meta = SHIVA_BODY_SYSTEM_META[sysId];
+                return (
+                  <button
+                    key={sysId}
+                    onClick={() => toggleSystem(sysId)}
+                    title={meta.shortDesc[lang]}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border whitespace-nowrap cursor-pointer transition-colors ${
+                      active
+                        ? 'border-blue-200 dark:border-blue-500/40 bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300'
+                        : 'border-slate-200 dark:border-[#262A33] bg-slate-50 dark:bg-[#0B0C0E] text-slate-400 dark:text-[#66635B]'
+                    }`}
+                  >
+                    {meta.label[lang]}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33]">
+                {(['dark', 'light'] as const).map((th) => (
+                  <button
+                    key={th}
+                    onClick={() => setStudioTheme(th)}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-medium cursor-pointer transition-colors ${
+                      studioTheme === th
+                        ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950'
+                        : 'text-slate-600 dark:text-[#848077]'
+                    }`}
+                  >
+                    {th === 'dark' ? tr('Неон', 'Неон', 'Neon') : tr('Студия', 'Студи', 'Studio')}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1" title={tr('Покрытие брони', 'Хуягны бүрэлт', 'Armor Finish')}>
+                {(Object.keys(ARMOR_FINISH_PRESETS) as ArmorFinishId[]).map((fid) => {
+                  const p = ARMOR_FINISH_PRESETS[fid];
+                  return (
+                    <button
+                      key={fid}
+                      onClick={() => setArmorFinish(fid)}
+                      title={armorFinishLabels[fid]}
+                      aria-label={armorFinishLabels[fid]}
+                      style={{ backgroundColor: p.swatch }}
+                      className={`w-4 h-4 rounded-full border cursor-pointer transition-transform ${
+                        armorFinish === fid
+                          ? 'scale-115 ring-2 ring-sky-400 border-white'
+                          : 'border-slate-400/60 opacity-75 hover:opacity-100'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
       </div>

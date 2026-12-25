@@ -1,9 +1,10 @@
 import dotenv from 'dotenv';
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createApiApp } from './server/app.ts';
-import { getPort, validateProductionEnv } from './server/config/env.ts';
+import { getAppBaseUrl, getPort, validateProductionEnv } from './server/config/env.ts';
 import { cleanupOrphanTempFiles, flushAllPendingStores } from './server/utils/atomicStore.ts';
 import { markShuttingDown, structuredLog } from './server/utils/observability.ts';
 
@@ -30,8 +31,59 @@ const PORT = getPort();
 
 const app = createApiApp();
 
+// Resolve public origin safely for custom domains (APP_BASE_URL takes priority)
+function resolvePublicOrigin(req: express.Request): string {
+  const configured = getAppBaseUrl();
+  if (configured) return configured;
+  const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim();
+  const safeHost = /^[a-zA-Z0-9.-]+(?::\d{1,5})?$/.test(rawHost) ? rawHost : '';
+  if (!safeHost) return 'https://bilimora.ai.studio';
+  const protoHeader = String(req.headers['x-forwarded-proto'] || req.protocol || 'https')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const proto = protoHeader === 'http' && /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(safeHost)
+    ? 'http'
+    : 'https';
+  return `${proto}://${safeHost}`;
+}
+
+let cachedIndexTemplate: string | null = null;
+function getIndexTemplate(distPath: string): string {
+  if (cachedIndexTemplate && process.env.NODE_ENV === 'production') {
+    return cachedIndexTemplate;
+  }
+  const raw = fs.readFileSync(path.join(distPath, 'index.html'), 'utf-8');
+  if (process.env.NODE_ENV === 'production') {
+    cachedIndexTemplate = raw;
+  }
+  return raw;
+}
+
 // Serve compiled frontend assets cleanly
 const distPath = path.join(__dirname, 'dist');
+
+app.get('/robots.txt', (req, res) => {
+  const origin = resolvePublicOrigin(req);
+  res
+    .type('text/plain; charset=utf-8')
+    .setHeader('Cache-Control', 'public, max-age=3600')
+    .send(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${origin}/sitemap.xml\n`);
+});
+
+app.get('/sitemap.xml', (req, res) => {
+  const origin = resolvePublicOrigin(req);
+  const today = new Date().toISOString().slice(0, 10);
+  res
+    .type('application/xml; charset=utf-8')
+    .setHeader('Cache-Control', 'public, max-age=3600')
+    .send(
+      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url>\n    <loc>${origin}/</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>1.0</priority>\n  </url>\n</urlset>\n`
+    );
+});
+
 app.use(
   express.static(distPath, {
     index: false,
@@ -52,9 +104,15 @@ app.get('/assets/*', (_req, res) => {
   res.status(404).type('text/plain').send('Asset not found');
 });
 
-app.get('*', (_req, res) => {
+app.get('*', (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-  res.sendFile(path.join(distPath, 'index.html'));
+  try {
+    const origin = resolvePublicOrigin(req);
+    const html = getIndexTemplate(distPath).replaceAll('https://bilimora.ai.studio', origin);
+    res.type('text/html; charset=utf-8').send(html);
+  } catch {
+    res.sendFile(path.join(distPath, 'index.html'));
+  }
 });
 
 const server = app.listen(PORT, '0.0.0.0', () => {

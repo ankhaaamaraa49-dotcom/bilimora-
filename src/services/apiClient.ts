@@ -38,12 +38,33 @@ export function purgeLegacyAuthStorage(): void {
 
 export const AUTH_REQUIRED_EVENT = 'bilimora:auth-required';
 
+function getClientLang(): 'ru' | 'mn' | 'en' {
+  try {
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem('app_language') : null;
+    if (saved === 'mn' || saved === 'en' || saved === 'ru') return saved;
+  } catch {
+    // Ignore storage read errors
+  }
+  return 'ru';
+}
+
+function pickClientMsg(ru: string, mn: string, en: string): string {
+  const l = getClientLang();
+  return l === 'mn' ? mn : l === 'en' ? en : ru;
+}
+
 export function notifyAuthRequired(message?: string): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(
     new CustomEvent(AUTH_REQUIRED_EVENT, {
       detail: {
-        message: message || 'Войдите в аккаунт, чтобы использовать ИИ-инструменты Bilimora.',
+        message:
+          message ||
+          pickClientMsg(
+            'Войдите в аккаунт, чтобы использовать ИИ-инструменты Bilimora.',
+            'Bilimora AI хэрэгслийг ашиглахын тулд бүртгэлээрээ нэвтэрнэ үү.',
+            'Sign in to your account to use Bilimora AI tools.'
+          ),
       },
     })
   );
@@ -113,7 +134,15 @@ export async function apiFetch<T = any>(
 
     if (!res.ok) {
       const errObj = typeof data === 'object' && data !== null ? (data as Record<string, any>) : {};
-      const errMsg = String(errObj.message || errObj.error || `Ошибка сервера (${res.status})`);
+      const errMsg = String(
+        errObj.message ||
+          errObj.error ||
+          pickClientMsg(
+            `Ошибка сервера (${res.status})`,
+            `Серверийн алдаа (${res.status})`,
+            `Server error (${res.status})`
+          )
+      );
       if (res.status === 401) {
         volatileSessionToken = null;
         if (!skipAuthPrompt) {
@@ -129,11 +158,23 @@ export async function apiFetch<T = any>(
       throw err;
     }
     if (err?.name === 'AbortError') {
-      throw new ApiClientError(408, 'Превышено время ожидания ответа от сервера.', 'TIMEOUT');
+      throw new ApiClientError(
+        408,
+        pickClientMsg(
+          'Превышено время ожидания ответа от сервера.',
+          'Серверээс хариу хүлээх хугацаа дууслаа.',
+          'Server request timed out.'
+        ),
+        'TIMEOUT'
+      );
     }
     throw new ApiClientError(
       0,
-      'Нет соединения с сервером. Проверьте подключение и попробуйте снова.',
+      pickClientMsg(
+        'Нет соединения с сервером. Проверьте подключение и попробуйте снова.',
+        'Сервертэй холбогдож чадсангүй. Холболтоо шалгаад дахин оролдоно уу.',
+        'Unable to connect to server. Please check your connection and try again.'
+      ),
       'NETWORK_ERROR'
     );
   } finally {

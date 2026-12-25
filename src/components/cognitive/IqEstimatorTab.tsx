@@ -24,6 +24,12 @@ import {
   type IqTestResult,
   type MatrixCellSpec,
 } from '../../data/iqTestData.ts';
+import { useLanguage } from '../../i18n/LanguageContext.tsx';
+import {
+  IQ_DOMAINS_I18N,
+  getLocalizedIqQuestion,
+  getLocalizedIqTierLabel,
+} from '../../i18n/cognitiveTranslations.ts';
 
 interface IqEstimatorTabProps {
   onOpenAiTeacher: (presetPrompt?: string) => void;
@@ -289,6 +295,7 @@ function formatTime(sec: number): string {
 }
 
 export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher }) => {
+  const { lang, tr } = useLanguage();
   const [phase, setPhase] = useState<'intro' | 'testing' | 'result'>('intro');
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number>>({});
@@ -298,7 +305,9 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
   const [history, setHistory] = useState<IqTestResult[]>(() => loadIqHistory());
   const [showReview, setShowReview] = useState(false);
 
+  const dateLocale = lang === 'mn' ? 'mn-MN' : lang === 'en' ? 'en-US' : 'ru-RU';
   const currentQuestion = IQ_QUESTIONS[currentIdx];
+  const currentLoc = currentQuestion ? getLocalizedIqQuestion(currentQuestion, lang) : null;
   const answeredCount = useMemo(
     () => Object.keys(answers).filter((k) => answers[k] !== undefined).length,
     [answers]
@@ -367,10 +376,18 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
               </div>
               <div>
                 <h3 className="font-serif text-2xl font-bold text-[#0F172A] dark:text-[#F4F1EA]">
-                  Ориентировочный тест оценки IQ
+                  {tr(
+                    'Ориентировочный тест оценки IQ',
+                    'Ойролцоо IQ түвшин тогтоох тест',
+                    'Orientational IQ Assessment Test'
+                  )}
                 </h3>
                 <p className="mt-1 text-sm text-[#475569] dark:text-[#B8B3A8]">
-                  18 заданий возрастающей сложности по 4 областям мышления с нормальным распределением (M = 100, SD = 15) и подробным разбором каждого ответа.
+                  {tr(
+                    '18 заданий возрастающей сложности по 4 областям мышления с нормальным распределением (M = 100, SD = 15) и подробным разбором каждого ответа.',
+                    'Сэтгэлгээний 4 чиглэлээр өсөх хүндрэлтэй 18 даалгавар, хэвийн тархалт (M = 100, SD = 15) ба хариулт бүрийн дэлгэрэнгүй тайлбартай.',
+                    '18 progressively harder items across 4 reasoning domains calibrated to a normal distribution (M = 100, SD = 15) with step-by-step explanations.'
+                  )}
                 </p>
               </div>
             </div>
@@ -383,11 +400,15 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
                     key={dom.id}
                     className="p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#0D1016]"
                   >
-                    <div className={`font-semibold ${dom.colorClass}`}>{dom.shortLabel}</div>
+                    <div className={`font-semibold ${dom.colorClass}`}>
+                      {IQ_DOMAINS_I18N[dom.id][lang].shortLabel}
+                    </div>
                     <div className="mt-1 font-mono text-lg font-bold text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
                       {count}
                     </div>
-                    <div className="text-[11px] text-[#64748B] dark:text-[#848077]">заданий</div>
+                    <div className="text-[11px] text-[#64748B] dark:text-[#848077]">
+                      {tr('заданий', 'даалгавар', 'items')}
+                    </div>
                   </div>
                 );
               })}
@@ -396,7 +417,11 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
             <div className="p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/5 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <p className="leading-relaxed">
-                Это образовательная ориентировочная оценка (доверительный интервал ±6 баллов, потолок 142). Она не заменяет стандартизированную клиническую или психометрическую диагностику.
+                {tr(
+                  'Это образовательная ориентировочная оценка (доверительный интервал ±6 баллов, потолок 142). Она не заменяет стандартизированную клиническую или психометрическую диагностику.',
+                  'Энэ нь сургалтын зориулалттай ойролцоо үнэлгээ (±6 онооны итгэх завсар, дээд хязгаар 142). Стандартчилагдсан эмнэлзүйн болон психометрийн оношилгоог орлохгүй.',
+                  'This is an educational estimate (confidence interval ±6 points, ceiling 142). It does not replace standardized clinical or psychometric evaluation.'
+                )}
               </p>
             </div>
 
@@ -407,10 +432,20 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
                 className="px-6 py-3 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-semibold flex items-center gap-2 cursor-pointer transition-colors"
               >
                 <Play className="w-4 h-4" />
-                <span>Начать тест (18 вопросов)</span>
+                <span>
+                  {tr(
+                    'Начать тест (18 вопросов)',
+                    'Тест эхлүүлэх (18 асуулт)',
+                    'Start Test (18 Questions)'
+                  )}
+                </span>
               </button>
               <span className="text-xs text-[#64748B] dark:text-[#848077] font-mono">
-                Рекомендуемое время: 10–15 мин · Клавиши 1–4
+                {tr(
+                  'Рекомендуемое время: 10–15 мин · Клавиши 1–4',
+                  'Зөвлөмж хугацаа: 10–15 мин · 1–4 товч',
+                  'Recommended time: 10–15 min · Keys 1–4'
+                )}
               </span>
             </div>
           </div>
@@ -419,7 +454,7 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
                 <History className="w-4 h-4 text-[#64748B]" />
-                <span>История попыток</span>
+                <span>{tr('История попыток', 'Оролдлогын түүх', 'Attempt History')}</span>
               </div>
               {history.length > 0 && (
                 <button
@@ -434,7 +469,11 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
 
             {history.length === 0 ? (
               <p className="text-xs text-[#64748B] dark:text-[#848077] leading-relaxed">
-                Пока нет сохранённых результатов. После прохождения ваша оценка и прогресс сохранятся локально в браузере.
+                {tr(
+                  'Пока нет сохранённых результатов. После прохождения ваша оценка и прогресс сохранятся локально в браузере.',
+                  'Одоогоор хадгалсан үр дүн алга. Тест өгсний дараа үнэлгээ болон ахиц хөтөч дээр хадгалагдана.',
+                  'No saved results yet. After completing the test, your estimate and progress will be stored locally in your browser.'
+                )}
               </p>
             ) : (
               <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
@@ -455,7 +494,7 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
                       </div>
                     </div>
                     <div className="text-[10px] font-mono text-[#64748B]">
-                      {new Date(item.timestamp).toLocaleDateString('ru-RU')}
+                      {new Date(item.timestamp).toLocaleDateString(dateLocale)}
                     </div>
                   </div>
                 ))}
@@ -467,8 +506,9 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
     );
   }
 
-  if (phase === 'testing' && currentQuestion) {
+  if (phase === 'testing' && currentQuestion && currentLoc) {
     const domMeta = IQ_DOMAINS[currentQuestion.domain];
+    const domLoc = IQ_DOMAINS_I18N[currentQuestion.domain][lang];
     const selectedOpt = answers[currentQuestion.id];
     const pct = Math.round((answeredCount / IQ_QUESTIONS.length) * 100);
 
@@ -480,9 +520,9 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
             <span className="font-mono text-sm font-bold text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
               {currentIdx + 1} / {IQ_QUESTIONS.length}
             </span>
-            <span className={`text-xs font-semibold ${domMeta.colorClass}`}>{domMeta.label}</span>
+            <span className={`text-xs font-semibold ${domMeta.colorClass}`}>{domLoc.label}</span>
             <span className="text-[11px] font-mono text-[#64748B] dark:text-[#848077]">
-              Сложность {currentQuestion.difficulty}/4
+              {tr('Сложность', 'Хүндрэл', 'Difficulty')} {currentQuestion.difficulty}/4
             </span>
           </div>
 
@@ -497,7 +537,11 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
               className="px-2.5 py-1 rounded-md border border-[#E2E8F0] dark:border-[#262A33] text-xs text-[#475569] dark:text-[#CBD5E1] cursor-pointer flex items-center gap-1"
             >
               {paused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
-              <span>{paused ? 'Продолжить' : 'Пауза'}</span>
+              <span>
+                {paused
+                  ? tr('Продолжить', 'Үргэлжлүүлэх', 'Resume')
+                  : tr('Пауза', 'Түр зогсоох', 'Pause')}
+              </span>
             </button>
           </div>
         </div>
@@ -512,7 +556,7 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
         {/* Question card */}
         <div className="p-6 sm:p-8 rounded-2xl border border-[#CBD5E1] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-6">
           <p className="text-base sm:text-lg font-medium text-[#0F172A] dark:text-[#F4F1EA] whitespace-pre-line leading-relaxed">
-            {currentQuestion.prompt}
+            {currentLoc.prompt}
           </p>
 
           {/* Optional Raven-style 3x3 SVG matrix */}
@@ -533,7 +577,7 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
 
           {/* Options */}
           <div className={`grid gap-3 ${currentQuestion.optionCells ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-1 sm:grid-cols-2'}`}>
-            {currentQuestion.options.map((opt, idx) => {
+            {currentLoc.options.map((opt, idx) => {
               const isSelected = selectedOpt === idx;
               return (
                 <button
@@ -577,7 +621,7 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
               className="px-4 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#CBD5E1] disabled:opacity-40 cursor-pointer flex items-center gap-1"
             >
               <ChevronLeft className="w-4 h-4" />
-              <span>Назад</span>
+              <span>{tr('Назад', 'Өмнөх', 'Back')}</span>
             </button>
 
             <div className="flex items-center gap-2">
@@ -587,7 +631,7 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
                   onClick={() => setCurrentIdx((i) => Math.min(IQ_QUESTIONS.length - 1, i + 1))}
                   className="px-5 py-2 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold cursor-pointer flex items-center gap-1"
                 >
-                  <span>Далее</span>
+                  <span>{tr('Далее', 'Дараах', 'Next')}</span>
                   <ChevronRight className="w-4 h-4" />
                 </button>
               ) : null}
@@ -601,7 +645,7 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
                     : 'border border-emerald-500/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10'
                 }`}
               >
-                Завершить и оценить ({answeredCount}/{IQ_QUESTIONS.length})
+                {tr('Завершить и оценить', 'Дуусгаж үнэлэх', 'Finish & Score')} ({answeredCount}/{IQ_QUESTIONS.length})
               </button>
             </div>
           </div>
@@ -636,7 +680,8 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
 
   // ---- RESULT PHASE ----
   if (!latestResult) return null;
-  const weakestMeta = IQ_DOMAINS[latestResult.weakestDomain];
+  const weakestMeta = IQ_DOMAINS_I18N[latestResult.weakestDomain][lang];
+  const localizedTierLabel = getLocalizedIqTierLabel(latestResult.iqEstimate, lang);
 
   return (
     <div className="space-y-6 animate-fadeIn">
@@ -645,18 +690,22 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <div className="text-xs font-mono text-[#64748B] dark:text-[#848077]">
-                Ориентировочный результат · M = 100, SD = 15
+                {tr(
+                  'Ориентировочный результат · M = 100, SD = 15',
+                  'Ойролцоо үр дүн · M = 100, SD = 15',
+                  'Estimated Result · M = 100, SD = 15'
+                )}
               </div>
               <div className="mt-1 flex items-baseline gap-3">
                 <span className="font-mono text-5xl font-bold text-[#1D4ED8] dark:text-[#60A5FA] tabular-nums">
                   {latestResult.iqEstimate}
                 </span>
                 <span className="text-sm font-mono text-[#64748B] dark:text-[#94A3B8]">
-                  интервал {latestResult.rangeLow}–{latestResult.rangeHigh}
+                  {tr('интервал', 'завсар', 'range')} {latestResult.rangeLow}–{latestResult.rangeHigh}
                 </span>
               </div>
               <div className="mt-1 text-sm font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
-                {latestResult.tierLabel}
+                {localizedTierLabel}
               </div>
             </div>
 
@@ -665,19 +714,19 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
                 <div className="font-mono text-base font-bold text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
                   {latestResult.percentile}%
                 </div>
-                <div className="text-[10px] text-[#64748B]">перцентиль</div>
+                <div className="text-[10px] text-[#64748B]">{tr('перцентиль', 'перцентиль', 'percentile')}</div>
               </div>
               <div className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#0D1016] border border-[#E2E8F0] dark:border-[#262A33]">
                 <div className="font-mono text-base font-bold text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
                   {latestResult.correctCount}/{latestResult.totalCount}
                 </div>
-                <div className="text-[10px] text-[#64748B]">верно</div>
+                <div className="text-[10px] text-[#64748B]">{tr('верно', 'зөв', 'correct')}</div>
               </div>
               <div className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#0D1016] border border-[#E2E8F0] dark:border-[#262A33]">
                 <div className="font-mono text-base font-bold text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
                   {formatTime(latestResult.elapsedSeconds)}
                 </div>
-                <div className="text-[10px] text-[#64748B]">время</div>
+                <div className="text-[10px] text-[#64748B]">{tr('время', 'хугацаа', 'time')}</div>
               </div>
             </div>
           </div>
@@ -685,22 +734,29 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
           <BellCurveSvg iq={latestResult.iqEstimate} />
 
           <p className="text-xs text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
-            Взвешенный балл сложности: <strong className="font-mono text-[#0F172A] dark:text-[#F4F1EA]">{latestResult.weightedScorePct}%</strong>. Результат является ориентировочной самооценкой и не заменяет профессиональное стандартизированное тестирование (например, WAIS или официальные матрицы Равена).
+            {tr('Взвешенный балл сложности:', 'Хүндрэлээр жигнэсэн оноо:', 'Difficulty-weighted score:')}{' '}
+            <strong className="font-mono text-[#0F172A] dark:text-[#F4F1EA]">{latestResult.weightedScorePct}%</strong>.{' '}
+            {tr(
+              'Результат является ориентировочной самооценкой и не заменяет профессиональное стандартизированное тестирование (например, WAIS или официальные матрицы Равена).',
+              'Энэ үр дүн нь ойролцоо өөрийн үнэлгээ бөгөөд мэргэжлийн стандартчилагдсан тестийг (жишээ нь, WAIS эсвэл Равены албан ёсны матриц) орлохгүй.',
+              'This result is an educational self-estimate and does not replace professional standardized testing (e.g., WAIS or official Raven matrices).'
+            )}
           </p>
         </div>
 
         <div className="lg:col-span-5 p-6 rounded-2xl border border-[#CBD5E1] dark:border-[#262A33] bg-white dark:bg-[#121418] flex flex-col justify-between gap-5">
           <div className="space-y-4">
             <h4 className="font-serif text-lg font-bold text-[#0F172A] dark:text-[#F4F1EA]">
-              Профиль по 4 областям
+              {tr('Профиль по 4 областям', '4 чиглэлийн профайл', 'Profile Across 4 Domains')}
             </h4>
             <div className="space-y-3.5">
               {latestResult.domainScores.map((ds) => {
                 const dm = IQ_DOMAINS[ds.domain];
+                const dmLabel = IQ_DOMAINS_I18N[ds.domain][lang].label;
                 return (
                   <div key={ds.domain} className="space-y-1">
                     <div className="flex justify-between text-xs">
-                      <span className="font-medium text-[#334155] dark:text-[#CBD5E1]">{dm.label}</span>
+                      <span className="font-medium text-[#334155] dark:text-[#CBD5E1]">{dmLabel}</span>
                       <span className="font-mono text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
                         {ds.correct}/{ds.total} ({ds.percent}%)
                       </span>
@@ -722,13 +778,23 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
               type="button"
               onClick={() =>
                 onOpenAiTeacher(
-                  `Я прошёл ориентировочный тест IQ в Bilimora (оценка ≈ ${latestResult.iqEstimate}, верно ${latestResult.correctCount}/${latestResult.totalCount}). Самая слабая область: «${weakestMeta.label}». Дай мне 2 сильных тренировочных задания по этой теме без готовых ответов.`
+                  tr(
+                    `Я прошёл ориентировочный тест IQ в Bilimora (оценка ≈ ${latestResult.iqEstimate}, верно ${latestResult.correctCount}/${latestResult.totalCount}). Самая слабая область: «${weakestMeta.label}». Дай мне 2 сильных тренировочных задания по этой теме без готовых ответов.`,
+                    `Би Bilimora дээр ойролцоо IQ тест өглөө (үнэлгээ ≈ ${latestResult.iqEstimate}, зөв ${latestResult.correctCount}/${latestResult.totalCount}). Хамгийн сул чиглэл: «${weakestMeta.label}». Энэ сэдвээр бэлэн хариугүй 2 сайн дасгал өгөөч.`,
+                    `I completed the orientational IQ test on Bilimora (estimate ≈ ${latestResult.iqEstimate}, correct ${latestResult.correctCount}/${latestResult.totalCount}). Weakest area: "${weakestMeta.label}". Give me 2 challenging practice tasks on this topic without revealing answers.`
+                  )
                 )
               }
               className="w-full py-2.5 px-4 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
             >
               <Sparkles className="w-4 h-4" />
-              <span>Тренировать «{weakestMeta.shortLabel}» с Архи</span>
+              <span>
+                {tr(
+                  `Тренировать «${weakestMeta.shortLabel}» с Архи`,
+                  `«${weakestMeta.shortLabel}» чиглэлийг Архитай давтах`,
+                  `Train "${weakestMeta.shortLabel}" with Archi`
+                )}
+              </span>
             </button>
 
             <div className="flex gap-2">
@@ -737,7 +803,9 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
                 onClick={() => setShowReview((v) => !v)}
                 className="flex-1 py-2 rounded-xl border border-[#CBD5E1] dark:border-[#2E3440] text-xs font-semibold text-[#0F172A] dark:text-[#F4F1EA] cursor-pointer"
               >
-                {showReview ? 'Скрыть разбор' : 'Разобрать ответы'}
+                {showReview
+                  ? tr('Скрыть разбор', 'Тайлбар нуух', 'Hide Review')
+                  : tr('Разобрать ответы', 'Хариулт задлах', 'Review Answers')}
               </button>
               <button
                 type="button"
@@ -745,7 +813,7 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
                 className="px-4 py-2 rounded-xl border border-[#CBD5E1] dark:border-[#2E3440] text-xs font-semibold text-[#475569] dark:text-[#CBD5E1] cursor-pointer flex items-center gap-1"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Заново</span>
+                <span>{tr('Заново', 'Дахин эхлэх', 'Retake')}</span>
               </button>
             </div>
           </div>
@@ -756,6 +824,7 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
       {showReview && (
         <div className="space-y-3">
           {IQ_QUESTIONS.map((q, idx) => {
+            const qLoc = getLocalizedIqQuestion(q, lang);
             const picked = answers[q.id];
             const ok = picked === q.correctIndex;
             return (
@@ -769,7 +838,7 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
-                    {idx + 1}. {q.prompt.split('\n')[0]}
+                    {idx + 1}. {qLoc.prompt.split('\n')[0]}
                   </div>
                   {ok ? (
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
@@ -778,18 +847,21 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
                   )}
                 </div>
                 <div className="text-[#475569] dark:text-[#CBD5E1]">
-                  Ваш ответ:{' '}
-                  <strong>{picked !== undefined ? q.options[picked] : 'пропущен'}</strong>
+                  {tr('Ваш ответ:', 'Таны хариулт:', 'Your answer:')}{' '}
+                  <strong>
+                    {picked !== undefined ? qLoc.options[picked] : tr('пропущен', 'алгассан', 'skipped')}
+                  </strong>
                   {!ok && (
                     <>
-                      {' · '}Верный ответ:{' '}
+                      {' · '}
+                      {tr('Верный ответ:', 'Зөв хариулт:', 'Correct answer:')}{' '}
                       <strong className="text-emerald-700 dark:text-emerald-400">
-                        {q.options[q.correctIndex]}
+                        {qLoc.options[q.correctIndex]}
                       </strong>
                     </>
                   )}
                 </div>
-                <p className="text-[#475569] dark:text-[#94A3B8] leading-relaxed">{q.explanation}</p>
+                <p className="text-[#475569] dark:text-[#94A3B8] leading-relaxed">{qLoc.explanation}</p>
               </div>
             );
           })}

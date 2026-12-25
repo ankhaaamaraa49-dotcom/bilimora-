@@ -18,11 +18,16 @@ import {
   extractProjectFilesFromMarkdown,
   type ProjectAuditReport,
 } from '../../src/utils/projectZip.ts';
+import {
+  extractAndVerifyEquationsFromText,
+  type VerificationCertificate,
+} from '../../src/math/casVerifier.ts';
 
 export type AgentToolId =
   | 'grounded_discovery_lookup'
   | 'cognitive_profile_context'
-  | 'symbolic_formula_check';
+  | 'symbolic_formula_check'
+  | 'cas_si_verifier';
 
 export interface AgentContract {
   id: string;
@@ -81,6 +86,7 @@ export interface OrchestratedChatResult {
     validationPassed: boolean;
     warnings: string[];
     latencyMs: number;
+    verificationCertificates?: VerificationCertificate[];
   };
   evaluation: StructuredAiEvaluation;
   codeAudit?: ProjectAuditReport;
@@ -98,11 +104,12 @@ const stats = {
     grounded_discovery_lookup: 0,
     cognitive_profile_context: 0,
     symbolic_formula_check: 0,
+    cas_si_verifier: 0,
   } as Record<AgentToolId, number>,
 };
 
 function buildAllowedTools(agent: BilimoraAgent): AgentToolId[] {
-  const base: AgentToolId[] = ['symbolic_formula_check'];
+  const base: AgentToolId[] = ['symbolic_formula_check', 'cas_si_verifier'];
   if (agent.divisionId === 'science' || agent.divisionId === 'research' || agent.divisionId === 'verification') {
     base.push('grounded_discovery_lookup');
   }
@@ -110,6 +117,30 @@ function buildAllowedTools(agent: BilimoraAgent): AgentToolId[] {
     base.push('cognitive_profile_context');
   }
   return base;
+}
+
+function buildCasVerificationContext(message: string, studentAttempt?: string): {
+  snippet: string;
+  certificates: VerificationCertificate[];
+} {
+  const sourceText = studentAttempt ? `${message}\n${studentAttempt}` : message;
+  const certificates = extractAndVerifyEquationsFromText(sourceText);
+  if (certificates.length === 0) return { snippet: '', certificates: [] };
+  const parts = certificates.map((c) => {
+    const label =
+      c.status === 'verified'
+        ? 'OK'
+        : c.status === 'si_verified'
+        ? 'SI-OK'
+        : c.status === 'mismatch'
+        ? 'MISMATCH'
+        : c.status;
+    return `[${c.reproChecksum}] ${c.input} => ${label} (${c.steps[c.steps.length - 1] ?? c.status})`;
+  });
+  return {
+    snippet: `CAS/SI проверка: ${parts.join(' | ')}`,
+    certificates,
+  };
 }
 
 export function getAgentContract(agentId?: string, message: string = '', mode: TeacherMode = 'teacher'): {
@@ -339,6 +370,17 @@ export async function orchestrateArchiChat(params: OrchestratedChatParams): Prom
     }
   }
 
+  let verificationCertificates: VerificationCertificate[] = [];
+  if (contract.allowedTools.includes('cas_si_verifier')) {
+    const cas = buildCasVerificationContext(params.message, params.studentAttempt);
+    if (cas.certificates.length > 0) {
+      verificationCertificates = cas.certificates;
+      toolsInvoked.push('cas_si_verifier');
+      stats.activeToolsUsed.cas_si_verifier += 1;
+      enrichedSubject = enrichedSubject ? `${enrichedSubject} | ${cas.snippet}` : cas.snippet;
+    }
+  }
+
   // Step 3: Execute Primary Intelligence Model Call
   stepsExecuted += 1;
   let result: { text: string; activeAgent: ActiveAgentMeta };
@@ -390,6 +432,7 @@ export async function orchestrateArchiChat(params: OrchestratedChatParams): Prom
       validationPassed: validation.valid,
       warnings: validation.warnings,
       latencyMs,
+      ...(verificationCertificates.length > 0 ? { verificationCertificates } : {}),
     },
     evaluation,
     ...(codeAudit ? { codeAudit } : {}),
@@ -439,6 +482,17 @@ export async function orchestrateArchiChatStream(
       stats.activeToolsUsed.grounded_discovery_lookup += 1;
       const refs = grounded.sources.map((s) => `${s.title} (${s.year})`).join(', ');
       enrichedSubject = enrichedSubject ? `${enrichedSubject} | База знаний: ${refs}` : `База знаний: ${refs}`;
+    }
+  }
+
+  let verificationCertificates: VerificationCertificate[] = [];
+  if (contract.allowedTools.includes('cas_si_verifier')) {
+    const cas = buildCasVerificationContext(params.message, params.studentAttempt);
+    if (cas.certificates.length > 0) {
+      verificationCertificates = cas.certificates;
+      toolsInvoked.push('cas_si_verifier');
+      stats.activeToolsUsed.cas_si_verifier += 1;
+      enrichedSubject = enrichedSubject ? `${enrichedSubject} | ${cas.snippet}` : cas.snippet;
     }
   }
 
@@ -505,6 +559,7 @@ export async function orchestrateArchiChatStream(
       validationPassed: validation.valid,
       warnings: validation.warnings,
       latencyMs,
+      ...(verificationCertificates.length > 0 ? { verificationCertificates } : {}),
     },
     evaluation,
     ...(codeAudit ? { codeAudit } : {}),

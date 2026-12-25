@@ -7,6 +7,7 @@ import {
   downloadStructuredPdf,
   printStructuredDocument,
 } from '../utils/pdfExport.ts';
+import { useLanguage } from '../i18n/LanguageContext.tsx';
 
 interface LessonModalProps {
   subject: Subject | null;
@@ -21,6 +22,7 @@ export const LessonModal: React.FC<LessonModalProps> = ({
   onClose,
   onAskAi,
 }) => {
+  const { language, tr } = useLanguage();
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [testSubmitted, setTestSubmitted] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
@@ -37,30 +39,75 @@ export const LessonModal: React.FC<LessonModalProps> = ({
   const currentLesson: Lesson = initialLesson || subject.sampleLessons[0] || {
     id: 'placeholder',
     subjectId: subject.id,
-    title: `Вводный урок по предмету ${subject.name}`,
-    gradeLevel: 'Все классы',
+    title: tr(
+      `Вводный урок по предмету ${subject.name}`,
+      `${subject.name} хичээлийн оршил хичээл`,
+      `Introductory lesson in ${subject.name}`,
+    ),
+    gradeLevel: tr('Все классы', 'Бүх анги', 'All grades'),
     durationMinutes: 20,
     summary: subject.description,
     theory: [
-      `Предмет «${subject.name}» включает ${subject.lessonCount} структурированных уроков в базе знаний.`,
-      'Каждый модуль содержит практические упражнения, разбор типовых задач и контрольные вопросы.',
-      'Используйте ИИ-учителя для разбора персональных вопросов по этой дисциплине.'
+      tr(
+        `Предмет «${subject.name}» включает ${subject.lessonCount} структурированных уроков в базе знаний.`,
+        `«${subject.name}» хичээл нь мэдлэгийн санд ${subject.lessonCount} цэгцтэй хичээлтэй.`,
+        `${subject.name} includes ${subject.lessonCount} structured lessons in the knowledge base.`,
+      ),
+      tr(
+        'Каждый модуль содержит практические упражнения, разбор типовых задач и контрольные вопросы.',
+        'Модуль бүр дадлагын дасгал, жишиг бодлогын задлал ба шалгах асуулттай.',
+        'Each module contains practical exercises, worked examples, and review questions.',
+      ),
+      tr(
+        'Используйте ИИ-учителя для разбора персональных вопросов по этой дисциплине.',
+        'Энэ хичээлээр хувийн асуултаа задлахад AI-багшийг ашиглаарай.',
+        'Use the AI Teacher to work through custom questions in this subject.',
+      ),
     ],
     exampleProblem: {
-      question: `Каковы базовые законы и концепции предмета «${subject.name}»?`,
+      question: tr(
+        `Каковы базовые законы и концепции предмета «${subject.name}»?`,
+        `«${subject.name}» хичээлийн үндсэн хууль, ойлголтууд юу вэ?`,
+        `What are the foundational laws and concepts of ${subject.name}?`,
+      ),
       stepByStepSolution: [
-        'Шаг 1: Изучите теоретический фундамент и аксиомы.',
-        'Шаг 2: Примените формулы к практическим примерам.',
-        'Шаг 3: Закрепите материал решением контрольного мини-теста.'
+        tr(
+          'Шаг 1: Изучите теоретический фундамент и аксиомы.',
+          'Алхам 1: Онолын суурь ба аксиомуудыг судална уу.',
+          'Step 1: Review the theoretical foundation and axioms.',
+        ),
+        tr(
+          'Шаг 2: Примените формулы к практическим примерам.',
+          'Алхам 2: Томьёонуудыг практик жишээн дээр хэрэгжүүлнэ үү.',
+          'Step 2: Apply the formulas to worked examples.',
+        ),
+        tr(
+          'Шаг 3: Закрепите материал решением контрольного мини-теста.',
+          'Алхам 3: Шалгах мини-тест бодож мэдлэгээ бататгана уу.',
+          'Step 3: Reinforce the material by completing the mini-quiz.',
+        ),
       ],
-      answer: 'Материал готов к изучению.'
+      answer: tr('Материал готов к изучению.', 'Материал судлахад бэлэн.', 'Material ready to study.'),
     },
     miniTest: {
-      question: `Сколько уроков содержит база данных по предмету ${subject.name}?`,
-      options: [`${subject.lessonCount} уроков`, '50 уроков', '10 уроков', 'Только теория'],
+      question: tr(
+        `Сколько уроков содержит база данных по предмету ${subject.name}?`,
+        `${subject.name} хичээлийн мэдээллийн санд хэдэн хичээл байгаа вэ?`,
+        `How many lessons are in the ${subject.name} curriculum database?`,
+      ),
+      options: [
+        `${subject.lessonCount} ${tr('уроков', 'хичээл', 'lessons')}`,
+        tr('50 уроков', '50 хичээл', '50 lessons'),
+        tr('10 уроков', '10 хичээл', '10 lessons'),
+        tr('Только теория', 'Зөвхөн онол', 'Theory only'),
+      ],
       correctIndex: 0,
-      explanation: `В энциклопедии по предмету ${subject.name} подготовлено ${subject.lessonCount} полноценных уроков.`
-    }
+      explanation: tr(
+        `В энциклопедии по предмету ${subject.name} подготовлено ${subject.lessonCount} полноценных уроков.`,
+        `${subject.name} хичээлийн нэвтэрхий тольд бүрэн хэмжээний ${subject.lessonCount} хичээл бэлтгэсэн.`,
+        `The curriculum archive for ${subject.name} contains ${subject.lessonCount} full lessons.`,
+      ),
+    },
   };
 
   const isCorrect = selectedOption === currentLesson.miniTest.correctIndex;
@@ -70,10 +117,10 @@ export const LessonModal: React.FC<LessonModalProps> = ({
     setExportingPdf(true);
     setExportError(null);
     try {
-      const doc = buildLessonPdfDocument(subject, currentLesson);
+      const doc = buildLessonPdfDocument(subject, currentLesson, language);
       await downloadStructuredPdf(doc);
     } catch (err: any) {
-      setExportError(err?.message || 'Не удалось сформировать PDF');
+      setExportError(err?.message || tr('Не удалось сформировать PDF', 'PDF үүсгэж чадсангүй', 'Failed to generate PDF'));
     } finally {
       setExportingPdf(false);
     }
@@ -81,7 +128,7 @@ export const LessonModal: React.FC<LessonModalProps> = ({
 
   const handlePrint = () => {
     setExportError(null);
-    const doc = buildLessonPdfDocument(subject, currentLesson);
+    const doc = buildLessonPdfDocument(subject, currentLesson, language);
     printStructuredDocument(doc);
   };
 
@@ -97,7 +144,7 @@ export const LessonModal: React.FC<LessonModalProps> = ({
               </span>
               <span aria-hidden="true">·</span>
               <span className="font-mono tabular-nums">
-                {subject.lessonCount} уроков в базе
+                {subject.lessonCount} {tr('уроков в базе', 'хичээл санд', 'lessons in archive')}
               </span>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">
@@ -105,7 +152,7 @@ export const LessonModal: React.FC<LessonModalProps> = ({
               </span>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">
-                ~{currentLesson.durationMinutes} мин
+                ~{currentLesson.durationMinutes} {tr('мин', 'мин', 'min')}
               </span>
             </div>
             <h2 className="font-editorial text-2xl sm:text-3xl font-bold text-slate-900 dark:text-[#F4F1EA] leading-tight">
@@ -118,29 +165,29 @@ export const LessonModal: React.FC<LessonModalProps> = ({
               type="button"
               onClick={handlePrint}
               className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#1A1D23] hover:bg-slate-100 dark:hover:bg-[#232730] text-slate-700 dark:text-[#D5D0C5] border border-slate-200 dark:border-[#262A33] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-              title="Распечатать конспект урока"
+              title={tr('Распечатать конспект урока', 'Хичээлийн хураангуйг хэвлэх', 'Print lesson notes')}
             >
               <Printer className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Печать</span>
+              <span className="hidden sm:inline">{tr('Печать', 'Хэвлэх', 'Print')}</span>
             </button>
             <button
               type="button"
               onClick={handleDownloadPdf}
               disabled={exportingPdf}
               className="px-3 py-2 rounded-xl bg-slate-900 dark:bg-[#F4F1EA] hover:bg-slate-800 dark:hover:bg-white disabled:opacity-60 text-white dark:text-[#0B0C0E] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-              title="Скачать PDF для офлайн-изучения"
+              title={tr('Скачать PDF для офлайн-изучения', 'Офлайн уншихад PDF татах', 'Download PDF for offline study')}
             >
               {exportingPdf ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
                 <FileDown className="w-3.5 h-3.5" />
               )}
-              <span>{exportingPdf ? 'PDF…' : 'Скачать PDF'}</span>
+              <span>{exportingPdf ? 'PDF…' : tr('Скачать PDF', 'PDF татах', 'Download PDF')}</span>
             </button>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Закрыть"
+              aria-label={tr('Закрыть', 'Хаах', 'Close')}
               className="p-2 rounded-xl bg-slate-100 dark:bg-[#1A1D23] hover:bg-slate-200 dark:hover:bg-[#232730] text-slate-500 dark:text-[#848077] hover:text-slate-900 dark:hover:text-[#F4F1EA] transition-colors cursor-pointer shrink-0 border border-slate-200 dark:border-[#262A33]"
             >
               <X className="w-5 h-5" />
@@ -157,7 +204,7 @@ export const LessonModal: React.FC<LessonModalProps> = ({
         {/* Modules curriculum overview */}
         <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] space-y-2">
           <span className="text-xs font-semibold text-slate-600 dark:text-[#848077]">
-            Учебные модули курса ({subject.modules.length}):
+            {tr('Учебные модули курса', 'Сургалтын модулиуд', 'Course Modules')} ({subject.modules.length}):
           </span>
           <div className="grid sm:grid-cols-2 gap-2">
             {subject.modules.map((mod, i) => (
@@ -174,7 +221,8 @@ export const LessonModal: React.FC<LessonModalProps> = ({
         {/* Lesson Theory */}
         <div className="space-y-3">
           <h3 className="text-sm font-bold text-slate-800 dark:text-[#F4F1EA] flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-blue-600 dark:text-blue-400" /> Теоретическая часть урока
+            <BookOpen className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <span>{tr('Теоретическая часть урока', 'Хичээлийн онолын хэсэг', 'Lesson Theory')}</span>
           </h3>
           <div className="space-y-2.5 text-sm text-slate-800 dark:text-[#D5D0C5] leading-relaxed bg-slate-50 dark:bg-[#0B0C0E] p-4 rounded-xl border border-slate-200 dark:border-[#262A33]">
             {currentLesson.theory.map((paragraph, idx) => (
@@ -190,7 +238,7 @@ export const LessonModal: React.FC<LessonModalProps> = ({
           <div className="p-4 rounded-xl bg-blue-50/70 dark:bg-blue-950/25 border border-blue-200 dark:border-blue-500/30 flex items-center justify-between gap-4">
             <div className="w-full">
               <div className="text-xs font-semibold text-blue-700 dark:text-blue-300">
-                Ключевая формула урока
+                {tr('Ключевая формула урока', 'Хичээлийн гол томьёо', 'Key Lesson Formula')}
               </div>
               <div className="text-lg font-bold text-slate-900 dark:text-[#F4F1EA] mt-1">
                 <KaTeXMath tex={currentLesson.keyFormula} displayMode={true} />
@@ -202,11 +250,15 @@ export const LessonModal: React.FC<LessonModalProps> = ({
         {/* Step by Step Example */}
         <div className="space-y-3">
           <h3 className="text-sm font-bold text-slate-800 dark:text-[#F4F1EA] flex items-center gap-2">
-            <Play className="w-4 h-4 fill-current text-blue-600 dark:text-blue-400" /> Разбор типовой задачи
+            <Play className="w-4 h-4 fill-current text-blue-600 dark:text-blue-400" />
+            <span>{tr('Разбор типовой задачи', 'Жишиг бодлогын задлал', 'Worked Example')}</span>
           </h3>
           <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] space-y-3 text-sm">
             <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">
-              <ScientificMarkdown content={`Вопрос: ${currentLesson.exampleProblem.question}`} inlineOnly />
+              <ScientificMarkdown
+                content={`${tr('Вопрос:', 'Асуулт:', 'Question:')} ${currentLesson.exampleProblem.question}`}
+                inlineOnly
+              />
             </div>
             <div className="space-y-2 text-slate-700 dark:text-[#D5D0C5] text-xs sm:text-sm p-3.5 rounded-lg bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33]">
               {currentLesson.exampleProblem.stepByStepSolution.map((step, i) => (
@@ -216,7 +268,10 @@ export const LessonModal: React.FC<LessonModalProps> = ({
               ))}
             </div>
             <div className="pt-1 text-xs font-bold text-emerald-700 dark:text-emerald-400">
-              <ScientificMarkdown content={`Ответ: ${currentLesson.exampleProblem.answer}`} inlineOnly />
+              <ScientificMarkdown
+                content={`${tr('Ответ:', 'Хариу:', 'Answer:')} ${currentLesson.exampleProblem.answer}`}
+                inlineOnly
+              />
             </div>
           </div>
         </div>
@@ -224,7 +279,8 @@ export const LessonModal: React.FC<LessonModalProps> = ({
         {/* Interactive Mini-Test */}
         <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-[#262A33]">
           <h3 className="text-sm font-bold text-slate-800 dark:text-[#F4F1EA] flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-blue-400" /> Закрепление материала: Мини-тест
+            <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <span>{tr('Закрепление материала: Мини-тест', 'Мэдлэг бататгах: Мини-тест', 'Practice Check: Mini-Quiz')}</span>
           </h3>
           <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] space-y-3 text-sm">
             <div className="font-medium text-slate-900 dark:text-[#F4F1EA]">
@@ -269,7 +325,9 @@ export const LessonModal: React.FC<LessonModalProps> = ({
             {testSubmitted && (
               <div className="mt-2 p-3 rounded-lg text-xs leading-relaxed bg-white dark:bg-[#121418] text-slate-700 dark:text-[#B8B3A8] border border-slate-200 dark:border-[#262A33]">
                 <div className={`font-bold mb-1 ${isCorrect ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-900 dark:text-[#F4F1EA]'}`}>
-                  {isCorrect ? 'Верно! Отличный результат.' : 'Пояснение:'}
+                  {isCorrect
+                    ? tr('Верно! Отличный результат.', 'Зөв! Маш сайн үр дүн.', 'Correct! Great job.')
+                    : tr('Пояснение:', 'Тайлбар:', 'Explanation:')}
                 </div>
                 {currentLesson.miniTest.explanation}
               </div>
@@ -280,7 +338,11 @@ export const LessonModal: React.FC<LessonModalProps> = ({
         {/* Modal Footer Actions */}
         <div className="pt-4 border-t border-slate-200 dark:border-[#262A33] flex flex-col sm:flex-row gap-3 justify-between items-center">
           <span className="text-xs text-slate-500 dark:text-[#848077]">
-            Скачайте конспект в PDF для офлайн-изучения или разберите сложные шаги с ИИ.
+            {tr(
+              'Скачайте конспект в PDF для офлайн-изучения или разберите сложные шаги с ИИ.',
+              'Офлайн судлахын тулд хураангуйг PDF татаж эсвэл хүнд алхмуудыг AI-тай задлаарай.',
+              'Download PDF notes for offline study or review tricky steps with AI.',
+            )}
           </span>
           <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
             <button
@@ -290,17 +352,23 @@ export const LessonModal: React.FC<LessonModalProps> = ({
               className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-[#1A1D23] hover:bg-slate-200 dark:hover:bg-[#232730] text-slate-800 dark:text-[#F4F1EA] border border-slate-200 dark:border-[#262A33] text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <FileDown className="w-4 h-4" />
-              <span>Экспорт PDF</span>
+              <span>{tr('Экспорт PDF', 'PDF экспорт', 'Export PDF')}</span>
             </button>
             <button
               onClick={() => {
                 onClose();
-                onAskAi(`Объясни подробнее урок «${currentLesson.title}» по предмету ${subject.name}`);
+                onAskAi(
+                  tr(
+                    `Объясни подробнее урок «${currentLesson.title}» по предмету ${subject.name}`,
+                    `${subject.name} хичээлийн «${currentLesson.title}» сэдвийг дэлгэрэнгүй тайлбарлана уу`,
+                    `Explain the lesson "${currentLesson.title}" in ${subject.name} in detail`,
+                  ),
+                );
               }}
               className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 cursor-pointer shadow-sm whitespace-nowrap"
             >
               <Sparkles className="w-4 h-4 text-white" />
-              <span>Разобрать с ИИ-учителем</span>
+              <span>{tr('Разобрать с ИИ-учителем', 'AI-багштай задлах', 'Discuss with AI Teacher')}</span>
             </button>
           </div>
         </div>

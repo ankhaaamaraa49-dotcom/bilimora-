@@ -1232,4 +1232,101 @@ describe('Bilimora Unit Tests — Security Crypto, SSRF, AtomicStore, Orchestrat
       )
     );
   });
+
+  it('supports ELI5/5-level explanation ladder, 6-stage proof audit, proof XHIGH routing, and honest 7 Millennium problems catalog', async () => {
+    const { ThinkingLevel } = await import('@google/genai');
+    const {
+      buildExplainLevelDirective,
+      classifyQueryComplexity,
+      buildSystem2ReasoningProtocol,
+    } = await import('../server/services/cognitiveReasoningEngine.ts');
+    const { resolveAiVersionRouting } = await import('../server/services/aiClient.ts');
+    const { buildTeacherChatSystemInstruction } = await import('../server/geminiService.ts');
+    const { chatSchema } = await import('../server/validators/schemas.ts');
+    const { MILLENNIUM_PRIZE_PROBLEMS, HARD_PROOF_STARTERS } = await import(
+      '../src/data/millenniumProblems.ts'
+    );
+
+    // 1. ELI5 & 5-level ladder prompt directives
+    const childDir = buildExplainLevelDirective('child');
+    assert.ok(childDir.includes('7–10 ЛЕТ'));
+    assert.ok(childDir.includes('НИКАКОГО необъяснённого жаргона'));
+
+    const ladderDir = buildExplainLevelDirective('ladder');
+    for (const step of ['1. Ребёнку (7 лет)', '2. Школьнику', '3. Студенту', '4. Олимпиаднику', '5. Учёному / Исследователю']) {
+      assert.ok(ladderDir.includes(step), `Missing ladder step: ${step}`);
+    }
+
+    // 2. chatSchema accepts all 5 answerStyle values
+    for (const style of ['child', 'simple', 'ladder', 'academic', 'deep'] as const) {
+      const parsed = chatSchema.parse({ message: 'Тест', answerStyle: style });
+      assert.equal(parsed.answerStyle, style);
+    }
+
+    // 3. Proof mode triggers formal proof 6-stage protocol and XHIGH thinking
+    const proofAssess = classifyQueryComplexity('Докажи иррациональность √2 от противного', {
+      mode: 'proof',
+    });
+    assert.ok(proofAssess.domains.includes('formal_proof'));
+    const proofProto = buildSystem2ReasoningProtocol(proofAssess);
+    assert.ok(proofProto.includes('6 ЭТАПОВ'));
+    assert.ok(proofProto.includes('Вердикт рецензента'));
+    assert.ok(proofProto.includes('Интуиция «как ребёнку»'));
+
+    const proofRouting = resolveAiVersionRouting('ultra-3.8', false, {
+      isProof: true,
+      complexity: 'analytical',
+    });
+    assert.equal(proofRouting.thinkingLevel, ThinkingLevel.XHIGH);
+    assert.equal(proofRouting.label, 'ARCHI Proof Engine');
+
+    // 4. System instruction embeds child/ladder directives
+    const sysChild = buildTeacherChatSystemInstruction({
+      mode: 'teacher',
+      answerStyle: 'child',
+      normalizedLang: 'Отвечай на русском.',
+      deepReasoning: false,
+      isShortCasualQuery: false,
+      historyHasCode: false,
+      scientificIntent: {
+        isScienceLab: false,
+        isTheory: false,
+        domain: 'general',
+        explicitTag: null,
+        kind: 'both',
+      } as any,
+      codingIntent: {
+        isCodingRequest: false,
+        isWebsiteBuildRequest: false,
+        isLargeProjectRequest: false,
+        isCodingFollowUp: false,
+        subMode: 'general',
+        explicitTaskTag: null,
+        explicitLangTag: null,
+      } as any,
+      agentDirectiveBlock: '',
+      isDefenseOrPlatformQuestion: false,
+    });
+    assert.ok(sysChild.includes('КАК РЕБЁНКУ'));
+
+    // 5. All 7 Millennium Prize Problems are present and honestly labeled
+    assert.equal(MILLENNIUM_PRIZE_PROBLEMS.length, 7);
+    const solved = MILLENNIUM_PRIZE_PROBLEMS.filter((p) => p.status === 'solved');
+    const open = MILLENNIUM_PRIZE_PROBLEMS.filter((p) => p.status === 'open');
+    assert.equal(solved.length, 1);
+    assert.equal(solved[0].id, 'poincare');
+    assert.ok(solved[0].solver?.includes('Перельман'));
+    assert.ok(solved[0].solver?.includes('2003'));
+    assert.equal(open.length, 6);
+    for (const p of MILLENNIUM_PRIZE_PROBLEMS) {
+      assert.ok(p.childAnalogy.length > 20);
+      assert.ok(p.formalStatement.length > 20);
+      assert.ok(p.knownBarriers.length > 20);
+      assert.ok(p.childPrompt.length > 15);
+      assert.ok(p.proofPrompt.length > 15);
+      assert.ok(p.barrierPrompt.length > 15);
+    }
+    assert.ok(HARD_PROOF_STARTERS.length >= 4);
+  });
 });
+

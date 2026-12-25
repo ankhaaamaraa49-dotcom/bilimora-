@@ -18,6 +18,8 @@ import {
 import type { ClaimVerificationReport, KnowledgeDecayTopic } from '../types.ts';
 import { ScientificMarkdown } from './ScientificMarkdown.tsx';
 import { notifyAuthRequired } from '../services/apiClient.ts';
+import { useLanguage } from '../i18n/LanguageContext.tsx';
+import { getGraphDomainLabel, getLocalizedGraphNode } from '../i18n/knowledgeGraphTranslations.ts';
 
 export interface KnowledgePresetAction {
   token: number;
@@ -45,20 +47,50 @@ const DOMAIN_FILTERS: Array<'Все' | GraphDomain> = [
   'ИИ и алгоритмы',
 ];
 
-const VERIFICATION_PRESETS = [
-  {
-    domain: 'Физика',
-    claim: 'Закон Ома I = U / R универсален и выполняется для любого проводника и полупроводника при любых токах.',
-  },
-  {
-    domain: 'Биохимия',
-    claim: 'При интенсивной работе мышц снижение pH крови уменьшает долю кислорода, который гемоглобин отдаёт тканям.',
-  },
-  {
-    domain: 'ИИ и математика',
-    claim: 'Градиентный спуск всегда находит глобальный минимум любой непрерывной функции потерь при достаточно большом числе шагов.',
-  },
-];
+const VERIFICATION_PRESETS_BY_LANG = {
+  ru: [
+    {
+      domain: 'Физика',
+      claim: 'Закон Ома I = U / R универсален и выполняется для любого проводника и полупроводника при любых токах.',
+    },
+    {
+      domain: 'Биохимия',
+      claim: 'При интенсивной работе мышц снижение pH крови уменьшает долю кислорода, который гемоглобин отдаёт тканям.',
+    },
+    {
+      domain: 'ИИ и математика',
+      claim: 'Градиентный спуск всегда находит глобальный минимум любой непрерывной функции потерь при достаточно большом числе шагов.',
+    },
+  ],
+  mn: [
+    {
+      domain: 'Физик',
+      claim: 'Омын хууль I = U / R нь ямар ч дамжуулагч болон хагас дамжуулагчийн хувьд дурын гүйдэлд үргэлж биелдэг түгээмэл хууль.',
+    },
+    {
+      domain: 'Биохими',
+      claim: 'Булчин эрчимтэй ажиллах үед цусны pH буурах нь гемоглобиноос эдэд өгөх хүчилтөрөгчийн хувийг багасгадаг.',
+    },
+    {
+      domain: 'AI ба математик',
+      claim: 'Градиентын уналт хангалттай олон алхам хийхэд дурын тасралтгүй алдааны функцийн глобал минимумыг үргэлж олдог.',
+    },
+  ],
+  en: [
+    {
+      domain: 'Physics',
+      claim: "Ohm's Law I = U / R is universal and holds for every conductor and semiconductor at any current.",
+    },
+    {
+      domain: 'Biochemistry',
+      claim: 'During intense muscle work, a drop in blood pH decreases the fraction of oxygen hemoglobin releases to tissues.',
+    },
+    {
+      domain: 'AI & Mathematics',
+      claim: 'Gradient descent always finds the global minimum of any continuous loss function given enough steps.',
+    },
+  ],
+};
 
 export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
   knowledgeDecayTopics = [],
@@ -68,17 +100,25 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
   onOpenLab,
   onAddDecayTopic,
 }) => {
+  const { lang, tr } = useLanguage();
+  const verificationPresets = VERIFICATION_PRESETS_BY_LANG[lang] || VERIFICATION_PRESETS_BY_LANG.ru;
   const [activeTab, setActiveTab] = useState<'graph' | 'verify'>('graph');
   const [selectedDomain, setSelectedDomain] = useState<'Все' | GraphDomain>('Все');
   const [selectedNodeId, setSelectedNodeId] = useState<string>('phase-space');
   const [decayAddedId, setDecayAddedId] = useState<string | null>(null);
 
   // Claim Verification State
-  const [claimText, setClaimText] = useState(VERIFICATION_PRESETS[0].claim);
-  const [claimDomain, setClaimDomain] = useState(VERIFICATION_PRESETS[0].domain);
+  const [claimText, setClaimText] = useState(verificationPresets[0].claim);
+  const [claimDomain, setClaimDomain] = useState(verificationPresets[0].domain);
   const [verifyLoading, setVerifyLoading] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const [verifyReport, setVerifyReport] = useState<ClaimVerificationReport | null>(null);
+
+  React.useEffect(() => {
+    const presets = VERIFICATION_PRESETS_BY_LANG[lang] || VERIFICATION_PRESETS_BY_LANG.ru;
+    setClaimDomain(presets[0].domain);
+    setClaimText(presets[0].claim);
+  }, [lang]);
 
   React.useEffect(() => {
     if (!presetAction || presetAction.token <= 0) return;
@@ -154,11 +194,18 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ claim: claimText.trim(), domain: claimDomain }),
+        body: JSON.stringify({ claim: claimText.trim(), domain: claimDomain, lang }),
       });
       const data = await res.json();
       if (!res.ok) {
-        const msg = data?.error || data?.message || 'Не удалось выполнить верификацию';
+        const msg =
+          data?.error ||
+          data?.message ||
+          tr(
+            'Не удалось выполнить верификацию',
+            'Баталгаажуулалт хийж чадсангүй',
+            'Verification failed'
+          );
         if (res.status === 401) {
           notifyAuthRequired(msg);
         }
@@ -166,7 +213,14 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
       }
       if (data.report) setVerifyReport(data.report);
     } catch (err: any) {
-      setVerifyError(err?.message || 'Ошибка сервера верификации');
+      setVerifyError(
+        err?.message ||
+          tr(
+            'Ошибка сервера верификации',
+            'Баталгаажуулалтын серверийн алдаа',
+            'Verification server error'
+          )
+      );
     } finally {
       setVerifyLoading(false);
     }
@@ -176,30 +230,48 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
     switch (cls) {
       case 'established_law':
         return {
-          label: 'Установленный научный закон',
+          label: tr(
+            'Установленный научный закон',
+            'Тогтоогдсон шинжлэх ухааны хууль',
+            'Established Scientific Law'
+          ),
           icon: CheckCircle2,
           textClass: 'text-[#059669] dark:text-[#34D399]',
         };
       case 'model_dependent':
         return {
-          label: 'Верно только в границах модели / допущений',
+          label: tr(
+            'Верно только в границах модели / допущений',
+            'Зөвхөн загвар болон таамаглалын хязгаарт үнэн',
+            'True only within model assumptions'
+          ),
           icon: AlertTriangle,
           textClass: 'text-[#D97706] dark:text-[#FBBF24]',
         };
       case 'contains_error':
         return {
-          label: 'Содержит ошибку или нарушение границ закона',
+          label: tr(
+            'Содержит ошибку или нарушение границ закона',
+            'Алдаа эсвэл хуулийн хязгаарыг зөрчсөн байна',
+            'Contains error or violates domain bounds'
+          ),
           icon: XCircle,
           textClass: 'text-[#DC2626] dark:text-[#F87171]',
         };
       default:
         return {
-          label: 'Требует проверки / открытая гипотеза',
+          label: tr(
+            'Требует проверки / открытая гипотеза',
+            'Шалгалт шаардлагатай / нээлттэй таамаглал',
+            'Requires Testing / Open Hypothesis'
+          ),
           icon: HelpCircle,
           textClass: 'text-[#1D4ED8] dark:text-[#3B82F6]',
         };
     }
   };
+
+  const locSelectedNode = getLocalizedGraphNode(selectedNode, lang);
 
   return (
     <section
@@ -211,13 +283,25 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-2xl">
             <p className="text-xs font-mono tracking-[0.08em] text-[#64748B] dark:text-[#848077] mb-2">
-              08 · Knowledge Engine & Verification
+              {tr(
+                '08 · Движок знаний и верификация',
+                '08 · Мэдлэгийн хөдөлгүүр ба шалгалт',
+                '08 · Knowledge Engine & Verification'
+              )}
             </p>
             <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight font-editorial">
-              Граф зависимостей знаний и проверка утверждений
+              {tr(
+                'Граф зависимостей знаний и проверка утверждений',
+                'Мэдлэгийн хамаарлын граф ба дүгнэлт шалгалт',
+                'Knowledge Dependency Graph & Claim Auditing'
+              )}
             </h2>
             <p className="mt-2 text-base text-[#475569] dark:text-[#B8B3A8]">
-              Связанная карта предпосылок науки с границами применимости законов и аудит утверждений на факты, допущения и логические ошибки.
+              {tr(
+                'Связанная карта предпосылок науки с границами применимости законов и аудит утверждений на факты, допущения и логические ошибки.',
+                'Шинжлэх ухааны урьдач нөхцөл ба хуулийн хүчинтэй хязгаарын холбоотой зураглал болон баримт, таамаглал, логик алдааны аудит.',
+                'An interconnected prerequisite map of scientific laws with applicability bounds, paired with an audit engine for claims, hidden assumptions, and logical errors.'
+              )}
             </p>
           </div>
 
@@ -232,7 +316,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
               }`}
             >
               <Compass className="w-3.5 h-3.5" />
-              <span>Граф предпосылок</span>
+              <span>{tr('Граф предпосылок', 'Урьдач нөхцөлийн граф', 'Prerequisite Graph')}</span>
             </button>
             <button
               type="button"
@@ -244,7 +328,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
               }`}
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Верификация гипотез</span>
+              <span>{tr('Верификация гипотез', 'Таамаглал баталгаажуулах', 'Claim Verification')}</span>
             </button>
           </div>
         </div>
@@ -266,12 +350,16 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                         : 'text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
                     }`}
                   >
-                    {dom}
+                    {getGraphDomainLabel(dom, lang)}
                   </button>
                 ))}
               </div>
               <div className="text-xs text-[#64748B] dark:text-[#848077] font-mono tabular-nums">
-                Узлов: {visibleNodes.length} / {KNOWLEDGE_GRAPH_NODES.length} · Связей: {edges.length}
+                {tr(
+                  `Узлов: ${visibleNodes.length} / ${KNOWLEDGE_GRAPH_NODES.length} · Связей: ${edges.length}`,
+                  `Зангилаа: ${visibleNodes.length} / ${KNOWLEDGE_GRAPH_NODES.length} · Холбоос: ${edges.length}`,
+                  `Nodes: ${visibleNodes.length} / ${KNOWLEDGE_GRAPH_NODES.length} · Edges: ${edges.length}`
+                )}
               </div>
             </div>
 
@@ -280,8 +368,20 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
               {/* Left: Interactive SVG DAG */}
               <div className="lg:col-span-7 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] p-4 flex flex-col justify-between">
                 <div className="flex items-center justify-between text-[11px] font-mono text-[#64748B] dark:text-[#848077] pb-3 border-b border-[#E2E8F0] dark:border-[#262A33] mb-3">
-                  <span>Уровень 1: Основы → Уровень 4: Синтез</span>
-                  <span>Нажмите на любой узел для инспекции</span>
+                  <span>
+                    {tr(
+                      'Уровень 1: Основы → Уровень 4: Синтез',
+                      'Түвшин 1: Суурь → Түвшин 4: Синтез',
+                      'Tier 1: Foundations → Tier 4: Synthesis'
+                    )}
+                  </span>
+                  <span>
+                    {tr(
+                      'Нажмите на любой узел для инспекции',
+                      'Шалгахын тулд дурын зангилаа дээр дарна уу',
+                      'Click any node to inspect'
+                    )}
+                  </span>
                 </div>
 
                 <div className="w-full overflow-x-auto">
@@ -289,7 +389,11 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                     viewBox="0 0 1000 540"
                     className="w-full min-w-[680px] h-auto select-none"
                     role="img"
-                    aria-label="Интерактивный граф зависимостей научных концепций"
+                    aria-label={tr(
+                      'Интерактивный граф зависимостей научных концепций',
+                      'Шинжлэх ухааны ойлголтуудын хамаарлын интерактив граф',
+                      'Interactive dependency graph of scientific concepts'
+                    )}
                   >
                     <defs>
                       <marker
@@ -335,12 +439,12 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                           className="fill-[#64748B] dark:fill-[#848077] text-[11px] font-mono"
                         >
                           {idx === 0
-                            ? '01. Основы'
+                            ? tr('01. Основы', '01. Суурь', '01. Foundations')
                             : idx === 1
-                            ? '02. Аппарат'
+                            ? tr('02. Аппарат', '02. Аппарат', '02. Apparatus')
                             : idx === 2
-                            ? '03. Модели'
-                            : '04. Симуляции'}
+                            ? tr('03. Модели', '03. Загварууд', '03. Models')
+                            : tr('04. Симуляции', '04. Симуляци', '04. Simulations')}
                         </text>
                       </g>
                     ))}
@@ -370,6 +474,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
 
                     {/* Nodes */}
                     {visibleNodes.map((node) => {
+                      const locNode = getLocalizedGraphNode(node, lang);
                       const isSelected = node.id === selectedNode.id;
                       const isPrereq = selectedNode.prerequisites.includes(node.id);
                       const isUnlock = selectedNode.unlocks.includes(node.id);
@@ -415,8 +520,8 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                                 : 'fill-[#64748B] dark:fill-[#848077]'
                             }`}
                           >
-                            {node.domain}
-                            {node.labId ? ' · Лаб' : ''}
+                            {getGraphDomainLabel(node.domain, lang)}
+                            {node.labId ? tr(' · Лаб', ' · Лаб', ' · Lab') : ''}
                           </text>
                           <text
                             x={10}
@@ -427,9 +532,9 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                                 : 'fill-[#0F172A] dark:fill-[#F4F1EA]'
                             }`}
                           >
-                            {node.title.length > 21
-                              ? `${node.title.slice(0, 20)}…`
-                              : node.title}
+                            {locNode.title.length > 21
+                              ? `${locNode.title.slice(0, 20)}…`
+                              : locNode.title}
                           </text>
                         </g>
                       );
@@ -438,11 +543,11 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                 </div>
 
                 <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#262A33] flex flex-wrap items-center gap-4 text-[11px] text-[#64748B] dark:text-[#848077]">
-                  <span>Выбран: {selectedNode.title}</span>
+                  <span>{tr('Выбран:', 'Сонгосон:', 'Selected:')} {locSelectedNode.title}</span>
                   <span>·</span>
-                  <span>Предпосылки: {selectedNode.prerequisites.length}</span>
+                  <span>{tr('Предпосылки:', 'Урьдач нөхцөл:', 'Prerequisites:')} {selectedNode.prerequisites.length}</span>
                   <span>·</span>
-                  <span>Открывает тем: {selectedNode.unlocks.length}</span>
+                  <span>{tr('Открывает тем:', 'Нээх сэдэв:', 'Unlocks:')} {selectedNode.unlocks.length}</span>
                 </div>
               </div>
 
@@ -451,11 +556,11 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                 <div className="space-y-4">
                   <div>
                     <div className="text-[11px] font-mono text-[#64748B] dark:text-[#848077]">
-                      {selectedNode.domain} · Уровень {selectedNode.tier}
-                      {isTopicTracked ? ' · В графике Knowledge Decay' : ''}
+                      {getGraphDomainLabel(selectedNode.domain, lang)} · {tr('Уровень', 'Түвшин', 'Tier')} {selectedNode.tier}
+                      {isTopicTracked ? tr(' · В графике Knowledge Decay', ' · Knowledge Decay хуваарьт орсон', ' · Tracked in Knowledge Decay') : ''}
                     </div>
                     <h3 className="font-serif text-2xl font-bold text-[#0F172A] dark:text-[#F4F1EA] mt-1">
-                      {selectedNode.title}
+                      {locSelectedNode.title}
                     </h3>
                   </div>
 
@@ -467,14 +572,25 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                     if (matchedTags.length === 0) return null;
                     return (
                       <div className="p-3 rounded-lg bg-[#ECFDF5] dark:bg-[#064E3B]/25 border border-[#059669]/30 text-xs text-[#065F46] dark:text-[#6EE7B7]">
-                        <strong>Почему это важно для твоих интересов:</strong> напрямую связано с твоими темами ({matchedTags.join(', ')}).
+                        <strong>
+                          {tr(
+                            'Почему это важно для твоих интересов:',
+                            'Таны сонирхолд яагаад чухал вэ:',
+                            'Why this connects to your interests:'
+                          )}
+                        </strong>{' '}
+                        {tr(
+                          `напрямую связано с твоими темами (${matchedTags.join(', ')}).`,
+                          `таны сэдвүүдтэй шууд холбоотой (${matchedTags.join(', ')}).`,
+                          `directly tied to your topics (${matchedTags.join(', ')}).`
+                        )}
                       </div>
                     );
                   })()}
 
                   <div className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] text-sm text-[#0F172A] dark:text-[#F4F1EA] overflow-x-auto">
                     <div className="text-[10px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#848077] mb-1">
-                      Математическая формулировка
+                      {tr('Математическая формулировка', 'Математик томьёолол', 'Mathematical Formulation')}
                     </div>
                     <ScientificMarkdown content={selectedNode.coreFormula} />
                   </div>
@@ -482,37 +598,37 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                   <div className="space-y-3 text-xs leading-relaxed">
                     <div>
                       <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
-                        Физический / концептуальный смысл
+                        {tr('Физический / концептуальный смысл', 'Физик / үзэл баримтлалын утга', 'Physical / Conceptual Meaning')}
                       </div>
                       <div className="text-[#475569] dark:text-[#B8B3A8] mt-0.5">
-                        <ScientificMarkdown content={selectedNode.essence} inlineOnly />
+                        <ScientificMarkdown content={locSelectedNode.essence} inlineOnly />
                       </div>
                     </div>
 
                     <div>
                       <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
-                        Границы применимости модели
+                        {tr('Границы применимости модели', 'Загварын хүчинтэй байдлын хязгаар', 'Model Applicability Limits')}
                       </div>
                       <div className="text-[#475569] dark:text-[#B8B3A8] mt-0.5">
-                        <ScientificMarkdown content={selectedNode.boundaryConditions} inlineOnly />
+                        <ScientificMarkdown content={locSelectedNode.boundaryConditions} inlineOnly />
                       </div>
                     </div>
 
                     <div>
                       <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
-                        Типовое заблуждение
+                        {tr('Типовое заблуждение', 'Түгээмэл эндүүрэл', 'Common Misconception')}
                       </div>
                       <div className="text-[#475569] dark:text-[#B8B3A8] mt-0.5">
-                        <ScientificMarkdown content={selectedNode.misconception} inlineOnly />
+                        <ScientificMarkdown content={locSelectedNode.misconception} inlineOnly />
                       </div>
                     </div>
 
                     <div>
                       <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
-                        Открытый вопрос науки
+                        {tr('Открытый вопрос науки', 'Шинжлэх ухааны нээлттэй асуулт', 'Open Scientific Question')}
                       </div>
                       <div className="text-[#475569] dark:text-[#B8B3A8] mt-0.5">
-                        <ScientificMarkdown content={selectedNode.openQuestion} inlineOnly />
+                        <ScientificMarkdown content={locSelectedNode.openQuestion} inlineOnly />
                       </div>
                     </div>
                   </div>
@@ -521,10 +637,13 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                   <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#262A33] space-y-2 text-xs">
                     {selectedNode.prerequisites.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[#64748B] dark:text-[#848077]">Требует понимания:</span>
+                        <span className="text-[#64748B] dark:text-[#848077]">
+                          {tr('Требует понимания:', 'Урьдчилан мэдэх ёстой:', 'Requires understanding:')}
+                        </span>
                         {selectedNode.prerequisites.map((id) => {
                           const target = nodeMap.get(id);
                           if (!target) return null;
+                          const locTarget = getLocalizedGraphNode(target, lang);
                           return (
                             <button
                               key={id}
@@ -532,7 +651,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                               onClick={() => setSelectedNodeId(id)}
                               className="font-medium text-[#1D4ED8] dark:text-[#3B82F6] hover:underline cursor-pointer"
                             >
-                              {target.title}
+                              {locTarget.title}
                             </button>
                           );
                         })}
@@ -540,10 +659,13 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                     )}
                     {selectedNode.unlocks.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[#64748B] dark:text-[#848077]">Ведёт к темам:</span>
+                        <span className="text-[#64748B] dark:text-[#848077]">
+                          {tr('Ведёт к темам:', 'Хөтлөх сэдвүүд:', 'Unlocks next:')}
+                        </span>
                         {selectedNode.unlocks.map((id) => {
                           const target = nodeMap.get(id);
                           if (!target) return null;
+                          const locTarget = getLocalizedGraphNode(target, lang);
                           return (
                             <button
                               key={id}
@@ -551,7 +673,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                               onClick={() => setSelectedNodeId(id)}
                               className="font-medium text-[#0F172A] dark:text-[#F4F1EA] hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] hover:underline cursor-pointer"
                             >
-                              {target.title} →
+                              {locTarget.title} →
                             </button>
                           );
                         })}
@@ -569,7 +691,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                       className="px-3.5 py-2 rounded-lg bg-[#1D4ED8] dark:bg-[#3B82F6] hover:bg-[#1E40AF] dark:hover:bg-[#2563EB] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                     >
                       <FlaskConical className="w-3.5 h-3.5" />
-                      <span>Открыть симулятор</span>
+                      <span>{tr('Открыть симулятор', 'Симулятор нээх', 'Open Simulator')}</span>
                     </button>
                   )}
 
@@ -577,12 +699,16 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                     type="button"
                     onClick={() =>
                       onOpenAiTeacher(
-                        `Я хочу проверить своё понимание темы «${selectedNode.title}» в сократовском режиме. Не давай лекцию сразу — задай первый вопрос о границах применимости: ${selectedNode.coreFormula}`
+                        tr(
+                          `Я хочу проверить своё понимание темы «${locSelectedNode.title}» в сократовском режиме. Не давай лекцию сразу — задай первый вопрос о границах применимости: ${selectedNode.coreFormula}`,
+                          `Би «${locSelectedNode.title}» сэдвийн ойлголтоо Сократын горимоор шалгахыг хүсэж байна. Шууд лекц битгий өг — хүчинтэй хязгаарын тухай эхний асуултаа асуугаарай: ${selectedNode.coreFormula}`,
+                          `I want to test my understanding of "${locSelectedNode.title}" in Socratic mode. Do not lecture yet — ask me the first question about its boundary conditions: ${selectedNode.coreFormula}`
+                        )
                       )
                     }
                     className="px-3.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] hover:border-[#1D4ED8] text-xs font-semibold text-[#0F172A] dark:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
                   >
-                    <span>Разобрать с Архи</span>
+                    <span>{tr('Разобрать с Архи', 'Архитай хамт задлах', 'Explore with Archi')}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
 
@@ -590,7 +716,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        onAddDecayTopic(selectedNode.domain, selectedNode.title);
+                        onAddDecayTopic(selectedNode.domain, locSelectedNode.title);
                         setDecayAddedId(selectedNode.id);
                         setTimeout(() => setDecayAddedId(null), 2000);
                       }}
@@ -598,7 +724,9 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                     >
                       <BookOpen className="w-3.5 h-3.5" />
                       <span>
-                        {decayAddedId === selectedNode.id ? 'Добавлено в график' : 'В график повторения'}
+                        {decayAddedId === selectedNode.id
+                          ? tr('Добавлено в график', 'Хуваарьт нэмэгдсэн', 'Added to schedule')
+                          : tr('В график повторения', 'Давталтын хуваарьт нэмэх', 'Track review decay')}
                       </span>
                     </button>
                   )}
@@ -617,16 +745,24 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
             >
               <div>
                 <h3 className="font-serif text-lg font-bold text-[#0F172A] dark:text-[#F4F1EA]">
-                  Аудит научного утверждения
+                  {tr(
+                    'Аудит научного утверждения',
+                    'Шинжлэх ухааны дүгнэлтийн аудит',
+                    'Scientific Claim Audit'
+                  )}
                 </h3>
                 <p className="text-xs text-[#475569] dark:text-[#B8B3A8] mt-1">
-                  Проверьте гипотезу или школьное правило: система отделит проверенные законы от идеализаций, логических пробелов и открытых вопросов без выдумывания ссылок.
+                  {tr(
+                    'Проверьте гипотезу или школьное правило: система отделит проверенные законы от идеализаций, логических пробелов и открытых вопросов без выдумывания ссылок.',
+                    'Таамаглал эсвэл хичээлийн дүрмийг шалгаарай: систем батлагдсан хуулийг хийсвэрлэл, логик цоорхой ба нээлттэй асуултаас эх сурвалж зохиохгүйгээр ялгаж өгнө.',
+                    'Test any hypothesis or textbook rule: the engine separates established laws from idealizations, logical gaps, and open questions without fabricating citations.'
+                  )}
                 </p>
               </div>
 
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
-                  Научная область
+                  {tr('Научная область', 'Шинжлэх ухааны салбар', 'Scientific Domain')}
                 </label>
                 <input
                   type="text"
@@ -638,24 +774,28 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
 
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
-                  Утверждение или гипотеза *
+                  {tr('Утверждение или гипотеза *', 'Дүгнэлт эсвэл таамаглал *', 'Claim or Hypothesis *')}
                 </label>
                 <textarea
                   rows={4}
                   required
                   value={claimText}
                   onChange={(e) => setClaimText(e.target.value)}
-                  placeholder="Введите тезис или вывод решения для проверки..."
+                  placeholder={tr(
+                    'Введите тезис или вывод решения для проверки...',
+                    'Шалгуулах тезис эсвэл бодолтын дүгнэлтээ оруулна уу...',
+                    'Enter a thesis or solution conclusion to verify...'
+                  )}
                   className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] text-xs text-[#0F172A] dark:text-[#F4F1EA]"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <div className="text-[11px] font-mono text-[#64748B] dark:text-[#848077]">
-                  Примеры для проверки:
+                  {tr('Примеры для проверки:', 'Шалгах жишээнүүд:', 'Sample claims:')}
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  {VERIFICATION_PRESETS.map((preset, idx) => (
+                  {verificationPresets.map((preset, idx) => (
                     <button
                       key={idx}
                       type="button"
@@ -683,7 +823,11 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                 className="w-full py-2.5 rounded-lg bg-[#1D4ED8] dark:bg-[#3B82F6] hover:bg-[#1E40AF] dark:hover:bg-[#2563EB] disabled:opacity-40 text-white text-xs font-semibold cursor-pointer flex items-center justify-center gap-2"
               >
                 {verifyLoading && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
-                <span>{verifyLoading ? 'Проверяем границы и логику...' : 'Проверить утверждение'}</span>
+                <span>
+                  {verifyLoading
+                    ? tr('Проверяем границы и логику...', 'Хязгаар ба логикийг шалгаж байна...', 'Auditing bounds & logic...')
+                    : tr('Проверить утверждение', 'Дүгнэлтийг шалгах', 'Verify Claim')}
+                </span>
               </button>
             </form>
 
@@ -711,7 +855,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                   {verifyReport.verifiedFacts.length > 0 && (
                     <div>
                       <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA] mb-1">
-                        1. Проверенные факты и законы
+                        {tr('1. Проверенные факты и законы', '1. Батлагдсан баримт ба хуулиуд', '1. Verified Facts & Laws')}
                       </div>
                       <ul className="list-disc pl-4 space-y-1 text-[#475569] dark:text-[#B8B3A8]">
                         {verifyReport.verifiedFacts.map((f, i) => (
@@ -724,7 +868,11 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                   {verifyReport.assumptionsAndBoundaries.length > 0 && (
                     <div>
                       <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA] mb-1">
-                        2. Неявные допущения и границы применимости
+                        {tr(
+                          '2. Неявные допущения и границы применимости',
+                          '2. Далд таамаглал ба хүчинтэй хязгаар',
+                          '2. Implicit Assumptions & Applicability Bounds'
+                        )}
                       </div>
                       <ul className="list-disc pl-4 space-y-1 text-[#475569] dark:text-[#B8B3A8]">
                         {verifyReport.assumptionsAndBoundaries.map((a, i) => (
@@ -737,7 +885,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                   {verifyReport.logicalGaps.length > 0 && (
                     <div>
                       <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA] mb-1">
-                        3. Логические пробелы и противоречия
+                        {tr('3. Логические пробелы и противоречия', '3. Логик цоорхой ба зөрчил', '3. Logical Gaps & Contradictions')}
                       </div>
                       <ul className="list-disc pl-4 space-y-1 text-[#475569] dark:text-[#B8B3A8]">
                         {verifyReport.logicalGaps.map((g, i) => (
@@ -750,7 +898,7 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                   {verifyReport.openQuestions.length > 0 && (
                     <div>
                       <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA] mb-1">
-                        4. Что остаётся открытым или требует данных
+                        {tr('4. Что остаётся открытым или требует данных', '4. Нээлттэй үлдсэн эсвэл өгөгдөл шаардах зүйлс', '4. Open Questions or Data Needed')}
                       </div>
                       <ul className="list-disc pl-4 space-y-1 text-[#475569] dark:text-[#B8B3A8]">
                         {verifyReport.openQuestions.map((q, i) => (
@@ -761,13 +909,19 @@ export const KnowledgeGraphSection: React.FC<KnowledgeGraphSectionProps> = ({
                   )}
 
                   <div className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#1A1D23] text-[#0F172A] dark:text-[#F4F1EA]">
-                    <div className="font-semibold mb-1">Экспериментальная / математическая проверка</div>
+                    <div className="font-semibold mb-1">
+                      {tr('Экспериментальная / математическая проверка', 'Туршилт / математик шалгалт', 'Experimental / Mathematical Test')}
+                    </div>
                     <ScientificMarkdown content={verifyReport.verificationExperiment} inlineOnly />
                   </div>
                 </div>
               ) : (
                 <div className="p-10 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-center text-xs text-[#64748B] dark:text-[#848077]">
-                  Выберите пример слева или введите собственную гипотезу — Knowledge Verification Engine разберёт её на законы, ограничения модели и проверяемый эксперимент.
+                  {tr(
+                    'Выберите пример слева или введите собственную гипотезу — Knowledge Verification Engine разберёт её на законы, ограничения модели и проверяемый эксперимент.',
+                    'Зүүн талын жишээнээс сонгох эсвэл өөрийн таамаглалаа оруул — Knowledge Verification Engine үүнийг хууль, загварын хязгаар ба шалгах туршилтаар задална.',
+                    'Choose a sample on the left or enter your own hypothesis — the Knowledge Verification Engine will dissect its laws, model limits, and falsification test.'
+                  )}
                 </div>
               )}
             </div>

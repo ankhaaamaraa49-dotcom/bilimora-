@@ -6,9 +6,11 @@ import {
   BarChart3,
   BookOpen,
   Bot,
+  Box,
   Brain,
   ChevronDown,
   ChevronUp,
+  Code2,
   Cpu,
   Globe2,
   HeartPulse,
@@ -25,7 +27,8 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { getDayPhase, getDayPhaseLabel } from '../../simulation/shivaLifeEngine.ts';
+import { ScientificMarkdown } from '../ScientificMarkdown.tsx';
+import { getDayPhase } from '../../simulation/shivaLifeEngine.ts';
 import type {
   ShivaAgentId,
   ShivaInteractionMode,
@@ -33,101 +36,40 @@ import type {
   ShivaMemorySystemType,
   ShivaSectionId,
 } from '../../types/shiva.ts';
+import { ShivaAnimalShowcaseModal } from './ShivaAnimalShowcaseModal.tsx';
 import { ShivaLifeAndCraftPanel } from './ShivaLifeAndCraftPanel.tsx';
 import { ShivaArchiMindMonitor, ShivaSpatialMap2D } from './ShivaMindAndMapPanel.tsx';
 import { ShivaBodyViewport } from './three/ShivaBodyViewport.tsx';
 import { ShivaBrainViewport } from './three/ShivaBrainViewport.tsx';
 import { ShivaWorldViewport } from './three/ShivaWorldViewport.tsx';
 import { useShivaSimulation } from './useShivaSimulation.ts';
+import { useLanguage } from '../../i18n/LanguageContext.tsx';
+import {
+  SHIVA_BEHAVIOR_LABELS,
+  SHIVA_INFECTION_SHORT,
+  SHIVA_MEMORY_CATEGORY_LABELS,
+  SHIVA_MEMORY_SYSTEM_LABELS,
+  SHIVA_SPECIES_LABELS,
+  SHIVA_WEAPON_LABELS,
+  getLocalizedDayPhaseLabel,
+  getLocalizedWildlifeText,
+  getLocalizedZoneName,
+} from '../../i18n/shivaTranslations.ts';
 
 interface ShivaWorkspaceProps {
   onCloseFullView?: () => void;
   isEmbeddedSection?: boolean;
 }
 
-const SECTION_TABS: Array<{ id: ShivaSectionId; label: string; icon: React.ComponentType<any> }> = [
-  { id: 'world', label: '3D Мир', icon: Globe2 },
-  { id: 'life', label: 'Жизнь и Крафт', icon: HeartPulse },
-  { id: 'body', label: 'Тело Арчи', icon: Bot },
-  { id: 'anatomy', label: 'Анатомия', icon: Layers },
-  { id: 'brain', label: 'Мозг 3D', icon: Brain },
-  { id: 'neural', label: 'ARCHIE MIND', icon: Activity },
-  { id: 'memory', label: 'Память и Карта', icon: BookOpen },
-  { id: 'conversation', label: 'Диалог', icon: MessageSquare },
-  { id: 'analytics', label: 'Телеметрия', icon: BarChart3 },
-];
-
-const MEMORY_CATEGORY_LABELS: Record<ShivaMemoryCategory | 'all', string> = {
-  all: 'Все категории',
-  location: 'Локации',
-  animal: 'Животные',
-  event: 'События',
-  observation: 'Наблюдения',
-  conversation: 'Диалоги',
-  hypothesis: 'Гипотезы',
-  research: 'Исследования',
-  crafting: 'Крафт и технологии',
-  survival: 'Выживание и здоровье',
-  combat: 'Охота и оборона',
-};
-
-const MEMORY_SYSTEM_LABELS: Record<ShivaMemorySystemType | 'all', string> = {
-  all: 'Все системы памяти',
-  episodic: 'Эпизодическая',
-  semantic: 'Семантическая',
-  procedural: 'Процедурная',
-  spatial: 'Пространственная',
-  social: 'Социальная',
-};
-
-const ANIMAL_SPECIES_RU: Record<string, string> = {
-  deer: 'Олень',
-  hare: 'Заяц',
-  bird: 'Птица',
-  wolf: 'Волк',
-  bear: 'Медведь',
-};
-
-const BEHAVIOR_RU: Record<string, string> = {
-  roaming: 'патрулирует',
-  foraging: 'ищет пищу',
-  resting: 'отдыхает',
-  fleeing: 'убегает',
-  alert: 'настороже',
-  hunting: 'преследует',
-};
-
-const WEAPON_LABELS_RU: Record<string, string> = {
-  none: 'Без оружия',
-  club: 'Дубинка',
-  axe: 'Топор',
-  pickaxe: 'Кирка',
-  spear: 'Копьё',
-  crystal_blade: 'Кристаллическое лезвие',
-  pistol: 'Пистолет',
-};
-
-const INFECTION_STATUS_RU: Record<string, string> = {
-  healthy: 'Здоров',
-  hypothermia: 'Переохлаждение',
-  wound_infection: 'Раневая инфекция',
-  fever: 'Лихорадка',
-  food_poisoning: 'Пищевое отравление',
-};
-
-const QUICK_WORLD_PROMPTS = [
-  'Как твои показатели жизни, еда и здоровье сейчас?',
-  'Что ты уже построил и какое оружие или броня у тебя есть?',
-  'Где сейчас волки и какие ресурсы поблизости?',
-];
-
 export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
   onCloseFullView,
   isEmbeddedSection = false,
 }) => {
+  const { lang, tr } = useLanguage();
   const [activeSection, setActiveSection] = useState<ShivaSectionId>('world');
   const [queryInput, setQueryInput] = useState('');
   const [showEcosystemRoster, setShowEcosystemRoster] = useState(false);
+  const [inspectedAnimalId, setInspectedAnimalId] = useState<string | null>(null);
 
   const [memorySearch, setMemorySearch] = useState('');
   const [memorySystemFilter, setMemorySystemFilter] = useState<'all' | ShivaMemorySystemType>('all');
@@ -138,8 +80,25 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
   const [manualNoteDetails, setManualNoteDetails] = useState('');
   const [manualNoteCat, setManualNoteCat] = useState<ShivaMemoryCategory>('hypothesis');
   const [proactiveLoading, setProactiveLoading] = useState(false);
+  const [codeStudioPrompt, setCodeStudioPrompt] = useState('');
+  const [selectedCodeMsgId, setSelectedCodeMsgId] = useState<string | null>(null);
 
   const sim = useShivaSimulation();
+  const codeArtifacts = useMemo(
+    () =>
+      sim.conversation.filter(
+        (m) => m.role === 'agent' && (/```/.test(m.text) || /<!doctype\s+html/i.test(m.text))
+      ),
+    [sim.conversation]
+  );
+  const activeCodeArtifact = useMemo(() => {
+    if (codeArtifacts.length === 0) return null;
+    if (selectedCodeMsgId) {
+      const found = codeArtifacts.find((m) => m.id === selectedCodeMsgId);
+      if (found) return found;
+    }
+    return codeArtifacts[codeArtifacts.length - 1];
+  }, [codeArtifacts, selectedCodeMsgId]);
   const activeAgent = sim.persistedState.agents[sim.activeAgentId];
   const needs = sim.persistedState.needs!;
   const infection = sim.persistedState.infection!;
@@ -159,12 +118,49 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
     await sim.sendInteractiveQuery(sim.activeAgentId, promptText);
   };
 
+  const sectionTabs: Array<{ id: ShivaSectionId; label: string; icon: React.ComponentType<any> }> = [
+    { id: 'world', label: tr('3D Мир', '3D Ертөнц', '3D World'), icon: Globe2 },
+    { id: 'life', label: tr('Жизнь и Крафт', 'Амьдрал ба Бүтээл', 'Life & Craft'), icon: HeartPulse },
+    { id: 'body', label: tr('Тело Арчи', 'Арчигийн бие', 'ARCHI Body'), icon: Bot },
+    { id: 'anatomy', label: tr('Анатомия', 'Анатоми', 'Anatomy'), icon: Layers },
+    { id: 'brain', label: tr('Мозг 3D', 'Тархи 3D', 'Brain 3D'), icon: Brain },
+    { id: 'neural', label: 'ARCHIE MIND', icon: Activity },
+    { id: 'memory', label: tr('Память и Карта', 'Санах ой ба Зураг', 'Memory & Map'), icon: BookOpen },
+    { id: 'conversation', label: tr('Диалог', 'Харилцан яриа', 'Dialogue'), icon: MessageSquare },
+    { id: 'code', label: tr('Студия кода', 'Кодын студи', 'Code Studio'), icon: Code2 },
+    { id: 'analytics', label: tr('Телеметрия', 'Телеметр', 'Telemetry'), icon: BarChart3 },
+  ];
+
+  const quickWorldPrompts = [
+    tr(
+      'Как твои показатели жизни, еда и здоровье сейчас?',
+      'Одоо чиний амьдралын үзүүлэлт, хоол, эрүүл мэнд ямар байна?',
+      'How are your vital signs, hunger, and health right now?'
+    ),
+    tr(
+      'Что ты уже построил и какое оружие или броня у тебя есть?',
+      'Чи одоогоор юу барьсан бэ, ямар зэвсэг эсвэл хуягтай вэ?',
+      'What structures have you built, and what weapon or armor do you have?'
+    ),
+    tr(
+      'Где сейчас волки и какие ресурсы поблизости?',
+      'Одоо чононууд хаана байна, ойр орчимд ямар нөөц байгаа вэ?',
+      'Where are the wolves right now, and what resources are nearby?'
+    ),
+  ];
+
+  const agentDisplayName = tr(activeAgent.ruName || 'Арчи', 'Арчи', 'ARCHI');
+
   const handleDiscussProactive = async (agentId: ShivaAgentId, promptText: string) => {
     sim.setActiveAgentId(agentId);
     setActiveSection('conversation');
     await sim.sendInteractiveQuery(
       agentId,
-      `Давай обсудим твоё недавнее размышление: «${promptText}»`
+      tr(
+        `Давай обсудим твоё недавнее размышление: «${promptText}»`,
+        `Чиний саяны бодлыг хэлэлцье: «${promptText}»`,
+        `Let's discuss your recent reflection: "${promptText}"`
+      )
     );
   };
 
@@ -187,7 +183,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
       details: manualNoteDetails.trim(),
       zone: activeAgent.currentZone,
       resolved: manualNoteCat !== 'hypothesis',
-      tags: ['ручная запись', manualNoteCat],
+      tags: ['manual', manualNoteCat],
     });
     setManualNoteTitle('');
     setManualNoteDetails('');
@@ -213,11 +209,11 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
   const activeStepObj = sim.interactiveSteps.find((s) => s.active);
 
   const coreNeedsTelemetry = [
-    { label: 'Голод', val: Math.round(needs.hunger), color: '#D97706' },
-    { label: 'Жажда', val: Math.round(needs.thirst), color: '#0284C7' },
-    { label: 'Сон', val: Math.round(needs.sleep), color: '#4F46E5' },
-    { label: 'Здоровье', val: Math.round(needs.health), color: '#059669' },
-    { label: 'Тепло', val: Math.round(needs.temperature), color: '#EA580C' },
+    { label: tr('Голод', 'Өлсгөлөн', 'Hunger'), val: Math.round(needs.hunger), color: '#D97706' },
+    { label: tr('Жажда', 'Цангаа', 'Thirst'), val: Math.round(needs.thirst), color: '#0284C7' },
+    { label: tr('Сон', 'Нойр', 'Rest'), val: Math.round(needs.sleep), color: '#4F46E5' },
+    { label: tr('Здоровье', 'Эрүүл мэнд', 'Health'), val: Math.round(needs.health), color: '#059669' },
+    { label: tr('Тепло', 'Дулаан', 'Warmth'), val: Math.round(needs.temperature), color: '#EA580C' },
   ];
 
   return (
@@ -232,13 +228,25 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="space-y-2">
             <p className="text-xs font-mono tracking-[0.08em] text-slate-500 dark:text-[#848077]">
-              01 · Виртуальная экосистема SHIVA · Создатель: Амаржаргал
+              {tr(
+                '01 · Виртуальная экосистема SHIVA · Создатель: Амаржаргал',
+                '01 · SHIVA виртуал экосистем · Бүтээгч: Амаржаргал',
+                '01 · SHIVA Virtual Ecosystem · Created by Amarjargal'
+              )}
             </p>
             <h2 className="font-serif text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-[#F4F1EA] leading-[1.12] text-balance">
-              SHIVA — Автономная 3D-экосистема жизни и разума
+              {tr(
+                'SHIVA — Автономная 3D-экосистема жизни и разума',
+                'SHIVA — Амьдрал ба оюун ухааны бие даасан 3D экосистем',
+                'SHIVA — Autonomous 3D Ecosystem of Life & Mind'
+              )}
             </h2>
             <p className="text-sm sm:text-base text-slate-600 dark:text-[#B8B3A8] max-w-3xl leading-relaxed">
-              Программная симуляция автономной жизни: выживание, охота, болезни и лечение, добыча ресурсов, постройка базы, крафт, 8-шаговый когнитивный цикл и 5-системная память.
+              {tr(
+                'Программная симуляция автономной жизни: выживание, охота, болезни и лечение, добыча ресурсов, постройка базы, крафт, 8-шаговый когнитивный цикл и 5-системная память.',
+                'Бие даасан амьдралын программ симуляци: амьд үлдэх, ан хийх, өвчин ба эмчилгээ, нөөц олборлох, бааз барих, бүтээл, 8 алхамт танин мэдэхүйн мөчлөг ба 5-системийн санах ой.',
+                'Software simulation of autonomous life: survival, hunting, illness and healing, resource mining, base construction, crafting, an 8-phase cognitive loop, and a 5-system memory store.'
+              )}
             </p>
           </div>
 
@@ -246,10 +254,10 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
             <div className="flex items-center border border-[#E2E8F0] dark:border-[#262A33] rounded-xl p-1 bg-slate-100/90 dark:bg-[#121418]">
               {(
                 [
-                  { id: 'observer', label: 'Наблюдение' },
-                  { id: 'interaction', label: 'Диалог' },
-                  { id: 'experiment', label: 'Эксперимент' },
-                  { id: 'debug', label: 'Отладка' },
+                  { id: 'observer', label: tr('Наблюдение', 'Ажиглалт', 'Observe') },
+                  { id: 'interaction', label: tr('Диалог', 'Харилцан яриа', 'Dialogue') },
+                  { id: 'experiment', label: tr('Эксперимент', 'Туршилт', 'Experiment') },
+                  { id: 'debug', label: tr('Отладка', 'Засвар', 'Debug') },
                 ] as Array<{ id: ShivaInteractionMode; label: string }>
               ).map((m) => (
                 <button
@@ -287,7 +295,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
               onClick={() => document.getElementById('cognitive-engine')?.scrollIntoView({ behavior: 'smooth' })}
               className="px-3.5 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] text-xs font-medium text-slate-800 dark:text-[#F4F1EA] transition-colors cursor-pointer whitespace-nowrap"
             >
-              Перейти в Discovery Lab
+              {tr('Перейти в Discovery Lab', 'Discovery Lab руу очих', 'Open Discovery Lab')}
             </button>
 
             {onCloseFullView && (
@@ -295,7 +303,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                 onClick={onCloseFullView}
                 className="px-4 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] hover:border-slate-900 dark:hover:border-[#F4F1EA] text-xs font-medium text-slate-800 dark:text-[#F4F1EA] transition-colors cursor-pointer whitespace-nowrap"
               >
-                К энциклопедии
+                {tr('К энциклопедии', 'Нэвтэрхий толь руу', 'Back to Encyclopedia')}
               </button>
             )}
           </div>
@@ -303,10 +311,10 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
 
         {/* Navigation Tabs */}
         <nav
-          aria-label="Разделы лаборатории SHIVA"
+          aria-label={tr('Разделы лаборатории SHIVA', 'SHIVA лабораторийн хэсгүүд', 'SHIVA Lab Sections')}
           className="flex items-center gap-5 overflow-x-auto border-b border-[#E2E8F0] dark:border-[#262A33] no-scrollbar"
         >
-          {SECTION_TABS.map((tab) => {
+          {sectionTabs.map((tab) => {
             const Icon = tab.icon;
             const isSelected = activeSection === tab.id;
             return (
@@ -336,7 +344,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
               onClick={() => sim.setErrorBanner(null)}
               className="text-amber-800 dark:text-amber-300 hover:text-amber-950 dark:hover:text-amber-100 font-medium text-xs cursor-pointer"
             >
-              Скрыть
+              {tr('Скрыть', 'Нуух', 'Dismiss')}
             </button>
           </div>
         )}
@@ -346,33 +354,33 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
           <div className="rounded-xl border border-blue-200 dark:border-blue-800/60 bg-blue-50/40 dark:bg-blue-950/25 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
             <span className="font-semibold text-slate-900 dark:text-[#F4F1EA]">
               {sim.interactionMode === 'experiment'
-                ? 'Панель экспериментов среды:'
-                : 'Режим отладки когнитивного цикла:'}
+                ? tr('Панель экспериментов среды:', 'Орчны туршилтын самбар:', 'Environment Experiment Panel:')
+                : tr('Режим отладки когнитивного цикла:', 'Танин мэдэхүйн мөчлөгийн засвар:', 'Cognitive Loop Debug Panel:')}
             </span>
             <div className="flex flex-wrap gap-2">
               <button
                 onClick={() => sim.triggerStressCondition('storm_snow')}
                 className="px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-slate-800 dark:text-[#F4F1EA] hover:bg-slate-50 dark:hover:bg-[#1A1D23] cursor-pointer"
               >
-                Тест: зимняя буря
+                {tr('Тест: зимняя буря', 'Тест: өвлийн шуурга', 'Test: Winter Storm')}
               </button>
               <button
                 onClick={() => sim.triggerStressCondition('infect_wound')}
                 className="px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-slate-800 dark:text-[#F4F1EA] hover:bg-slate-50 dark:hover:bg-[#1A1D23] cursor-pointer"
               >
-                Тест: заражение раны
+                {tr('Тест: заражение раны', 'Тест: шархны халдвар', 'Test: Wound Infection')}
               </button>
               <button
                 onClick={() => sim.triggerStressCondition('spawn_supply')}
                 className="px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-slate-800 dark:text-[#F4F1EA] hover:bg-slate-50 dark:hover:bg-[#1A1D23] cursor-pointer"
               >
-                Выдать материалы крафта
+                {tr('Выдать материалы крафта', 'Бүтээлийн материал өгөх', 'Grant Crafting Supplies')}
               </button>
               <button
                 onClick={() => sim.triggerStressCondition('restore_health')}
                 className="px-2.5 py-1 rounded border border-emerald-200 dark:border-emerald-800/60 bg-white dark:bg-[#121418] text-emerald-700 dark:text-[#34D399] hover:bg-emerald-50 dark:hover:bg-emerald-950/30 cursor-pointer"
               >
-                Восстановить здоровье
+                {tr('Восстановить здоровье', 'Эрүүл мэнд сэргээх', 'Restore Health')}
               </button>
             </div>
           </div>
@@ -383,20 +391,20 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
           <div className="lg:col-span-5 px-5 py-4 flex flex-col justify-center min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-semibold text-slate-900 dark:text-[#F4F1EA]">
-                День {sim.persistedState.environment.dayCount || 1} ({getDayPhaseLabel(dayPhase)})
+                {tr('День', 'Өдөр', 'Day')} {sim.persistedState.environment.dayCount || 1} ({getLocalizedDayPhaseLabel(dayPhase, lang)})
               </span>
               <span aria-hidden="true" className="text-slate-300 dark:text-[#262A33]">·</span>
               <span className="text-slate-600 dark:text-[#B8B3A8] truncate">
-                {WEAPON_LABELS_RU[equipment.weaponType] || equipment.weaponType} · Броня ур. {equipment.armorTier}
+                {SHIVA_WEAPON_LABELS[equipment.weaponType]?.[lang] || equipment.weaponType} · {tr('Броня ур.', 'Хуяг түв.', 'Armor lv.')} {equipment.armorTier}
               </span>
               {infection.status !== 'healthy' && (
                 <span className="text-rose-700 dark:text-rose-400 font-semibold">
-                  · {INFECTION_STATUS_RU[infection.status] || infection.status} ({Math.round(infection.severity)}%)
+                  · {SHIVA_INFECTION_SHORT[infection.status]?.[lang] || infection.status} ({Math.round(infection.severity)}%)
                 </span>
               )}
             </div>
             <div className="text-xs text-slate-500 dark:text-[#848077] mt-1 truncate">
-              {activeAgent.activityLabel} — «{activeAgent.currentZone}»
+              {activeAgent.activityLabel} — «{getLocalizedZoneName(activeAgent.currentZone, lang)}»
             </div>
           </div>
 
@@ -444,18 +452,22 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F4F1EA]">
-                    Интерактивный диалог у пенька
+                    {tr('Интерактивный диалог у пенька', 'Хожуул дээрх интерактив яриа', 'Interactive Clearing Stump Dialogue')}
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-[#848077] mt-0.5">
-                    Арчи опирается на текущее состояние здоровья, запасы, постройки и 5-системную память.
+                    {tr(
+                      'Арчи опирается на текущее состояние здоровья, запасы, постройки и 5-системную память.',
+                      'Арчи одоогийн эрүүл мэнд, нөөц, барилга байгууламж болон 5-системийн санах ойд тулгуурлан хариулдаг.',
+                      'ARCHI grounds every response in live vitals, inventory, built structures, and his 5-system memory.'
+                    )}
                   </p>
                 </div>
                 <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-[#B8B3A8]">
                   {sim.isQueryRunning
-                    ? activeStepObj?.label || 'Выполнение...'
+                    ? activeStepObj?.label || tr('Выполнение...', 'Боловсруулж байна...', 'Processing...')
                     : completedStepsCount === 9
-                    ? 'Цикл завершён (9/9)'
-                    : 'Готов к диалогу'}
+                    ? tr('Цикл завершён (9/9)', 'Мөчлөг дууссан (9/9)', 'Cycle Complete (9/9)')
+                    : tr('Готов к диалогу', 'Ярилцахад бэлэн', 'Ready for Dialogue')}
                 </span>
               </div>
 
@@ -485,7 +497,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                   type="text"
                   value={queryInput}
                   onChange={(e) => setQueryInput(e.target.value)}
-                  placeholder={`Спросить ${activeAgent.ruName}...`}
+                  placeholder={tr(`Спросить ${agentDisplayName}...`, `${agentDisplayName}-аас асуух...`, `Ask ${agentDisplayName}...`)}
                   disabled={sim.isQueryRunning}
                   className="flex-1 bg-slate-50 dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-[#F4F1EA] placeholder-slate-400 dark:placeholder-[#848077] focus:bg-white dark:focus:bg-[#121418] focus:outline-none focus:border-blue-600"
                 />
@@ -495,13 +507,13 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                   className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   <Send className="w-4 h-4" />
-                  <span>{sim.isQueryRunning ? 'Арчи отвечает...' : 'Спросить'}</span>
+                  <span>{sim.isQueryRunning ? tr('Арчи отвечает...', 'Арчи хариулж байна...', 'ARCHI replying...') : tr('Спросить', 'Асуух', 'Ask')}</span>
                 </button>
               </form>
 
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="text-slate-400 dark:text-[#848077]">Примеры:</span>
-                {QUICK_WORLD_PROMPTS.map((qp) => (
+                <span className="text-slate-400 dark:text-[#848077]">{tr('Примеры:', 'Жишээ нь:', 'Prompts:')}</span>
+                {quickWorldPrompts.map((qp) => (
                   <button
                     key={qp}
                     type="button"
@@ -527,10 +539,10 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                     >
                       <div className="flex items-center justify-between mb-1 text-[11px] text-slate-500 dark:text-[#848077]">
                         <span className="font-medium text-slate-700 dark:text-[#B8B3A8]">
-                          {msg.role === 'user' ? 'Вы' : activeAgent.ruName}
+                          {msg.role === 'user' ? tr('Вы', 'Та', 'You') : agentDisplayName}
                           {msg.latencyMs ? (
                             <span className="font-mono tabular-nums text-slate-400 dark:text-[#848077] ml-2">
-                              {msg.latencyMs} мс
+                              {msg.latencyMs} {tr('мс', 'мс', 'ms')}
                             </span>
                           ) : null}
                         </span>
@@ -544,7 +556,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                             ) : (
                               <Volume2 className="w-3.5 h-3.5" />
                             )}
-                            <span>{sim.speakingId === msg.id ? 'Стоп' : 'Озвучить'}</span>
+                            <span>{sim.speakingId === msg.id ? tr('Стоп', 'Зогсоох', 'Stop') : tr('Озвучить', 'Унших', 'Speak')}</span>
                           </button>
                         )}
                       </div>
@@ -564,44 +576,64 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
               >
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="font-semibold text-slate-900 dark:text-[#F4F1EA]">
-                    Живая экосистема ({sim.animals.filter((a) => a.alive).length}/{sim.animals.length} особей)
+                    {tr('Живая экосистема', 'Амьд экосистем', 'Living Wildlife Ecosystem')} ({sim.animals.filter((a) => a.alive).length}/{sim.animals.length} {tr('особей', 'амьтан', 'entities')})
                   </span>
                   <span aria-hidden="true" className="text-slate-300 dark:text-[#262A33]">·</span>
                   <span className="text-slate-500 dark:text-[#848077]">
-                    Травоядные, хищники, охота и естественное восстановление популяции
+                    {tr(
+                      'Травоядные, хищники, охота и естественное восстановление популяции · Нажмите на любую особь для просмотра 3D-модели',
+                      'Өвсөн тэжээлтэн, махчин амьтад, ан ба байгалийн нөхөн сэргэлт · 3D загварыг үзэхийн тулд амьтан дээр дарна уу',
+                      'Herbivores, predators, foraging, and natural population recovery · Click any creature to inspect 3D model'
+                    )}
                   </span>
                 </div>
                 <span className="text-xs text-slate-500 dark:text-[#848077] flex items-center gap-1 shrink-0 ml-3">
-                  <span>{showEcosystemRoster ? 'Скрыть' : 'Показать всех'}</span>
+                  <span>{showEcosystemRoster ? tr('Скрыть', 'Нуух', 'Hide') : tr('Показать всех', 'Бүгдийг харуулах', 'Show All')}</span>
                   {showEcosystemRoster ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                 </span>
               </button>
 
               {showEcosystemRoster && (
                 <div className="border-t border-[#E2E8F0] dark:border-[#262A33] grid sm:grid-cols-2 lg:grid-cols-3 bg-slate-50/40 dark:bg-[#0B0C0E]/40">
-                  {sim.animals.map((an) => (
-                    <div key={an.id} className="px-6 py-3 flex items-center justify-between text-xs border-b border-r border-[#E2E8F0] dark:border-[#262A33]">
-                      <div className="min-w-0">
-                        <div className="font-medium text-slate-900 dark:text-[#F4F1EA] flex items-center gap-1.5">
-                          <span className={!an.alive ? 'line-through text-slate-400 dark:text-[#64748B]' : 'truncate'}>
-                            {an.name}
-                          </span>
-                          {an.temperament === 'potentially_dangerous' && an.alive && (
-                            <span className="text-[11px] text-rose-700 dark:text-rose-400 font-medium flex items-center gap-0.5 shrink-0">
-                              <ShieldAlert className="w-3 h-3" /> Хищник
+                  {sim.animals.map((an) => {
+                    const locWild = getLocalizedWildlifeText(an.id, an.species, an.name, '', [], lang);
+                    return (
+                      <button
+                        type="button"
+                        key={an.id}
+                        onClick={() => setInspectedAnimalId(an.id)}
+                        className="group w-full text-left px-6 py-3 flex items-center justify-between text-xs border-b border-r border-[#E2E8F0] dark:border-[#262A33] hover:bg-blue-50/70 dark:hover:bg-[#171B24] transition-colors cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-medium text-slate-900 dark:text-[#F4F1EA] flex items-center gap-1.5">
+                            <span className={!an.alive ? 'line-through text-slate-400 dark:text-[#64748B]' : 'truncate group-hover:text-blue-700 dark:group-hover:text-sky-300 transition-colors'}>
+                              {locWild.title}
                             </span>
-                          )}
+                            {an.temperament === 'potentially_dangerous' && an.alive && (
+                              <span className="text-[11px] text-rose-700 dark:text-rose-400 font-medium flex items-center gap-0.5 shrink-0">
+                                <ShieldAlert className="w-3 h-3" /> {tr('Хищник', 'Махчин', 'Predator')}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-[#848077]">
+                            {SHIVA_SPECIES_LABELS[an.species]?.[lang] || an.species} ·{' '}
+                            {an.alive
+                              ? `${SHIVA_BEHAVIOR_LABELS[an.behavior]?.[lang] || an.behavior} (${an.hp}/${an.maxHp} HP)`
+                              : tr('Восстанавливается', 'Сэргэж байна', 'Respawning')}
+                          </div>
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-[#848077]">
-                          {ANIMAL_SPECIES_RU[an.species] || an.species} ·{' '}
-                          {an.alive ? `${BEHAVIOR_RU[an.behavior] || an.behavior} (${an.hp}/${an.maxHp} HP)` : 'Восстанавливается'}
+                        <div className="flex items-center gap-2 shrink-0 ml-2">
+                          <span className="font-mono text-[11px] text-slate-400 dark:text-[#848077] tabular-nums">
+                            {Math.round(an.x)}, {Math.round(an.z)}
+                          </span>
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-[#2D3340] bg-white dark:bg-[#121418] text-[10px] font-medium text-slate-600 dark:text-[#B8B3A8] group-hover:border-blue-400 group-hover:text-blue-700 dark:group-hover:border-sky-500/60 dark:group-hover:text-sky-300 transition-colors">
+                            <Box className="w-3 h-3" />
+                            3D
+                          </span>
                         </div>
-                      </div>
-                      <span className="font-mono text-[11px] text-slate-400 dark:text-[#848077] tabular-nums shrink-0 ml-2">
-                        {Math.round(an.x)}, {Math.round(an.z)}
-                      </span>
-                    </div>
-                  ))}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -624,7 +656,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
             onSelectAgent={sim.setActiveAgentId}
             defaultExplodedPercent={0}
             defaultViewMode="solid"
-            modeTitle="Тело Арчи · 360°"
+            modeTitle={tr('Тело Арчи · 360°', 'Арчигийн бие · 360°', 'ARCHI Body · 360°')}
           />
         )}
 
@@ -636,26 +668,42 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
               onSelectAgent={sim.setActiveAgentId}
               defaultExplodedPercent={65}
               defaultViewMode="transparent"
-              modeTitle="Анатомия систем"
+              modeTitle={tr('Анатомия систем', 'Системийн анатоми', 'Systems Anatomy')}
             />
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {[
                 {
-                  title: 'Скелет и приводы',
-                  desc: 'Титановый позвоночник, рёбра защиты ядра и шаровые шарниры для ходьбы и посадки.',
+                  title: tr('Скелет и приводы', 'Араг яс ба хөтлөгч', 'Skeleton & Actuators'),
+                  desc: tr(
+                    'Титановый позвоночник, рёбра защиты ядра и шаровые шарниры для ходьбы и посадки.',
+                    'Титан нуруу, цөм хамгаалах хавирга болон алхах, суухад зориулсан бөмбөрцөг үе.',
+                    'Titanium spine, core guard ribs, and ball joints for locomotion and seating.'
+                  ),
                 },
                 {
-                  title: 'Нейрошина и вычислитель',
-                  desc: 'Тензорные нейромодули, краниальный интерфейс мозга и оптоволоконная шина.',
+                  title: tr('Нейрошина и вычислитель', 'Мэдрэлийн шугам ба тооцоолуур', 'Neural Bus & Compute'),
+                  desc: tr(
+                    'Тензорные нейромодули, краниальный интерфейс мозга и оптоволоконная шина.',
+                    'Тензор нейромодуль, гавлын тархины интерфэйс ба шилэн кабелийн шугам.',
+                    'Tensor compute blades, cranial brain interface, and fiber-optic spine bus.'
+                  ),
                 },
                 {
-                  title: 'Питание и циркуляция',
-                  desc: 'Ядро 48В и двухконтурная циркуляция диэлектрического теплоносителя.',
+                  title: tr('Питание и циркуляция', 'Эрчим хүч ба эргэлт', 'Power & Circulation'),
+                  desc: tr(
+                    'Ядро 48В и двухконтурная циркуляция диэлектрического теплоносителя.',
+                    '48В цөм болон диэлектрик дулаан зөөгчийн хос хэлхээт эргэлт.',
+                    '48V reactor core and dual-loop dielectric coolant circulation.'
+                  ),
                 },
-              {
-                title: 'Сенсоры и охлаждение',
-                desc: 'Стереооптика с LiDAR-сканером и пластинчатый радиатор теплоотвода.',
-              },
+                {
+                  title: tr('Сенсоры и охлаждение', 'Мэдрэгч ба хөргөлт', 'Sensors & Cooling'),
+                  desc: tr(
+                    'Стереооптика с LiDAR-сканером и пластинчатый радиатор теплоотвода.',
+                    'LiDAR сканнертай стерео оптик ба хавтант дулаан гадагшлуулах радиатор.',
+                    'Stereo optics with LiDAR scanner and finned thermal radiator.'
+                  ),
+                },
               ].map((card) => (
                 <div key={card.title} className="rounded-2xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] p-5">
                   <div className="text-sm font-semibold text-slate-900 dark:text-[#F4F1EA]">{card.title}</div>
@@ -673,7 +721,11 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
               onSelectAgent={sim.setActiveAgentId}
               isLiveAiComputing={sim.isLiveAiComputing}
               lastExecutionLabel={sim.lastExecutionLabel}
-              modeTitle={activeSection === 'brain' ? 'Мозг Арчи · 5 уровней' : 'ARCHIE MIND · Когнитивное ядро'}
+              modeTitle={
+                activeSection === 'brain'
+                  ? tr('Мозг Арчи · 5 уровней', 'Арчигийн тархи · 5 түвшин', 'ARCHI Brain · 5 Levels')
+                  : tr('ARCHIE MIND · Когнитивное ядро', 'ARCHIE MIND · Танин мэдэхүйн цөм', 'ARCHIE MIND · Cognitive Core')
+              }
             />
 
             {activeSection === 'neural' && (
@@ -687,14 +739,14 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                 <div className="grid lg:grid-cols-12 gap-6">
                   <div className="lg:col-span-5 rounded-2xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] p-6 space-y-3">
                     <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F4F1EA]">
-                      Запустить живое вычисление в мозге
+                      {tr('Запустить живое вычисление в мозге', 'Тархинд бодит тооцоолол эхлүүлэх', 'Trigger Live Brain Compute')}
                     </h3>
                     <form onSubmit={handleSubmitQuery} className="flex flex-col gap-2.5">
                       <textarea
                         rows={3}
                         value={queryInput}
                         onChange={(e) => setQueryInput(e.target.value)}
-                        placeholder={`Задать научный вопрос для ${activeAgent.ruName}...`}
+                        placeholder={tr(`Задать научный вопрос для ${agentDisplayName}...`, `${agentDisplayName}-д шинжлэх ухааны асуулт тавих...`, `Ask ${agentDisplayName} a scientific question...`)}
                         className="w-full bg-slate-50 dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-[#F4F1EA] focus:bg-white dark:focus:bg-[#121418] focus:outline-none focus:border-blue-600"
                       />
                       <button
@@ -703,21 +755,23 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                         className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-xs font-semibold text-white flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <Cpu className="w-4 h-4" />
-                        <span>{sim.isLiveAiComputing ? 'Выполняется расчёт...' : 'Активировать вычисление'}</span>
+                        <span>{sim.isLiveAiComputing ? tr('Выполняется расчёт...', 'Тооцоолол хийгдэж байна...', 'Computing...') : tr('Активировать вычисление', 'Тооцоолол идэвхжүүлэх', 'Activate Compute')}</span>
                       </button>
                     </form>
                   </div>
 
                   <div className="lg:col-span-7 rounded-2xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] p-6 space-y-3">
                     <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F4F1EA]">Журнал нейронных вычислений</h3>
+                      <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F4F1EA]">
+                        {tr('Журнал нейронных вычислений', 'Мэдрэлийн тооцооллын бүртгэл', 'Neural Compute Log')}
+                      </h3>
                       <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-[#848077]">
-                        Записей: {sim.persistedState.aiExecutions.length}
+                        {tr('Записей:', 'Бичлэг:', 'Entries:')} {sim.persistedState.aiExecutions.length}
                       </span>
                     </div>
                     {sim.persistedState.aiExecutions.length === 0 ? (
                       <div className="text-xs text-slate-500 dark:text-[#848077] py-8 text-center border border-dashed border-[#E2E8F0] dark:border-[#262A33] rounded-lg">
-                        Пока нет запросов в этой сессии.
+                        {tr('Пока нет запросов в этой сессии.', 'Энэ сессэд одоогоор хүсэлт алга.', 'No compute queries recorded in this session yet.')}
                       </div>
                     ) : (
                       <div className="divide-y divide-[#E2E8F0] dark:divide-[#262A33] max-h-56 overflow-y-auto">
@@ -729,9 +783,9 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                             </div>
                             <div className="text-right font-mono text-[11px] tabular-nums">
                               <div className={exec.isLiveApi ? 'text-emerald-700 dark:text-[#34D399] font-semibold' : 'text-amber-700 dark:text-amber-400 font-semibold'}>
-                                {exec.latencyMs} мс
+                                {exec.latencyMs} {tr('мс', 'мс', 'ms')}
                               </div>
-                              <div className="text-slate-400 dark:text-[#64748B]">~{exec.estimatedTokens} ток.</div>
+                              <div className="text-slate-400 dark:text-[#64748B]">~{exec.estimatedTokens} {tr('ток.', 'ток.', 'tok')}</div>
                             </div>
                           </div>
                         ))}
@@ -753,10 +807,14 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="text-base font-semibold text-slate-900 dark:text-[#F4F1EA]">
-                      5-системный журнал долговременной памяти
+                      {tr('5-системный журнал долговременной памяти', 'Урт хугацааны санах ойн 5-системийн бүртгэл', '5-System Long-Term Memory Journal')}
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-[#848077] mt-0.5">
-                      Эпизодическая, семантическая, процедурная, пространственная и социальная память.
+                      {tr(
+                        'Эпизодическая, семантическая, процедурная, пространственная и социальная память.',
+                        'Үйл явдлын, утга зүйн, үйлдлийн, орон зайн болон нийгмийн санах ой.',
+                        'Episodic, semantic, procedural, spatial, and social memory streams.'
+                      )}
                     </p>
                   </div>
                   <button
@@ -764,7 +822,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                     className="px-3 py-1.5 rounded-lg border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/50 text-xs text-rose-700 dark:text-rose-300 font-medium flex items-center gap-1.5 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    <span>Сбросить мир</span>
+                    <span>{tr('Сбросить мир', 'Ертөнцийг дахин эхлүүлэх', 'Reset World')}</span>
                   </button>
                 </div>
 
@@ -775,7 +833,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                       type="text"
                       value={memorySearch}
                       onChange={(e) => setMemorySearch(e.target.value)}
-                      placeholder="Поиск по памяти..."
+                      placeholder={tr('Поиск по памяти...', 'Санах ойгоос хайх...', 'Search memory entries...')}
                       className="w-full bg-slate-50 dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] rounded-lg pl-8 pr-3 py-2 text-xs text-slate-900 dark:text-[#F4F1EA]"
                     />
                   </div>
@@ -784,9 +842,9 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                     onChange={(e) => setMemorySystemFilter(e.target.value as any)}
                     className="bg-slate-50 dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] rounded-lg px-2.5 py-2 text-xs text-slate-800 dark:text-[#F4F1EA]"
                   >
-                    {Object.entries(MEMORY_SYSTEM_LABELS).map(([k, label]) => (
+                    {Object.entries(SHIVA_MEMORY_SYSTEM_LABELS).map(([k, labels]) => (
                       <option key={k} value={k}>
-                        {label}
+                        {labels[lang]}
                       </option>
                     ))}
                   </select>
@@ -795,9 +853,9 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                     onChange={(e) => setMemoryCategoryFilter(e.target.value as any)}
                     className="bg-slate-50 dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] rounded-lg px-2.5 py-2 text-xs text-slate-800 dark:text-[#F4F1EA]"
                   >
-                    {Object.entries(MEMORY_CATEGORY_LABELS).map(([k, label]) => (
+                    {Object.entries(SHIVA_MEMORY_CATEGORY_LABELS).map(([k, labels]) => (
                       <option key={k} value={k}>
-                        {label}
+                        {labels[lang]}
                       </option>
                     ))}
                   </select>
@@ -810,19 +868,21 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                     onChange={(e) => setOnlyUnresolved(e.target.checked)}
                     className="accent-blue-600"
                   />
-                  <span>Только открытые гипотезы</span>
+                  <span>{tr('Только открытые гипотезы', 'Зөвхөн шийдэгдээгүй таамаглал', 'Only Open Hypotheses')}</span>
                 </label>
 
                 <div className="divide-y divide-[#E2E8F0] dark:divide-[#262A33] max-h-[480px] overflow-y-auto">
                   {filteredMemories.length === 0 ? (
-                    <div className="text-xs text-slate-500 dark:text-[#848077] py-8 text-center">Записей не найдено.</div>
+                    <div className="text-xs text-slate-500 dark:text-[#848077] py-8 text-center">
+                      {tr('Записей не найдено.', 'Бичлэг олдсонгүй.', 'No memory entries match your filter.')}
+                    </div>
                   ) : (
                     filteredMemories.map((m) => (
                       <div key={m.id} className="py-3 space-y-1">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-[#848077]">
                           <span>
-                            {MEMORY_SYSTEM_LABELS[m.memorySystem || 'episodic']} ·{' '}
-                            {MEMORY_CATEGORY_LABELS[m.category]} · {m.zone}
+                            {SHIVA_MEMORY_SYSTEM_LABELS[m.memorySystem || 'episodic']?.[lang]} ·{' '}
+                            {SHIVA_MEMORY_CATEGORY_LABELS[m.category]?.[lang]} · {m.zone}
                           </span>
                           <span className="font-mono tabular-nums">
                             {new Date(m.timestamp).toLocaleTimeString()}
@@ -838,31 +898,33 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
 
               <div className="lg:col-span-4 space-y-5">
                 <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] p-6 space-y-3">
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F4F1EA]">Добавить запись в память</h3>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F4F1EA]">
+                    {tr('Добавить запись в память', 'Санах ойд бичлэг нэмэх', 'Add Memory Entry')}
+                  </h3>
                   <form onSubmit={handleAddManualMemory} className="space-y-2.5 text-xs">
                     <select
                       value={manualNoteCat}
                       onChange={(e) => setManualNoteCat(e.target.value as ShivaMemoryCategory)}
                       className="w-full bg-slate-50 dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] rounded-xl px-3 py-2 text-slate-800 dark:text-[#F4F1EA]"
                     >
-                      <option value="hypothesis">Гипотеза</option>
-                      <option value="observation">Наблюдение</option>
-                      <option value="research">Исследование</option>
-                      <option value="location">Локация</option>
-                      <option value="crafting">Технология</option>
+                      <option value="hypothesis">{tr('Гипотеза', 'Таамаглал', 'Hypothesis')}</option>
+                      <option value="observation">{tr('Наблюдение', 'Ажиглалт', 'Observation')}</option>
+                      <option value="research">{tr('Исследование', 'Судалгаа', 'Research')}</option>
+                      <option value="location">{tr('Локация', 'Байршил', 'Location')}</option>
+                      <option value="crafting">{tr('Технология', 'Технологи', 'Technology')}</option>
                     </select>
                     <input
                       type="text"
                       value={manualNoteTitle}
                       onChange={(e) => setManualNoteTitle(e.target.value)}
-                      placeholder="Заголовок..."
+                      placeholder={tr('Заголовок...', 'Гарчиг...', 'Title...')}
                       className="w-full bg-slate-50 dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] rounded-xl px-3 py-2 text-slate-900 dark:text-[#F4F1EA]"
                     />
                     <textarea
                       rows={3}
                       value={manualNoteDetails}
                       onChange={(e) => setManualNoteDetails(e.target.value)}
-                      placeholder="Подробности..."
+                      placeholder={tr('Подробности...', 'Дэлгэрэнгүй...', 'Details...')}
                       className="w-full bg-slate-50 dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] rounded-xl px-3 py-2 text-slate-900 dark:text-[#F4F1EA]"
                     />
                     <button
@@ -870,7 +932,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                       className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Plus className="w-4 h-4" />
-                      <span>Сохранить</span>
+                      <span>{tr('Сохранить', 'Хадгалах', 'Save')}</span>
                     </button>
                   </form>
                 </div>
@@ -880,17 +942,19 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F4F1EA] flex items-center gap-1.5">
                       <Archive className="w-4 h-4 text-blue-600 dark:text-[#3B82F6]" />
-                      <span>Снимки и восстановление</span>
+                      <span>{tr('Снимки и восстановление', 'Нөөц зураглал ба Сэргээх', 'Snapshots & Restore')}</span>
                     </h3>
                     <button
                       onClick={() => sim.createBackupSnapshot()}
                       className="px-2.5 py-1 rounded-md border border-[#E2E8F0] dark:border-[#262A33] bg-slate-50 dark:bg-[#171A21] hover:bg-slate-100 dark:hover:bg-[#1A1D23] text-slate-800 dark:text-[#F4F1EA] font-medium cursor-pointer"
                     >
-                      Создать снимок
+                      {tr('Создать снимок', 'Нөөц авах', 'Create Snapshot')}
                     </button>
                   </div>
                   {sim.backups.length === 0 ? (
-                    <p className="text-slate-500 dark:text-[#848077]">Сохранённых резервных точек пока нет.</p>
+                    <p className="text-slate-500 dark:text-[#848077]">
+                      {tr('Сохранённых резервных точек пока нет.', 'Хадгалсан нөөц цэг одоогоор алга.', 'No saved backup snapshots yet.')}
+                    </p>
                   ) : (
                     <div className="divide-y divide-[#E2E8F0] dark:divide-[#262A33]">
                       {sim.backups.map((b) => (
@@ -898,7 +962,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                           <div>
                             <div className="font-medium text-slate-900 dark:text-[#F4F1EA]">{b.label}</div>
                             <div className="text-[11px] text-slate-500 dark:text-[#848077]">
-                              Построек: {b.structuresCount} · Память: {b.memoriesCount}
+                              {tr('Построек:', 'Барилга:', 'Structures:')} {b.structuresCount} · {tr('Память:', 'Санах ой:', 'Memory:')} {b.memoriesCount}
                             </div>
                           </div>
                           <button
@@ -906,7 +970,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                             className="px-2 py-1 rounded border border-blue-200 dark:border-blue-800/60 text-blue-700 dark:text-[#60A5FA] hover:bg-blue-50 dark:hover:bg-blue-950/30 flex items-center gap-1 cursor-pointer"
                           >
                             <RotateCcw className="w-3 h-3" />
-                            <span>Откатить</span>
+                            <span>{tr('Откатить', 'Сэргээх', 'Restore')}</span>
                           </button>
                         </div>
                       ))}
@@ -924,13 +988,19 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
               <div>
                 <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0] dark:border-[#262A33]">
                   <div>
-                    <h3 className="text-base font-semibold text-slate-900 dark:text-[#F4F1EA]">Диалог с {activeAgent.ruName}</h3>
+                    <h3 className="text-base font-semibold text-slate-900 dark:text-[#F4F1EA]">
+                      {tr(`Диалог с ${agentDisplayName}`, `${agentDisplayName}-тай харилцах яриа`, `Dialogue with ${agentDisplayName}`)}
+                    </h3>
                     <p className="text-xs text-slate-500 dark:text-[#848077] mt-0.5">
-                      Арчи отвечает на базе реального инвентаря, построек, здоровья и 5-системной памяти.
+                      {tr(
+                        'Арчи отвечает на базе реального инвентаря, построек, здоровья и 5-системной памяти.',
+                        'Арчи бодит агуулах, барилга, эрүүл мэнд болон 5-системийн санах ойд тулгуурлан хариулдаг.',
+                        'ARCHI answers using live inventory, built structures, health telemetry, and 5-system memory.'
+                      )}
                     </p>
                   </div>
                   <span className="text-xs font-medium text-blue-700 dark:text-[#60A5FA]">
-                    {sim.isQueryRunning ? 'Формулирует ответ...' : 'На связи'}
+                    {sim.isQueryRunning ? tr('Формулирует ответ...', 'Хариу бэлдэж байна...', 'Formulating reply...') : tr('На связи', 'Холбоотой', 'Online')}
                   </span>
                 </div>
 
@@ -946,7 +1016,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                     >
                       <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-[#848077] mb-1">
                         <span className="font-medium text-slate-700 dark:text-[#B8B3A8]">
-                          {m.role === 'user' ? 'Вы' : activeAgent.ruName}
+                          {m.role === 'user' ? tr('Вы', 'Та', 'You') : agentDisplayName}
                         </span>
                         {m.role === 'agent' && (
                           <button
@@ -954,11 +1024,23 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                             className="text-blue-600 dark:text-[#60A5FA] hover:text-blue-800 flex items-center gap-1 cursor-pointer"
                           >
                             {sim.speakingId === m.id ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-                            <span>{sim.speakingId === m.id ? 'Стоп' : 'Озвучить'}</span>
+                            <span>{sim.speakingId === m.id ? tr('Стоп', 'Зогсоох', 'Stop') : tr('Озвучить', 'Унших', 'Speak')}</span>
                           </button>
                         )}
                       </div>
-                      <p className="text-slate-800 dark:text-[#F4F1EA] leading-relaxed whitespace-pre-wrap">{m.text}</p>
+                      <div className="text-slate-800 dark:text-[#F4F1EA] leading-relaxed">
+                        {m.role === 'agent' ? (
+                          <ScientificMarkdown
+                            content={m.text}
+                            onAskArchiFix={(fixPrompt) => {
+                              setActiveSection('code');
+                              void sim.sendInteractiveQuery(sim.activeAgentId, `[CODE_TASK:debug] ${fixPrompt}`);
+                            }}
+                          />
+                        ) : (
+                          <p className="whitespace-pre-wrap">{m.text}</p>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -970,7 +1052,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                   value={queryInput}
                   onChange={(e) => setQueryInput(e.target.value)}
                   disabled={sim.isQueryRunning}
-                  placeholder={`Задать вопрос для ${activeAgent.ruName}...`}
+                  placeholder={tr(`Задать вопрос для ${agentDisplayName}...`, `${agentDisplayName}-аас асуулт асуух...`, `Ask ${agentDisplayName} anything...`)}
                   className="flex-1 bg-slate-50 dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] rounded-lg px-3.5 py-2.5 text-sm text-slate-900 dark:text-[#F4F1EA]"
                 />
                 <button
@@ -979,7 +1061,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                   className="px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Send className="w-4 h-4" />
-                  <span>Отправить</span>
+                  <span>{tr('Отправить', 'Илгээх', 'Send')}</span>
                 </button>
               </form>
             </div>
@@ -987,14 +1069,16 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
             <div className="lg:col-span-5 space-y-5">
               <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] p-6 space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F4F1EA]">Инициативные сообщения Арчи</h3>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F4F1EA]">
+                    {tr('Инициативные сообщения Арчи', 'Арчигийн санаачилсан бодлууд', 'Proactive Reflections from ARCHI')}
+                  </h3>
                   <button
                     onClick={handleTriggerProactiveNow}
                     disabled={proactiveLoading}
                     className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-slate-50 dark:bg-[#171A21] hover:bg-slate-100 dark:hover:bg-[#1A1D23] text-xs text-slate-700 dark:text-[#F4F1EA] font-medium flex items-center gap-1 cursor-pointer"
                   >
                     <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-[#3B82F6]" />
-                    <span>{proactiveLoading ? 'Генерация...' : 'Сгенерировать'}</span>
+                    <span>{proactiveLoading ? tr('Генерация...', 'Үүсгэж байна...', 'Generating...') : tr('Сгенерировать', 'Үүсгэх', 'Generate')}</span>
                   </button>
                 </div>
 
@@ -1011,13 +1095,13 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                           onClick={() => sim.speakMessage(p.id, p.text)}
                           className="text-[11px] text-slate-500 dark:text-[#848077] hover:text-slate-900 dark:hover:text-[#F4F1EA] cursor-pointer"
                         >
-                          Озвучить
+                          {tr('Озвучить', 'Унших', 'Speak')}
                         </button>
                         <button
                           onClick={() => handleDiscussProactive(p.agentId, p.text)}
                           className="text-[11px] font-semibold text-blue-600 dark:text-[#60A5FA] hover:text-blue-800 cursor-pointer"
                         >
-                          Обсудить с Арчи
+                          {tr('Обсудить с Арчи', 'Арчитай хэлэлцэх', 'Discuss with ARCHI')}
                         </button>
                       </div>
                     </div>
@@ -1026,12 +1110,14 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
               </div>
 
               <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] p-6 space-y-3 text-xs">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F4F1EA]">Настройки автономного общения</h3>
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F4F1EA]">
+                  {tr('Настройки автономного общения', 'Бие даасан ярианы тохиргоо', 'Autonomous Dialogue Settings')}
+                </h3>
                 <div>
                   <div className="flex justify-between text-slate-700 dark:text-[#B8B3A8] mb-1">
-                    <span>Интервал инициативных сообщений</span>
+                    <span>{tr('Интервал инициативных сообщений', 'Санаачилсан мессежийн давтамж', 'Proactive reflection interval')}</span>
                     <span className="font-mono font-semibold tabular-nums">
-                      {sim.persistedState.settings.proactiveIntervalSec} сек
+                      {sim.persistedState.settings.proactiveIntervalSec} {tr('сек', 'сек', 's')}
                     </span>
                   </div>
                   <input
@@ -1045,7 +1131,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                   />
                 </div>
                 <label className="flex items-center justify-between text-slate-700 dark:text-[#B8B3A8] cursor-pointer">
-                  <span>Режим тишины</span>
+                  <span>{tr('Режим тишины', 'Чимээгүй горим', 'Quiet hours mode')}</span>
                   <input
                     type="checkbox"
                     checked={sim.persistedState.settings.quietHoursEnabled}
@@ -1054,7 +1140,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                   />
                 </label>
                 <label className="flex items-center justify-between text-slate-700 dark:text-[#B8B3A8] cursor-pointer">
-                  <span>Отключить уведомления</span>
+                  <span>{tr('Отключить уведомления', 'Мэдэгдэл унтраах', 'Mute notifications')}</span>
                   <input
                     type="checkbox"
                     checked={sim.persistedState.settings.notificationsMuted}
@@ -1063,7 +1149,7 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                   />
                 </label>
                 <label className="flex items-center justify-between text-slate-700 dark:text-[#B8B3A8] cursor-pointer">
-                  <span>Авто-озвучка ответов</span>
+                  <span>{tr('Авто-озвучка ответов', 'Хариултыг автоматаар унших', 'Auto-speak responses')}</span>
                   <input
                     type="checkbox"
                     checked={sim.persistedState.settings.autoSpeakResponses}
@@ -1076,21 +1162,244 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
           </div>
         )}
 
+        {activeSection === 'code' && (
+          <div className="grid lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-4 rounded-2xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] p-5 space-y-4">
+              <div className="border-b border-[#E2E8F0] dark:border-[#262A33] pb-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-base font-semibold text-slate-900 dark:text-[#F4F1EA] flex items-center gap-2">
+                    <Code2 className="w-4 h-4 text-blue-600 dark:text-[#60A5FA]" />
+                    <span>{tr('Студия кода SHIVA', 'SHIVA Кодын студи', 'SHIVA Code Studio')}</span>
+                  </h3>
+                  <span className="text-[11px] font-mono text-slate-500 dark:text-[#848077] tabular-nums">
+                    {codeArtifacts.length} {tr('сборок', 'хувилбар', 'builds')}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-[#848077] mt-1 leading-relaxed">
+                  {tr(
+                    'Системный архитектор SHIVA пишет целые игры, симуляторы и многофайловые проекты (до 65K токенов с авто-достройкой) без заглушек и с живым предпросмотром.',
+                    'SHIVA системийн архитектор нь бүтэн тоглоом, симулятор, олон файлт төслийг (65K хүртэл токен) заглушкгүй бичиж шууд ажиллуулна.',
+                    'SHIVA Systems Architect writes complete games, simulations, and multi-file apps (up to 65K tokens with auto-continuation) with live sandbox preview.'
+                  )}
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#848077]">
+                  {tr('Готовые шаблоны приложений', 'Бэлэн програмын загвар', 'Quick Build Presets')}
+                </div>
+                <div className="grid grid-cols-1 gap-1.5">
+                  {[
+                    {
+                      label: tr('Шахматы (полные правила ФИДЕ + ИИ)', 'Шатар (ФИДЕ бүрэн дүрэм + AI)', 'Chess (Full FIDE Rules + AI)'),
+                      prompt: tr(
+                        'Напиши полноценные шахматы без багов в одном самодостаточном index.html: все правила ФИДЕ (легальные ходы с проверкой шаха, мата и пата, длинная и короткая рокировка с проверкой битых полей, взятие на проходе en passant, превращение пешки, правило 50 ходов и троекратное повторение), умный ИИ с альфа-бета отсечением и таблицами позиций, отмена хода, нотация SAN, переворот доски и выбор уровня сложности.',
+                        'Нэг бүрэн index.html дотор алдаагүй шатар бич: ФИДЕ бүх дүрэм (шаг/мат/пат, сэлгээ, эн-пассант, хүү дэвших, 50 нүүдлийн дүрэм), альфа-бета AI, буцаах, SAN бичлэг, самбар эргүүлэх, түвшин сонголт.',
+                        'Build a complete bug-free Chess game in a single self-contained index.html: full FIDE rules (legal move filter checking check/checkmate/stalemate, kingside & queenside castling checking attacked squares, en passant, pawn promotion dialog, 50-move & threefold repetition), Alpha-Beta AI with piece-square tables, move undo, SAN notation log, board flip, and difficulty selector.'
+                      ),
+                    },
+                    {
+                      label: tr('Сапёр Pro + Рекорды + Хорды', 'Сапёр Pro + Рекорд', 'Minesweeper Pro + Chording'),
+                      prompt: tr(
+                        'Напиши полноценный Сапёр в одном index.html без багов: уровни Новичок/Любитель/Эксперт, первый клик всегда безопасен (свободная зона 3×3), ПКМ флаг/вопрос, хордирование по двойному клику или СКМ, рекурсивное раскрытие нулей без зависания, таймер, счётчик мин и сохранение лучших рекордов в localStorage.',
+                        'Нэг index.html дотор алдаагүй Сапёр бич: 3 түвшин, эхний даралт үргэлж аюулгүй, баруун товчоор туг, chording, таймер ба localStorage рекорд.',
+                        'Write a complete bug-free Minesweeper in a single index.html: Beginner/Intermediate/Expert presets, guaranteed safe first click area, flag/question right-click, chording on double-click, BFS zero-flood reveal, timer, mine counter, and localStorage high scores.'
+                      ),
+                    },
+                    {
+                      label: tr('2D Физический движок + Графики', '2D Физик хөдөлгүүр + График', '2D Physics Engine + Plots'),
+                      prompt: tr(
+                        'Создай интерактивную 2D физическую песочницу на Canvas (один index.html): упругие столкновения твёрдых тел, гравитация, трение, пружинные связи, график кинетической/потенциальной энергии в реальном времени, пауза, замедление времени и создание объектов мышью без багов.',
+                        'Canvas дээр 2D физик песочница (index.html) бүтээ: уян мөргөлдөөн, таталцал, пүрш, энергийн график, пауз ба хулганаар биет үүсгэх.',
+                        'Create an interactive 2D physics sandbox on Canvas (single index.html): elastic rigid-body collisions, gravity, springs, real-time kinetic/potential energy plot, time-scale controls, and mouse object spawning.'
+                      ),
+                    },
+                    {
+                      label: tr('Многофайловый Канбан + Аналитика', 'Олон файлт Канбан + Аналитик', 'Multi-file Kanban + Analytics'),
+                      prompt: tr(
+                        'Создай многофайловое веб-приложение Канбан-доски (index.html, styles.css, src/store.js, src/app.js): перетаскивание карточек между колонками, теги приоритета, поиск и фильтры, живой график распределения задач и сохранение в localStorage без заглушек.',
+                        'Олон файлт Канбан самбар (index.html, styles.css, src/store.js, src/app.js) бүтээ: чирж зөөх, шүүлтүүр, хайлт, график ба localStorage хадгалалт.',
+                        'Build a multi-file Kanban board web app (index.html, styles.css, src/store.js, src/app.js): column drag-and-drop, priority tags, search & filters, live distribution chart, and localStorage persistence.'
+                      ),
+                    },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      disabled={sim.isQueryRunning}
+                      onClick={() => setCodeStudioPrompt(preset.prompt)}
+                      className="text-left px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-slate-50/70 dark:bg-[#171A21] hover:border-blue-500/60 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 text-xs font-medium text-slate-800 dark:text-[#F4F1EA] transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const task = codeStudioPrompt.trim();
+                  if (!task || sim.isQueryRunning) return;
+                  setSelectedCodeMsgId(null);
+                  const taggedPrompt = task.includes('[CODE_TASK:')
+                    ? task
+                    : `[CODE_TASK:full_app] ${task}`;
+                  setCodeStudioPrompt('');
+                  void sim.sendInteractiveQuery(sim.activeAgentId, taggedPrompt);
+                }}
+                className="space-y-3"
+              >
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#848077]">
+                  {tr('Техническое задание для SHIVA', 'SHIVA-д өгөх техникийн даалгавар', 'Engineering Prompt for SHIVA')}
+                </label>
+                <textarea
+                  value={codeStudioPrompt}
+                  onChange={(e) => setCodeStudioPrompt(e.target.value)}
+                  disabled={sim.isQueryRunning}
+                  rows={6}
+                  placeholder={tr(
+                    'Например: напиши шахматы с полными правилами и ИИ без багов, или опиши любой сайт, игру или инструмент...',
+                    'Жишээ нь: бүрэн дүрэм ба AI-тай шатар бич, эсвэл ямар нэг вэб програм, тоглоом тайлбарлана уу...',
+                    'E.g., build a complete bug-free Chess game with full rules and AI, or describe any web app, game, or tool...'
+                  )}
+                  className="w-full rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-slate-50 dark:bg-[#0B0C0E] px-3 py-2.5 text-xs text-slate-900 dark:text-[#F4F1EA] focus:outline-none focus:border-blue-600 resize-y"
+                />
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="submit"
+                    disabled={sim.isQueryRunning || !codeStudioPrompt.trim()}
+                    className="flex-1 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>
+                      {sim.isQueryRunning
+                        ? tr('SHIVA проектирует и пишет код...', 'SHIVA код бичиж байна...', 'SHIVA is architecting code...')
+                        : tr('Сгенерировать без багов', 'Алдаагүй код үүсгэх', 'Generate Bug-Free App')}
+                    </span>
+                  </button>
+                  {activeCodeArtifact && (
+                    <button
+                      type="button"
+                      disabled={sim.isQueryRunning}
+                      onClick={() => {
+                        setCodeStudioPrompt(
+                          tr(
+                            'Доработай текущий проект: устрани любые баги, улучши дизайн, добавь анимации и проверь все краевые случаи.',
+                            'Одоогийн төслийг сайжруул: бүх алдааг засч, дизайн ба хөдөлгөөн нэмж, хязгаарын тохиолдлыг шалга.',
+                            'Upgrade the current build: fix any edge-case bugs, refine the UI and animations, and verify zero runtime errors.'
+                          )
+                        );
+                      }}
+                      className="px-3 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#171A21] hover:border-blue-500 text-xs font-medium text-slate-700 dark:text-[#B8B3A8] cursor-pointer whitespace-nowrap"
+                    >
+                      {tr('Улучшить текущий', 'Одоогийн кодыг сайжруулах', 'Refine Current')}
+                    </button>
+                  )}
+                </div>
+              </form>
+
+              {sim.isQueryRunning && (
+                <div className="rounded-xl border border-blue-200 dark:border-blue-800/60 bg-blue-50/60 dark:bg-blue-950/25 p-3 text-xs text-blue-900 dark:text-blue-200 space-y-1">
+                  <div className="font-semibold flex items-center gap-1.5">
+                    <Cpu className="w-3.5 h-3.5" />
+                    <span>{tr('Активен конвейер полной генерации (до 65K токенов)', 'Бүтэн генерацийн шугам ажиллаж байна (65K хүртэл токен)', 'Deep generation pipeline active (up to 65K tokens)')}</span>
+                  </div>
+                  <p className="text-[11px] opacity-90">{sim.lastExecutionLabel}</p>
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-8 rounded-2xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] p-5 space-y-4 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] dark:border-[#262A33] pb-3.5">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F4F1EA]">
+                    {tr('Живая песочница и аудит кода SHIVA', 'SHIVA Шууд урьдчилан харах ба кодын шалгалт', 'SHIVA Live Sandbox & Static Audit')}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-[#848077] mt-0.5">
+                    {tr(
+                      'Любой сгенерированный проект или HTML-приложение запускается здесь сразу с консолью, аудитом и кнопкой авто-исправления.',
+                      'Үүсгэсэн аливаа төсөл эсвэл HTML програм энд шууд консол, шалгалт болон авто-засвартай ажиллана.',
+                      'Generated projects and HTML apps execute live here with runtime console, static audit, and 1-click auto-fix.'
+                    )}
+                  </p>
+                </div>
+                {codeArtifacts.length > 1 && (
+                  <select
+                    aria-label={tr('История сборок', 'Хувилбарын түүх', 'Build history')}
+                    value={activeCodeArtifact?.id || ''}
+                    onChange={(e) => setSelectedCodeMsgId(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-slate-50 dark:bg-[#0B0C0E] text-xs text-slate-800 dark:text-[#F4F1EA]"
+                  >
+                    {codeArtifacts.map((art, i) => (
+                      <option key={art.id} value={art.id}>
+                        {tr('Сборка', 'Хувилбар', 'Build')} #{i + 1} · {new Date(art.timestamp).toLocaleTimeString()}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {activeCodeArtifact ? (
+                <div className="space-y-2">
+                  {activeCodeArtifact.latencyMs && (
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-slate-500 dark:text-[#848077] tabular-nums">
+                      <span>{activeCodeArtifact.modelUsed || 'ARCHI Systems'}</span>
+                      <span>·</span>
+                      <span>{(activeCodeArtifact.latencyMs / 1000).toFixed(1)}s</span>
+                      {activeCodeArtifact.estimatedTokens && (
+                        <>
+                          <span>·</span>
+                          <span>~{activeCodeArtifact.estimatedTokens} tokens</span>
+                        </>
+                      )}
+                    </div>
+                  )}
+                  <ScientificMarkdown
+                    content={activeCodeArtifact.text}
+                    onAskArchiFix={(fixPrompt) => {
+                      void sim.sendInteractiveQuery(sim.activeAgentId, `[CODE_TASK:debug] ${fixPrompt}`);
+                    }}
+                  />
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-[#CBD5E1] dark:border-[#262A33] bg-slate-50/50 dark:bg-[#0B0C0E]/50 p-10 text-center space-y-2">
+                  <Code2 className="w-8 h-8 mx-auto text-blue-600/80 dark:text-[#60A5FA]/80" />
+                  <h4 className="text-sm font-semibold text-slate-900 dark:text-[#F4F1EA]">
+                    {tr('Студия кода готова к работе', 'Кодын студи ажиллахад бэлэн', 'Code Studio is ready')}
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-[#848077] max-w-md mx-auto leading-relaxed">
+                    {tr(
+                      'Выберите шаблон слева (например, «Шахматы (полные правила ФИДЕ + ИИ)») или опишите своё приложение. Код сразу откроется в интерактивном окне с консолью и экспортом.',
+                      'Зүүн талаас загвар сонгох эсвэл өөрийн програмаа бичнэ үү. Код шууд интерактив цонхонд нээгдэнэ.',
+                      'Pick a preset on the left (such as Chess with FIDE rules + AI) or enter your own engineering spec. Live preview and audit will appear here.'
+                    )}
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {activeSection === 'analytics' && (
           <div className="space-y-6">
             <div className="grid lg:grid-cols-2 gap-6">
               <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] p-6 space-y-4 text-xs">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="font-semibold text-sm text-slate-900 dark:text-[#F4F1EA]">{activeAgent.ruName}</span>
-                    <span className="text-slate-500 dark:text-[#848077] ml-2">· {activeAgent.currentZone}</span>
+                    <span className="font-semibold text-sm text-slate-900 dark:text-[#F4F1EA]">{agentDisplayName}</span>
+                    <span className="text-slate-500 dark:text-[#848077] ml-2">· {getLocalizedZoneName(activeAgent.currentZone, lang)}</span>
                   </div>
                   <span className="font-mono tabular-nums text-slate-500 dark:text-[#848077]">
-                    Шагов: {activeAgent.stepsWalked} · Записей: {activeAgent.observationsCount}
+                    {tr('Шагов:', 'Алхам:', 'Steps:')} {activeAgent.stepsWalked} · {tr('Записей:', 'Бичлэг:', 'Notes:')} {activeAgent.observationsCount}
                   </span>
                 </div>
                 <p className="text-slate-500 dark:text-[#848077] leading-relaxed">
-                  Шкалы отражают алгоритмическую модель автономной жизни, а не человеческие переживания или сознание.
+                  {tr(
+                    'Шкалы отражают алгоритмическую модель автономной жизни, а не человеческие переживания или сознание.',
+                    'Үзүүлэлтүүд нь хүний мэдрэмж эсвэл ухамсар бус бие даасан амьдралын алгоритмын загварыг харуулна.',
+                    'Gauges represent an algorithmic model of autonomous survival, not human sentience or consciousness.'
+                  )}
                 </p>
                 <div className="space-y-2.5">
                   {coreNeedsTelemetry.map((g) => (
@@ -1109,39 +1418,45 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
 
               <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] p-6 space-y-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-semibold text-sm text-slate-900 dark:text-[#F4F1EA]">Телеметрия среды и расчётов</h3>
+                  <h3 className="font-semibold text-sm text-slate-900 dark:text-[#F4F1EA]">
+                    {tr('Телеметрия среды и расчётов', 'Орчин ба тооцооллын телеметр', 'Environment & Compute Telemetry')}
+                  </h3>
                   <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-[#848077]">
-                    Запросов расчёта: {sim.aiTelemetry?.totalCalls ?? 0}
+                    {tr('Запросов расчёта:', 'Тооцооллын хүсэлт:', 'Compute calls:')} {sim.aiTelemetry?.totalCalls ?? 0}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-4 text-xs border-y border-[#E2E8F0] dark:border-[#262A33] py-4">
                   <div>
-                    <div className="text-slate-500 dark:text-[#848077]">Нейронный узел</div>
+                    <div className="text-slate-500 dark:text-[#848077]">{tr('Нейронный узел', 'Мэдрэлийн зангилаа', 'Neural Node')}</div>
                     <div className="text-slate-900 dark:text-[#F4F1EA] font-semibold mt-1 truncate">
                       {sim.aiTelemetry?.preferredModel || 'ARCHI Engine'}
                     </div>
                   </div>
                   <div>
-                    <div className="text-slate-500 dark:text-[#848077]">Время отклика</div>
+                    <div className="text-slate-500 dark:text-[#848077]">{tr('Время отклика', 'Хариу өгөх хугацаа', 'Response Latency')}</div>
                     <div className="text-emerald-700 dark:text-[#34D399] font-mono font-semibold mt-1 tabular-nums">
-                      {sim.aiTelemetry?.avgLatencyMs ? `${sim.aiTelemetry.avgLatencyMs} мс` : '—'}
+                      {sim.aiTelemetry?.avgLatencyMs ? `${sim.aiTelemetry.avgLatencyMs} ${tr('мс', 'мс', 'ms')}` : '—'}
                     </div>
                   </div>
                   <div>
-                    <div className="text-slate-500 dark:text-[#848077]">Уровень технологий</div>
+                    <div className="text-slate-500 dark:text-[#848077]">{tr('Уровень технологий', 'Технологийн түвшин', 'Technology Tier')}</div>
                     <div className="text-blue-700 dark:text-[#60A5FA] font-mono font-semibold mt-1 tabular-nums">
-                      Этап {sim.persistedState.techStage || 1} / 4
+                      {tr('Этап', 'Үе шат', 'Stage')} {sim.persistedState.techStage || 1} / 4
                     </div>
                   </div>
                   <div>
-                    <div className="text-slate-500 dark:text-[#848077]">Построено объектов</div>
+                    <div className="text-slate-500 dark:text-[#848077]">{tr('Построено объектов', 'Баригдсан обьект', 'Built Structures')}</div>
                     <div className="text-amber-700 dark:text-amber-400 font-mono font-semibold mt-1 tabular-nums">
-                      {(sim.persistedState.structures || []).length} сооруж.
+                      {(sim.persistedState.structures || []).length} {tr('сооруж.', 'байгууламж', 'units')}
                     </div>
                   </div>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-[#B8B3A8] leading-relaxed">
-                  Локальные циклы жизни работают на 15 Гц без нагрузки на сеть; нейронный модуль активируется точечно для диалогов, научных выводов и инициативных размышлений.
+                  {tr(
+                    'Локальные циклы жизни работают на 15 Гц без нагрузки на сеть; нейронный модуль активируется точечно для диалогов, научных выводов и инициативных размышлений.',
+                    'Дотоод амьдралын мөчлөг сүлжээний ачаалалгүйгээр 15 Гц давтамжтай ажилладаг; мэдрэлийн модуль харилцан яриа, шинжлэх ухааны дүгнэлт, бодолд л идэвхжинэ.',
+                    'Local life loops run at 15 Hz with zero network overhead; neural compute activates selectively for dialogue, scientific reasoning, and proactive reflections.'
+                  )}
                 </p>
               </div>
             </div>
@@ -1151,10 +1466,18 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] dark:border-[#262A33] pb-3.5">
                   <div>
                     <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F4F1EA]">
-                      Архитектура и граница реальных вычислений SHIVA
+                      {tr(
+                        'Архитектура и граница реальных вычислений SHIVA',
+                        'SHIVA-гийн архитектур ба бодит тооцооллын зааг',
+                        'SHIVA Architecture & Real Compute Boundary'
+                      )}
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-[#848077] mt-0.5">
-                      Честное разделение реальных вычислений и алгоритмической симуляции.
+                      {tr(
+                        'Честное разделение реальных вычислений и алгоритмической симуляции.',
+                        'Бодит тооцоолол болон алгоритмын симуляцийн ил тод зааг.',
+                        'Transparent separation between live compute and algorithmic world simulation.'
+                      )}
                     </p>
                   </div>
                   <button
@@ -1162,13 +1485,15 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                     className="px-3 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#171A21] hover:bg-slate-50 dark:hover:bg-[#1A1D23] text-xs text-slate-700 dark:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
-                    <span>Обновить</span>
+                    <span>{tr('Обновить', 'Шинэчлэх', 'Refresh')}</span>
                   </button>
                 </div>
 
                 <div className="grid md:grid-cols-2 gap-6 text-xs">
                   <div className="space-y-2">
-                    <div className="font-semibold text-emerald-700 dark:text-[#34D399]">Реальные вычисления</div>
+                    <div className="font-semibold text-emerald-700 dark:text-[#34D399]">
+                      {tr('Реальные вычисления', 'Бодит тооцоолол', 'Live Compute & State')}
+                    </div>
                     <ul className="space-y-1.5 text-slate-700 dark:text-[#B8B3A8] list-disc pl-4">
                       {sim.auditSnapshot.realVsSimulatedBoundary.realData.map((item) => (
                         <li key={item}>{item}</li>
@@ -1176,7 +1501,9 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
                     </ul>
                   </div>
                   <div className="space-y-2">
-                    <div className="font-semibold text-amber-700 dark:text-amber-400">Программная симуляция</div>
+                    <div className="font-semibold text-amber-700 dark:text-amber-400">
+                      {tr('Программная симуляция', 'Программ симуляци', 'Simulated World Loop')}
+                    </div>
                     <ul className="space-y-1.5 text-slate-700 dark:text-[#B8B3A8] list-disc pl-4">
                       {sim.auditSnapshot.realVsSimulatedBoundary.simulatedVisuals.map((item) => (
                         <li key={item}>{item}</li>
@@ -1189,6 +1516,15 @@ export const ShivaWorkspace: React.FC<ShivaWorkspaceProps> = ({
           </div>
         )}
       </div>
+
+      {inspectedAnimalId && (
+        <ShivaAnimalShowcaseModal
+          animals={sim.animals}
+          selectedAnimalId={inspectedAnimalId}
+          onSelectAnimal={setInspectedAnimalId}
+          onClose={() => setInspectedAnimalId(null)}
+        />
+      )}
     </section>
   );
 };

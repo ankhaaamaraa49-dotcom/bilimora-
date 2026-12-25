@@ -3,6 +3,7 @@
  * Protects school learners (especially 5-8th grade) before any text leaves the server,
  * and isolates untrusted student input from AI system instructions.
  */
+import { sanitizePromptText } from './promptGuard.ts';
 
 export interface PiiScrubResult {
   sanitized: string;
@@ -56,9 +57,8 @@ export function scrubPiiFromText(rawText: string): PiiScrubResult {
  */
 export function wrapUntrustedStudentAttempt(label: string, content: string): string {
   const safeLabel = label.replace(/[^a-zA-Z0-9_-]/g, '_');
-  const escaped = scrubPiiFromText(content).sanitized
-    .replace(/<\/student_attempt/gi, '&lt;/student_attempt')
-    .replace(/<student_attempt/gi, '&lt;student_attempt');
+  const scrubbed = scrubPiiFromText(content).sanitized;
+  const escaped = sanitizePromptText(scrubbed);
 
   return `<student_attempt type="${safeLabel}">\n${escaped.trim()}\n</student_attempt>`;
 }

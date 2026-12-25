@@ -16,6 +16,11 @@ import type {
   ThinkingModalityId,
 } from '../../types.ts';
 import { ScientificMarkdown } from '../ScientificMarkdown.tsx';
+import { useLanguage } from '../../i18n/LanguageContext.tsx';
+import {
+  THINKING_MODALITIES_I18N,
+  PROGRAM_TASK_TYPE_I18N,
+} from '../../i18n/cognitiveTranslations.ts';
 
 interface DevelopmentProgramsTabProps {
   activeTrack: ProgramTrack;
@@ -25,16 +30,16 @@ interface DevelopmentProgramsTabProps {
   onOpenAiTeacher: (prompt?: string) => void;
 }
 
-const MODALITY_LABELS: Record<ThinkingModalityId, { name: string; color: string; icon: string }> = {
-  abstract: { name: 'Абстрактное', color: 'text-purple-600 dark:text-purple-400', icon: '🌌' },
-  critical: { name: 'Критическое', color: 'text-amber-600 dark:text-amber-400', icon: '🔍' },
-  logical: { name: 'Логическое', color: 'text-blue-600 dark:text-blue-400', icon: '⚖️' },
-  spatial: { name: 'Пространственное', color: 'text-emerald-600 dark:text-emerald-400', icon: '📐' },
-  systems: { name: 'Системное', color: 'text-rose-600 dark:text-rose-400', icon: '🕸️' },
-  analytical: { name: 'Аналитическое', color: 'text-indigo-600 dark:text-indigo-400', icon: '🧮' },
-  creative: { name: 'Креативное', color: 'text-orange-600 dark:text-orange-400', icon: '💡' },
-  scientific: { name: 'Научное', color: 'text-teal-600 dark:text-teal-400', icon: '🔬' },
-  metacognition: { name: 'Метапознание', color: 'text-slate-600 dark:text-slate-400', icon: '🧭' },
+const MODALITY_STYLES: Record<ThinkingModalityId, { color: string; icon: string }> = {
+  abstract: { color: 'text-purple-600 dark:text-purple-400', icon: '🌌' },
+  critical: { color: 'text-amber-600 dark:text-amber-400', icon: '🔍' },
+  logical: { color: 'text-blue-600 dark:text-blue-400', icon: '⚖️' },
+  spatial: { color: 'text-emerald-600 dark:text-emerald-400', icon: '📐' },
+  systems: { color: 'text-rose-600 dark:text-rose-400', icon: '🕸️' },
+  analytical: { color: 'text-indigo-600 dark:text-indigo-400', icon: '🧮' },
+  creative: { color: 'text-orange-600 dark:text-orange-400', icon: '💡' },
+  scientific: { color: 'text-teal-600 dark:text-teal-400', icon: '🔬' },
+  metacognition: { color: 'text-slate-600 dark:text-slate-400', icon: '🧭' },
 };
 
 export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
@@ -44,6 +49,11 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
   onCompleteDay,
   onOpenAiTeacher,
 }) => {
+  const { lang, tr } = useLanguage();
+  const getModalityMeta = (modId: ThinkingModalityId) => ({
+    ...MODALITY_STYLES[modId],
+    name: THINKING_MODALITIES_I18N[modId]?.[lang]?.shortName || modId,
+  });
   const [selectedDayMission, setSelectedDayMission] = useState<ProgramDayMission | null>(null);
   const [reflectionText, setReflectionText] = useState('');
   const [timeSpent, setTimeSpent] = useState(20);
@@ -108,17 +118,33 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
           <div>
             <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-[#64748B] dark:text-[#848077]">
               <Calendar className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
-              <span>Программы развития мышления</span>
+              <span>{tr('Программы развития мышления', 'Сэтгэлгээ хөгжүүлэх хөтөлбөрүүд', 'Thinking Development Programs')}</span>
             </div>
             <h3 className="text-xl sm:text-2xl font-serif font-bold text-[#0F172A] dark:text-[#F4F1EA] mt-1">
               {activeTrack === '30_days'
-                ? '30-дневный интенсив: Основы самостоятельности'
-                : '90-дневная траектория: Системное мастерство'}
+                ? tr(
+                    '30-дневный интенсив: Основы самостоятельности',
+                    '30 өдрийн эрчимт хөтөлбөр: Бие даасан сэтгэлгээний суурь',
+                    '30-Day Intensive: Foundations of Independent Thinking'
+                  )
+                : tr(
+                    '90-дневная траектория: Системное мастерство',
+                    '90 өдрийн замнал: Системтэй ур чадвар',
+                    '90-Day Track: Systemic Mastery'
+                  )}
             </h3>
             <p className="text-xs text-[#475569] dark:text-[#B8B3A8] mt-1 max-w-2xl">
               {activeTrack === '30_days'
-                ? 'Формирование устойчивой сократовской привычки: от первичной диагностики до формулирования собственных законов и устойчивости к когнитивным ловушкам.'
-                : 'Глубокая трансформация когнитивных паттернов: междисциплинарный перенос, синтез формальных моделей и решение нестандартных инженерных задач.'}
+                ? tr(
+                    'Формирование устойчивой сократовской привычки: от первичной диагностики до формулирования собственных законов и устойчивости к когнитивным ловушкам.',
+                    'Тогтвортой Сократын дадал төлөвшүүлэх: анхан шатны оношилгооноос өөрийн хууль томьёолох, когнитив урхинд орохгүй байх хүртэл.',
+                    'Building a durable Socratic habit: from baseline diagnostics to deriving laws yourself and resisting cognitive traps.'
+                  )
+                : tr(
+                    'Глубокая трансформация когнитивных паттернов: междисциплинарный перенос, синтез формальных моделей и решение нестандартных инженерных задач.',
+                    'Танин мэдэхүйн хэв маягийг гүнзгий өөрчлөх: салбар хоорондын шилжүүлэлт, албан ёсны загвар бүтээх ба инженерийн стандарт бус бодлогууд.',
+                    'Deep transformation of cognitive patterns: cross-disciplinary transfer, formal model synthesis, and non-standard engineering challenges.'
+                  )}
             </p>
           </div>
 
@@ -136,7 +162,7 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                   : 'text-[#64748B] dark:text-[#848077] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
               }`}
             >
-              30 дней
+              {tr('30 дней', '30 өдөр', '30 days')}
             </button>
             <button
               type="button"
@@ -150,7 +176,7 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                   : 'text-[#64748B] dark:text-[#848077] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
               }`}
             >
-              90 дней
+              {tr('90 дней', '90 өдөр', '90 days')}
             </button>
           </div>
         </div>
@@ -158,43 +184,51 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
         {/* Dynamic Metric Bars */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-2 border-t border-[#E2E8F0] dark:border-[#262A33]">
           <div className="p-4 rounded-xl bg-[#FFFFFF] dark:bg-[#0B0C0E] border border-[#E2E8F0]/60 dark:border-[#262A33]/60">
-            <div className="text-[11px] text-[#64748B] dark:text-[#848077]">Текущий день программы</div>
+            <div className="text-[11px] text-[#64748B] dark:text-[#848077]">
+              {tr('Текущий день программы', 'Хөтөлбөрийн одоогийн өдөр', 'Current program day')}
+            </div>
             <div className="font-mono text-2xl font-bold text-[#0F172A] dark:text-[#F4F1EA] mt-1">
-              День {currentDay} <span className="text-xs font-normal text-[#64748B]">/ {missions.length}</span>
+              {tr('День', 'Өдөр', 'Day')} {currentDay} <span className="text-xs font-normal text-[#64748B]">/ {missions.length}</span>
             </div>
             <div className="mt-1 text-[11px] text-[#059669] dark:text-[#34D399]">
-              {programState?.completedDaysCount ?? completedCount} дней регулярной практики
+              {programState?.completedDaysCount ?? completedCount} {tr('дней регулярной практики', 'өдрийн тогтмол дадлага', 'days of steady practice')}
             </div>
           </div>
 
           <div className="p-4 rounded-xl bg-[#FFFFFF] dark:bg-[#0B0C0E] border border-[#E2E8F0]/60 dark:border-[#262A33]/60">
-            <div className="text-[11px] text-[#64748B] dark:text-[#848077]">Выполнено заданий</div>
+            <div className="text-[11px] text-[#64748B] dark:text-[#848077]">
+              {tr('Выполнено заданий', 'Гүйцэтгэсэн даалгавар', 'Missions completed')}
+            </div>
             <div className="font-mono text-2xl font-bold text-[#1D4ED8] dark:text-[#3B82F6] mt-1">
-              {completedCount} <span className="text-xs font-normal text-[#64748B]">из {missions.length}</span>
+              {completedCount} <span className="text-xs font-normal text-[#64748B]">{tr('из', '/', 'of')} {missions.length}</span>
             </div>
             <div className="mt-1 text-[11px] text-[#64748B] dark:text-[#848077]">
-              {progressPct}% завершено
+              {progressPct}% {tr('завершено', 'дууссан', 'completed')}
             </div>
           </div>
 
           <div className="p-4 rounded-xl bg-[#FFFFFF] dark:bg-[#0B0C0E] border border-[#E2E8F0]/60 dark:border-[#262A33]/60">
-            <div className="text-[11px] text-[#64748B] dark:text-[#848077]">Пройдено рубежных срезов</div>
+            <div className="text-[11px] text-[#64748B] dark:text-[#848077]">
+              {tr('Пройдено рубежных срезов', 'Давсан хяналтын цэг', 'Milestones passed')}
+            </div>
             <div className="font-mono text-2xl font-bold text-[#0F172A] dark:text-[#F4F1EA] mt-1">
               {passedMilestonesCount}{' '}
-              <span className="text-xs font-normal text-[#64748B]">из {milestoneCheckpoints.length}</span>
+              <span className="text-xs font-normal text-[#64748B]">{tr('из', '/', 'of')} {milestoneCheckpoints.length}</span>
             </div>
             <div className="mt-1 text-[11px] text-[#64748B] dark:text-[#848077]">
-              Аудит прогресса каждые 10 дней
+              {tr('Аудит прогресса каждые 10 дней', '10 өдөр тутам ахицын аудит', 'Progress audit every 10 days')}
             </div>
           </div>
 
           <div className="p-4 rounded-xl bg-[#FFFFFF] dark:bg-[#0B0C0E] border border-[#E2E8F0]/60 dark:border-[#262A33]/60">
-            <div className="text-[11px] text-[#64748B] dark:text-[#848077]">Наставник трека</div>
+            <div className="text-[11px] text-[#64748B] dark:text-[#848077]">
+              {tr('Наставник трека', 'Замналын багш', 'Track mentor')}
+            </div>
             <div className="font-serif text-base font-bold text-[#0F172A] dark:text-[#F4F1EA] mt-1 flex items-center gap-1.5">
-              <span>Архи · Bilimora</span>
+              <span>{tr('Архи · Bilimora', 'Архи · Bilimora', 'Archi · Bilimora')}</span>
             </div>
             <div className="mt-1 text-[11px] text-[#1D4ED8] dark:text-[#3B82F6]">
-              Сократовский контроль
+              {tr('Сократовский контроль', 'Сократын хяналт', 'Socratic guidance')}
             </div>
           </div>
         </div>
@@ -202,7 +236,7 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
         {/* Progress Bar */}
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs font-mono text-[#64748B] dark:text-[#848077]">
-            <span>Прогресс курса</span>
+            <span>{tr('Прогресс курса', 'Хөтөлбөрийн ахиц', 'Program progress')}</span>
             <span className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">{progressPct}%</span>
           </div>
           <div className="w-full h-2 rounded-full bg-[#F8FAFC] dark:bg-[#1A1D23] overflow-hidden">
@@ -221,10 +255,10 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
             <div>
               <div className="flex items-center gap-1.5 text-xs font-mono text-[#1D4ED8] dark:text-[#3B82F6] font-semibold uppercase tracking-wider">
                 <Award className="w-3.5 h-3.5" />
-                <span>Контрольные срезы и аудит динамики</span>
+                <span>{tr('Контрольные срезы и аудит динамики', 'Хяналтын цэг ба динамикийн аудит', 'Checkpoints & Progress Audit')}</span>
               </div>
               <h4 className="font-serif text-lg font-bold text-[#0F172A] dark:text-[#F4F1EA] mt-0.5">
-                Сравнение исходных и текущих показателей (Baseline vs Current)
+                {tr('Сравнение исходных и текущих показателей (Baseline vs Current)', 'Эхний болон одоогийн үзүүлэлтийн харьцуулалт (Baseline vs Current)', 'Baseline vs Current Performance Comparison')}
               </h4>
             </div>
 
@@ -243,7 +277,9 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                         : 'border border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A]'
                     }`}
                   >
-                    {isBaseline ? 'День 1 (Старт)' : `День ${cp.checkpointDay} ${isPassed ? '✓' : ''}`}
+                    {isBaseline
+                      ? tr('День 1 (Старт)', 'Өдөр 1 (Эхлэл)', 'Day 1 (Start)')
+                      : `${tr('День', 'Өдөр', 'Day')} ${cp.checkpointDay} ${isPassed ? '✓' : ''}`}
                   </button>
                 );
               })}
@@ -261,14 +297,28 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E2E8F0] dark:border-[#262A33] pb-3">
                   <div>
                     <h5 className="font-serif text-sm font-bold text-[#0F172A] dark:text-[#F4F1EA]">
-                      {isBaseline ? 'Входной базовый срез' : 'Контрольный срез'}: {cp.title} (День {cp.checkpointDay})
+                      {isBaseline
+                        ? tr('Входной базовый срез', 'Эхлэх суурь хэмжилт', 'Initial Baseline')
+                        : tr('Контрольный срез', 'Хяналтын цэг', 'Milestone Checkpoint')}: {cp.title} ({tr('День', 'Өдөр', 'Day')} {cp.checkpointDay})
                     </h5>
                     <p className="text-xs text-[#475569] dark:text-[#B8B3A8] mt-0.5">
                       {isBaseline
-                        ? 'Исходная точка программы для честного сравнения динамики на 10-й, 20-й и 30-й дни.'
+                        ? tr(
+                            'Исходная точка программы для честного сравнения динамики на 10-й, 20-й и 30-й дни.',
+                            '10, 20, 30 дахь өдрийн өсөлтийг шударгаар харьцуулах хөтөлбөрийн эхлэх цэг.',
+                            'Baseline anchor to fairly track real growth on days 10, 20, and 30.'
+                          )
                         : isPassed
-                        ? 'Аудит зафиксирован на основе фактических оценок модальностей.'
-                        : `Контрольный срез откроется по достижении ${cp.checkpointDay}-го дня практики.`}
+                        ? tr(
+                            'Аудит зафиксирован на основе фактических оценок модальностей.',
+                            'Аудит нь бодит сэтгэлгээний төрлүүдийн үнэлгээнд үндэслэн баталгаажлаа.',
+                            'Audit recorded from actual thinking-modality performance.'
+                          )
+                        : tr(
+                            `Контрольный срез откроется по достижении ${cp.checkpointDay}-го дня практики.`,
+                            `Хяналтын цэг дадлагын ${cp.checkpointDay}-р өдөрт хүрэхэд нээгдэнэ.`,
+                            `Checkpoint unlocks upon reaching day ${cp.checkpointDay} of practice.`
+                          )}
                     </p>
                   </div>
                   <span
@@ -280,7 +330,11 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                         : 'text-amber-600 dark:text-amber-400'
                     }`}
                   >
-                    {isBaseline ? 'Точка отсчёта' : isPassed ? 'Срез подтверждён' : 'Ожидает выполнения'}
+                    {isBaseline
+                      ? tr('Точка отсчёта', 'Тооллын цэг', 'Baseline')
+                      : isPassed
+                      ? tr('Срез подтверждён', 'Хэмжилт баталгаажсан', 'Verified')
+                      : tr('Ожидает выполнения', 'Хүлээгдэж байна', 'Pending')}
                   </span>
                 </div>
 
@@ -289,7 +343,7 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                   {(['abstract', 'critical', 'logical', 'spatial', 'systems'] as ThinkingModalityId[]).map((modKey) => {
                     const comp = cp.baselineComparison[modKey] || { delta: 0, current: 50 };
                     const delta = comp.delta;
-                    const modMeta = MODALITY_LABELS[modKey];
+                    const modMeta = getModalityMeta(modKey);
                     return (
                       <div
                         key={modKey}
@@ -309,7 +363,7 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                           {delta >= 0 ? `+${delta}%` : `${delta}%`}
                         </div>
                         <div className="text-[10px] text-[#64748B] dark:text-[#848077]">
-                          текущий: {comp.current}
+                          {tr('текущий', 'одоогийн', 'current')}: {comp.current}
                         </div>
                       </div>
                     );
@@ -320,11 +374,15 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                 <div className="p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-xs space-y-1.5">
                   <div className="flex items-center gap-1.5 font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
                     <Sparkles className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
-                    <span>Заключение Архи по контрольной точке:</span>
+                    <span>{tr('Заключение Архи по контрольной точке:', 'Хяналтын цэгийн талаарх Архийн дүгнэлт:', 'Archi’s Checkpoint Summary:')}</span>
                   </div>
                   <p className="text-[#475569] dark:text-[#B8B3A8] leading-relaxed">
                     {cp.summary ||
-                      'Продолжайте ежедневную практику формулирования собственных гипотез и проверки предельных случаев.'}
+                      tr(
+                        'Продолжайте ежедневную практику формулирования собственных гипотез и проверки предельных случаев.',
+                        'Өөрийн таамаглал дэвшүүлэх ба хязгаарын тохиолдлыг шалгах өдөр тутмын дадлагаа үргэлжлүүлээрэй.',
+                        'Continue daily practice formulating your own hypotheses and testing boundary cases.'
+                      )}
                   </p>
                 </div>
               </div>
@@ -338,10 +396,14 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h4 className="font-serif text-lg font-bold text-[#0F172A] dark:text-[#F4F1EA]">
-              Ежедневные образовательные миссии
+              {tr('Ежедневные образовательные миссии', 'Өдөр тутмын сургалтын даалгавар', 'Daily Learning Missions')}
             </h4>
             <p className="text-xs text-[#475569] dark:text-[#B8B3A8]">
-              Каждое задание развивает одну из 9 модальностей мышления и требует собственного рассуждения.
+              {tr(
+                'Каждое задание развивает одну из 9 модальностей мышления и требует собственного рассуждения.',
+                'Даалгавар бүр сэтгэлгээний 9 төрлийн нэгийг хөгжүүлж, бие даасан эргэцүүлэл шаарддаг.',
+                'Each mission trains one of the 9 thinking modalities and requires independent reasoning.'
+              )}
             </p>
           </div>
 
@@ -357,7 +419,7 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                     : 'text-[#64748B] dark:text-[#848077]'
                 }`}
               >
-                Все ({missions.length})
+                {tr('Все', 'Бүгд', 'All')} ({missions.length})
               </button>
               <button
                 type="button"
@@ -368,7 +430,7 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                     : 'text-[#64748B] dark:text-[#848077]'
                 }`}
               >
-                Предстоящие ({missions.length - completedCount})
+                {tr('Предстоящие', 'Үлдсэн', 'Pending')} ({missions.length - completedCount})
               </button>
               <button
                 type="button"
@@ -379,7 +441,7 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                     : 'text-[#64748B] dark:text-[#848077]'
                 }`}
               >
-                Завершённые ({completedCount})
+                {tr('Завершённые', 'Дууссан', 'Completed')} ({completedCount})
               </button>
             </div>
           </div>
@@ -389,7 +451,8 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
           {filteredMissions.map((mission) => {
             const isCurrent = mission.day === currentDay;
             const isCompleted = mission.completed;
-            const modMeta = MODALITY_LABELS[mission.focusModality] || MODALITY_LABELS.abstract;
+            const modMeta = getModalityMeta(mission.focusModality || 'abstract');
+            const localizedTaskType = PROGRAM_TASK_TYPE_I18N[mission.taskType]?.[lang] || mission.taskType;
 
             return (
               <div
@@ -414,7 +477,7 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                           : 'bg-[#F8FAFC] dark:bg-[#1A1D23] text-[#475569] dark:text-[#B8B3A8]'
                       }`}
                     >
-                      День {mission.day}
+                      {tr('День', 'Өдөр', 'Day')} {mission.day}
                     </span>
                     <span className="text-xs font-mono text-[#64748B] dark:text-[#848077] flex items-center gap-1">
                       <span>{modMeta.icon}</span>
@@ -424,7 +487,11 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
 
                   <div className="flex items-center gap-1.5 text-xs text-[#64748B] dark:text-[#848077]">
                     <Clock className="w-3.5 h-3.5" />
-                    <span>{mission.timeSpentMinutes ? `${mission.timeSpentMinutes} мин` : '~20 мин'}</span>
+                    <span>
+                      {mission.timeSpentMinutes
+                        ? `${mission.timeSpentMinutes} ${tr('мин', 'мин', 'min')}`
+                        : `~20 ${tr('мин', 'мин', 'min')}`}
+                    </span>
                   </div>
                 </div>
 
@@ -438,7 +505,7 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                 {/* Task Type Badge */}
                 <div className="p-3 rounded-lg bg-[#FFFFFF] dark:bg-[#0B0C0E] border border-[#E2E8F0]/60 dark:border-[#262A33]/60 text-xs text-[#0F172A] dark:text-[#F4F1EA]">
                   <div className="font-mono text-[11px] text-[#64748B] dark:text-[#848077] uppercase tracking-wide">
-                    Тип практики: {mission.taskType}
+                    {tr('Тип практики', 'Дадлагын төрөл', 'Practice type')}: {localizedTaskType}
                   </div>
                   <div className="mt-1">
                     <ScientificMarkdown content={mission.goal} />
@@ -449,7 +516,7 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                 {isCompleted && mission.reflection && (
                   <div className="p-3 rounded-lg bg-white dark:bg-[#121418] border border-emerald-500/30 text-xs space-y-1">
                     <div className="font-mono text-[10px] uppercase tracking-wider text-emerald-700 dark:text-emerald-400 font-semibold">
-                      Зафиксированная рефлексия
+                      {tr('Зафиксированная рефлексия', 'Тэмдэглэсэн эргэцүүлэл', 'Recorded Reflection')}
                     </div>
                     <p className="text-[#475569] dark:text-[#B8B3A8] leading-relaxed">
                       {mission.reflection}
@@ -462,14 +529,14 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                   <div className="text-[11px] font-mono text-[#64748B] dark:text-[#848077]">
                     {isCompleted ? (
                       <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
-                        <Check className="w-3 h-3" /> Выполнено
+                        <Check className="w-3 h-3" /> {tr('Выполнено', 'Гүйцэтгэсэн', 'Completed')}
                       </span>
                     ) : isCurrent ? (
                       <span className="text-[#1D4ED8] dark:text-[#3B82F6] font-semibold">
-                        Активно сегодня
+                        {tr('Активно сегодня', 'Өнөөдөр идэвхтэй', 'Active today')}
                       </span>
                     ) : (
-                      <span>Предстоит</span>
+                      <span>{tr('Предстоит', 'Хүлээгдэж буй', 'Upcoming')}</span>
                     )}
                   </div>
 
@@ -478,12 +545,16 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                       type="button"
                       onClick={() =>
                         onOpenAiTeacher(
-                          `Миссия дня ${mission.day} (${mission.title}): «${mission.goal}». Архи, давай разберём эту задачу сократически, не давай мне готовый ответ.`
+                          tr(
+                            `Миссия дня ${mission.day} (${mission.title}): «${mission.goal}». Архи, давай разберём эту задачу сократически, не давай мне готовый ответ.`,
+                            `${mission.day}-р өдрийн даалгавар (${mission.title}): «${mission.goal}». Архи, үүнийг Сократын аргаар хамт задалъя, бэлэн хариу бүү өгөөрэй.`,
+                            `Day ${mission.day} mission (${mission.title}): "${mission.goal}". Archi, let’s unpack this Socratically without giving me the direct answer.`
+                          )
                         )
                       }
                       className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer"
                     >
-                      Обсудить с Архи
+                      {tr('Обсудить с Архи', 'Архитай ярилцах', 'Discuss with Archi')}
                     </button>
 
                     {!isCompleted && (
@@ -492,7 +563,7 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                         onClick={() => handleOpenCompleteModal(mission)}
                         className="px-3 py-1.5 rounded-lg bg-[#1D4ED8] dark:bg-[#3B82F6] text-white text-xs font-semibold hover:bg-[#1E40AF] transition-colors cursor-pointer flex items-center gap-1"
                       >
-                        <span>Зафиксировать</span>
+                        <span>{tr('Зафиксировать', 'Баталгаажуулах', 'Complete')}</span>
                         <ArrowRight className="w-3 h-3" />
                       </button>
                     )}
@@ -516,7 +587,7 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <span className="text-xs font-mono font-semibold text-[#1D4ED8] dark:text-[#3B82F6] uppercase tracking-wider">
-                  Завершение дня {selectedDayMission.day}
+                  {tr('Завершение дня', 'Өдөр дуусгах', 'Completing Day')} {selectedDayMission.day}
                 </span>
                 <h4
                   id="program-modal-title"
@@ -527,7 +598,7 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
               </div>
               <button
                 type="button"
-                aria-label="Закрыть модальное окно"
+                aria-label={tr('Закрыть модальное окно', 'Цонхыг хаах', 'Close modal')}
                 onClick={() => setSelectedDayMission(null)}
                 className="text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] text-sm cursor-pointer"
               >
@@ -545,7 +616,11 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                   htmlFor="program-reflection-input"
                   className="text-xs font-semibold text-[#0F172A] dark:text-[#F4F1EA]"
                 >
-                  Метакогнитивная рефлексия (Что вы открыли? С какой трудностью столкнулись?)
+                  {tr(
+                    'Метакогнитивная рефлексия (Что вы открыли? С какой трудностью столкнулись?)',
+                    'Мета танин мэдэхүйн эргэцүүлэл (Та юу нээсэн бэ? Ямар бэрхшээлтэй тулгарсан бэ?)',
+                    'Metacognitive reflection (What did you discover? What difficulty did you overcome?)'
+                  )}
                 </label>
                 <textarea
                   id="program-reflection-input"
@@ -553,15 +628,23 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                   required
                   value={reflectionText}
                   onChange={(e) => setReflectionText(e.target.value)}
-                  placeholder="Опишите логический вывод, который вы сформулировали самостоятельно, и какое сомнение/ловушку удалось преодолеть..."
+                  placeholder={tr(
+                    'Опишите логический вывод, который вы сформулировали самостоятельно, и какое сомнение/ловушку удалось преодолеть...',
+                    'Бие даан гаргасан логик дүгнэлт болон даван туулсан эргэлзээ/урхийг бичнэ үү...',
+                    'Describe the logical insight you derived independently and which doubt or trap you overcame...'
+                  )}
                   className="w-full p-3 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] text-xs text-[#0F172A] dark:text-[#F4F1EA] focus:outline-none focus:ring-1 focus:ring-[#1D4ED8]"
                 />
               </div>
 
               <div className="space-y-1">
                 <div className="flex justify-between text-xs text-[#475569] dark:text-[#B8B3A8]">
-                  <label htmlFor="program-time-range">Затраченное время практики</label>
-                  <span className="font-mono font-semibold text-[#0F172A] dark:text-[#F4F1EA]">{timeSpent} минут</span>
+                  <label htmlFor="program-time-range">
+                    {tr('Затраченное время практики', 'Дадлагад зарцуулсан хугацаа', 'Practice time spent')}
+                  </label>
+                  <span className="font-mono font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
+                    {timeSpent} {tr('минут', 'минут', 'minutes')}
+                  </span>
                 </div>
                 <input
                   id="program-time-range"
@@ -570,7 +653,7 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                   max={90}
                   step={5}
                   value={timeSpent}
-                  aria-label="Затраченное время практики"
+                  aria-label={tr('Затраченное время практики', 'Дадлагад зарцуулсан хугацаа', 'Practice time spent')}
                   onChange={(e) => setTimeSpent(Number(e.target.value))}
                   className="w-full cursor-pointer accent-[#1D4ED8]"
                 />
@@ -582,7 +665,7 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                   onClick={() => setSelectedDayMission(null)}
                   className="px-4 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] cursor-pointer"
                 >
-                  Отмена
+                  {tr('Отмена', 'Цуцлах', 'Cancel')}
                 </button>
                 <button
                   type="submit"
@@ -590,11 +673,11 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                   className="px-4 py-2 rounded-lg bg-[#1D4ED8] dark:bg-[#3B82F6] text-white text-xs font-semibold hover:bg-[#1E40AF] transition-colors cursor-pointer disabled:opacity-40 flex items-center gap-1.5"
                 >
                   {submitting ? (
-                    <span>Сохранение...</span>
+                    <span>{tr('Сохранение...', 'Хадгалж байна...', 'Saving...')}</span>
                   ) : (
                     <>
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Подтвердить выполнение дня</span>
+                      <span>{tr('Подтвердить выполнение дня', 'Өдрийн гүйцэтгэлийг батлах', 'Confirm day completion')}</span>
                     </>
                   )}
                 </button>

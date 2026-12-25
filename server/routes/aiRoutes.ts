@@ -1,7 +1,7 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import { z } from 'zod';
 import { createAiRateLimiters } from '../middleware/security.ts';
-import { requireAdminUser, requireAuthenticatedUser } from '../middleware/auth.ts';
+import { ensureVisitorOrUserSession, requireAdminUser } from '../middleware/auth.ts';
 import {
   chatSchema,
   drawImageSchema,
@@ -46,6 +46,12 @@ import {
   type Archi3DArchetype,
   type Archi3DSimSpec,
 } from '../../src/utils/archiLab3dEngine.ts';
+import {
+  ANTI_INJECTION_SYSTEM_FENCE,
+  inspectPromptSafety,
+  sanitizeAiOutputForClient,
+} from '../utils/promptGuard.ts';
+import { wrapUntrustedStudentAttempt } from '../utils/minorSafety.ts';
 
 const lab3dExperimentSchema = z.object({
   prompt: z.string().trim().min(2).max(500),
@@ -196,7 +202,7 @@ export function enforceMinorAndSchoolSafetyMiddleware(req: Request, res: Respons
 function buildDefaultAiGuard(): RequestHandler[] {
   const { ipLimiter, userLimiter } = createAiRateLimiters();
   return [
-    requireAuthenticatedUser,
+    ensureVisitorOrUserSession,
     enforceSafetyCoreActiveMiddleware,
     enforceMinorAndSchoolSafetyMiddleware,
     ipLimiter,
@@ -639,14 +645,33 @@ export function createAiRouter(aiGuard: RequestHandler[] = buildDefaultAiGuard()
         return;
       }
 
-      if (!getGeminiApiKey() || isSafetyStopActive()) {
+      const safetyCheck = inspectPromptSafety(payload.prompt);
+      if (!safetyCheck.allowed) {
+        res.status(400).json({
+          error: safetyCheck.refusalMessage || 'Запрос отклонён системой безопасности.',
+          code: 'UNSAFE_PROMPT',
+        });
+        return;
+      }
+
+      const policy =
+        req.auth?.authenticated && !req.auth.userId.startsWith('g_')
+          ? getUserSafetyPolicy(req.auth.userId)
+          : null;
+      const canUseLiveAi =
+        Boolean(getGeminiApiKey()) &&
+        !isSafetyStopActive() &&
+        Boolean(req.auth?.authenticated) &&
+        (!policy || policy.aiInteractionAllowed);
+
+      if (!canUseLiveAi) {
         const fallback = buildDeterministicArchi3DExperiment('Насколько далеко Солнце от Земли?')!;
         res.json({
           spec: {
             ...fallback,
-            prompt: payload.prompt,
+            prompt: safetyCheck.sanitizedText,
             limitsNote:
-              'Для произвольного запроса сейчас показан ближайший эталонный 3D-расчёт. Попробуйте: Солнце–Земля, Луна, падение с 20 м, атом золота, призма, Кулон или молекула H₂O.',
+              'Для произвольного запроса сейчас показан ближайший эталонный 3D-расчёт. Войдите в аккаунт для генерации собственных ИИ-сцен или попробуйте: Солнце–Земля, Луна, падение с 20 м, атом золота, призма, Кулон или молекула H₂O.',
           },
           source: 'fallback',
         });
@@ -654,6 +679,7 @@ export function createAiRouter(aiGuard: RequestHandler[] = buildDefaultAiGuard()
       }
 
       const systemPrompt = `Ты — ARCHI (BILIMORA UNIVERSAL SCIENCE ENGINE). Тебя создал Амаржаргал.
+${ANTI_INJECTION_SYSTEM_FENCE}
 Преобразуй научный вопрос пользователя в СТРОГИЙ JSON для интерактивной 3D-сцены.
 Выбери ТОЛЬКО один archetype из:
 - "astronomy_distance" (distanceKm, lightTimeSeconds, bodyALabel, bodyBLabel, bodyAColor, bodyBColor, bodyARadius, bodyBRadius, orbitalSpeedKms, showOrbit)
@@ -680,7 +706,7 @@ export function createAiRouter(aiGuard: RequestHandler[] = buildDefaultAiGuard()
 Проверяй числа в СИ. Язык всех текстов: русский.`;
 
       const result = await generateContentWithTextFallback({
-        contents: `${systemPrompt}\n\nЗапрос ученика: ${payload.prompt}`,
+        contents: `${systemPrompt}\n\n${wrapUntrustedStudentAttempt('lab3d_query', safetyCheck.sanitizedText)}`,
         config: {
           responseMimeType: 'application/json',
           temperature: 0.25,
@@ -691,8 +717,8 @@ export function createAiRouter(aiGuard: RequestHandler[] = buildDefaultAiGuard()
         operationName: 'lab3d_experiment',
       });
 
-      const parsed = safeJsonParse<any>(result.text || '');
-      const sanitized = sanitizeAiLab3DSpec(parsed, payload.prompt);
+      const parsed = safeJsonParse<any>(sanitizeAiOutputForClient(result.text || ''));
+      const sanitized = sanitizeAiLab3DSpec(parsed, safetyCheck.sanitizedText);
       if (sanitized) {
         res.json({ spec: sanitized, source: 'ai' });
         return;
@@ -700,7 +726,7 @@ export function createAiRouter(aiGuard: RequestHandler[] = buildDefaultAiGuard()
 
       const fallback = buildDeterministicArchi3DExperiment('Покажи 3D молекулу воды H₂O')!;
       res.json({
-        spec: { ...fallback, prompt: payload.prompt },
+        spec: { ...fallback, prompt: safetyCheck.sanitizedText },
         source: 'fallback',
       });
     } catch (err: any) {

@@ -1,22 +1,53 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Bilimora Firebase Blueprint",
-  "description": "Schema and ownership contract for Firebase Auth integration and compact cognitive profile cloud snapshots.",
+  "description": "Schema and ownership contract for Firebase Auth integration, accounts & unique nickname registry, multilingual preferences, and compact cognitive profile cloud snapshots.",
   "entities": {
     "User": {
       "title": "User",
-      "description": "Private learner account metadata.",
+      "description": "Private learner account metadata (strictly owner-scoped PII).",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "email": { "type": "string", "format": "email", "maxLength": 180 },
         "name": { "type": "string", "maxLength": 120 },
+        "nickname": { "type": "string", "maxLength": 32 },
+        "nicknameLower": { "type": "string", "maxLength": 32, "pattern": "^[a-z0-9_.\\-а-яёөү]+$" },
+        "preferredLang": { "type": "string", "enum": ["ru", "mn", "en"] },
         "role": { "type": "string", "enum": ["user", "admin"] },
         "plan": { "type": "string", "enum": ["free", "pro", "ultra"] },
+        "emailVerified": { "type": "boolean" },
+        "authProviders": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
         "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
       "required": ["userId", "email", "role", "plan"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public-safe account directory card without PII (no email or phone).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "nickname": { "type": "string", "maxLength": 32 },
+        "nicknameLower": { "type": "string", "maxLength": 32, "pattern": "^[a-z0-9_\\-.\\u0400-\\u04ff]+$" },
+        "preferredLang": { "type": "string", "enum": ["ru", "mn", "en"] },
+        "avatarInitial": { "type": "string", "maxLength": 4 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["userId", "name", "updatedAt"]
+    },
+    "NicknameEntry": {
+      "title": "NicknameEntry",
+      "description": "Unique nickname reservation record keyed by lowercase nickname.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nickname": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["userId", "nickname", "updatedAt"]
     },
     "CognitiveProfile": {
       "title": "CognitiveProfile",
@@ -39,6 +70,14 @@
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/User" },
       "description": "Private user account profile strictly scoped to its owner."
+    },
+    "/public_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "PII-free directory of learner names and nicknames."
+    },
+    "/nicknames/{nicknameKey}": {
+      "schema": { "$ref": "#/entities/NicknameEntry" },
+      "description": "Uniqueness reservation table mapping lowercase nickname to owning userId."
     },
     "/users/{userId}/cognitive_profiles/{profileId}": {
       "schema": { "$ref": "#/entities/CognitiveProfile" },

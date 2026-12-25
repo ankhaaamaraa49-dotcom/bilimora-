@@ -1,5 +1,9 @@
 import { ThinkingLevel, Type } from '@google/genai';
-import { resolveSlideImage } from './imageSearchService.ts';
+import {
+  isSelfPresentationTopic,
+  resolveBilimoraUiImage,
+  resolveSlideImage,
+} from './imageSearchService.ts';
 import { executeGeminiWithResilience } from './geminiResilience.ts';
 import { getCachedResponse, setCachedResponse, generateCacheKey } from './geminiCache.ts';
 import { generateContentWithTextFallback, getSharedAIClient, safeJsonParse } from './services/aiClient.ts';
@@ -395,7 +399,8 @@ export async function generatePresentation(topic: string, details: any, _request
   const goal = details?.goal || 'Глубокий обзор и практические выводы';
   const templateSpec = NEUROSLIDE_TEMPLATES[templateId] || NEUROSLIDE_TEMPLATES['theme-dark'];
 
-  const cacheKey = generateCacheKey('presentation_v2', { topic, slidesCount, templateId, stylePreset, audience, goal });
+  const selfDeck = isSelfPresentationTopic(topic);
+  const cacheKey = generateCacheKey('presentation_v3', { topic, slidesCount, templateId, stylePreset, audience, goal, selfDeck });
   const cached = getCachedResponse(cacheKey);
   if (cached) {
     console.info(`[Presentation Cache] Hit for topic: "${topic}"`);
@@ -436,13 +441,36 @@ export async function generatePresentation(topic: string, details: any, _request
 6. РЕЧЬ СПИКЕРА (speakerNotes): Живая, естественная речь увлечённого эксперта на 35–50 секунд с логическим мостиком к следующему слайду.
 7. ПОИСК РЕАЛЬНЫХ ФОТО: Для каждого слайда давай максимально точный webSearchQuery (имя изобретателя, конкретное устройство, историческое место или научное явление) и visualConcept на английском.`;
 
+  const selfPresentationContext = selfDeck
+    ? `
+
+КОНТЕКСТ О ПЛАТФОРМЕ BILIMORA (используй ТОЛЬКО эти реальные факты — ЗАПРЕЩЕНО выдумывать количество пользователей, выручку, инвестиции, партнёров или награды):
+- Название: Bilimora (автор проекта: Амаржаргал / Amarjargal).
+- Миссия: бесплатная открытая образовательная платформа для школьников, студентов и участников научных конкурсов (включая «Шаг в будущее»).
+- Языки интерфейса и обучения: 3 языка — русский (RU), монгольский (MN), английский (EN).
+- Предметы и энциклопедия: 18 школьных и университетских предметов (математика, физика, химия, биология, астрономия, информатика, история, география и др.), атлас научных открытий и карта связей знаний.
+- Главный экран: интерактивная 3D-обсерватория с глобусом и картой звёздного неба.
+- Интерактивная научная доска: холст с сеткой, точками и осями координат, перо, стрелки/векторы, фигуры, текст, до 6 сохранённых вкладок, экспорт PNG и встроенная проверка решения задачи (verify_attempt, пошаговый разбор, теория и формулы).
+- 3D-лаборатория физики и химии: наглядные модели атомов/орбиталей, симуляции и графики параметров.
+- Студия презентаций: 7 разных макетов (hero-split, bento-grid, stat-highlight, timeline-roadmap, comparison-table, data-chart, key-concept), формулы KaTeX, заметки спикера и экспорт в автономный HTML и PDF.
+- Принцип обучения: сначала попытка и гипотеза ученика, затем подсказки, формулы и проверка ошибок.
+- Для каждого слайда указывай webSearchQuery и visualConcept с точным названием раздела интерфейса Bilimora, чтобы автоматически подобрался правильный скриншот:
+  • Общий обзор / обложка / 3D-глобус -> "Bilimora hero overview globe"
+  • Доска / векторы / проверка решений -> "Bilimora whiteboard checker diagram"
+  • 3D-лаборатория / физика / химия -> "Bilimora 3D lab atomic model"
+  • Генератор презентаций / слайды / экспорт -> "Bilimora presentation studio slides"
+  • 18 предметов / атлас / 3 языка / открытия -> "Bilimora subjects atlas languages"
+  • Итоги / развитие / дорожная карта -> "Bilimora ecosystem future roadmap"
+- В chartData используй ТОЛЬКО честные количественные характеристики платформы (например: 18 предметов, 7 макетов слайдов, 6 вкладок доски, 3 языка, 12 тем оформления) — НЕ придумывай фейковую статистику посещаемости или прибыли!`
+    : '';
+
   const prompt = `Создай исключительную презентацию из ${slidesCount} слайдов.
 
 ТЕМА: "${topic}"
 СТИЛЬ ПОДАЧИ: "${stylePreset}" — ${styleGuidance}
 ВИЗУАЛЬНАЯ ТЕМА: "${templateSpec.name}" (${templateSpec.philosophy})
 ЦЕЛЕВАЯ АУДИТОРИЯ: "${audience}"
-ЦЕЛЬ ПРЕЗЕНТАЦИИ: "${goal}"
+ЦЕЛЬ ПРЕЗЕНТАЦИИ: "${goal}"${selfPresentationContext}
 
 Соблюдай точное количество слайдов: ровно ${slidesCount}. Убедись, что ни один соседний слайд не повторяет макет предыдущего, и используй все подходящие форматы (stat-highlight, bento-grid, timeline-roadmap, comparison-table, data-chart, key-concept, hero-split).`;
 
@@ -479,15 +507,23 @@ export async function generatePresentation(topic: string, details: any, _request
   rawData.slides = await Promise.all(
     rawData.slides.map(async (slide: any, idx: number) => {
       const normalized = normalizeSlideData(slide, idx);
-      const imgResult = await resolveSlideImageWithTimeout(
-        topic,
-        normalized.title || '',
-        normalized.webSearchQuery || normalized.title || topic,
-        normalized.visualConcept || '',
-        normalized.searchTerms || [],
-        idx,
-        usedUrls
-      );
+      const imgResult = selfDeck
+        ? resolveBilimoraUiImage(
+            normalized.title || '',
+            normalized.webSearchQuery || '',
+            normalized.visualConcept || '',
+            idx,
+            usedUrls
+          )
+        : await resolveSlideImageWithTimeout(
+            topic,
+            normalized.title || '',
+            normalized.webSearchQuery || normalized.title || topic,
+            normalized.visualConcept || '',
+            normalized.searchTerms || [],
+            idx,
+            usedUrls
+          );
 
       return {
         ...normalized,
@@ -548,15 +584,23 @@ export async function regenerateSingleSlide(
   }
 
   const normalized = normalizeSlideData({ ...slide, slideNumber }, slideNumber - 1);
-  const imgResult = await resolveSlideImageWithTimeout(
-    topic,
-    normalized.title,
-    normalized.webSearchQuery || normalized.title || topic,
-    normalized.visualConcept || '',
-    normalized.searchTerms || [],
-    slideNumber - 1,
-    new Set()
-  );
+  const imgResult = isSelfPresentationTopic(topic)
+    ? resolveBilimoraUiImage(
+        normalized.title,
+        normalized.webSearchQuery || '',
+        normalized.visualConcept || '',
+        slideNumber - 1,
+        new Set()
+      )
+    : await resolveSlideImageWithTimeout(
+        topic,
+        normalized.title,
+        normalized.webSearchQuery || normalized.title || topic,
+        normalized.visualConcept || '',
+        normalized.searchTerms || [],
+        slideNumber - 1,
+        new Set()
+      );
 
   return {
     ...normalized,
@@ -639,15 +683,23 @@ ${JSON.stringify({
     };
   }
 
-  const imgResult = await resolveSlideImageWithTimeout(
-    topic,
-    normalized.title,
-    normalized.webSearchQuery || normalized.title || topic,
-    normalized.visualConcept || '',
-    normalized.searchTerms || [],
-    idx,
-    new Set()
-  );
+  const imgResult = isSelfPresentationTopic(topic)
+    ? resolveBilimoraUiImage(
+        normalized.title,
+        normalized.webSearchQuery || '',
+        normalized.visualConcept || '',
+        idx,
+        new Set()
+      )
+    : await resolveSlideImageWithTimeout(
+        topic,
+        normalized.title,
+        normalized.webSearchQuery || normalized.title || topic,
+        normalized.visualConcept || '',
+        normalized.searchTerms || [],
+        idx,
+        new Set()
+      );
 
   return {
     ...normalized,

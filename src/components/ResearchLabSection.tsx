@@ -9,6 +9,7 @@ import { ScientificMarkdown } from './ScientificMarkdown.tsx';
 import { PredictivePreGenLab } from './PredictivePreGenLab.tsx';
 import type { UserAccount } from '../types.ts';
 import { notifyAuthRequired } from '../services/apiClient.ts';
+import { useLanguage } from '../i18n/LanguageContext.tsx';
 
 interface ResearchLabProps {
   currentUser?: UserAccount | null;
@@ -21,6 +22,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
   onOpenAiTeacher,
   onCognitiveUpdated,
 }) => {
+  const { tr } = useLanguage();
   const [activeTab, setActiveTab] = useState<'experiment' | 'comparison' | 'analytics' | 'report' | 'pregen'>('pregen');
   
   // Experiment Flow States
@@ -54,10 +56,16 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
   const [isTransferSolved, setIsTransferSolved] = useState<boolean>(false);
 
   // Comparison Tab State
-  const [compareProblem, setCompareProblem] = useState<string>(
-    'Тело массой 4 кг движется под действием силы 20 Н. За какое время оно наберет скорость 25 м/с из состояния покоя?'
+  const [compareProblem, setCompareProblem] = useState<string>(() =>
+    tr(
+      'Тело массой 4 кг движется под действием силы 20 Н. За какое время оно наберет скорость 25 м/с из состояния покоя?',
+      '4 кг масстай биет 20 Н хүчний үйлчлэлээр хөдөлж байна. Тайван байдлаас 25 м/с хурдтай болох хугацааг олно уу?',
+      'A 4 kg body accelerates from rest under a 20 N net force. How long does it take to reach 25 m/s?'
+    )
   );
-  const [compareTopic, setCompareTopic] = useState<string>('Физика: Динамика Ньютона');
+  const [compareTopic, setCompareTopic] = useState<string>(() =>
+    tr('Физика: Динамика Ньютона', 'Физик: Ньютоны динамик', 'Physics: Newtonian Dynamics')
+  );
   const [comparisonResult, setComparisonResult] = useState<any | null>(null);
   const [isComparing, setIsComparing] = useState<boolean>(false);
 
@@ -148,7 +156,9 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
     setSocraticHistory([
       {
         role: 'ai',
-        text: currentBattery.learningTask.initialQuestion || 'С чего начнём рассуждение по этой задаче?',
+        text:
+          currentBattery.learningTask.initialQuestion ||
+          tr('С чего начнём рассуждение по этой задаче?', 'Энэ бодлогын эргэцүүллийг юунаас эхлэх вэ?', 'Where should we begin reasoning on this problem?'),
       },
     ]);
   };
@@ -203,7 +213,11 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
       if (action === 'hint_1') fallbackText = currentBattery.learningTask.hint1;
       else if (action === 'hint_2') fallbackText = currentBattery.learningTask.hint2;
       else if (action === 'hint_3_full') fallbackText = currentBattery.learningTask.hint3Full;
-      else fallbackText = 'Ход мысли логичен. Теперь подставь известные числовые параметры и проверь единицы измерения!';
+      else fallbackText = tr(
+        'Ход мысли логичен. Теперь подставь известные числовые параметры и проверь единицы измерения!',
+        'Сэтгэлгээний дараалал зөв байна. Одоо өгөгдсөн тоон утгуудыг орлуулж нэгжийг шалгаарай!',
+        'Your line of reasoning is solid. Now substitute the known numerical values and check your units!'
+      );
 
       setSocraticHistory((prev) => [...prev, { role: 'ai', text: fallbackText }]);
     } finally {
@@ -396,7 +410,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
   const DEMO_SESSIONS = [
     {
       sessionId: 'demo_1',
-      topicTitle: 'Второй закон Ньютона и силы в механике',
+      topicTitle: tr('Второй закон Ньютона и силы в механике', 'Ньютоны хоёрдугаар хууль ба механикийн хүч', "Newton's Second Law & Forces in Mechanics"),
       method: 'socratic_bilimora',
       createdAt: '2026-10-25T14:30:00Z',
       preTestResult: { scorePercent: 33, timeSeconds: 85 },
@@ -406,7 +420,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
     },
     {
       sessionId: 'demo_2',
-      topicTitle: 'Квадратные уравнения и теорема Виета',
+      topicTitle: tr('Квадратные уравнения и теорема Виета', 'Квадрат тэгшитгэл ба Виетийн теорем', "Quadratic Equations & Vieta's Formulas"),
       method: 'socratic_bilimora',
       createdAt: '2026-10-25T16:15:00Z',
       preTestResult: { scorePercent: 33, timeSeconds: 95 },
@@ -416,7 +430,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
     },
     {
       sessionId: 'demo_3',
-      topicTitle: 'Второй закон Ньютона и силы в механике',
+      topicTitle: tr('Второй закон Ньютона и силы в механике', 'Ньютоны хоёрдугаар хууль ба механикийн хүч', "Newton's Second Law & Forces in Mechanics"),
       method: 'direct_explanation',
       createdAt: '2026-10-25T17:00:00Z',
       preTestResult: { scorePercent: 33, timeSeconds: 80 },
@@ -435,13 +449,17 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
           <div>
             <p className="text-xs font-mono tracking-[0.08em] text-[#64748B] dark:text-[#848077] mb-2">
-              10 · Research Lab · Методология «Шаг в будущее»
+              {tr('10 · Research Lab · Методология «Шаг в будущее»', '10 · Research Lab · «Ирээдүй рүү алхам» аргачлал', '10 · Research Lab · Step into the Future Methodology')}
             </p>
             <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight font-editorial">
-              Лаборатория мышления Bilimora
+              {tr('Лаборатория мышления Bilimora', 'Bilimora сэтгэлгээний лаборатори', 'Bilimora Thinking Research Lab')}
             </h2>
             <p className="mt-2 text-base text-[#475569] dark:text-[#B8B3A8] max-w-2xl">
-              Экспериментальная методика развития самостоятельного научного мышления для исследовательских проектов и олимпиад.
+              {tr(
+                'Экспериментальная методика развития самостоятельного научного мышления для исследовательских проектов и олимпиад.',
+                'Судалгааны төсөл болон олимпиадад зориулсан бие даасан шинжлэх ухааны сэтгэлгээг хөгжүүлэх туршилтын арга зүй.',
+                'Experimental methodology for building independent scientific reasoning for research projects and olympiads.'
+              )}
             </p>
           </div>
 
@@ -457,7 +475,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
               }`}
             >
               <Zap className="w-3.5 h-3.5" />
-              <span>Пре-генерация</span>
+              <span>{tr('Пре-генерация', 'Урьдчилан бэлтгэл', 'Pre-generation')}</span>
             </button>
             <button
               type="button"
@@ -469,7 +487,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
               }`}
             >
               <Target className="w-3.5 h-3.5" />
-              <span>Pre/Post-тест</span>
+              <span>{tr('Pre/Post-тест', 'Pre/Post-тест', 'Pre/Post-test')}</span>
             </button>
             <button
               type="button"
@@ -481,7 +499,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>Стенд ИИ</span>
+              <span>{tr('Стенд ИИ', 'AI харьцуулах талбар', 'AI Bench')}</span>
             </button>
             <button
               type="button"
@@ -493,7 +511,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
               }`}
             >
               <BarChart3 className="w-3.5 h-3.5" />
-              <span>Аналитика</span>
+              <span>{tr('Аналитика', 'Шинжилгээ', 'Analytics')}</span>
             </button>
             <button
               type="button"
@@ -505,7 +523,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
               }`}
             >
               <FileText className="w-3.5 h-3.5" />
-              <span>Паспорт проекта</span>
+              <span>{tr('Паспорт проекта', 'Төслийн паспорт', 'Project Report')}</span>
             </button>
           </div>
         </div>
@@ -524,14 +542,16 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                 </div>
                 <div>
                   <h3 className="text-lg font-bold text-slate-900 dark:text-[#F4F1EA]">
-                    {experimentStep === 'intro' && 'Выбор темы и метода эксперимента'}
-                    {experimentStep === 'pre_test' && 'Этап 1: Диагностический входной срез (Pre-test)'}
-                    {experimentStep === 'learning' && (learningMethod === 'socratic_bilimora' ? 'Этап 2: Сократовское обучение с адаптивными подсказками' : 'Этап 2: Прямое объяснение (Готовый ответ)')}
-                    {experimentStep === 'post_test' && 'Этап 3: Итоговый срез и задача на перенос знаний (Post-test)'}
-                    {experimentStep === 'summary' && 'Результаты экспериментального исследования'}
+                    {experimentStep === 'intro' && tr('Выбор темы и метода эксперимента', 'Туршилтын сэдэв ба аргыг сонгох', 'Select topic & experimental method')}
+                    {experimentStep === 'pre_test' && tr('Этап 1: Диагностический входной срез (Pre-test)', '1-р шат: Оролтын оношилгооны тест (Pre-test)', 'Stage 1: Diagnostic Baseline (Pre-test)')}
+                    {experimentStep === 'learning' && (learningMethod === 'socratic_bilimora'
+                      ? tr('Этап 2: Сократовское обучение с адаптивными подсказками', '2-р шат: Дасан зохицох зөвлөмжтэй Сократын сургалт', 'Stage 2: Socratic Learning with Adaptive Hints')
+                      : tr('Этап 2: Прямое объяснение (Готовый ответ)', '2-р шат: Шууд тайлбар (Бэлэн хариу)', 'Stage 2: Direct Explanation (Ready Answer)'))}
+                    {experimentStep === 'post_test' && tr('Этап 3: Итоговый срез и задача на перенос знаний (Post-test)', '3-р шат: Гаралтын хэмжилт ба мэдлэг шилжүүлэх бодлого (Post-test)', 'Stage 3: Final Assessment & Transfer Task (Post-test)')}
+                    {experimentStep === 'summary' && tr('Результаты экспериментального исследования', 'Туршилтын судалгааны үр дүн', 'Experimental Study Results')}
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-[#848077]">
-                    Тема: {currentBattery?.topicTitle || 'Загрузка...'}
+                    {tr('Тема:', 'Сэдэв:', 'Topic:')} {currentBattery?.topicTitle || tr('Загрузка...', 'Ачаалж байна...', 'Loading...')}
                   </p>
                 </div>
               </div>
@@ -542,7 +562,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                   className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#1A1D23] hover:bg-slate-100 dark:hover:bg-[#232832] border border-slate-200 dark:border-[#262A33] text-xs text-slate-700 dark:text-[#F4F1EA] flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Начать заново</span>
+                  <span>{tr('Начать заново', 'Дахин эхлүүлэх', 'Start over')}</span>
                 </button>
               )}
             </div>
@@ -552,7 +572,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
               <div className="space-y-6 max-w-3xl">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 dark:text-[#B8B3A8] mb-2">
-                    Выберите предметный раздел для замера:
+                    {tr('Выберите предметный раздел для замера:', 'Хэмжилт хийх хичээлийн хэсгийг сонгоно уу:', 'Select a subject module for measurement:')}
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {batteries.map((b) => (
@@ -569,7 +589,9 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                           {b.subject}
                         </span>
                         <h4 className="font-bold text-slate-900 dark:text-[#F4F1EA] text-sm">{b.topicTitle}</h4>
-                        <p className="text-xs text-slate-500 dark:text-[#848077] mt-1">3 калиброванных вопроса + перенос знаний</p>
+                        <p className="text-xs text-slate-500 dark:text-[#848077] mt-1">
+                          {tr('3 калиброванных вопроса + перенос знаний', 'Тохируулсан 3 асуулт + мэдлэг шилжүүлэлт', '3 calibrated items + knowledge transfer')}
+                        </p>
                       </button>
                     ))}
                   </div>
@@ -577,7 +599,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 dark:text-[#B8B3A8] mb-2">
-                    Выберите образовательную методику для исследования:
+                    {tr('Выберите образовательную методику для исследования:', 'Судалгаанд ашиглах сургалтын аргачлалыг сонгоно уу:', 'Choose educational methodology to evaluate:')}
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <button
@@ -590,10 +612,16 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                     >
                       <div className="flex items-center gap-2 mb-2">
                         <BrainCircuit className="w-5 h-5 text-blue-600 dark:text-[#3B82F6]" />
-                        <span className="font-bold text-slate-900 dark:text-[#F4F1EA] text-base">Сократовский метод Bilimora</span>
+                        <span className="font-bold text-slate-900 dark:text-[#F4F1EA] text-base">
+                          {tr('Сократовский метод Bilimora', 'Bilimora-ийн Сократын арга', 'Bilimora Socratic Method')}
+                        </span>
                       </div>
                       <p className="text-xs text-slate-600 dark:text-[#B8B3A8] leading-relaxed">
-                        ИИ не выдает решение сразу. Ученик думает сам, задаются наводящие вопросы, ступенчатые подсказки и оценивается индекс самостоятельности.
+                        {tr(
+                          'ИИ не выдает решение сразу. Ученик думает сам, задаются наводящие вопросы, ступенчатые подсказки и оценивается индекс самостоятельности.',
+                          'AI шийдлийг шууд өгөхгүй. Сурагч өөрөө бодож, чиглүүлэх асуулт, шаталсан зөвлөмж авч бие даасан байдлын индекс нь хэмжигдэнэ.',
+                          'AI does not reveal the answer upfront. Students reason independently through guiding questions and tiered hints while independence is scored.'
+                        )}
                       </p>
                     </button>
 
@@ -607,10 +635,16 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                     >
                       <div className="flex items-center gap-2 mb-2">
                         <Sparkles className="w-5 h-5 text-slate-500 dark:text-[#848077]" />
-                        <span className="font-bold text-slate-900 dark:text-[#F4F1EA] text-base">Контрольный метод (Готовый ответ)</span>
+                        <span className="font-bold text-slate-900 dark:text-[#F4F1EA] text-base">
+                          {tr('Контрольный метод (Готовый ответ)', 'Хяналтын арга (Бэлэн хариу)', 'Control Method (Direct Answer)')}
+                        </span>
                       </div>
                       <p className="text-xs text-slate-600 dark:text-[#B8B3A8] leading-relaxed">
-                        Мгновенная выдача полного готового решения. Ученик пассивно читает материал без необходимости формулировать гипотезы.
+                        {tr(
+                          'Мгновенная выдача полного готового решения. Ученик пассивно читает материал без необходимости формулировать гипотезы.',
+                          'Бүрэн бэлэн шийдлийг шууд өгөх. Сурагч таамаглал дэвшүүлэхгүйгээр материалыг идэвхгүй уншина.',
+                          'Immediate delivery of a complete worked solution. The learner reads passively without formulating hypotheses.'
+                        )}
                       </p>
                     </button>
                   </div>
@@ -621,7 +655,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                     onClick={handleStartPreTest}
                     className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <span>Приступить к входному срезу (Pre-test)</span>
+                    <span>{tr('Приступить к входному срезу (Pre-test)', 'Оролтын тест эхлүүлэх (Pre-test)', 'Start baseline assessment (Pre-test)')}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -633,14 +667,14 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
               <div className="space-y-6 max-w-3xl">
                 <div className="p-4 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60 text-xs text-blue-900 dark:text-blue-200 flex items-center gap-2">
                   <Clock className="w-4 h-4 flex-shrink-0 text-blue-600 dark:text-[#3B82F6]" />
-                  <span>Идёт диагностический замер исходных знаний. Отвечайте честно без подсказок!</span>
+                  <span>{tr('Идёт диагностический замер исходных знаний. Отвечайте честно без подсказок!', 'Анхны мэдлэгийн оношилгооны хэмжилт явагдаж байна. Зөвлөмжгүйгээр үнэнчээр хариулна уу!', 'Diagnostic baseline check in progress. Answer honestly without hints!')}</span>
                 </div>
 
                 <div className="space-y-6">
                   {currentBattery.preTest.map((q: any, idx: number) => (
                     <div key={q.id} className="p-5 rounded-xl bg-white dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] space-y-3">
                       <div className="flex items-center justify-between text-xs text-slate-500 dark:text-[#848077]">
-                        <span>Вопрос {idx + 1} из {currentBattery.preTest.length}</span>
+                        <span>{tr('Вопрос', 'Асуулт', 'Question')} {idx + 1} {tr('из', '/', 'of')} {currentBattery.preTest.length}</span>
                         <span>{q.conceptTested}</span>
                       </div>
                       <p className="font-semibold text-slate-900 dark:text-[#F4F1EA] text-sm">{q.question}</p>
@@ -670,7 +704,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                     onClick={handleSubmitPreTest}
                     className="w-full sm:w-auto px-6 py-3 rounded-xl bg-blue-600 text-white font-bold text-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-sm cursor-pointer"
                   >
-                    <span>Завершить Pre-test и перейти к обучению</span>
+                    <span>{tr('Завершить Pre-test и перейти к обучению', 'Pre-test дуусгаж сургалт руу шилжих', 'Finish Pre-test & begin learning')}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -683,14 +717,18 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                 {/* Result of Pre-test badge */}
                 <div className="p-4 rounded-xl bg-white dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] flex items-center justify-between gap-4">
                   <div>
-                    <span className="text-xs text-slate-500 dark:text-[#848077]">Результат диагностического среза (Pre-test):</span>
+                    <span className="text-xs text-slate-500 dark:text-[#848077]">
+                      {tr('Результат диагностического среза (Pre-test):', 'Оролтын оношилгооны үр дүн (Pre-test):', 'Baseline diagnostic score (Pre-test):')}
+                    </span>
                     <div className="text-xl font-extrabold text-slate-900 dark:text-[#F4F1EA]">
-                      {preTestScore}% <span className="text-xs font-normal text-slate-500 dark:text-[#848077]">({preTimeTaken} сек.)</span>
+                      {preTestScore}% <span className="text-xs font-normal text-slate-500 dark:text-[#848077]">({preTimeTaken} {tr('сек.', 'сек.', 'sec')})</span>
                     </div>
                   </div>
                   {learningMethod === 'socratic_bilimora' && (
                     <div className="text-right">
-                      <span className="text-xs text-blue-600 dark:text-[#3B82F6] font-semibold">Индекс самостоятельности:</span>
+                      <span className="text-xs text-blue-600 dark:text-[#3B82F6] font-semibold">
+                        {tr('Индекс самостоятельности:', 'Бие даасан байдлын индекс:', 'Independence index:')}
+                      </span>
                       <div className="text-2xl font-black text-blue-700 dark:text-[#60A5FA]">{independenceScore}%</div>
                     </div>
                   )}
@@ -699,7 +737,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                 {/* Target Learning Task */}
                 <div className="p-6 rounded-2xl bg-white dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33]">
                   <span className="text-xs font-bold text-blue-600 dark:text-[#3B82F6] uppercase tracking-wider block mb-2">
-                    Учебная задача этапа:
+                    {tr('Учебная задача этапа:', 'Үе шатны сургалтын бодлого:', 'Stage learning problem:')}
                   </span>
                   <p className="text-base font-semibold text-slate-900 dark:text-[#F4F1EA] leading-relaxed">
                     {currentBattery.learningTask.problemText}
@@ -711,7 +749,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                   <div className="space-y-4">
                     <div className="p-5 rounded-xl bg-white dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] space-y-3">
                       <span className="text-xs font-bold text-slate-900 dark:text-[#F4F1EA] uppercase tracking-wider block">
-                        Готовое решение задачи (Прямой ответ ИИ):
+                        {tr('Готовое решение задачи (Прямой ответ ИИ):', 'Бодлогын бэлэн шийдэл (AI шууд хариу):', 'Ready worked solution (Direct AI answer):')}
                       </span>
                       <div className="text-sm text-slate-700 dark:text-[#B8B3A8] whitespace-pre-line leading-relaxed">
                         {currentBattery.learningTask.hint3Full}
@@ -719,14 +757,18 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                     </div>
 
                     <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200">
-                      В контрольном методе вы просто прочитали готовый вывод. Теперь проверим, сформировалось ли глубокое понимание, способное выдержать проверку на новых задачах.
+                      {tr(
+                        'В контрольном методе вы просто прочитали готовый вывод. Теперь проверим, сформировалось ли глубокое понимание, способное выдержать проверку на новых задачах.',
+                        'Хяналтын аргаар та зөвхөн бэлэн дүгнэлтийг уншлаа. Одоо шинэ бодлого дээр гүнзгий ойлголт тогтсон эсэхийг шалгая.',
+                        'In the control condition you simply read the final solution. Now let us verify whether deep understanding formed for unseen problems.'
+                      )}
                     </div>
 
                     <button
                       onClick={handleStartPostTest}
                       className="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm transition-all flex items-center gap-2 cursor-pointer"
                     >
-                      <span>Перейти к контрольному срезу (Post-test)</span>
+                      <span>{tr('Перейти к контрольному срезу (Post-test)', 'Хяналтын тест рүү шилжих (Post-test)', 'Proceed to final test (Post-test)')}</span>
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   </div>
@@ -745,7 +787,9 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                           }`}
                         >
                           <div className="text-[10px] font-bold text-slate-500 dark:text-[#848077] mb-1">
-                            {msg.role === 'ai' ? 'Сократовский наставник Архи' : 'Твоё рассуждение'}
+                            {msg.role === 'ai'
+                              ? tr('Сократовский наставник Архи', 'Сократын багш Архи', 'Socratic Mentor Archi')
+                              : tr('Твоё рассуждение', 'Таны эргэцүүлэл', 'Your reasoning')}
                           </div>
                           <ScientificMarkdown content={msg.text} />
                         </div>
@@ -753,7 +797,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                       {socraticLoading && (
                         <div className="text-xs text-slate-500 dark:text-[#848077] flex items-center gap-2 py-2">
                           <Loader2 className="w-3.5 h-3.5 text-blue-600 dark:text-[#3B82F6] animate-spin" />
-                          <span>Архи анализирует ход мысли...</span>
+                          <span>{tr('Архи анализирует ход мысли...', 'Архи бодлын алхмыг шинжилж байна...', 'Archi is analyzing your reasoning...')}</span>
                         </div>
                       )}
                     </div>
@@ -765,7 +809,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                         value={studentThought}
                         onChange={(e) => setStudentThought(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && handleSocraticAction('check_step')}
-                        placeholder="Напиши своё предположение, формулу или следующий шаг..."
+                        placeholder={tr('Напиши своё предположение, формулу или следующий шаг...', 'Өөрийн таамаглал, томьёо эсвэл дараагийн алхмаа бичнэ үү...', 'Write your hypothesis, formula, or next step...')}
                         className="flex-1 bg-white dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-[#F4F1EA] placeholder-slate-400 dark:placeholder-[#848077] focus:outline-none focus:border-blue-600 transition-colors"
                       />
                       <button
@@ -773,13 +817,15 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                         disabled={!studentThought.trim() || socraticLoading}
                         className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
                       >
-                        Проверить мысль
+                        {tr('Проверить мысль', 'Бодлоо шалгах', 'Check step')}
                       </button>
                     </div>
 
                     {/* Scaffolding Hint Buttons */}
                     <div className="flex flex-wrap items-center gap-2 pt-2">
-                      <span className="text-xs text-slate-600 dark:text-[#B8B3A8] font-semibold mr-1">Адаптивная помощь:</span>
+                      <span className="text-xs text-slate-600 dark:text-[#B8B3A8] font-semibold mr-1">
+                        {tr('Адаптивная помощь:', 'Дасан зохицох тусламж:', 'Adaptive scaffolding:')}
+                      </span>
                       <button
                         onClick={() => handleSocraticAction('hint_1')}
                         disabled={hintsUsedCount >= 1}
@@ -790,7 +836,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                         }`}
                       >
                         <Lightbulb className="w-3.5 h-3.5" />
-                        <span>Наводка 1-го уровня (Концепт)</span>
+                        <span>{tr('Наводка 1-го уровня (Концепт)', '1-р түвшний чиглүүлэг (Үзэл санаа)', 'Level 1 Hint (Concept)')}</span>
                       </button>
                       <button
                         onClick={() => handleSocraticAction('hint_2')}
@@ -802,7 +848,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                         }`}
                       >
                         <TrendingUp className="w-3.5 h-3.5" />
-                        <span>Подсказка 2-го уровня (Формула)</span>
+                        <span>{tr('Подсказка 2-го уровня (Формула)', '2-р түвшний зөвлөмж (Томьёо)', 'Level 2 Hint (Formula)')}</span>
                       </button>
                       <button
                         onClick={() => handleSocraticAction('hint_3_full')}
@@ -814,19 +860,19 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                         }`}
                       >
                         <BookOpen className="w-3.5 h-3.5" />
-                        <span>Полное решение (Снижает индекс)</span>
+                        <span>{tr('Полное решение (Снижает индекс)', 'Бүрэн шийдэл (Индексийг бууруулна)', 'Full solution (Lowers index)')}</span>
                       </button>
                     </div>
 
                     <div className="pt-4 border-t border-slate-200 dark:border-[#262A33] flex items-center justify-between">
                       <p className="text-xs text-slate-600 dark:text-[#B8B3A8]">
-                        Разобрались с принципом? Переходите к контрольному срезу!
+                        {tr('Разобрались с принципом? Переходите к контрольному срезу!', 'Зарчмыг нь ойлгосон бол хяналтын тест рүү шилжээрэй!', 'Understood the principle? Move on to the final test!')}
                       </p>
                       <button
                         onClick={handleStartPostTest}
                         className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-all flex items-center gap-2 shadow-sm cursor-pointer"
                       >
-                        <span>Перейти к Post-test</span>
+                        <span>{tr('Перейти к Post-test', 'Post-test рүү шилжих', 'Proceed to Post-test')}</span>
                         <ArrowRight className="w-4 h-4" />
                       </button>
                     </div>
@@ -840,14 +886,14 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
               <div className="space-y-6 max-w-3xl">
                 <div className="p-4 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60 text-xs text-blue-900 dark:text-blue-200 flex items-center gap-2">
                   <Target className="w-4 h-4 flex-shrink-0 text-blue-600 dark:text-[#3B82F6]" />
-                  <span>Итоговый контрольный срез сопоставимой сложности. Проверьте результат своего обучения!</span>
+                  <span>{tr('Итоговый контрольный срез сопоставимой сложности. Проверьте результат своего обучения!', 'Ижил төвшний гаралтын хяналтын шалгалт. Суралцааны үр дүнгээ шалгаарай!', 'Comparable-difficulty final check. Verify your learning outcome!')}</span>
                 </div>
 
                 <div className="space-y-6">
                   {currentBattery.postTest.map((q: any, idx: number) => (
                     <div key={q.id} className="p-5 rounded-xl bg-white dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] space-y-3">
                       <div className="flex items-center justify-between text-xs text-slate-500 dark:text-[#848077]">
-                        <span>Итоговый вопрос {idx + 1} из {currentBattery.postTest.length}</span>
+                        <span>{tr('Итоговый вопрос', 'Эцсийн асуулт', 'Final question')} {idx + 1} {tr('из', '/', 'of')} {currentBattery.postTest.length}</span>
                         <span>{q.conceptTested}</span>
                       </div>
                       <p className="font-semibold text-slate-900 dark:text-[#F4F1EA] text-sm">{q.question}</p>
@@ -875,7 +921,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-blue-700 dark:text-[#3B82F6] uppercase tracking-wider flex items-center gap-1.5">
                         <Award className="w-4 h-4 text-blue-600 dark:text-[#3B82F6]" />
-                        <span>Ключевая научная метрика: Задача на перенос знаний (Transfer Task)</span>
+                        <span>{tr('Ключевая научная метрика: Задача на перенос знаний (Transfer Task)', 'Шинжлэх ухааны гол хэмжүүр: Мэдлэг шилжүүлэх бодлого (Transfer Task)', 'Key Scientific Metric: Knowledge Transfer Task')}</span>
                       </span>
                     </div>
                     <p className="font-bold text-slate-900 dark:text-[#F4F1EA] text-sm leading-relaxed">
@@ -909,7 +955,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                     onClick={handleSubmitPostTest}
                     className="w-full sm:w-auto px-6 py-3 rounded-xl bg-blue-600 text-white font-bold text-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-sm cursor-pointer"
                   >
-                    <span>Зафиксировать результаты исследования</span>
+                    <span>{tr('Зафиксировать результаты исследования', 'Судалгааны үр дүнг бүртгэх', 'Record study results')}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -923,32 +969,42 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                   <div className="w-16 h-16 rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-[#3B82F6] border border-blue-200 dark:border-blue-800/60 mx-auto flex items-center justify-center mb-4">
                     <Award className="w-8 h-8" />
                   </div>
-                  <h3 className="text-2xl font-black text-slate-900 dark:text-[#F4F1EA]">Экспериментальный срез завершён</h3>
+                  <h3 className="text-2xl font-black text-slate-900 dark:text-[#F4F1EA]">
+                    {tr('Экспериментальный срез завершён', 'Туршилтын хэмжилт дууслаа', 'Experimental trial completed')}
+                  </h3>
                   <p className="text-sm text-slate-600 dark:text-[#B8B3A8] mt-1">
-                    Данные успешно сохранены в научный протокол исследования
+                    {tr('Данные успешно сохранены в научный протокол исследования', 'Өгөгдөл судалгааны шинжлэх ухааны протоколд амжилттай хадгалагдлаа', 'Data has been saved to the scientific research protocol')}
                   </p>
                 </div>
 
                 {/* Metrics Grid */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                   <div className="p-4 rounded-xl bg-white dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] text-center">
-                    <span className="text-xs text-slate-500 dark:text-[#848077] block mb-1">Pre-test (Входной)</span>
+                    <span className="text-xs text-slate-500 dark:text-[#848077] block mb-1">
+                      {tr('Pre-test (Входной)', 'Pre-test (Оролтын)', 'Pre-test (Baseline)')}
+                    </span>
                     <span className="text-2xl font-black text-slate-700 dark:text-[#F4F1EA]">{preTestScore}%</span>
                   </div>
                   <div className="p-4 rounded-xl bg-white dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] text-center">
-                    <span className="text-xs text-slate-500 dark:text-[#848077] block mb-1">Post-test (Итоговый)</span>
+                    <span className="text-xs text-slate-500 dark:text-[#848077] block mb-1">
+                      {tr('Post-test (Итоговый)', 'Post-test (Гаралтын)', 'Post-test (Final)')}
+                    </span>
                     <span className="text-2xl font-black text-blue-600 dark:text-[#3B82F6]">{postTestScore}%</span>
                   </div>
                   <div className="p-4 rounded-xl bg-white dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] text-center">
-                    <span className="text-xs text-slate-500 dark:text-[#848077] block mb-1">Дельта прироста (Δ)</span>
+                    <span className="text-xs text-slate-500 dark:text-[#848077] block mb-1">
+                      {tr('Дельта прироста (Δ)', 'Өсөлтийн дельта (Δ)', 'Learning gain (Δ)')}
+                    </span>
                     <span className={`text-2xl font-black ${postTestScore >= preTestScore ? 'text-emerald-600 dark:text-[#34D399]' : 'text-rose-600'}`}>
                       {postTestScore >= preTestScore ? `+${postTestScore - preTestScore}%` : `${postTestScore - preTestScore}%`}
                     </span>
                   </div>
                   <div className="p-4 rounded-xl bg-white dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] text-center">
-                    <span className="text-xs text-slate-500 dark:text-[#848077] block mb-1">Перенос знаний</span>
+                    <span className="text-xs text-slate-500 dark:text-[#848077] block mb-1">
+                      {tr('Перенос знаний', 'Мэдлэг шилжүүлэлт', 'Knowledge transfer')}
+                    </span>
                     <span className={`text-lg font-black ${isTransferSolved ? 'text-emerald-600 dark:text-[#34D399]' : 'text-amber-600'}`}>
-                      {isTransferSolved ? 'Успешно' : 'Нужна практика'}
+                      {isTransferSolved ? tr('Успешно', 'Амжилттай', 'Solved') : tr('Нужна практика', 'Дадлага хэрэгтэй', 'Needs practice')}
                     </span>
                   </div>
                 </div>
@@ -956,12 +1012,20 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                 {/* Method Comparison Insight */}
                 <div className="p-5 rounded-xl bg-white dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] space-y-2">
                   <span className="text-xs font-bold text-slate-700 dark:text-[#F4F1EA] uppercase tracking-wide">
-                    Научная интерпретация результата:
+                    {tr('Научная интерпретация результата:', 'Үр дүнгийн шинжлэх ухааны тайлбар:', 'Scientific interpretation of results:')}
                   </span>
                   <p className="text-xs text-slate-600 dark:text-[#B8B3A8] leading-relaxed">
                     {learningMethod === 'socratic_bilimora'
-                      ? `Использовано подсказок: ${hintsUsedCount}. Индекс самостоятельности: ${independenceScore}%. Сократовский диалог заставил вас самостоятельно выстроить логическую модель, благодаря чему задача на перенос знаний ${isTransferSolved ? 'была успешно решена' : 'показала зону ближайшего развития'}.`
-                      : 'В контрольном режиме прямого ответа готовое решение было воспринято пассивно. Этот замер демонстрирует типичный дидактический разрыв: знание ответа не гарантирует умения решить задачу на перенос.'}
+                      ? tr(
+                          `Использовано подсказок: ${hintsUsedCount}. Индекс самостоятельности: ${independenceScore}%. Сократовский диалог заставил вас самостоятельно выстроить логическую модель, благодаря чему задача на перенос знаний ${isTransferSolved ? 'была успешно решена' : 'показала зону ближайшего развития'}.`,
+                          `Ашигласан зөвлөмж: ${hintsUsedCount}. Бие даасан байдлын индекс: ${independenceScore}%. Сократын харилцан яриа таныг логик загвараа өөрөө бүтээхэд хүргэсэн бөгөөд үүний үр дүнд мэдлэг шилжүүлэх даалгавар ${isTransferSolved ? 'амжилттай бодогдлоо' : 'ойрын хөгжлийн бүсийг харууллаа'}.`,
+                          `Hints used: ${hintsUsedCount}. Independence index: ${independenceScore}%. The Socratic dialogue prompted you to build the logical model yourself, so the transfer task ${isTransferSolved ? 'was solved successfully' : 'highlighted your zone of proximal development'}.`
+                        )
+                      : tr(
+                          'В контрольном режиме прямого ответа готовое решение было воспринято пассивно. Этот замер демонстрирует типичный дидактический разрыв: знание ответа не гарантирует умения решить задачу на перенос.',
+                          'Хяналтын шууд хариуны горимд бэлэн шийдлийг идэвхгүй уншсан. Энэ хэмжилт нь түгээмэл дидактик зөрүүг харуулдаг: хариуг мэдэх нь мэдлэг шилжүүлэх бодлого бодох чадварыг баталгаажуулахгүй.',
+                          'In the direct-answer control condition, the full solution was read passively. This trial demonstrates a classic didactic gap: knowing the answer does not guarantee success on a transfer problem.'
+                        )}
                   </p>
                 </div>
 
@@ -971,26 +1035,30 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                     className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-colors flex items-center gap-2 cursor-pointer shadow-sm"
                   >
                     <BarChart3 className="w-4 h-4 text-white" />
-                    <span>Посмотреть на графиках</span>
+                    <span>{tr('Посмотреть на графиках', 'График дээр харах', 'View in charts')}</span>
                   </button>
                   <button
                     onClick={() => setActiveTab('report')}
                     className="px-5 py-2.5 rounded-xl bg-white dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] hover:border-blue-400 text-slate-800 dark:text-[#F4F1EA] font-bold text-xs transition-colors flex items-center gap-2 cursor-pointer"
                   >
                     <FileText className="w-4 h-4 text-blue-600 dark:text-[#3B82F6]" />
-                    <span>Сформировать научный отчёт</span>
+                    <span>{tr('Сформировать научный отчёт', 'Шинжлэх ухааны тайлан гаргах', 'Generate research report')}</span>
                   </button>
                   {onOpenAiTeacher && (
                     <button
                       type="button"
                       onClick={() =>
                         onOpenAiTeacher(
-                          `Разбери результаты моего эксперимента по теме «${currentBattery.topicTitle}»: Pre-test ${preTestScore}%, Post-test ${postTestScore}%, индекс самостоятельности ${independenceScore}%, перенос знаний: ${isTransferSolved ? 'решён' : 'не решён'}. Сформулируй рекомендации по следующему шагу.`
+                          tr(
+                            `Разбери результаты моего эксперимента по теме «${currentBattery.topicTitle}»: Pre-test ${preTestScore}%, Post-test ${postTestScore}%, индекс самостоятельности ${independenceScore}%, перенос знаний: ${isTransferSolved ? 'решён' : 'не решён'}. Сформулируй рекомендации по следующему шагу.`,
+                            `«${currentBattery.topicTitle}» сэдвийн миний туршилтын үр дүнд дүн шинжилгээ хий: Pre-test ${preTestScore}%, Post-test ${postTestScore}%, бие даасан байдлын индекс ${independenceScore}%, мэдлэг шилжүүлэлт: ${isTransferSolved ? 'бодсон' : 'бодоогүй'}. Дараагийн алхмын зөвлөмж гаргаж өгнө үү.`,
+                            `Analyze my experiment results on "${currentBattery.topicTitle}": Pre-test ${preTestScore}%, Post-test ${postTestScore}%, independence index ${independenceScore}%, knowledge transfer: ${isTransferSolved ? 'solved' : 'not solved'}. Recommend the next learning steps.`
+                          )
                         )
                       }
                       className="px-5 py-2.5 rounded-xl bg-white dark:bg-[#0B0C0E] border border-blue-200 dark:border-blue-800/60 text-blue-700 dark:text-[#60A5FA] font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer"
                     >
-                      <span>Обсудить результаты с Архи</span>
+                      <span>{tr('Обсудить результаты с Архи', 'Үр дүнг Архитай ярилцах', 'Discuss results with Archi')}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   )}
@@ -998,7 +1066,7 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                     onClick={() => setExperimentStep('intro')}
                     className="px-5 py-2.5 rounded-xl bg-white dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] hover:bg-slate-50 text-slate-700 dark:text-[#B8B3A8] font-medium text-xs transition-colors cursor-pointer"
                   >
-                    Пройти другую тему
+                    {tr('Пройти другую тему', 'Өөр сэдэв сонгох', 'Try another topic')}
                   </button>
                 </div>
               </div>
@@ -1010,16 +1078,24 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
         {activeTab === 'comparison' && (
           <div className="bg-slate-50 dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] rounded-2xl p-6 lg:p-8 space-y-6">
             <div>
-              <h3 className="text-xl font-bold text-slate-900 dark:text-[#F4F1EA] mb-1">Сравнительный полигон образовательных подходов</h3>
+              <h3 className="text-xl font-bold text-slate-900 dark:text-[#F4F1EA] mb-1">
+                {tr('Сравнительный полигон образовательных подходов', 'Боловсролын арга барилын харьцуулсан талбар', 'Educational Approach Comparison Arena')}
+              </h3>
               <p className="text-xs text-slate-600 dark:text-[#B8B3A8]">
-                Прямое сравнение выдачи готового ответа с сократовской системой сопровождения Bilimora на одной и той же задаче.
+                {tr(
+                  'Прямое сравнение выдачи готового ответа с сократовской системой сопровождения Bilimora на одной и той же задаче.',
+                  'Ижил бодлого дээр бэлэн хариу өгөх аргыг Bilimora-ийн Сократын чиглүүлэх системтэй шууд харьцуулах нь.',
+                  'Direct side-by-side comparison of giving a direct answer versus Bilimora Socratic scaffolding on the same problem.'
+                )}
               </p>
             </div>
 
             {/* Test prompt input */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-[#B8B3A8] mb-1">Дисциплина / Тема:</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-[#B8B3A8] mb-1">
+                  {tr('Дисциплина / Тема:', 'Хичээл / Сэдэв:', 'Subject / Topic:')}
+                </label>
                 <input
                   type="text"
                   value={compareTopic}
@@ -1028,7 +1104,9 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                 />
               </div>
               <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-[#B8B3A8] mb-1">Учебная задача для тестирования:</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-[#B8B3A8] mb-1">
+                  {tr('Учебная задача для тестирования:', 'Шалгах сургалтын бодлого:', 'Benchmark problem prompt:')}
+                </label>
                 <div className="flex gap-2">
                   <input
                     type="text"
@@ -1042,11 +1120,11 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                     className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs disabled:opacity-50 transition-colors flex items-center gap-1.5 flex-shrink-0 cursor-pointer shadow-sm"
                   >
                     {isComparing ? (
-                      <span>Анализ...</span>
+                      <span>{tr('Анализ...', 'Шинжилж байна...', 'Analyzing...')}</span>
                     ) : (
                       <>
                         <Sparkles className="w-3.5 h-3.5 text-white" />
-                        <span>Сравнить</span>
+                        <span>{tr('Сравнить', 'Харьцуулах', 'Compare')}</span>
                       </>
                     )}
                   </button>
@@ -1062,11 +1140,13 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                   <div className="p-5 rounded-2xl bg-white dark:bg-[#0B0C0E] border border-amber-200 dark:border-amber-800/60 space-y-3">
                     <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#262A33]">
                       <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Подход 1</span>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                          {tr('Подход 1', 'Арга 1', 'Approach 1')}
+                        </span>
                         <h4 className="font-bold text-slate-900 dark:text-[#F4F1EA] text-base">{comparisonResult.approachA_DirectLLM.title}</h4>
                       </div>
                       <span className="text-xs px-2.5 py-1 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 font-medium">
-                        {comparisonResult.approachA_DirectLLM.timeToAnswerSeconds}с отклик
+                        {comparisonResult.approachA_DirectLLM.timeToAnswerSeconds}{tr('с отклик', 'с хариу', 's response')}
                       </span>
                     </div>
 
@@ -1080,11 +1160,15 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
 
                     <div className="space-y-2 pt-2 text-xs">
                       <div>
-                        <span className="text-slate-500 dark:text-[#848077] font-semibold">Когнитивная нагрузка:</span>
+                        <span className="text-slate-500 dark:text-[#848077] font-semibold">
+                          {tr('Когнитивная нагрузка:', 'Танин мэдэхүйн ачаалал:', 'Cognitive load:')}
+                        </span>
                         <p className="text-slate-700 dark:text-[#B8B3A8] mt-0.5">{comparisonResult.approachA_DirectLLM.studentCognitiveLoad}</p>
                       </div>
                       <div>
-                        <span className="text-rose-600 dark:text-rose-400 font-semibold">Педагогическое ограничение:</span>
+                        <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                          {tr('Педагогическое ограничение:', 'Сурган хүмүүжүүлэх хязгаарлалт:', 'Pedagogical limitation:')}
+                        </span>
                         <p className="text-slate-700 dark:text-[#B8B3A8] mt-0.5">{comparisonResult.approachA_DirectLLM.pedagogicalLimitation}</p>
                       </div>
                     </div>
@@ -1094,11 +1178,13 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                   <div className="p-5 rounded-2xl bg-white dark:bg-[#0B0C0E] border border-blue-200 dark:border-blue-800/60 space-y-3 shadow-sm">
                     <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#262A33]">
                       <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-[#3B82F6]">Подход 2 (Bilimora)</span>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-[#3B82F6]">
+                          {tr('Подход 2 (Bilimora)', 'Арга 2 (Bilimora)', 'Approach 2 (Bilimora)')}
+                        </span>
                         <h4 className="font-bold text-slate-900 dark:text-[#F4F1EA] text-base">{comparisonResult.approachB_BilimoraSocratic.title}</h4>
                       </div>
                       <span className="text-xs px-2.5 py-1 rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-[#60A5FA] border border-blue-200 dark:border-blue-800/60 font-bold">
-                        Индекс: {comparisonResult.approachB_BilimoraSocratic.estimatedIndependenceIndex}%
+                        {tr('Индекс:', 'Индекс:', 'Index:')} {comparisonResult.approachB_BilimoraSocratic.estimatedIndependenceIndex}%
                       </span>
                     </div>
 
@@ -1108,21 +1194,29 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
 
                     <div className="p-3.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800/60 text-xs text-slate-800 dark:text-[#F4F1EA] leading-relaxed space-y-2">
                       <div>
-                        <span className="font-bold text-blue-700 dark:text-[#60A5FA]">1. Наводящий вопрос:</span>
+                        <span className="font-bold text-blue-700 dark:text-[#60A5FA]">
+                          {tr('1. Наводящий вопрос:', '1. Чиглүүлэх асуулт:', '1. Guiding question:')}
+                        </span>
                         <p className="mt-0.5">{comparisonResult.approachB_BilimoraSocratic.initialQuestion}</p>
                       </div>
                       <div>
-                        <span className="font-bold text-blue-700 dark:text-[#60A5FA]">2. Адаптивная наводка:</span>
+                        <span className="font-bold text-blue-700 dark:text-[#60A5FA]">
+                          {tr('2. Адаптивная наводка:', '2. Дасан зохицох зөвлөмж:', '2. Adaptive hint:')}
+                        </span>
                         <p className="mt-0.5">{comparisonResult.approachB_BilimoraSocratic.hintLevel1}</p>
                       </div>
                       <div>
-                        <span className="font-bold text-blue-700 dark:text-[#60A5FA]">3. Проверка переноса:</span>
+                        <span className="font-bold text-blue-700 dark:text-[#60A5FA]">
+                          {tr('3. Проверка переноса:', '3. Шилжүүлэлтийн шалгалт:', '3. Transfer check:')}
+                        </span>
                         <p className="mt-0.5">{comparisonResult.approachB_BilimoraSocratic.transferChallenge}</p>
                       </div>
                     </div>
 
                     <div className="pt-2 text-xs">
-                      <span className="text-emerald-700 dark:text-emerald-400 font-semibold">Научное преимущество:</span>
+                      <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                        {tr('Научное преимущество:', 'Шинжлэх ухааны давуу тал:', 'Pedagogical advantage:')}
+                      </span>
                       <p className="text-slate-700 dark:text-[#B8B3A8] mt-0.5">{comparisonResult.approachB_BilimoraSocratic.pedagogicalAdvantage}</p>
                     </div>
                   </div>
@@ -1130,14 +1224,16 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
 
                 {/* Comparative Criteria Table */}
                 <div className="p-5 rounded-2xl bg-white dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] overflow-x-auto">
-                  <h4 className="text-sm font-bold text-slate-900 dark:text-[#F4F1EA] mb-3">Оценка по дидактическим критериям (шкала 1-10)</h4>
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-[#F4F1EA] mb-3">
+                    {tr('Оценка по дидактическим критериям (шкала 1-10)', 'Дидактик шалгуураар үнэлэх (1–10 оноо)', 'Evaluation by didactic criteria (1–10 scale)')}
+                  </h4>
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 dark:border-[#262A33] text-slate-500 dark:text-[#848077]">
-                        <th className="pb-2">Критерий оценки</th>
-                        <th className="pb-2 text-center">Готовый ответ</th>
+                        <th className="pb-2">{tr('Критерий оценки', 'Үнэлгээний шалгуур', 'Criterion')}</th>
+                        <th className="pb-2 text-center">{tr('Готовый ответ', 'Бэлэн хариу', 'Direct answer')}</th>
                         <th className="pb-2 text-center">Bilimora</th>
-                        <th className="pb-2">Научное обоснование</th>
+                        <th className="pb-2">{tr('Научное обоснование', 'Шинжлэх ухааны үндэслэл', 'Rationale')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-[#262A33] text-slate-700 dark:text-[#B8B3A8]">
@@ -1162,9 +1258,15 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
           <div className="bg-slate-50 dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] rounded-2xl p-6 lg:p-8 space-y-8">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h3 className="text-xl font-bold text-slate-900 dark:text-[#F4F1EA]">Эмпирические данные и графики</h3>
+                <h3 className="text-xl font-bold text-slate-900 dark:text-[#F4F1EA]">
+                  {tr('Эмпирические данные и графики', 'Эмпирик өгөгдөл ба графикууд', 'Empirical Data & Charts')}
+                </h3>
                 <p className="text-xs text-slate-600 dark:text-[#B8B3A8]">
-                  Точные натурные результаты экспериментальных срезов без выдуманных данных.
+                  {tr(
+                    'Точные натурные результаты экспериментальных срезов без выдуманных данных.',
+                    'Зохиомол өгөгдөлгүй, туршилтын хэмжилтийн бодит нарийн үр дүн.',
+                    'Authentic experimental measurements without fabricated data.'
+                  )}
                 </p>
               </div>
 
@@ -1177,7 +1279,9 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                       : 'bg-white dark:bg-[#0B0C0E] text-slate-700 dark:text-[#B8B3A8] border-slate-200 dark:border-[#262A33] hover:bg-slate-100'
                   }`}
                 >
-                  {showDemoSample ? 'Скрыть демонстрационный образец' : 'Показать демонстрационный образец (НЕ реальные данные)'}
+                  {showDemoSample
+                    ? tr('Скрыть демонстрационный образец', 'Жишээ загварыг нуух', 'Hide demo sample')
+                    : tr('Показать демонстрационный образец (НЕ реальные данные)', 'Жишээ загвар харах (Бодит өгөгдөл БИШ)', 'Show demo sample (NOT real data)')}
                 </button>
               )}
             </div>
@@ -1187,7 +1291,12 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
               <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 text-xs flex items-center gap-3">
                 <AlertTriangle className="w-5 h-5 flex-shrink-0 text-amber-600 dark:text-amber-400" />
                 <span>
-                  <strong>ВНИМАНИЕ (Маркировка по регламенту конкурса):</strong> Отображаемый ниже набор — демонстрационный образец структуры. Чтобы зафиксировать ваши РЕАЛЬНЫЕ экспериментальные показатели, пройдите срез во вкладке «Эксперимент».
+                  <strong>{tr('ВНИМАНИЕ (Маркировка по регламенту конкурса):', 'АНХААР (Уралдааны журмын тэмдэглэгээ):', 'NOTICE (Research Integrity Disclosure):')}</strong>{' '}
+                  {tr(
+                    'Отображаемый ниже набор — демонстрационный образец структуры. Чтобы зафиксировать ваши РЕАЛЬНЫЕ экспериментальные показатели, пройдите срез во вкладке «Pre/Post-тест».',
+                    'Доорх өгөгдөл нь зөвхөн бүтцийн жишээ загвар юм. Өөрийн БОДИТ туршилтын үзүүлэлтийг бүртгэхийн тулд «Pre/Post-тест» цонхоор шалгалт өгнө үү.',
+                    'The dataset below is a structural demonstration sample only. To record your REAL experimental metrics, complete a trial in the Pre/Post-test tab.'
+                  )}
                 </span>
               </div>
             )}
@@ -1195,22 +1304,28 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
             {displayedSessions.length === 0 ? (
               <div className="text-center py-16 px-4 bg-white dark:bg-[#0B0C0E] border border-dashed border-slate-300 dark:border-[#262A33] rounded-2xl">
                 <FlaskConical className="w-12 h-12 text-slate-400 mx-auto mb-3" />
-                <h4 className="text-base font-bold text-slate-900 dark:text-[#F4F1EA] mb-1">Реальные эксперименты пока не проводились</h4>
+                <h4 className="text-base font-bold text-slate-900 dark:text-[#F4F1EA] mb-1">
+                  {tr('Реальные эксперименты пока не проводились', 'Бодит туршилт хараахан хийгдээгүй байна', 'No real experiments recorded yet')}
+                </h4>
                 <p className="text-xs text-slate-600 dark:text-[#B8B3A8] max-w-md mx-auto mb-4">
-                  Система строго следует научным стандартам: показатели рассчитываются автоматически только после прохождения реального тестирования.
+                  {tr(
+                    'Система строго следует научным стандартам: показатели рассчитываются автоматически только после прохождения реального тестирования.',
+                    'Систем нь шинжлэх ухааны стандартыг хатуу баримталдаг: үзүүлэлтүүд зөвхөн бодит тестийг давсны дараа автоматаар тооцоологдоно.',
+                    'The system strictly follows scientific standards: metrics are computed automatically only after a real trial is completed.'
+                  )}
                 </p>
                 <div className="flex justify-center gap-3">
                   <button
                     onClick={() => setActiveTab('experiment')}
                     className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer"
                   >
-                    Пройти первое тестирование
+                    {tr('Пройти первое тестирование', 'Эхний туршилтыг эхлүүлэх', 'Run first experiment')}
                   </button>
                   <button
                     onClick={() => setShowDemoSample(true)}
                     className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-[#1A1D23] hover:bg-slate-200 text-slate-700 dark:text-[#F4F1EA] text-xs font-semibold transition-colors cursor-pointer border border-slate-200 dark:border-[#262A33]"
                   >
-                    Посмотреть образец структуры
+                    {tr('Посмотреть образец структуры', 'Бүтцийн жишээг харах', 'View sample structure')}
                   </button>
                 </div>
               </div>
@@ -1221,8 +1336,12 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                   {/* Chart 1: Pre-Test vs Post-Test delta */}
                   <div className="p-5 rounded-2xl bg-white dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] space-y-4">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-900 dark:text-[#F4F1EA]">Динамика точности (Pre-test vs Post-test)</span>
-                      <span className="text-[10px] text-slate-500 dark:text-[#848077]">N = {displayedSessions.length} сессий</span>
+                      <span className="text-xs font-bold text-slate-900 dark:text-[#F4F1EA]">
+                        {tr('Динамика точности (Pre-test vs Post-test)', 'Нарийвчлалын өөрчлөлт (Pre-test ба Post-test)', 'Accuracy trajectory (Pre-test vs Post-test)')}
+                      </span>
+                      <span className="text-[10px] text-slate-500 dark:text-[#848077]">
+                        N = {displayedSessions.length} {tr('сессий', 'сесс', 'sessions')}
+                      </span>
                     </div>
 
                     <div className="h-48 flex items-end justify-around gap-2 pt-6 pb-2 border-b border-slate-200 dark:border-[#262A33]">
@@ -1258,11 +1377,11 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                     <div className="flex items-center justify-center gap-6 text-[11px] text-slate-600 dark:text-[#B8B3A8] pt-1">
                       <div className="flex items-center gap-2">
                         <span className="w-3 h-3 rounded bg-slate-300 dark:bg-[#262A33]" />
-                        <span>Pre-test (Входной)</span>
+                        <span>{tr('Pre-test (Входной)', 'Pre-test (Оролтын)', 'Pre-test (Baseline)')}</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="w-3 h-3 rounded bg-blue-600" />
-                        <span>Post-test (Итоговый)</span>
+                        <span>{tr('Post-test (Итоговый)', 'Post-test (Гаралтын)', 'Post-test (Final)')}</span>
                       </div>
                     </div>
                   </div>
@@ -1270,8 +1389,12 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                   {/* Chart 2: Independence Score Index */}
                   <div className="p-5 rounded-2xl bg-white dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] space-y-4">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-900 dark:text-[#F4F1EA]">Индекс самостоятельности мышления (I)</span>
-                      <span className="text-[10px] text-slate-500 dark:text-[#848077]">Шкала 0 - 100%</span>
+                      <span className="text-xs font-bold text-slate-900 dark:text-[#F4F1EA]">
+                        {tr('Индекс самостоятельности мышления (I)', 'Бие даасан сэтгэлгээний индекс (I)', 'Cognitive Independence Index (I)')}
+                      </span>
+                      <span className="text-[10px] text-slate-500 dark:text-[#848077]">
+                        {tr('Шкала 0 - 100%', 'Шалгуур 0–100%', 'Scale 0–100%')}
+                      </span>
                     </div>
 
                     <div className="h-48 flex items-end justify-around gap-2 pt-6 pb-2 border-b border-slate-200 dark:border-[#262A33]">
@@ -1304,15 +1427,15 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                     <div className="flex items-center justify-center gap-4 text-[11px] text-slate-600 dark:text-[#B8B3A8] pt-1">
                       <div className="flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded bg-blue-600" />
-                        <span>Высокая (75-100%)</span>
+                        <span>{tr('Высокая (75-100%)', 'Өндөр (75–100%)', 'High (75–100%)')}</span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded bg-blue-400" />
-                        <span>Средняя (45%)</span>
+                        <span>{tr('Средняя (45%)', 'Дунд (45%)', 'Medium (45%)')}</span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded bg-slate-300 dark:bg-[#262A33]" />
-                        <span>Полная помощь (10%)</span>
+                        <span>{tr('Полная помощь (10%)', 'Бүрэн тусламж (10%)', 'Full aid (10%)')}</span>
                       </div>
                     </div>
                   </div>
@@ -1320,18 +1443,20 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
 
                 {/* Session Log Table */}
                 <div className="p-5 rounded-2xl bg-white dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] overflow-x-auto">
-                  <h4 className="text-sm font-bold text-slate-900 dark:text-[#F4F1EA] mb-3">Журнал протоколов испытаний</h4>
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-[#F4F1EA] mb-3">
+                    {tr('Журнал протоколов испытаний', 'Туршилтын протоколын бүртгэл', 'Trial Protocol Log')}
+                  </h4>
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 dark:border-[#262A33] text-slate-500 dark:text-[#848077]">
-                        <th className="pb-2">Сессия</th>
-                        <th className="pb-2">Тема</th>
-                        <th className="pb-2">Метод</th>
+                        <th className="pb-2">{tr('Сессия', 'Сесс', 'Session')}</th>
+                        <th className="pb-2">{tr('Тема', 'Сэдэв', 'Topic')}</th>
+                        <th className="pb-2">{tr('Метод', 'Арга', 'Method')}</th>
                         <th className="pb-2 text-center">Pre-test</th>
                         <th className="pb-2 text-center">Post-test</th>
-                        <th className="pb-2 text-center">Дельта Δ</th>
-                        <th className="pb-2 text-center">Подсказки</th>
-                        <th className="pb-2 text-center">Перенос</th>
+                        <th className="pb-2 text-center">{tr('Дельта Δ', 'Дельта Δ', 'Delta Δ')}</th>
+                        <th className="pb-2 text-center">{tr('Подсказки', 'Зөвлөмж', 'Hints')}</th>
+                        <th className="pb-2 text-center">{tr('Перенос', 'Шилжүүлэлт', 'Transfer')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-[#262A33] text-slate-700 dark:text-[#B8B3A8]">
@@ -1341,15 +1466,19 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                           <td className="py-2.5 font-semibold text-slate-900 dark:text-[#F4F1EA]">{s.topicTitle}</td>
                           <td className="py-2.5">
                             <span className="text-[10px] px-2 py-0.5 rounded font-semibold bg-slate-100 dark:bg-[#1A1D23] text-slate-700 dark:text-[#B8B3A8] border border-slate-200 dark:border-[#262A33]">
-                              {s.method === 'socratic_bilimora' ? 'Сократ' : 'Обычный'}
+                              {s.method === 'socratic_bilimora'
+                                ? tr('Сократ', 'Сократ', 'Socratic')
+                                : tr('Обычный', 'Шууд хариу', 'Direct')}
                             </span>
                           </td>
                           <td className="py-2.5 text-center text-slate-500 dark:text-[#848077]">{s.preTestResult.scorePercent}%</td>
                           <td className="py-2.5 text-center font-bold text-blue-600 dark:text-[#3B82F6]">{s.postTestResult.scorePercent}%</td>
                           <td className="py-2.5 text-center font-bold text-emerald-600 dark:text-[#34D399]">+{s.deltaScorePercent}%</td>
-                          <td className="py-2.5 text-center">{s.learningPhase.hintsUsedCount} шт.</td>
+                          <td className="py-2.5 text-center">{s.learningPhase.hintsUsedCount} {tr('шт.', 'ш.', 'x')}</td>
                           <td className="py-2.5 text-center">
-                            {s.postTestResult.transferTaskSolved ? 'Решён ✓' : 'Не решён'}
+                            {s.postTestResult.transferTaskSolved
+                              ? tr('Решён ✓', 'Бодсон ✓', 'Solved ✓')
+                              : tr('Не решён', 'Бодоогүй', 'Unsolved')}
                           </td>
                         </tr>
                       ))}
@@ -1366,9 +1495,15 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
           <div className="bg-slate-50 dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] rounded-2xl p-6 lg:p-8 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-[#262A33]">
               <div>
-                <h3 className="text-xl font-bold text-slate-900 dark:text-[#F4F1EA]">Научный паспорт и отчёт исследования</h3>
+                <h3 className="text-xl font-bold text-slate-900 dark:text-[#F4F1EA]">
+                  {tr('Научный паспорт и отчёт исследования', 'Судалгааны шинжлэх ухааны паспорт ба тайлан', 'Scientific Passport & Research Report')}
+                </h3>
                 <p className="text-xs text-slate-600 dark:text-[#B8B3A8]">
-                  Сформирован в соответствии с регламентом Всероссийского форума «Шаг в будущее».
+                  {tr(
+                    'Сформирован в соответствии с регламентом Всероссийского форума «Шаг в будущее».',
+                    '«Ирээдүй рүү алхам» олон улсын форумын журмын дагуу бүрдүүлсэн.',
+                    'Formatted in accordance with the Step into the Future scientific symposium standards.'
+                  )}
                 </p>
               </div>
 
@@ -1378,28 +1513,28 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                   className="px-3.5 py-2 rounded-xl bg-white dark:bg-[#0B0C0E] hover:bg-slate-100 text-slate-700 dark:text-[#F4F1EA] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-slate-200 dark:border-[#262A33]"
                 >
                   <Copy className="w-3.5 h-3.5" />
-                  <span>{copiedReport ? 'Скопировано!' : 'Копировать'}</span>
+                  <span>{copiedReport ? tr('Скопировано!', 'Хууллаа!', 'Copied!') : tr('Копировать', 'Хуулах', 'Copy')}</span>
                 </button>
                 <button
                   onClick={handleDownloadReport}
                   className="px-3.5 py-2 rounded-xl bg-white dark:bg-[#0B0C0E] hover:bg-slate-100 text-slate-700 dark:text-[#F4F1EA] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-slate-200 dark:border-[#262A33]"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Скачать .md</span>
+                  <span>{tr('Скачать .md', '.md татах', 'Download .md')}</span>
                 </button>
                 <button
                   onClick={handlePrintReport}
                   className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors shadow-sm cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5 text-white" />
-                  <span>Печать / PDF</span>
+                  <span>{tr('Печать / PDF', 'Хэвлэх / PDF', 'Print / PDF')}</span>
                 </button>
               </div>
             </div>
 
             {reportLoading ? (
               <div className="py-20 text-center text-xs text-slate-500 dark:text-[#848077]">
-                Генерация академического отчёта...
+                {tr('Генерация академического отчёта...', 'Академик тайлан үүсгэж байна...', 'Generating academic report...')}
               </div>
             ) : (
               <div className="p-6 rounded-2xl bg-white dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] font-sans text-slate-800 dark:text-[#F4F1EA] leading-relaxed text-sm max-h-[600px] overflow-y-auto">

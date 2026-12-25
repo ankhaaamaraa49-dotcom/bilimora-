@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../../services/apiClient.ts';
+import { useLanguage } from '../../i18n/LanguageContext.tsx';
+import { getShivaInteractiveStepLabels } from '../../i18n/shivaTranslations.ts';
 import {
   craftRecipe,
   equipBestGear,
@@ -128,8 +130,8 @@ function buildFallbackInitialState(): ShivaPersistedState {
   });
 }
 
-function makeSteps(activeStep: number): ShivaInteractiveStepStatus[] {
-  return INTERACTIVE_STEP_LABELS.map((label, idx) => {
+function makeSteps(activeStep: number, labels: string[]): ShivaInteractiveStepStatus[] {
+  return labels.map((label, idx) => {
     const stepNumber = idx + 1;
     return {
       stepNumber,
@@ -145,6 +147,14 @@ function clamp(v: number, min: number, max: number): number {
 }
 
 export function useShivaSimulation() {
+  const { lang, tr } = useLanguage();
+  const trRef = useRef(tr);
+  const langRef = useRef(lang);
+  useEffect(() => {
+    trRef.current = tr;
+    langRef.current = lang;
+  }, [lang, tr]);
+
   const [persistedState, setPersistedState] = useState<ShivaPersistedState>(buildFallbackInitialState);
   const [auditSnapshot, setAuditSnapshot] = useState<ShivaAuditSnapshot | null>(null);
   const [backups, setBackups] = useState<ShivaBackupMeta[]>([]);
@@ -161,7 +171,11 @@ export function useShivaSimulation() {
       id: 'init-welcome',
       role: 'agent',
       agentId: 'archi',
-      text: 'Добро пожаловать в экосистему SHIVA. Я Арчи — самостоятельно слежу за голодом, жаждой, сном, температурой, лечусь от болезней, добываю ресурсы, строю базу, создаю инструменты, броню и даже инженерный пистолет. Задавай вопросы или выдавай задачи!',
+      text: tr(
+        'Добро пожаловать в экосистему SHIVA. Я Арчи — самостоятельно слежу за голодом, жаждой, сном, температурой, лечусь от болезней, добываю ресурсы, строю базу, создаю инструменты, броню и даже инженерный пистолет. Задавай вопросы или выдавай задачи!',
+        'SHIVA экосистемд тавтай морил. Би бол Арчи — өлсгөлөн, цангаа, нойр, дулаанаа бие даан хянаж, өвчнөө эмчилж, нөөц олборлон, бааз барьж, багаж, хуяг бүр инженерийн гар буу хүртэл бүтээдэг. Асуултаа асууж, даалгавар өгөөрэй!',
+        'Welcome to the SHIVA ecosystem. I am ARCHI — I autonomously track hunger, thirst, sleep, and temperature, heal infections, harvest resources, build a base, and craft tools, armor, and even an impulse pistol. Ask questions or assign missions!'
+      ),
       timestamp: new Date().toISOString(),
       modelUsed: 'shiva-init',
       isLiveApi: false,
@@ -173,8 +187,33 @@ export function useShivaSimulation() {
   const [interactionMode, setInteractionMode] = useState<ShivaInteractionMode>('interaction');
   const [simulationSpeed, setSimulationSpeed] = useState<1 | 2 | 4>(1);
   const [isLiveAiComputing, setIsLiveAiComputing] = useState(false);
-  const [lastExecutionLabel, setLastExecutionLabel] = useState<string>('Готов к диалогу');
-  const [interactiveSteps, setInteractiveSteps] = useState<ShivaInteractiveStepStatus[]>(() => makeSteps(0));
+  const [lastExecutionLabel, setLastExecutionLabel] = useState<string>(() =>
+    tr('Готов к диалогу', 'Харилцаанд бэлэн', 'Ready for dialogue')
+  );
+  const [interactiveSteps, setInteractiveSteps] = useState<ShivaInteractiveStepStatus[]>(() =>
+    makeSteps(0, getShivaInteractiveStepLabels(lang))
+  );
+
+  useEffect(() => {
+    const labels = getShivaInteractiveStepLabels(lang);
+    setInteractiveSteps((prev) =>
+      prev.map((step, i) => ({ ...step, label: labels[i] || step.label }))
+    );
+    setConversation((prev) =>
+      prev.map((msg) =>
+        msg.id === 'init-welcome'
+          ? {
+              ...msg,
+              text: tr(
+                'Добро пожаловать в экосистему SHIVA. Я Арчи — самостоятельно слежу за голодом, жаждой, сном, температурой, лечусь от болезней, добываю ресурсы, строю базу, создаю инструменты, броню и даже инженерный пистолет. Задавай вопросы или выдавай задачи!',
+                'SHIVA экосистемд тавтай морил. Би бол Арчи — өлсгөлөн, цангаа, нойр, дулаанаа бие даан хянаж, өвчнөө эмчилж, нөөц олборлон, бааз барьж, багаж, хуяг бүр инженерийн гар буу хүртэл бүтээдэг. Асуултаа асууж, даалгавар өгөөрэй!',
+                'Welcome to the SHIVA ecosystem. I am ARCHI — I autonomously track hunger, thirst, sleep, and temperature, heal infections, harvest resources, build a base, and craft tools, armor, and even an impulse pistol. Ask questions or assign missions!'
+              ),
+            }
+          : msg
+      )
+    );
+  }, [lang, tr]);
   const [isQueryRunning, setIsQueryRunning] = useState(false);
   const [loadingInitial, setLoadingInitial] = useState(true);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -270,7 +309,14 @@ export function useShivaSimulation() {
       if (data?.audit) setAuditSnapshot(data.audit);
       if (data?.aiTelemetry) setAiTelemetry(data.aiTelemetry);
     } catch (err: any) {
-      setErrorBanner(err?.message || 'Не удалось загрузить состояние SHIVA');
+      setErrorBanner(
+        err?.message ||
+          trRef.current(
+            'Не удалось загрузить состояние SHIVA',
+            'SHIVA төлөвийг ачаалж чадсангүй',
+            'Failed to load SHIVA state'
+          )
+      );
     } finally {
       setLoadingInitial(false);
     }
@@ -320,7 +366,7 @@ export function useShivaSimulation() {
       const fallbackBrowserTts = () => {
         if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
           const utter = new SpeechSynthesisUtterance(text.slice(0, 600));
-          utter.lang = 'ru-RU';
+          utter.lang = langRef.current === 'mn' ? 'mn-MN' : langRef.current === 'en' ? 'en-US' : 'ru-RU';
           utter.rate = 1.0;
           utter.onend = () => setSpeakingId(null);
           utter.onerror = () => setSpeakingId(null);
@@ -335,7 +381,7 @@ export function useShivaSimulation() {
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: text.slice(0, 900), lang: 'ru', voiceName: 'Charon' }),
+          body: JSON.stringify({ text: text.slice(0, 900), lang: langRef.current, voiceName: 'Charon' }),
         });
         if (!res.ok) {
           fallbackBrowserTts();
@@ -1085,8 +1131,16 @@ export function useShivaSimulation() {
         needs = res.needs;
         infection = res.infection;
         message = res.usedMedicine
-          ? `Применено средство: ${res.usedMedicine}`
-          : 'В инвентаре нет лекарства или лечение не требуется.';
+          ? trRef.current(
+              `Применено средство: ${res.usedMedicine}`,
+              `Хэрэглэсэн эм: ${res.usedMedicine}`,
+              `Applied medicine: ${res.usedMedicine}`
+            )
+          : trRef.current(
+              'В инвентаре нет лекарства или лечение не требуется.',
+              'Ачаанд эм байхгүй эсвэл эмчилгээ шаардлагагүй.',
+              'No medicine in inventory or treatment is not required.'
+            );
         void applyServerCommand({ command: 'heal' });
       } else {
         const res = applyConsumeFood({ templateId: kind, inventory, needs, infection });
@@ -1230,7 +1284,14 @@ export function useShivaSimulation() {
     try {
       await apiFetch('/api/shiva/settings', { method: 'POST', body: { settings: merged } });
     } catch (err: any) {
-      setErrorBanner(err?.message || 'Ошибка сохранения настроек');
+      setErrorBanner(
+        err?.message ||
+          trRef.current(
+            'Ошибка сохранения настроек',
+            'Тохиргоог хадгалахад алдаа гарлаа',
+            'Failed to save settings'
+          )
+      );
     }
   }, []);
 
@@ -1245,7 +1306,14 @@ export function useShivaSimulation() {
         setPersistedState(hydrated);
       }
     } catch (err: any) {
-      setErrorBanner(err?.message || 'Не удалось сбросить симуляцию');
+      setErrorBanner(
+        err?.message ||
+          trRef.current(
+            'Не удалось сбросить симуляцию',
+            'Симуляцийг дахин эхлүүлж чадсангүй',
+            'Failed to reset simulation'
+          )
+      );
     }
   }, []);
 
@@ -1288,19 +1356,22 @@ export function useShivaSimulation() {
         setPersistedState({ ...stateRef.current });
       };
 
+      const stepLabels = () => getShivaInteractiveStepLabels(langRef.current);
+      const t = trRef.current;
+
       try {
-        setInteractiveSteps(makeSteps(1));
-        patchAgentState('receiving_query', 'Получил вопрос от человека');
+        setInteractiveSteps(makeSteps(1, stepLabels()));
+        patchAgentState('receiving_query', t('Получил вопрос от человека', 'Хэрэглэгчийн асуултыг хүлээн авлаа', 'Received user prompt'));
         if (!(await wait(280))) return;
 
-        setInteractiveSteps(makeSteps(2));
+        setInteractiveSteps(makeSteps(2, stepLabels()));
         if (!(await wait(220))) return;
 
-        setInteractiveSteps(makeSteps(3));
-        patchAgentState('seeking_stump', 'Идёт к безопасному пеньку для ответа');
+        setInteractiveSteps(makeSteps(3, stepLabels()));
+        patchAgentState('seeking_stump', t('Идёт к безопасному пеньку для ответа', 'Хариулах аюулгүй хожуул руу явж байна', 'Walking to safe clearing stump'));
         if (!(await wait(220))) return;
 
-        setInteractiveSteps(makeSteps(4));
+        setInteractiveSteps(makeSteps(4, stepLabels()));
         interactiveLockRef.current = { agentId, phase: 'walking' };
         const walkStart = Date.now();
         while (Date.now() - walkStart < 3200) {
@@ -1310,7 +1381,7 @@ export function useShivaSimulation() {
           if (!(await wait(120))) return;
         }
 
-        setInteractiveSteps(makeSteps(5));
+        setInteractiveSteps(makeSteps(5, stepLabels()));
         interactiveLockRef.current = { agentId, phase: 'seated' };
         stateRef.current.agents[agentId] = {
           ...stateRef.current.agents[agentId],
@@ -1318,7 +1389,7 @@ export function useShivaSimulation() {
           headingRad: 0.25,
           currentZone: 'Солнечная поляна у пенька',
           activityState: 'seated_thinking',
-          activityLabel: 'Присел на пенёк и активирует 3D-мозг',
+          activityLabel: t('Присел на пенёк и активирует 3D-мозг', 'Хожуул дээр сууж 3D тархиа идэвхжүүлж байна', 'Seated on stump, activating 3D brain'),
         };
         if (stateRef.current.needs) {
           stateRef.current.needs.socialNeed = clamp(stateRef.current.needs.socialNeed + 16, 0, 100);
@@ -1326,12 +1397,12 @@ export function useShivaSimulation() {
         setPersistedState({ ...stateRef.current });
         if (!(await wait(300))) return;
 
-        setInteractiveSteps(makeSteps(6));
+        setInteractiveSteps(makeSteps(6, stepLabels()));
         setIsLiveAiComputing(true);
-        setLastExecutionLabel('Обработка запроса для ARCHI...');
+        setLastExecutionLabel(t('Обработка запроса для ARCHI...', 'ARCHI хүсэлтийг боловсруулж байна...', 'Computing response for ARCHI...'));
         if (!(await wait(240))) return;
 
-        setInteractiveSteps(makeSteps(7));
+        setInteractiveSteps(makeSteps(7, stepLabels()));
         const recentHistory = conversationRef.current.slice(-6).map((m) => ({
           role: m.role === 'user' ? ('user' as const) : ('model' as const),
           parts: m.text,
@@ -1344,15 +1415,16 @@ export function useShivaSimulation() {
           aiTelemetry?: any;
         }>('/api/shiva/converse', {
           method: 'POST',
-          body: { agentId, message: text, history: recentHistory },
+          timeoutMs: 360000,
+          body: { agentId, message: text, history: recentHistory, language: langRef.current },
         });
 
         if (!isMountedRef.current) return;
         setIsLiveAiComputing(false);
         if (res?.aiTelemetry) setAiTelemetry(res.aiTelemetry);
 
-        setInteractiveSteps(makeSteps(8));
-        patchAgentState('conversing', 'Озвучивает и показывает ответ');
+        setInteractiveSteps(makeSteps(8, stepLabels()));
+        patchAgentState('conversing', t('Озвучивает и показывает ответ', 'Хариултыг уншиж, харуулж байна', 'Speaking and displaying reply'));
 
         const agentMsgId = `ag-${Date.now()}`;
         setConversation((prev) => [
@@ -1372,8 +1444,10 @@ export function useShivaSimulation() {
 
         if (res.execution) {
           setLastExecutionLabel(
-            `${res.execution.agentId.toUpperCase()} · ${res.execution.modelUsed} · ${res.execution.latencyMs} мс (${
-              res.execution.isLiveApi ? 'Активный нейроузел' : 'Автономный режим'
+            `${res.execution.agentId.toUpperCase()} · ${res.execution.modelUsed} · ${res.execution.latencyMs} ${t('мс', 'мс', 'ms')} (${
+              res.execution.isLiveApi
+                ? t('Активный нейроузел', 'Идэвхтэй мэдрэлийн зангилаа', 'Active neural node')
+                : t('Автономный режим', 'Бие даасан горим', 'Autonomous mode')
             })`
           );
         }
@@ -1390,18 +1464,25 @@ export function useShivaSimulation() {
 
         if (!(await wait(1100))) return;
 
-        setInteractiveSteps(makeSteps(9));
+        setInteractiveSteps(makeSteps(9, stepLabels()));
         interactiveLockRef.current = { agentId: null, phase: 'none' };
-        patchAgentState('exploring', 'Возвращается к автономному циклу жизни');
+        patchAgentState('exploring', t('Возвращается к автономному циклу жизни', 'Амьдралын бие даасан мөчлөгтөө буцаж байна', 'Returning to autonomous life cycle'));
         if (!(await wait(500))) return;
-        setInteractiveSteps(makeSteps(10));
+        setInteractiveSteps(makeSteps(10, stepLabels()));
       } catch (err: any) {
         if (!isMountedRef.current) return;
         setIsLiveAiComputing(false);
         interactiveLockRef.current = { agentId: null, phase: 'none' };
-        patchAgentState('exploring', 'Возобновил автономный цикл после сбоя связи');
-        setErrorBanner(err?.message || 'Ошибка при обработке ответа агента');
-        setInteractiveSteps(makeSteps(0));
+        patchAgentState('exploring', t('Возобновил автономный цикл после сбоя связи', 'Холболтын саатлын дараа бие даасан горимоо сэргээлээ', 'Resumed autonomous cycle after link error'));
+        setErrorBanner(
+          err?.message ||
+            t(
+              'Ошибка при обработке ответа агента',
+              'Агентын хариултыг боловсруулахад алдаа гарлаа',
+              'Error processing agent response'
+            )
+        );
+        setInteractiveSteps(makeSteps(0, stepLabels()));
       } finally {
         isQueryRunningRef.current = false;
         if (isMountedRef.current) setIsQueryRunning(false);

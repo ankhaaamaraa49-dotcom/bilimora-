@@ -1,4 +1,6 @@
 import crypto from 'crypto';
+import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 let ephemeralServerSecret: string | null = null;
@@ -10,8 +12,27 @@ export function getPort(): number {
   return Number.isFinite(parsed) && parsed > 0 && parsed < 65536 ? parsed : 3000;
 }
 
+const writableDirCache = new Map<string, string>();
+const warnedUnwritableDirs = new Set<string>();
+
+function stripWrappingQuotes(value: string): string {
+  return value.trim().replace(/^["']+|["']+$/g, '').trim();
+}
+
+function isDirWritable(dirPath: string): boolean {
+  try {
+    if (!fs.existsSync(dirPath)) {
+      fs.mkdirSync(dirPath, { recursive: true, mode: 0o700 });
+    }
+    fs.accessSync(dirPath, fs.constants.R_OK | fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function getAdminEmail(): string {
-  return (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  return stripWrappingQuotes(process.env.ADMIN_EMAIL || '').toLowerCase();
 }
 
 export function isProductionEnv(): boolean {
@@ -19,14 +40,48 @@ export function isProductionEnv(): boolean {
 }
 
 export function getDataDir(): string {
-  const custom = process.env.BILIMORA_DATA_DIR?.trim();
-  return custom ? path.resolve(custom) : process.cwd();
+  const rawCustom = stripWrappingQuotes(process.env.BILIMORA_DATA_DIR || '');
+  if (!rawCustom) {
+    return process.cwd();
+  }
+  const preferred = path.resolve(rawCustom);
+  const cached = writableDirCache.get(preferred);
+  if (cached) {
+    return cached;
+  }
+  if (isDirWritable(preferred)) {
+    writableDirCache.set(preferred, preferred);
+    return preferred;
+  }
+
+  const candidates = [process.cwd(), path.join(os.tmpdir(), 'bilimora-data')];
+  for (const candidate of candidates) {
+    const resolvedCandidate = path.resolve(candidate);
+    if (resolvedCandidate !== preferred && isDirWritable(resolvedCandidate)) {
+      writableDirCache.set(preferred, resolvedCandidate);
+      if (!warnedUnwritableDirs.has(preferred) && process.env.NODE_ENV !== 'test') {
+        warnedUnwritableDirs.add(preferred);
+        console.warn(
+          `[Storage Config] BILIMORA_DATA_DIR "${preferred}" is not writable. Falling back to "${resolvedCandidate}".`
+        );
+      }
+      return resolvedCandidate;
+    }
+  }
+  return preferred;
+}
+
+function isTmpDataDir(dir: string): boolean {
+  const tmpRoot = path.resolve(os.tmpdir());
+  const resolved = path.resolve(dir);
+  return resolved === tmpRoot || resolved.startsWith(tmpRoot + path.sep);
 }
 
 /**
  * Returns the HMAC signing key for session tokens and OTP digests.
  * Never falls back to a public static string, and ignores weak/short values.
- * If SERVER_SECRET is unset or weak, generates a cryptographically random ephemeral 256-bit key for this process.
+ * In local development (when SERVER_SECRET is unset), persists a random 256-bit key in .server_dev_secret.json
+ * so dev server restarts keep existing browser sessions intact.
  */
 export function getServerSecret(): string {
   const configured = process.env.SERVER_SECRET?.trim();
@@ -34,6 +89,32 @@ export function getServerSecret(): string {
   if (configured && configured.length >= minLen && !isWeakSecretValue(configured)) {
     return configured;
   }
+
+  const dataDir = getDataDir();
+  if (!isProductionEnv() && process.env.NODE_ENV !== 'test' && !configured && !isTmpDataDir(dataDir)) {
+    const devSecretPath = path.join(dataDir, '.server_dev_secret.json');
+    try {
+      if (fs.existsSync(devSecretPath)) {
+        const parsed = JSON.parse(fs.readFileSync(devSecretPath, 'utf8')) as { secret?: unknown };
+        if (typeof parsed?.secret === 'string' && parsed.secret.length >= 64 && !isWeakSecretValue(parsed.secret)) {
+          ephemeralServerSecret = parsed.secret;
+          return ephemeralServerSecret;
+        }
+      }
+    } catch {
+      // Fall through to generating a fresh secret
+    }
+    if (!ephemeralServerSecret) {
+      ephemeralServerSecret = crypto.randomBytes(32).toString('hex');
+      try {
+        fs.writeFileSync(devSecretPath, JSON.stringify({ secret: ephemeralServerSecret }), { mode: 0o600 });
+      } catch {
+        // Non-fatal if filesystem is read-only
+      }
+    }
+    return ephemeralServerSecret;
+  }
+
   if (!ephemeralServerSecret) {
     ephemeralServerSecret = crypto.randomBytes(32).toString('hex');
     if (!warnedAboutEphemeralSecret && process.env.NODE_ENV !== 'test') {
@@ -78,10 +159,10 @@ export function getGeminiApiKey(): string {
 }
 
 export function getAllowedGoogleDomains(): string[] {
-  const raw = process.env.GOOGLE_ALLOWED_DOMAINS || '';
+  const raw = stripWrappingQuotes(process.env.GOOGLE_ALLOWED_DOMAINS || '');
   return raw
     .split(',')
-    .map((d) => d.trim().toLowerCase())
+    .map((d) => stripWrappingQuotes(d).toLowerCase())
     .filter(Boolean);
 }
 

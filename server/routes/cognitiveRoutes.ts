@@ -1,6 +1,6 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import { createAiRateLimiters, createRateLimiter } from '../middleware/security.ts';
-import { requireAuthenticatedUser, resolveScopedCognitiveUser } from '../middleware/auth.ts';
+import { ensureVisitorOrUserSession, resolveScopedCognitiveUser } from '../middleware/auth.ts';
 import {
   cognitiveDecayReviewSchema,
   cognitiveErrorDrillSchema,
@@ -61,7 +61,7 @@ const cogLoopLimiter = createRateLimiter({
 
 function buildDefaultCogAiGuard(): RequestHandler[] {
   const { ipLimiter, userLimiter } = createAiRateLimiters();
-  return [requireAuthenticatedUser, ipLimiter, userLimiter];
+  return [ensureVisitorOrUserSession, ipLimiter, userLimiter];
 }
 
 export function createCognitiveRouter(

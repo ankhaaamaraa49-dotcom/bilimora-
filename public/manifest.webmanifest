@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Bilimora — Научная энциклопедия и 3D-лаборатория",
+  "short_name": "Bilimora",
+  "description": "Образовательная и исследовательская экосистема с 3D-лабораторией, CAS-верификатором формул и симуляторами (RU/MN/EN).",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#0B1019",
+  "background_color": "#0B1019",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

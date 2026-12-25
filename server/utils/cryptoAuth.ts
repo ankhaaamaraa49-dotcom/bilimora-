@@ -159,7 +159,7 @@ export function generateOtpCode(): string {
 }
 
 export function hashActionSecret(
-  purpose: 'otp' | 'verify' | 'reset',
+  purpose: 'otp' | 'verify' | 'reset' | 'temp_pass',
   email: string,
   secretValue: string
 ): string {
@@ -170,7 +170,7 @@ export function hashActionSecret(
 }
 
 export function verifyActionDigest(
-  purpose: 'otp' | 'verify' | 'reset',
+  purpose: 'otp' | 'verify' | 'reset' | 'temp_pass',
   email: string,
   secretValue: string,
   expectedDigest: string

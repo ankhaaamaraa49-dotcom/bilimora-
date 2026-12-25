@@ -1,7 +1,46 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+import { RenderKernel } from '../../../three/RenderKernel.ts';
 
 let cachedSoftwareGl: boolean | null = null;
+let rectAreaInitDone = false;
+
+export function addStudioSoftboxes(
+  scene: THREE.Scene,
+  isSoftwareGl: boolean,
+  variant: 'dark' | 'light' = 'dark'
+): THREE.RectAreaLight[] {
+  if (isSoftwareGl) return [];
+  if (!rectAreaInitDone) {
+    try {
+      RectAreaLightUniformsLib.init();
+      rectAreaInitDone = true;
+    } catch {
+      return [];
+    }
+  }
+  const keyCol = variant === 'dark' ? '#E0F2FE' : '#FFFFFF';
+  const rimCol = variant === 'dark' ? '#38BDF8' : '#BAE6FD';
+  const warmCol = variant === 'dark' ? '#FDE68A' : '#FFFBEB';
+
+  const leftPanel = new THREE.RectAreaLight(keyCol, variant === 'dark' ? 4.2 : 2.1, 3.6, 5.2);
+  leftPanel.position.set(-4.2, 3.4, 3.2);
+  leftPanel.lookAt(0, 1.4, 0);
+  scene.add(leftPanel);
+
+  const rightPanel = new THREE.RectAreaLight(warmCol, variant === 'dark' ? 3.2 : 1.7, 3.0, 4.4);
+  rightPanel.position.set(4.5, 3.0, 2.8);
+  rightPanel.lookAt(0, 1.5, 0);
+  scene.add(rightPanel);
+
+  const backStrip = new THREE.RectAreaLight(rimCol, variant === 'dark' ? 5.6 : 2.4, 5.0, 2.2);
+  backStrip.position.set(0, 3.6, -4.4);
+  backStrip.lookAt(0, 1.6, 0);
+  scene.add(backStrip);
+
+  return [leftPanel, rightPanel, backStrip];
+}
 
 export function detectSoftwareWebGL(): boolean {
   if (cachedSoftwareGl !== null) return cachedSoftwareGl;
@@ -29,6 +68,7 @@ export function createShivaStudioRenderer(container: HTMLElement): {
   isSoftwareGl: boolean;
   envMap: THREE.Texture | null;
   cleanupEnv: () => void;
+  kernel: RenderKernel;
 } | null {
   const isSoftwareGl = detectSoftwareWebGL();
   const width = Math.max(container.clientWidth || 640, 320);
@@ -45,7 +85,7 @@ export function createShivaStudioRenderer(container: HTMLElement): {
   }
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 1.12;
   renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(width, height);
   renderer.shadowMap.enabled = !isSoftwareGl;
@@ -57,13 +97,19 @@ export function createShivaStudioRenderer(container: HTMLElement): {
   container.innerHTML = '';
   container.appendChild(renderer.domElement);
 
-  const { envMap, cleanupEnv } = createRoomEnvironmentMap(renderer);
+  const kernel = new RenderKernel(renderer, isSoftwareGl);
+  const { envMap, cleanupEnv: rawCleanupEnv } = createRoomEnvironmentMap(renderer);
+  const cleanupEnv = () => {
+    kernel.dispose();
+    rawCleanupEnv();
+  };
 
   return {
     renderer,
     isSoftwareGl,
     envMap,
     cleanupEnv,
+    kernel,
   };
 }
 
@@ -119,25 +165,36 @@ export function createRadialShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function createLabDeckTexture(renderer: THREE.WebGLRenderer, accentHex: string): THREE.CanvasTexture {
+export function createLabDeckTexture(
+  renderer: THREE.WebGLRenderer,
+  accentHex: string,
+  variant: 'dark' | 'light' = 'light'
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 1024;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#FFFFFF';
+    const isDark = variant === 'dark';
+    ctx.fillStyle = isDark ? '#070C18' : '#FFFFFF';
     ctx.fillRect(0, 0, 1024, 1024);
 
     // Subtle radial architectural shading
-    const bgGrad = ctx.createRadialGradient(512, 512, 40, 512, 512, 500);
-    bgGrad.addColorStop(0, '#FFFFFF');
-    bgGrad.addColorStop(0.75, '#F8FAFC');
-    bgGrad.addColorStop(1, '#EFF6FF');
+    const bgGrad = ctx.createRadialGradient(512, 512, 36, 512, 512, 508);
+    if (isDark) {
+      bgGrad.addColorStop(0, '#162238');
+      bgGrad.addColorStop(0.55, '#0F172A');
+      bgGrad.addColorStop(1, '#070B14');
+    } else {
+      bgGrad.addColorStop(0, '#FFFFFF');
+      bgGrad.addColorStop(0.75, '#F8FAFC');
+      bgGrad.addColorStop(1, '#EFF6FF');
+    }
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, 1024, 1024);
 
     // Fine coordinate grid
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.strokeStyle = isDark ? 'rgba(56, 189, 248, 0.14)' : 'rgba(148, 163, 184, 0.22)';
     ctx.lineWidth = 1;
     const step = 64;
     for (let i = 0; i <= 1024; i += step) {
@@ -153,21 +210,37 @@ export function createLabDeckTexture(renderer: THREE.WebGLRenderer, accentHex: s
 
     // Calibrated radial compass rings & degree ticks
     ctx.strokeStyle = accentHex;
-    ctx.globalAlpha = 0.28;
-    ctx.lineWidth = 2.5;
-    [430, 320, 190].forEach((r) => {
+    ctx.globalAlpha = isDark ? 0.52 : 0.28;
+    ctx.lineWidth = isDark ? 3.0 : 2.5;
+    [438, 360, 260, 150].forEach((r, idx) => {
+      ctx.globalAlpha = isDark ? (idx === 0 ? 0.65 : 0.36) : 0.28;
+      ctx.lineWidth = idx === 0 ? 3.2 : 1.8;
       ctx.beginPath();
       ctx.arc(512, 512, r, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+
+    // Subtle crosshair cardinal axes
+    ctx.globalAlpha = isDark ? 0.32 : 0.18;
+    ctx.lineWidth = 1.6;
+    [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4].forEach((ang) => {
+      ctx.beginPath();
+      ctx.moveTo(512 + Math.cos(ang) * 70, 512 + Math.sin(ang) * 70);
+      ctx.lineTo(512 + Math.cos(ang) * 438, 512 + Math.sin(ang) * 438);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(512 - Math.cos(ang) * 70, 512 - Math.sin(ang) * 70);
+      ctx.lineTo(512 - Math.cos(ang) * 438, 512 - Math.sin(ang) * 438);
       ctx.stroke();
     });
 
     for (let deg = 0; deg < 360; deg += 5) {
       const rad = (deg * Math.PI) / 180;
       const major = deg % 30 === 0;
-      const rIn = major ? 412 : 422;
-      const rOut = 434;
-      ctx.lineWidth = major ? 2.4 : 1;
-      ctx.globalAlpha = major ? 0.42 : 0.2;
+      const rIn = major ? 410 : 424;
+      const rOut = 438;
+      ctx.lineWidth = major ? 2.6 : 1.1;
+      ctx.globalAlpha = isDark ? (major ? 0.72 : 0.34) : (major ? 0.42 : 0.2);
       ctx.beginPath();
       ctx.moveTo(512 + Math.cos(rad) * rIn, 512 + Math.sin(rad) * rIn);
       ctx.lineTo(512 + Math.cos(rad) * rOut, 512 + Math.sin(rad) * rOut);
@@ -340,6 +413,157 @@ export function createArmorPanelTexture(renderer: THREE.WebGLRenderer): THREE.Ca
   return tex;
 }
 
+function heightToNormalDataTexture(
+  height: Float32Array,
+  size: number,
+  strength: number,
+  renderer: THREE.WebGLRenderer,
+  repeatX: number = 1,
+  repeatY: number = 1
+): THREE.DataTexture {
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const ym = (y - 1 + size) % size;
+    const yp = (y + 1) % size;
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1 + size) % size;
+      const xp = (x + 1) % size;
+      const dx = (height[y * size + xp] - height[y * size + xm]) * strength;
+      const dy = (height[yp * size + x] - height[ym * size + x]) * strength;
+      const invLen = 1 / Math.sqrt(dx * dx + dy * dy + 1);
+      const nx = -dx * invLen;
+      const ny = -dy * invLen;
+      const nz = invLen;
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.round(THREE.MathUtils.clamp((nx * 0.5 + 0.5) * 255, 0, 255));
+      data[idx + 1] = Math.round(THREE.MathUtils.clamp((ny * 0.5 + 0.5) * 255, 0, 255));
+      data[idx + 2] = Math.round(THREE.MathUtils.clamp((nz * 0.5 + 0.5) * 255, 0, 255));
+      data[idx + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createCarbonWeaveTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(0, 0, size, size);
+    const cell = 16;
+    for (let y = 0; y < size; y += cell) {
+      for (let x = 0; x < size; x += cell) {
+        const phase = ((x / cell) + (y / cell)) % 2 === 0;
+        const grad = phase
+          ? ctx.createLinearGradient(x, y, x + cell, y)
+          : ctx.createLinearGradient(x, y, x, y + cell);
+        grad.addColorStop(0, '#0F172A');
+        grad.addColorStop(0.45, phase ? '#334155' : '#263244');
+        grad.addColorStop(0.55, phase ? '#475569' : '#334155');
+        grad.addColorStop(1, '#0F172A');
+        ctx.fillStyle = grad;
+        ctx.fillRect(x, y, cell, cell);
+        ctx.strokeStyle = 'rgba(2, 6, 23, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 4);
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  return tex;
+}
+
+export function createArmorPanelNormalMap(renderer: THREE.WebGLRenderer): THREE.DataTexture {
+  const size = 256;
+  const h = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let v = 0.85;
+      // Diagonal chamfered panel seam bands matching armor albedo
+      const seamYs = [32, 96, 160, 224];
+      for (const sy of seamYs) {
+        const offY = x < 90 ? sy : x < 106 ? sy + (x - 90) * 0.625 : sy + 10;
+        const d = Math.abs(y - offY);
+        if (d < 1.8) v = 0.1;
+        else if (d < 4.0) v = 0.55 + (d - 1.8) * 0.13;
+      }
+      if (Math.abs(x - 64) < 1.5 || Math.abs(x - 192) < 1.5) v = 0.12;
+      // Louvered heat vents
+      if (x >= 140 && x <= 172) {
+        for (let s = 0; s < 5; s++) {
+          const ly = 46 + s * 5;
+          if (Math.abs(y - ly) < 1.5) v = 0.18;
+        }
+      }
+      if (x >= 26 && x <= 54) {
+        for (let s = 0; s < 5; s++) {
+          const ly = 172 + s * 5;
+          if (Math.abs(y - ly) < 1.5) v = 0.18;
+        }
+      }
+      // Recessed fastener dimples
+      const gx = x % 64;
+      const gy = y % 64;
+      const distBolt = Math.hypot(gx - 12, gy - 20);
+      if (distBolt < 2.2) v = 0.25;
+      else if (distBolt < 3.4) v = 0.96;
+
+      h[y * size + x] = v;
+    }
+  }
+  return heightToNormalDataTexture(h, size, 3.2, renderer, 1, 1);
+}
+
+export function createBrushedMetalNormalMap(renderer: THREE.WebGLRenderer): THREE.DataTexture {
+  const size = 256;
+  const h = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    const row = Math.sin(y * 0.91) * 0.22 + Math.sin(y * 2.37) * 0.18 + (((y * 47) % 19) / 19) * 0.25;
+    for (let x = 0; x < size; x++) {
+      const streak = Math.sin(x * 0.08 + y * 0.4) * 0.08;
+      h[y * size + x] = 0.5 + row + streak;
+    }
+  }
+  return heightToNormalDataTexture(h, size, 2.2, renderer, 2, 2);
+}
+
+export function createCorticalNormalMap(renderer: THREE.WebGLRenderer): THREE.DataTexture {
+  const size = 256;
+  const h = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    const v = (y / size) * Math.PI * 2;
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * Math.PI * 2;
+      // Seamless multi-frequency gyri/sulci folding field using domain warping
+      const warpX = u + Math.sin(v * 3 + Math.cos(u * 2)) * 0.58;
+      const warpY = v + Math.cos(u * 3 + Math.sin(v * 2)) * 0.58;
+      const fold1 = Math.sin(warpX * 4.0) * Math.cos(warpY * 3.0);
+      const fold2 = Math.sin((warpX + warpY) * 5.0) * 0.45;
+      const fold3 = Math.cos((warpX * 2.0 - warpY * 4.0)) * 0.25;
+      // Abs valley sharpens sulci crevices while rounding gyri crowns
+      const raw = fold1 * 0.6 + fold2 + fold3;
+      const ridge = 1.0 - Math.pow(Math.abs(Math.sin(raw * 1.45)), 0.65);
+      h[y * size + x] = ridge;
+    }
+  }
+  return heightToNormalDataTexture(h, size, 3.8, renderer, 3, 2);
+}
+
 export function createBarkTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -476,6 +700,8 @@ export function createSkyDomeMaterial(): {
     uHorizonColor: { value: THREE.Color };
     uSunDir: { value: THREE.Vector3 };
     uSunColor: { value: THREE.Color };
+    uDayFactor: { value: number };
+    uTime: { value: number };
   };
 } {
   const uniforms = {
@@ -483,6 +709,8 @@ export function createSkyDomeMaterial(): {
     uHorizonColor: { value: new THREE.Color('#F8FAFC') },
     uSunDir: { value: new THREE.Vector3(0.4, 0.7, 0.3).normalize() },
     uSunColor: { value: new THREE.Color('#FFFBEB') },
+    uDayFactor: { value: 1.0 },
+    uTime: { value: 0.0 },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -501,14 +729,66 @@ export function createSkyDomeMaterial(): {
       uniform vec3 uHorizonColor;
       uniform vec3 uSunDir;
       uniform vec3 uSunColor;
+      uniform float uDayFactor;
+      uniform float uTime;
       varying vec3 vWorldPos;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(234.34, 435.345));
+        p += dot(p, p + 34.23);
+        return fract(p.x * p.y);
+      }
+
       void main() {
         vec3 dir = normalize(vWorldPos);
+        vec3 sDir = normalize(uSunDir);
         float h = clamp(dir.y * 1.15, 0.0, 1.0);
         vec3 sky = mix(uHorizonColor, uZenithColor, pow(h, 0.62));
-        float sunAmt = max(dot(dir, normalize(uSunDir)), 0.0);
-        sky += uSunColor * pow(sunAmt, 24.0) * 0.45;
-        sky += uSunColor * smoothstep(0.996, 0.9995, sunAmt) * 0.8;
+
+        // Sunset / sunrise amber atmospheric scattering belt near horizon
+        float twilightBand = exp(-abs(sDir.y - 0.08) * 5.2);
+        float horizonMask = pow(1.0 - h, 2.6);
+        float sunSide = pow(max(dot(normalize(vec3(dir.x, 0.0, dir.z) + vec3(0.0001)), normalize(vec3(sDir.x, 0.0, sDir.z) + vec3(0.0001))), 0.0), 2.2);
+        vec3 duskColor = mix(vec3(0.98, 0.45, 0.22), vec3(0.99, 0.72, 0.38), horizonMask);
+        sky = mix(sky, duskColor, clamp(twilightBand * horizonMask * (0.35 + 0.55 * sunSide), 0.0, 0.78));
+
+        // Solar glow & disc
+        float sunAmt = max(dot(dir, sDir), 0.0);
+        sky += uSunColor * pow(sunAmt, 18.0) * (0.42 + 0.22 * twilightBand);
+        sky += uSunColor * smoothstep(0.9965, 0.9994, sunAmt) * (0.85 * clamp(uDayFactor * 1.6 + 0.25, 0.0, 1.0));
+
+        // Moon halo opposite sun at night
+        float nightMask = smoothstep(0.55, 0.08, uDayFactor);
+        vec3 mDir = normalize(-sDir + vec3(0.18, 0.08, 0.0));
+        float moonAmt = max(dot(dir, mDir), 0.0);
+        sky += vec3(0.55, 0.72, 0.98) * pow(moonAmt, 36.0) * 0.36 * nightMask;
+        sky += vec3(0.88, 0.94, 1.0) * smoothstep(0.9975, 0.9992, moonAmt) * 0.65 * nightMask;
+
+        // Procedural twinkling starfield at dusk & night
+        if (nightMask > 0.01 && dir.y > 0.04) {
+          vec2 uv = dir.xz / (dir.y + 0.18);
+          vec2 cell = floor(uv * 54.0);
+          vec2 local = fract(uv * 54.0) - 0.5;
+          float rnd = hash21(cell);
+          if (rnd > 0.948) {
+            float d = length(local);
+            float twinkle = 0.68 + 0.32 * sin(uTime * (2.2 + rnd * 3.5) + rnd * 80.0);
+            float star = smoothstep(0.18, 0.02, d) * twinkle * smoothstep(0.04, 0.26, dir.y);
+            vec3 starCol = mix(vec3(0.82, 0.91, 1.0), vec3(1.0, 0.92, 0.76), fract(rnd * 17.3));
+            sky += starCol * star * nightMask * 1.15;
+          }
+        }
+
+        // Soft upper horizon wispy cloud haze
+        float cloudH = smoothstep(0.04, 0.35, dir.y) * smoothstep(0.85, 0.22, dir.y);
+        if (cloudH > 0.01) {
+          vec2 cUv = dir.xz / (dir.y + 0.38) * 1.4 + vec2(uTime * 0.008, 0.0);
+          float cWave = sin(cUv.x * 2.1 + sin(cUv.y * 1.7)) * cos(cUv.y * 2.4 - cUv.x * 0.9);
+          float cAlpha = smoothstep(0.28, 0.78, cWave) * cloudH * (0.14 + 0.08 * twilightBand) * (0.3 + 0.7 * uDayFactor);
+          vec3 cCol = mix(vec3(0.99, 0.78, 0.62), vec3(1.0, 1.0, 1.0), clamp(uDayFactor * 1.2, 0.0, 1.0));
+          sky = mix(sky, cCol, cAlpha);
+        }
+
         gl_FragColor = vec4(sky, 1.0);
       }
     `,
@@ -985,7 +1265,10 @@ const TEXTURE_SLOTS = [
   'clearcoatNormalMap',
 ] as const;
 
-export function disposeObjectTree(root: THREE.Object3D): void {
+export function disposeObjectTree(
+  root: THREE.Object3D,
+  skipGeometries?: Set<THREE.BufferGeometry>
+): void {
   const seenGeos = new Set<THREE.BufferGeometry>();
   const seenMats = new Set<THREE.Material>();
   const seenTexs = new Set<THREE.Texture>();
@@ -1005,7 +1288,11 @@ export function disposeObjectTree(root: THREE.Object3D): void {
 
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
-    if (mesh.geometry && !seenGeos.has(mesh.geometry)) {
+    if (
+      mesh.geometry &&
+      !seenGeos.has(mesh.geometry) &&
+      (!skipGeometries || !skipGeometries.has(mesh.geometry))
+    ) {
       seenGeos.add(mesh.geometry);
       mesh.geometry.dispose();
     }
@@ -1016,4 +1303,33 @@ export function disposeObjectTree(root: THREE.Object3D): void {
       disposeMat(mat);
     }
   });
+}
+
+export function createSweptWingGeometry(side: -1 | 1): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0.055);
+  shape.quadraticCurveTo(side * 0.17, 0.11, side * 0.39, -0.015);
+  shape.quadraticCurveTo(side * 0.25, -0.09, 0, -0.075);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    steps: 1,
+    depth: 0.012,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.004,
+    bevelSegments: 2,
+  });
+  geo.rotateX(Math.PI / 2);
+  return geo;
+}
+
+export function createWolfTailGeometry(): THREE.BufferGeometry {
+  const profile = [
+    new THREE.Vector2(0.025, 0),
+    new THREE.Vector2(0.068, 0.14),
+    new THREE.Vector2(0.076, 0.28),
+    new THREE.Vector2(0.036, 0.42),
+    new THREE.Vector2(0.0, 0.48),
+  ];
+  return new THREE.LatheGeometry(profile, 12);
 }

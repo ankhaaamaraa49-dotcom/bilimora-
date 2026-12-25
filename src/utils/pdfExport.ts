@@ -1,4 +1,5 @@
 import type { Subject, Lesson, Discovery } from '../types.ts';
+import type { Language } from '../i18n/translations.ts';
 
 export type PdfBlock =
   | { type: 'heading'; text: string; level?: 1 | 2 }
@@ -18,7 +19,193 @@ export interface PdfDocumentSpec {
   subtitle?: string;
   meta?: string[];
   blocks: PdfBlock[];
+  lang?: Language;
 }
+
+const PDF_DATE_LOCALES: Record<Language, string> = {
+  ru: 'ru-RU',
+  mn: 'mn-MN',
+  en: 'en-US',
+};
+
+const PDF_COPY: Record<Language, {
+  courseModules: (n: number) => string;
+  lessonTheory: string;
+  keyFormula: string;
+  exampleProblem: string;
+  miniQuiz: string;
+  answerKeyTitle: string;
+  correctAnswer: string;
+  studyTime: (min: number) => string;
+  subjectLabel: string;
+  levelLabel: string;
+  lessonsInCourse: string;
+  defaultMaterialTitle: string;
+  formats: Record<string, string>;
+  slideLabel: string;
+  untitled: string;
+  keyFact: string;
+  speakerNotes: string;
+  quizAnswersTitle: string;
+  formatMeta: string;
+  exportDateMeta: string;
+  discovererAndDate: string;
+  nobelPrize: string;
+  essenceOfDiscovery: string;
+  historyAndSignificance: string;
+  formulaPrinciple: string;
+  practicalApplication: string;
+  categoryMeta: string;
+  scientistsMeta: string;
+  aiTeacherKicker: (mode: string) => string;
+  modeMeta: string;
+  dateMeta: string;
+  taskPrefix: string;
+  answerPrefix: string;
+  questionPrefix: string;
+  hintPrefix: string;
+  footerBrand: string;
+  pageCounter: (cur: number, total: number) => string;
+}> = {
+  ru: {
+    courseModules: (n) => `Учебные модули курса (${n})`,
+    lessonTheory: 'Теоретическая часть урока',
+    keyFormula: 'Ключевая формула урока',
+    exampleProblem: 'Разбор типовой задачи',
+    miniQuiz: 'Контрольный мини-тест для самопроверки',
+    answerKeyTitle: 'Ключ и пояснение (для самопроверки)',
+    correctAnswer: 'Правильный ответ',
+    studyTime: (min) => `Время изучения ~${min} мин`,
+    subjectLabel: 'Предмет',
+    levelLabel: 'Уровень',
+    lessonsInCourse: 'Уроков в курсе',
+    defaultMaterialTitle: 'Учебный материал',
+    formats: {
+      lesson: 'Конспект урока',
+      summary: 'Учебная шпаргалка и конспект',
+      explanation: 'Подробное объяснение темы',
+      flashcards: 'Флэш-карточки для запоминания',
+      test: 'Контрольный тест',
+      presentation: 'Раздаточный материал презентации',
+    },
+    slideLabel: 'Слайд',
+    untitled: 'Без названия',
+    keyFact: 'Ключевой факт',
+    speakerNotes: 'Заметки докладчика',
+    quizAnswersTitle: 'Ключи ответов и пояснения (для самопроверки)',
+    formatMeta: 'Формат',
+    exportDateMeta: 'Дата экспорта',
+    discovererAndDate: 'Первооткрыватель и дата',
+    nobelPrize: 'Нобелевская премия',
+    essenceOfDiscovery: 'Суть открытия',
+    historyAndSignificance: 'История и значение для науки',
+    formulaPrinciple: 'Формула / Фундаментальный принцип',
+    practicalApplication: 'Практическое применение сегодня',
+    categoryMeta: 'Категория',
+    scientistsMeta: 'Учёные',
+    aiTeacherKicker: (mode) => `Bilimora · Конспект занятия с ИИ-учителем Архи (${mode})`,
+    modeMeta: 'Режим',
+    dateMeta: 'Дата',
+    taskPrefix: 'Задача',
+    answerPrefix: 'Ответ',
+    questionPrefix: 'Вопрос',
+    hintPrefix: 'Подсказка',
+    footerBrand: 'Bilimora · Материал для печати и офлайн-изучения',
+    pageCounter: (cur, total) => `Стр. ${cur} из ${total}`,
+  },
+  mn: {
+    courseModules: (n) => `Хичээлийн модулиуд (${n})`,
+    lessonTheory: 'Хичээлийн онолын хэсэг',
+    keyFormula: 'Хичээлийн гол томьёо',
+    exampleProblem: 'Жишиг бодлогын задаргаа',
+    miniQuiz: 'Өөрийгөө шалгах мини тест',
+    answerKeyTitle: 'Хариулт ба тайлбар (өөрийгөө шалгахад)',
+    correctAnswer: 'Зөв хариулт',
+    studyTime: (min) => `Судлах хугацаа ~${min} мин`,
+    subjectLabel: 'Хичээл',
+    levelLabel: 'Түвшин',
+    lessonsInCourse: 'Нийт хичээл',
+    defaultMaterialTitle: 'Сургалтын материал',
+    formats: {
+      lesson: 'Хичээлийн хураангуй',
+      summary: 'Түлхүүр тэмдэглэл ба хураангуй',
+      explanation: 'Сэдвийн дэлгэрэнгүй тайлбар',
+      flashcards: 'Цээжлэх флэш-карт',
+      test: 'Шалгалтын тест',
+      presentation: 'Илтгэлийн тараах материал',
+    },
+    slideLabel: 'Слайд',
+    untitled: 'Нэргүй',
+    keyFact: 'Гол баримт',
+    speakerNotes: 'Илтгэгчийн тэмдэглэл',
+    quizAnswersTitle: 'Хариултын түлхүүр ба тайлбар',
+    formatMeta: 'Хэлбэр',
+    exportDateMeta: 'Экспортолсон огноо',
+    discovererAndDate: 'Анх нээсэн эрдэмтэн ба он',
+    nobelPrize: 'Нобелийн шагнал',
+    essenceOfDiscovery: 'Нээлтийн мөн чанар',
+    historyAndSignificance: 'Түүх ба шинжлэх ухааны ач холбогдол',
+    formulaPrinciple: 'Томьёо / Үндсэн зарчим',
+    practicalApplication: 'Өнөөгийн практик хэрэглээ',
+    categoryMeta: 'Ангилал',
+    scientistsMeta: 'Эрдэмтэд',
+    aiTeacherKicker: (mode) => `Bilimora · Хиймэл оюунт багш Архитай хийсэн хичээлийн тэмдэглэл (${mode})`,
+    modeMeta: 'Горим',
+    dateMeta: 'Огноо',
+    taskPrefix: 'Бодлого',
+    answerPrefix: 'Хариулт',
+    questionPrefix: 'Асуулт',
+    hintPrefix: 'Сануулга',
+    footerBrand: 'Bilimora · Хэвлэх болон офлайн судлах материал',
+    pageCounter: (cur, total) => `Хуудас ${cur} / ${total}`,
+  },
+  en: {
+    courseModules: (n) => `Course Modules (${n})`,
+    lessonTheory: 'Lesson Theory',
+    keyFormula: 'Key Formula',
+    exampleProblem: 'Worked Example',
+    miniQuiz: 'Self-Check Mini Quiz',
+    answerKeyTitle: 'Answer Key & Explanation',
+    correctAnswer: 'Correct answer',
+    studyTime: (min) => `Estimated study time ~${min} min`,
+    subjectLabel: 'Subject',
+    levelLabel: 'Level',
+    lessonsInCourse: 'Lessons in course',
+    defaultMaterialTitle: 'Study Material',
+    formats: {
+      lesson: 'Lesson Notes',
+      summary: 'Study Summary & Cheat Sheet',
+      explanation: 'Detailed Topic Explanation',
+      flashcards: 'Study Flashcards',
+      test: 'Practice Test',
+      presentation: 'Presentation Handout',
+    },
+    slideLabel: 'Slide',
+    untitled: 'Untitled',
+    keyFact: 'Key Fact',
+    speakerNotes: 'Speaker Notes',
+    quizAnswersTitle: 'Answer Key & Explanations',
+    formatMeta: 'Format',
+    exportDateMeta: 'Export date',
+    discovererAndDate: 'Discoverer & Date',
+    nobelPrize: 'Nobel Prize',
+    essenceOfDiscovery: 'Core Discovery',
+    historyAndSignificance: 'History & Scientific Significance',
+    formulaPrinciple: 'Formula / Fundamental Principle',
+    practicalApplication: 'Modern Practical Application',
+    categoryMeta: 'Category',
+    scientistsMeta: 'Scientists',
+    aiTeacherKicker: (mode) => `Bilimora · Study Session Notes with AI Mentor Archi (${mode})`,
+    modeMeta: 'Mode',
+    dateMeta: 'Date',
+    taskPrefix: 'Problem',
+    answerPrefix: 'Answer',
+    questionPrefix: 'Question',
+    hintPrefix: 'Hint',
+    footerBrand: 'Bilimora · Print & Offline Study Edition',
+    pageCounter: (cur, total) => `Page ${cur} of ${total}`,
+  },
+};
 
 const GREEK_AND_MATH_MAP: Record<string, string> = {
   '\\alpha': 'α',
@@ -180,7 +367,8 @@ function sanitizeFilename(raw: string): string {
   return base.toLowerCase().endsWith('.pdf') ? base : `${base}.pdf`;
 }
 
-export function buildLessonPdfDocument(subject: Subject, lesson: Lesson): PdfDocumentSpec {
+export function buildLessonPdfDocument(subject: Subject, lesson: Lesson, lang: Language = 'ru'): PdfDocumentSpec {
+  const c = PDF_COPY[lang];
   const blocks: PdfBlock[] = [];
 
   if (lesson.summary) {
@@ -190,12 +378,12 @@ export function buildLessonPdfDocument(subject: Subject, lesson: Lesson): PdfDoc
   if (subject.modules && subject.modules.length > 0) {
     blocks.push({
       type: 'bullets',
-      title: `Учебные модули курса (${subject.modules.length})`,
+      title: c.courseModules(subject.modules.length),
       items: subject.modules,
     });
   }
 
-  blocks.push({ type: 'heading', text: 'Теоретическая часть урока', level: 1 });
+  blocks.push({ type: 'heading', text: c.lessonTheory, level: 1 });
   for (const p of lesson.theory) {
     blocks.push({ type: 'paragraph', text: formatMathForPrint(p) });
   }
@@ -203,12 +391,12 @@ export function buildLessonPdfDocument(subject: Subject, lesson: Lesson): PdfDoc
   if (lesson.keyFormula) {
     blocks.push({
       type: 'formula',
-      label: 'Ключевая формула урока',
+      label: c.keyFormula,
       tex: formatMathForPrint(lesson.keyFormula),
     });
   }
 
-  blocks.push({ type: 'heading', text: 'Разбор типовой задачи', level: 1 });
+  blocks.push({ type: 'heading', text: c.exampleProblem, level: 1 });
   blocks.push({
     type: 'steps',
     question: formatMathForPrint(lesson.exampleProblem.question),
@@ -218,7 +406,7 @@ export function buildLessonPdfDocument(subject: Subject, lesson: Lesson): PdfDoc
 
   if (lesson.miniTest) {
     blocks.push({ type: 'divider' });
-    blocks.push({ type: 'heading', text: 'Контрольный мини-тест для самопроверки', level: 1 });
+    blocks.push({ type: 'heading', text: c.miniQuiz, level: 1 });
     blocks.push({
       type: 'quiz',
       number: 1,
@@ -229,8 +417,8 @@ export function buildLessonPdfDocument(subject: Subject, lesson: Lesson): PdfDoc
     const correctOpt = lesson.miniTest.options[lesson.miniTest.correctIndex] || '';
     blocks.push({
       type: 'callout',
-      title: 'Ключ и пояснение (для самопроверки)',
-      text: `Правильный ответ: ${correctLetter}) ${formatMathForPrint(correctOpt)}.\n${formatMathForPrint(lesson.miniTest.explanation)}`,
+      title: c.answerKeyTitle,
+      text: `${c.correctAnswer}: ${correctLetter}) ${formatMathForPrint(correctOpt)}.\n${formatMathForPrint(lesson.miniTest.explanation)}`,
     });
   }
 
@@ -238,37 +426,33 @@ export function buildLessonPdfDocument(subject: Subject, lesson: Lesson): PdfDoc
     filename: sanitizeFilename(`Bilimora_${subject.name}_${lesson.title}`),
     kicker: `Bilimora · ${subject.name}`,
     title: lesson.title,
-    subtitle: `${lesson.gradeLevel} · Время изучения ~${lesson.durationMinutes} мин`,
+    subtitle: `${lesson.gradeLevel} · ${c.studyTime(lesson.durationMinutes)}`,
     meta: [
-      `Предмет: ${subject.name}`,
-      `Уровень: ${lesson.gradeLevel}`,
-      `Уроков в курсе: ${subject.lessonCount}`,
+      `${c.subjectLabel}: ${subject.name}`,
+      `${c.levelLabel}: ${lesson.gradeLevel}`,
+      `${c.lessonsInCourse}: ${subject.lessonCount}`,
     ],
     blocks,
+    lang,
   };
 }
 
 export function buildMaterialPdfDocument(
   format: 'lesson' | 'summary' | 'explanation' | 'flashcards' | 'test' | 'presentation',
   topicFallback: string,
-  result: any
+  result: any,
+  lang: Language = 'ru'
 ): PdfDocumentSpec {
-  const title = result?.title || result?.testTitle || result?.deckTitle || topicFallback || 'Учебный материал';
-  const formatTitles: Record<string, string> = {
-    lesson: 'Конспект урока',
-    summary: 'Учебная шпаргалка и конспект',
-    explanation: 'Подробное объяснение темы',
-    flashcards: 'Флэш-карточки для запоминания',
-    test: 'Контрольный тест',
-    presentation: 'Раздаточный материал презентации',
-  };
+  const c = PDF_COPY[lang];
+  const title = result?.title || result?.testTitle || result?.deckTitle || topicFallback || c.defaultMaterialTitle;
+  const formatLabel = c.formats[format] || c.defaultMaterialTitle;
   const blocks: PdfBlock[] = [];
 
   if (format === 'presentation' && Array.isArray(result?.slides)) {
     result.slides.forEach((slide: any, idx: number) => {
       blocks.push({
         type: 'heading',
-        text: `Слайд ${idx + 1}. ${formatMathForPrint(slide.title || 'Без названия')}`,
+        text: `${c.slideLabel} ${idx + 1}. ${formatMathForPrint(slide.title || c.untitled)}`,
         level: 1,
       });
       if (slide.subtitle) {
@@ -283,14 +467,14 @@ export function buildMaterialPdfDocument(
       if (slide.highlightFact) {
         blocks.push({
           type: 'formula',
-          label: 'Ключевой факт',
+          label: c.keyFact,
           tex: formatMathForPrint(slide.highlightFact),
         });
       }
       if (slide.speakerNotes) {
         blocks.push({
           type: 'callout',
-          title: 'Заметки докладчика',
+          title: c.speakerNotes,
           text: formatMathForPrint(slide.speakerNotes),
         });
       }
@@ -313,7 +497,7 @@ export function buildMaterialPdfDocument(
       blocks.push({ type: 'divider' });
       blocks.push({
         type: 'bullets',
-        title: 'Ключи ответов и пояснения (для самопроверки)',
+        title: c.quizAnswersTitle,
         items: answerKeys,
       });
     }
@@ -334,43 +518,45 @@ export function buildMaterialPdfDocument(
   }
 
   return {
-    filename: sanitizeFilename(`Bilimora_${formatTitles[format] || 'Material'}_${title}`),
-    kicker: `Bilimora · ${formatTitles[format] || 'Учебный материал'}`,
+    filename: sanitizeFilename(`Bilimora_${formatLabel}_${title}`),
+    kicker: `Bilimora · ${formatLabel}`,
     title: formatMathForPrint(title),
     meta: [
-      `Формат: ${formatTitles[format] || format}`,
-      `Дата экспорта: ${new Date().toLocaleDateString('ru-RU')}`,
+      `${c.formatMeta}: ${formatLabel}`,
+      `${c.exportDateMeta}: ${new Date().toLocaleDateString(PDF_DATE_LOCALES[lang])}`,
     ],
     blocks,
+    lang,
   };
 }
 
-export function buildDiscoveryPdfDocument(discovery: Discovery): PdfDocumentSpec {
+export function buildDiscoveryPdfDocument(discovery: Discovery, lang: Language = 'ru'): PdfDocumentSpec {
+  const c = PDF_COPY[lang];
   const blocks: PdfBlock[] = [
     {
       type: 'callout',
-      title: 'Первооткрыватель и дата',
-      text: `${discovery.scientists.join(', ')} (${discovery.year})${discovery.nobelPrize ? ` · Нобелевская премия: ${discovery.nobelPrize}` : ''}`,
+      title: c.discovererAndDate,
+      text: `${discovery.scientists.join(', ')} (${discovery.year})${discovery.nobelPrize ? ` · ${c.nobelPrize}: ${discovery.nobelPrize}` : ''}`,
     },
-    { type: 'heading', text: 'Суть открытия', level: 1 },
+    { type: 'heading', text: c.essenceOfDiscovery, level: 1 },
     ...parseMarkdownIntoBlocks(discovery.summary),
   ];
 
   if (discovery.fullStory) {
-    blocks.push({ type: 'heading', text: 'История и значение для науки', level: 1 });
+    blocks.push({ type: 'heading', text: c.historyAndSignificance, level: 1 });
     blocks.push(...parseMarkdownIntoBlocks(discovery.fullStory));
   }
 
   if (discovery.keyFactOrFormula) {
     blocks.push({
       type: 'formula',
-      label: 'Формула / Фундаментальный принцип',
+      label: c.formulaPrinciple,
       tex: formatMathForPrint(discovery.keyFactOrFormula),
     });
   }
 
   if (discovery.practicalApplication) {
-    blocks.push({ type: 'heading', text: 'Практическое применение сегодня', level: 1 });
+    blocks.push({ type: 'heading', text: c.practicalApplication, level: 1 });
     blocks.push(...parseMarkdownIntoBlocks(discovery.practicalApplication));
   }
 
@@ -379,23 +565,26 @@ export function buildDiscoveryPdfDocument(discovery: Discovery): PdfDocumentSpec
     kicker: `Bilimora · ${discovery.category} · ${discovery.year}`,
     title: discovery.title,
     meta: [
-      `Категория: ${discovery.category}`,
-      `Учёные: ${discovery.scientists.join(', ')}`,
+      `${c.categoryMeta}: ${discovery.category}`,
+      `${c.scientistsMeta}: ${discovery.scientists.join(', ')}`,
     ],
     blocks,
+    lang,
   };
 }
 
-export function buildChatPdfDocument(title: string, modeLabel: string, markdownText: string): PdfDocumentSpec {
+export function buildChatPdfDocument(title: string, modeLabel: string, markdownText: string, lang: Language = 'ru'): PdfDocumentSpec {
+  const c = PDF_COPY[lang];
   return {
     filename: sanitizeFilename(`Bilimora_Archi_${title}`),
-    kicker: `Bilimora · Конспект занятия с ИИ-учителем Архи (${modeLabel})`,
+    kicker: c.aiTeacherKicker(modeLabel),
     title: formatMathForPrint(title),
     meta: [
-      `Режим: ${modeLabel}`,
-      `Дата: ${new Date().toLocaleDateString('ru-RU')}`,
+      `${c.modeMeta}: ${modeLabel}`,
+      `${c.dateMeta}: ${new Date().toLocaleDateString(PDF_DATE_LOCALES[lang])}`,
     ],
     blocks: parseMarkdownIntoBlocks(markdownText),
+    lang,
   };
 }
 
@@ -536,6 +725,7 @@ function wrapTextLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: nu
  */
 export async function downloadStructuredPdf(spec: PdfDocumentSpec): Promise<void> {
   if (typeof document === 'undefined') return;
+  const c = PDF_COPY[spec.lang || 'ru'];
   try {
     await document.fonts?.ready;
   } catch {
@@ -564,7 +754,7 @@ export async function downloadStructuredPdf(spec: PdfDocumentSpec): Promise<void
     newCanvas.width = PAGE_W;
     newCanvas.height = PAGE_H;
     const context = newCanvas.getContext('2d');
-    if (!context) throw new Error('Canvas 2D недоступен для генерации PDF');
+    if (!context) throw new Error('Canvas 2D unavailable for PDF generation');
     context.fillStyle = '#FFFFFF';
     context.fillRect(0, 0, PAGE_W, PAGE_H);
 
@@ -752,7 +942,7 @@ export async function downloadStructuredPdf(spec: PdfDocumentSpec): Promise<void
     if (block.type === 'steps') {
       if (block.question) {
         ctx.font = `600 27px ${SANS}`;
-        const qLines = wrapTextLines(ctx, `Задача: ${block.question}`, CONTENT_W);
+        const qLines = wrapTextLines(ctx, `${c.taskPrefix}: ${block.question}`, CONTENT_W);
         for (const ql of qLines) {
           ensureSpace(40);
           ctx.fillStyle = '#0F172A';
@@ -777,7 +967,7 @@ export async function downloadStructuredPdf(spec: PdfDocumentSpec): Promise<void
       if (block.answer) {
         y += 6;
         ctx.font = `700 26px ${SANS}`;
-        const ansLines = wrapTextLines(ctx, `Ответ: ${block.answer}`, CONTENT_W - 48);
+        const ansLines = wrapTextLines(ctx, `${c.answerPrefix}: ${block.answer}`, CONTENT_W - 48);
         const boxH = 34 + ansLines.length * 38 + 20;
         ensureSpace(boxH + 16);
         ctx.fillStyle = '#F0FDF4';
@@ -828,10 +1018,10 @@ export async function downloadStructuredPdf(spec: PdfDocumentSpec): Promise<void
 
     if (block.type === 'card') {
       ctx.font = `700 26px ${SANS}`;
-      const frontLines = wrapTextLines(ctx, `${block.number}. Вопрос: ${block.front}`, CONTENT_W - 52);
+      const frontLines = wrapTextLines(ctx, `${block.number}. ${c.questionPrefix}: ${block.front}`, CONTENT_W - 52);
       ctx.font = `400 25px ${SANS}`;
-      const backLines = wrapTextLines(ctx, `Ответ: ${block.back}`, CONTENT_W - 52);
-      const hintLines = block.hint ? wrapTextLines(ctx, `Подсказка: ${block.hint}`, CONTENT_W - 52) : [];
+      const backLines = wrapTextLines(ctx, `${c.answerPrefix}: ${block.back}`, CONTENT_W - 52);
+      const hintLines = block.hint ? wrapTextLines(ctx, `${c.hintPrefix}: ${block.hint}`, CONTENT_W - 52) : [];
       const boxH =
         34 +
         frontLines.length * 38 +
@@ -926,9 +1116,9 @@ export async function downloadStructuredPdf(spec: PdfDocumentSpec): Promise<void
 
     pCtx.font = `500 21px ${MONO}`;
     pCtx.fillStyle = '#64748B';
-    pCtx.fillText('Bilimora · Материал для печати и офлайн-изучения', MARGIN_X, PAGE_H - 58);
+    pCtx.fillText(c.footerBrand, MARGIN_X, PAGE_H - 58);
 
-    const pageLabel = `Стр. ${index + 1} из ${totalPages}`;
+    const pageLabel = c.pageCounter(index + 1, totalPages);
     const labelW = pCtx.measureText(pageLabel).width;
     pCtx.fillText(pageLabel, PAGE_W - MARGIN_X - labelW, PAGE_H - 58);
   });
@@ -964,6 +1154,7 @@ function escapeHtml(value: string): string {
  */
 export function printStructuredDocument(spec: PdfDocumentSpec): void {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  const c = PDF_COPY[spec.lang || 'ru'];
 
   const existing = document.getElementById('bilimora-print-sheet');
   if (existing) existing.remove();
@@ -1003,14 +1194,14 @@ export function printStructuredDocument(spec: PdfDocumentSpec): void {
       }
       parts.push('</ul>');
     } else if (block.type === 'steps') {
-      if (block.question) parts.push(`<p class="bp-q"><strong>Задача:</strong> ${escapeHtml(block.question)}</p>`);
+      if (block.question) parts.push(`<p class="bp-q"><strong>${escapeHtml(c.taskPrefix)}:</strong> ${escapeHtml(block.question)}</p>`);
       parts.push('<ol class="bp-ol">');
       for (const s of block.steps) {
         parts.push(`<li>${escapeHtml(s)}</li>`);
       }
       parts.push('</ol>');
       if (block.answer) {
-        parts.push(`<div class="bp-ans"><strong>Ответ:</strong> ${escapeHtml(block.answer)}</div>`);
+        parts.push(`<div class="bp-ans"><strong>${escapeHtml(c.answerPrefix)}:</strong> ${escapeHtml(block.answer)}</div>`);
       }
     } else if (block.type === 'quiz') {
       parts.push(`<div class="bp-quiz"><div class="bp-q">${block.number}. ${escapeHtml(block.question)}</div><ul class="bp-opts">`);
@@ -1021,8 +1212,8 @@ export function printStructuredDocument(spec: PdfDocumentSpec): void {
       parts.push('</ul></div>');
     } else if (block.type === 'card') {
       parts.push(
-        `<div class="bp-box"><div class="bp-q">${block.number}. ${escapeHtml(block.front)}</div><p class="bp-p"><strong>Ответ:</strong> ${escapeHtml(block.back)}</p>${
-          block.hint ? `<div class="bp-hint">Подсказка: ${escapeHtml(block.hint)}</div>` : ''
+        `<div class="bp-box"><div class="bp-q">${block.number}. ${escapeHtml(block.front)}</div><p class="bp-p"><strong>${escapeHtml(c.answerPrefix)}:</strong> ${escapeHtml(block.back)}</p>${
+          block.hint ? `<div class="bp-hint">${escapeHtml(c.hintPrefix)}: ${escapeHtml(block.hint)}</div>` : ''
         }</div>`
       );
     } else if (block.type === 'callout') {

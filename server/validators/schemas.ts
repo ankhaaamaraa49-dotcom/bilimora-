@@ -39,10 +39,25 @@ export const strongPasswordSchema = z
     'Пароль должен содержать хотя бы одну букву и одну цифру или спецсимвол'
   );
 
+export const SUPPORTED_LANGS = ['ru', 'mn', 'en'] as const;
+export type SupportedLang = (typeof SUPPORTED_LANGS)[number];
+
+export const nicknameSchema = z
+  .string()
+  .trim()
+  .min(2, 'Никнейм должен содержать минимум 2 символа')
+  .max(32, 'Никнейм не должен превышать 32 символа')
+  .regex(
+    /^[a-zA-Z0-9_.\-а-яА-ЯёЁөӨүҮ]+$/,
+    'Никнейм может содержать буквы (RU/MN/EN), цифры, точку, дефис или подчёркивание'
+  );
+
 export const authLoginSchema = z.object({
   email: trimmedEmail,
   password: z.string().min(4).max(128).optional(),
   name: z.string().trim().min(1).max(120).optional(),
+  nickname: nicknameSchema.optional(),
+  preferredLang: z.enum(SUPPORTED_LANGS).optional(),
   mode: z.enum(['login', 'register']).optional(),
   isGoogleAuth: z.boolean().optional(),
   idToken: z.string().min(10).max(8192).optional(),
@@ -54,11 +69,19 @@ export const authRegisterSchema = z
     password: strongPasswordSchema,
     confirmPassword: z.string().min(1, 'Подтвердите пароль').max(128),
     name: z.string().trim().max(120).optional(),
+    nickname: nicknameSchema.optional(),
+    preferredLang: z.enum(SUPPORTED_LANGS).optional(),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: 'Пароли не совпадают',
     path: ['confirmPassword'],
   });
+
+export const authProfileUpdateSchema = z.object({
+  name: z.string().trim().min(1, 'Имя не может быть пустым').max(120).optional(),
+  nickname: nicknameSchema.optional(),
+  preferredLang: z.enum(SUPPORTED_LANGS).optional(),
+});
 
 export const authAdminClaimSchema = z
   .object({
@@ -66,6 +89,7 @@ export const authAdminClaimSchema = z
     password: strongPasswordSchema,
     confirmPassword: z.string().min(1, 'Подтвердите пароль').max(128).optional(),
     name: z.string().trim().max(120).optional(),
+    nickname: nicknameSchema.optional(),
   })
   .refine(
     (data) => data.confirmPassword === undefined || data.password === data.confirmPassword,
@@ -87,10 +111,17 @@ export const authVerifyEmailSchema = z
 
 export const authResendVerificationSchema = z.object({
   email: trimmedEmail,
+  lang: z.enum(SUPPORTED_LANGS).optional(),
 });
 
 export const authForgotPasswordSchema = z.object({
   email: trimmedEmail,
+  lang: z.enum(SUPPORTED_LANGS).optional(),
+});
+
+export const authSendTempPasswordSchema = z.object({
+  email: trimmedEmail,
+  lang: z.enum(SUPPORTED_LANGS).optional(),
 });
 
 export const authResetPasswordSchema = z
@@ -117,12 +148,16 @@ export const authSetPasswordSchema = z.object({
 export const authSendCodeSchema = z.object({
   email: trimmedEmail,
   name: z.string().trim().max(120).optional(),
+  nickname: nicknameSchema.optional(),
+  lang: z.enum(SUPPORTED_LANGS).optional(),
 });
 
 export const authVerifyCodeSchema = z.object({
   email: trimmedEmail,
   code: z.string().trim().regex(/^\d{6}$/, 'Код должен состоять из 6 цифр'),
   name: z.string().trim().max(120).optional(),
+  nickname: nicknameSchema.optional(),
+  preferredLang: z.enum(SUPPORTED_LANGS).optional(),
 });
 
 export const userUpgradeSchema = z.object({
@@ -177,7 +212,7 @@ export const agiGravityCycleSchema = z.object({
 });
 
 export const chatSchema = z.object({
-  message: z.string().trim().min(1, 'Сообщение не может быть пустым').max(32000),
+  message: z.string().trim().min(1, 'Сообщение не может быть пустым').max(80000),
   mode: z.enum(TEACHER_MODES).optional().default('teacher'),
   subject: z.string().trim().max(200).optional(),
   history: z
@@ -191,7 +226,7 @@ export const chatSchema = z.object({
     .optional()
     .default([]),
   aiVersion: z.string().trim().max(64).optional().default('ultra-3.8'),
-  answerStyle: z.enum(['simple', 'academic', 'deep']).optional().default('simple'),
+  answerStyle: z.enum(['child', 'simple', 'ladder', 'academic', 'deep']).optional().default('simple'),
   deepReasoning: z.boolean().optional().default(false),
   lang: z.string().trim().max(16).optional().default('auto'),
   webSearch: z.boolean().optional().default(false),
@@ -251,7 +286,7 @@ export const solveProblemSchema = z
     subject: z.string().max(200).optional().default('Математика / Физика'),
     lang: z.string().max(16).optional().default('ru'),
     solveMode: z
-      .enum(['step_by_step', 'verify_attempt', 'theory_and_formula'])
+      .enum(['step_by_step', 'verify_attempt', 'theory_and_formula', 'describe_drawing'])
       .optional()
       .default('step_by_step'),
     studentDraft: z.string().trim().max(8000).optional(),

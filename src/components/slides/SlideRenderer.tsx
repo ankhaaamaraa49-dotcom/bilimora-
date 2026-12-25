@@ -23,6 +23,8 @@ import type {
 } from '../../types.ts';
 import { getFontConfig } from '../../data/presentationFonts.ts';
 import { ScientificMarkdown } from '../ScientificMarkdown.tsx';
+import { useLanguage } from '../../i18n/LanguageContext.tsx';
+import { LAYOUT_LABELS_I18N, pickTri } from '../../i18n/slidesTranslations.ts';
 
 interface SlideRendererProps {
   slide: PresentationSlide;
@@ -36,18 +38,6 @@ interface SlideRendererProps {
   previewNonce?: number;
   isFullscreen?: boolean;
 }
-
-const LAYOUT_LABELS: Record<string, string> = {
-  'hero-split': 'Главный фокус',
-  'bento-grid': 'Модульная сетка',
-  'stat-highlight': 'Ключевая метрика',
-  'metric-cards': 'Ключевая метрика',
-  'timeline-roadmap': 'Хронология этапов',
-  'chronicle-step': 'Хронология этапов',
-  'comparison-table': 'Сравнительный анализ',
-  'data-chart': 'Визуализация данных',
-  'key-concept': 'Ключевой принцип',
-};
 
 const SlideChartView: React.FC<{
   chartData: SlideChartData;
@@ -244,6 +234,7 @@ export const SlideRenderer: React.FC<SlideRendererProps> = ({
   previewNonce = 0,
   isFullscreen = false,
 }) => {
+  const { lang, tr } = useLanguage();
   const fontConfig = getFontConfig(fontFamily);
   const isDarkTheme = theme.isDark;
   const layoutType = slide.layout || (slideIndex === 0 ? 'hero-split' : slideIndex % 2 === 0 ? 'bento-grid' : 'stat-highlight');
@@ -263,9 +254,10 @@ export const SlideRenderer: React.FC<SlideRendererProps> = ({
   }, [slide.imageUrl, slide.imageThumbnailUrl]);
 
   const handleImageError = () => {
-    if (fallbackStep === 0 && slide.imageUrl && !imgSrc.includes('/api/proxy-image')) {
+    const isExternalUrl = Boolean(slide.imageUrl && /^https?:\/\//i.test(slide.imageUrl));
+    if (fallbackStep === 0 && isExternalUrl && !imgSrc.includes('/api/proxy-image')) {
       setFallbackStep(1);
-      setImgSrc(`/api/proxy-image?url=${encodeURIComponent(slide.imageUrl)}`);
+      setImgSrc(`/api/proxy-image?url=${encodeURIComponent(slide.imageUrl!)}`);
     } else if (fallbackStep <= 1 && slide.imageThumbnailUrl && imgSrc !== slide.imageThumbnailUrl) {
       setFallbackStep(2);
       setImgSrc(slide.imageThumbnailUrl);
@@ -389,16 +381,16 @@ export const SlideRenderer: React.FC<SlideRendererProps> = ({
             type="button"
             onClick={onOpenImageModal}
             className="px-2.5 py-1 rounded-lg bg-slate-950/85 hover:bg-white hover:text-slate-950 text-[10px] font-bold text-white border border-white/15 backdrop-blur-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-md whitespace-nowrap shrink-0"
-            title="Подобрать другое фото"
+            title={tr('Подобрать другое фото', 'Өөр зураг сонгох', 'Choose another photo')}
           >
             <ImageIcon className="w-3 h-3" />
-            <span>Сменить фото</span>
+            <span>{tr('Сменить фото', 'Зураг солих', 'Change Photo')}</span>
           </button>
         </div>
       )}
 
       <div className="absolute bottom-2.5 left-3 right-3 text-[10px] text-white/85 flex items-center justify-between gap-2 pointer-events-none">
-        <span className="truncate">{slide.imageAuthor || slide.imageSource || 'Архив'}</span>
+        <span className="truncate">{slide.imageAuthor || slide.imageSource || tr('Архив', 'Архив', 'Archive')}</span>
         <span className="text-[9px] font-semibold opacity-80 shrink-0">{slide.imageSource || 'Web'}</span>
       </div>
     </motion.div>
@@ -479,7 +471,7 @@ export const SlideRenderer: React.FC<SlideRendererProps> = ({
           const clean = bp.replace(/\*\*/g, '');
           const colonIdx = clean.indexOf(':');
           return {
-            title: colonIdx > 0 && colonIdx < 48 ? clean.slice(0, colonIdx).trim() : `Аспект 0${idx + 1}`,
+            title: colonIdx > 0 && colonIdx < 48 ? clean.slice(0, colonIdx).trim() : `${tr('Аспект', 'Тал', 'Aspect')} 0${idx + 1}`,
             body: colonIdx > 0 && colonIdx < 48 ? clean.slice(colonIdx + 1).trim() : bp,
             metric: undefined,
           };
@@ -492,8 +484,8 @@ export const SlideRenderer: React.FC<SlideRendererProps> = ({
           const clean = bp.replace(/\*\*/g, '');
           const colonIdx = clean.indexOf(':');
           return {
-            period: `Этап 0${idx + 1}`,
-            title: colonIdx > 0 && colonIdx < 40 ? clean.slice(0, colonIdx).trim() : `Шаг ${idx + 1}`,
+            period: `${tr('Этап', 'Үе шат', 'Stage')} 0${idx + 1}`,
+            title: colonIdx > 0 && colonIdx < 40 ? clean.slice(0, colonIdx).trim() : `${tr('Шаг', 'Алхам', 'Step')} ${idx + 1}`,
             detail: colonIdx > 0 && colonIdx < 40 ? clean.slice(colonIdx + 1).trim() : bp,
           };
         });
@@ -543,9 +535,13 @@ export const SlideRenderer: React.FC<SlideRendererProps> = ({
                 style={{ color: `#${theme.subtitle}` }}
                 className="flex items-center gap-2 truncate tabular-nums font-medium"
               >
-                <span>Слайд {slideIndex + 1} / {totalSlides}</span>
+                <span>{tr(`Слайд ${slideIndex + 1} / ${totalSlides}`, `Слайд ${slideIndex + 1} / ${totalSlides}`, `Slide ${slideIndex + 1} / ${totalSlides}`)}</span>
                 <span aria-hidden="true">·</span>
-                <span className="truncate">{LAYOUT_LABELS[layoutType] || 'Слайд'}</span>
+                <span className="truncate">
+                  {LAYOUT_LABELS_I18N[layoutType]
+                    ? pickTri(LAYOUT_LABELS_I18N[layoutType].label, lang)
+                    : tr('Слайд', 'Слайд', 'Slide')}
+                </span>
               </div>
             </div>
 
@@ -563,7 +559,7 @@ export const SlideRenderer: React.FC<SlideRendererProps> = ({
                     color: `#${theme.subtitle}`,
                   }}
                   className="border px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 hover:opacity-100 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
-                  title="Настроить переходы и анимацию слайда"
+                  title={tr('Настроить переходы и анимацию слайда', 'Слайдын шилжилт ба анимаци тохируулах', 'Configure slide transitions & animation')}
                 >
                   <Film className="w-3.5 h-3.5" style={{ color: `#${theme.accent}` }} />
                   <span className="font-mono tabular-nums">
@@ -632,7 +628,7 @@ export const SlideRenderer: React.FC<SlideRendererProps> = ({
                   >
                     <div className="flex items-center gap-2 text-xs font-bold" style={{ color: `#${theme.accent}` }}>
                       <TrendingUp className="w-4 h-4" />
-                      <span>{slide.statLabel || 'Ключевой показатель'}</span>
+                      <span>{slide.statLabel || tr('Ключевой показатель', 'Гол үзүүлэлт', 'Key Metric')}</span>
                     </div>
                     {slide.statValue ? (
                       <div
@@ -718,7 +714,7 @@ export const SlideRenderer: React.FC<SlideRendererProps> = ({
                     <Award style={{ color: `#${theme.accent}` }} className="w-5 h-5 shrink-0 mt-0.5" />
                     <div className="space-y-0.5">
                       <span className="text-[11px] font-bold block" style={{ color: `#${theme.accent}` }}>
-                        Итог эволюции
+                        {tr('Итог эволюции', 'Хөгжлийн дүгнэлт', 'Evolution Summary')}
                       </span>
                       <div className="text-xs sm:text-sm font-semibold" style={{ color: `#${theme.title}` }}>
                         <ScientificMarkdown content={slide.highlightFact} inlineOnly />
@@ -746,7 +742,7 @@ export const SlideRenderer: React.FC<SlideRendererProps> = ({
                       style={{ color: `#${theme.title}`, borderColor: cardBorder }}
                     >
                       <SplitSquareVertical className="w-4 h-4 shrink-0" style={{ color: `#${theme.subtitle}` }} />
-                      <span>{slide.comparison?.leftTitle || 'До / Классический подход'}</span>
+                      <span>{slide.comparison?.leftTitle || tr('До / Классический подход', 'Өмнөх / Уламжлалт арга', 'Before / Legacy Approach')}</span>
                     </div>
                     <ul className="space-y-2.5">
                       {(slide.comparison?.leftItems || slide.bulletPoints?.slice(0, 2) || []).map((item, idx) => (
@@ -770,7 +766,7 @@ export const SlideRenderer: React.FC<SlideRendererProps> = ({
                       style={{ color: `#${theme.accent}`, borderColor: `#${theme.accent}35` }}
                     >
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span>{slide.comparison?.rightTitle || 'После / Современный подход'}</span>
+                      <span>{slide.comparison?.rightTitle || tr('После / Современный подход', 'Дараах / Орчин үеийн арга', 'After / Modern Approach')}</span>
                     </div>
                     <ul className="space-y-2.5">
                       {(slide.comparison?.rightItems || slide.bulletPoints?.slice(1, 3) || []).map((item, idx) => (
@@ -804,7 +800,7 @@ export const SlideRenderer: React.FC<SlideRendererProps> = ({
                     className="p-4 rounded-2xl border space-y-2.5"
                   >
                     <span className="text-xs font-bold block" style={{ color: `#${theme.accent}` }}>
-                      Что показывают данные
+                      {tr('Что показывают данные', 'Өгөгдөл юу харуулж байна вэ', 'What the Data Shows')}
                     </span>
                     <ul className="space-y-2">
                       {slide.bulletPoints?.map((bp, i) => (
@@ -903,7 +899,7 @@ export const SlideRenderer: React.FC<SlideRendererProps> = ({
             className="mt-6 pt-4 border-t text-xs leading-relaxed flex items-start gap-2"
           >
             <span className="font-bold shrink-0" style={{ color: `#${theme.accent}` }}>
-              Заметки спикера:
+              {tr('Заметки спикера:', 'Илтгэгчийн тэмдэглэл:', 'Speaker Notes:')}
             </span>
             <div>
               <ScientificMarkdown content={slide.speakerNotes} inlineOnly />

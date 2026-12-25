@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { 
   X, CheckCircle2, AlertCircle, RefreshCw, 
   Trophy, ArrowRight, Volume2, VolumeX, Clock, Flame, 
   Users, BookOpen, Shuffle 
 } from 'lucide-react';
 import { CuteOwlMascot, type OwlEmotion } from './CuteOwlMascot.tsx';
+import { useLanguage } from '../i18n/LanguageContext.tsx';
 
 export interface QuizQuestion {
   id: number;
@@ -17,118 +18,210 @@ export interface QuizQuestion {
   joke: string;
 }
 
-const INITIAL_FALLBACK_QUESTIONS: QuizQuestion[] = [
-  {
-    id: 1,
-    subject: 'История',
-    difficulty: 'средний',
-    question: 'Какой ключевой переломный момент произошел в ходе Сталинградской битвы (1942–1943 гг.)?',
-    options: [
-      'Окружение и капитуляция 6-й армии фельдмаршала Паулюса',
-      'Первое боевое применение реактивной артиллерии "Катюша"',
-      'Подписание сепаратного мирного соглашения',
-      'Танковое сражение под Прохоровкой на Курской дуге'
-    ],
-    correctIndex: 0,
-    explanation: 'Сталинградская битва завершилась окружением и ликвидацией 300-тысячной группировки врага под командованием Паулюса, что переломило ход всей войны!',
-    joke: 'Фельдмаршал Паулюс пытался вызвать техподдержку, но связь в котлах не работала! 📶❌'
-  },
-  {
-    id: 2,
-    subject: 'Физика',
-    difficulty: 'легкий',
-    question: 'Какая формула выражает фундаментальный закон взаимосвязи массы и энергии Альберта Эйнштейна?',
-    options: [
-      'F = ma',
-      'E = mc²',
-      'S = vt',
-      'U = IR'
-    ],
-    correctIndex: 1,
-    explanation: 'Энергия (E) равна произведению массы (m) на квадрат скорости света (c). Это краеугольный камень современной физики!',
-    joke: 'Эйнштейн знал толк в уравнениях, но шнурки на ботинках завязывать терпеть не мог! 👟🌀'
-  },
-  {
-    id: 3,
-    subject: 'Химия',
-    difficulty: 'легкий',
-    question: 'Кто в 1869 году сформулировал фундаментальный периодический закон химических элементов?',
-    options: [
-      'Антуан Лавуазье',
-      'Мария Склодовская-Кюри',
-      'Дмитрий Иванович Менделеев',
-      'Михаил Ломоносов'
-    ],
-    correctIndex: 2,
-    explanation: 'Д.И. Менделеев обобщил свойства элементов и создал Периодическую таблицу, предсказав свойства ещё не открытых элементов.',
-    joke: 'Таблица приснилась Менделееву во сне, но студенты перед экзаменом видят её в кошмарах! 😴🧪'
-  },
-  {
-    id: 4,
-    subject: 'Астрономия',
-    difficulty: 'легкий',
-    question: 'Какая планета Солнечной системы находится ближе всего к Солнцу?',
-    options: [
-      'Венера',
-      'Марс',
-      'Земля',
-      'Меркурий'
-    ],
-    correctIndex: 3,
-    explanation: 'Меркурий — первая планета от Солнца и самая маленькая планета земной группы в нашей системе.',
-    joke: 'На Меркурии жарко днем и морозно ночью — идеальное место для тех, кто не может определиться с погодой! ☀️❄️'
-  },
-  {
-    id: 5,
-    subject: 'Биология',
-    difficulty: 'средний',
-    question: 'Какой органоид клетки образно называют её главной "энергетической станцией"?',
-    options: [
-      'Рибосома',
-      'Митохондрия',
-      'Комплекс Гольджи',
-      'Ядрышко'
-    ],
-    correctIndex: 1,
-    explanation: 'В митохондриях происходит окислительное фосфорилирование и синтез молекул АТФ — основного переносчика энергии в клетке.',
-    joke: 'Митохондрия синтезирует АТФ быстрее, чем школьник перед контрольной поглощает шоколад! ⚡🍫'
-  },
-  {
-    id: 6,
-    subject: 'Информатика',
-    difficulty: 'легкий',
-    question: 'Чему равен ровно один байт в компьютерных битах?',
-    options: [
-      '4 бита',
-      '16 бит',
-      '8 бит',
-      '10 бит'
-    ],
-    correctIndex: 2,
-    explanation: 'Один байт состоит из 8 бит. Это общепринятая стандартная единица измерения объема цифровой информации.',
-    joke: 'В байте ровно 8 бит, как 8 лапок у дружелюбного паучка, плетущего мировую паутину интернета! 🕷️💻'
-  }
-];
-
-const QUIZ_SUBJECTS = [
-  'Все предметы',
-  'История',
-  'Физика',
-  'Астрономия',
-  'Химия',
-  'Биология',
-  'Информатика',
-  'География',
-  'Литература'
-];
-
 interface OwlQuizModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
 export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) => {
-  const [questions, setQuestions] = useState<QuizQuestion[]>(INITIAL_FALLBACK_QUESTIONS);
+  const { language, tr } = useLanguage();
+
+  const fallbackQuestions: QuizQuestion[] = useMemo(
+    () => [
+      {
+        id: 1,
+        subject: tr('История', 'Түүх', 'History'),
+        difficulty: 'средний',
+        question: tr(
+          'Какой ключевой переломный момент произошел в ходе Сталинградской битвы (1942–1943 гг.)?',
+          'Сталинградын тулалдааны (1942–1943 он) гол эргэлтийн мөч юу байсан бэ?',
+          'What was the key turning point during the Battle of Stalingrad (1942–1943)?'
+        ),
+        options: [
+          tr(
+            'Окружение и капитуляция 6-й армии фельдмаршала Паулюса',
+            'Фельдмаршал Паулюсын 6-р армийг бүсэлж буулган авсан явдал',
+            'The encirclement and surrender of Field Marshal Paulus’s 6th Army'
+          ),
+          tr(
+            'Первое боевое применение реактивной артиллерии "Катюша"',
+            '"Катюша" тийрэлтэт их бууг анх удаа тулаанд хэрэглэсэн нь',
+            'The first combat deployment of "Katyusha" rocket artillery'
+          ),
+          tr(
+            'Подписание сепаратного мирного соглашения',
+            'Тусдаа энхийн гэрээ байгуулсан нь',
+            'The signing of a separate peace treaty'
+          ),
+          tr(
+            'Танковое сражение под Прохоровкой на Курской дуге',
+            'Курскийн цүлхэнд Прохоровкийн дэргэд болсон танкийн тулаан',
+            'The tank battle at Prokhorovka in the Kursk Bulge'
+          ),
+        ],
+        correctIndex: 0,
+        explanation: tr(
+          'Сталинградская битва завершилась окружением и ликвидацией 300-тысячной группировки врага под командованием Паулюса, что переломило ход всей войны!',
+          'Сталинградын тулалдаан Паулюсын удирдсан 300 мянган цэргийг бүслэн устгаснаар дуусаж, дайны явцыг бүхэлд нь эргүүлсэн юм!',
+          'The Battle of Stalingrad ended with the encirclement and defeat of Paulus’s 300,000-strong force, marking the decisive turning point of the war!'
+        ),
+        joke: tr(
+          'Фельдмаршал Паулюс пытался вызвать техподдержку, но связь в котлах не работала! 📶❌',
+          'Фельдмаршал Паулюс техникийн тусламж дуудах гэсэн боловч бүслэлт дотор сүлжээ барьсангүй! 📶❌',
+          'Field Marshal Paulus tried calling tech support, but there was no signal inside the pocket! 📶❌'
+        ),
+      },
+      {
+        id: 2,
+        subject: tr('Физика', 'Физик', 'Physics'),
+        difficulty: 'легкий',
+        question: tr(
+          'Какая формула выражает фундаментальный закон взаимосвязи массы и энергии Альберта Эйнштейна?',
+          'Альберт Эйнштейний масс ба энергийн харилцан хамаарлын суурь хуулийг ямар томьёо илэрхийлдэг вэ?',
+          'Which formula expresses Albert Einstein’s fundamental mass–energy equivalence law?'
+        ),
+        options: ['F = ma', 'E = mc²', 'S = vt', 'U = IR'],
+        correctIndex: 1,
+        explanation: tr(
+          'Энергия (E) равна произведению массы (m) на квадрат скорости света (c). Это краеугольный камень современной физики!',
+          'Энерги (E) нь масс (m)-ыг гэрлийн хурд (c)-ын квадратаар үржүүлсэнтэй тэнцүү. Энэ бол орчин үеийн физикийн тулгын чулуу юм!',
+          'Energy (E) equals mass (m) times the speed of light (c) squared — a cornerstone of modern physics!'
+        ),
+        joke: tr(
+          'Эйнштейн знал толк в уравнениях, но шнурки на ботинках завязывать терпеть не мог! 👟🌀',
+          'Эйнштейн тэгшитгэлийг гарамгай мэддэг байсан ч гутлын үдээсээ үдэх дургүй байжээ! 👟🌀',
+          'Einstein mastered relativity equations, yet famously hated tying his shoelaces! 👟🌀'
+        ),
+      },
+      {
+        id: 3,
+        subject: tr('Химия', 'Хими', 'Chemistry'),
+        difficulty: 'легкий',
+        question: tr(
+          'Кто в 1869 году сформулировал фундаментальный периодический закон химических элементов?',
+          '1869 онд химийн элементүүдийн үелэх суурь хуулийг хэн томьёолсон бэ?',
+          'Who formulated the fundamental periodic law of chemical elements in 1869?'
+        ),
+        options: [
+          tr('Антуан Лавуазье', 'Антуан Лавуазье', 'Antoine Lavoisier'),
+          tr('Мария Склодовская-Кюри', 'Мария Склодовская-Кюри', 'Marie Skłodowska-Curie'),
+          tr('Дмитрий Иванович Менделеев', 'Дмитрий Иванович Менделеев', 'Dmitri Ivanovich Mendeleev'),
+          tr('Михаил Ломоносов', 'Михаил Ломоносов', 'Mikhail Lomonosov'),
+        ],
+        correctIndex: 2,
+        explanation: tr(
+          'Д.И. Менделеев обобщил свойства элементов и создал Периодическую таблицу, предсказав свойства ещё не открытых элементов.',
+          'Д.И. Менделеев элементүүдийн шинж чанарыг нэгтгэн Үелэх системийг бүтээж, хараахан нээгдээгүй элементүүдийн шинж чанарыг урьдчилан хэлсэн.',
+          'Dmitri Mendeleev unified elemental properties into the Periodic Table and predicted the traits of then-undiscovered elements.'
+        ),
+        joke: tr(
+          'Таблица приснилась Менделееву во сне, но студенты перед экзаменом видят её в кошмарах! 😴🧪',
+          'Хүснэгт Менделеевт зүүдэнд нь харагдсан бол оюутнууд шалгалтын өмнө хар дарсан зүүдэндээ хардаг! 😴🧪',
+          'Mendeleev saw the table in a dream, while students see it in nightmares right before finals! 😴🧪'
+        ),
+      },
+      {
+        id: 4,
+        subject: tr('Астрономия', 'Одон орон', 'Astronomy'),
+        difficulty: 'легкий',
+        question: tr(
+          'Какая планета Солнечной системы находится ближе всего к Солнцу?',
+          'Нарны аймгийн аль гараг Наранд хамгийн ойр оршдог вэ?',
+          'Which planet in the Solar System is closest to the Sun?'
+        ),
+        options: [
+          tr('Венера', 'Сугар', 'Venus'),
+          tr('Марс', 'Ангараг', 'Mars'),
+          tr('Земля', 'Дэлхий', 'Earth'),
+          tr('Меркурий', 'Буд', 'Mercury'),
+        ],
+        correctIndex: 3,
+        explanation: tr(
+          'Меркурий — первая планета от Солнца и самая маленькая планета земной группы в нашей системе.',
+          'Буд гараг бол Нарнаас хамгийн эхний бөгөөд манай аймаг дахь дэлхий төрлийн хамгийн жижиг гараг юм.',
+          'Mercury is the innermost planet from the Sun and the smallest terrestrial planet in our Solar System.'
+        ),
+        joke: tr(
+          'На Меркурии жарко днем и морозно ночью — идеальное место для тех, кто не может определиться с погодой! ☀️❄️',
+          'Буд гараг дээр өдөр халуун, шөнө хүйтэн — цаг агаараа сонгож чаддаггүй хүмүүст яг тохирно! ☀️❄️',
+          'Mercury is scorching by day and freezing by night — ideal for anyone who hates steady weather! ☀️❄️'
+        ),
+      },
+      {
+        id: 5,
+        subject: tr('Биология', 'Биологи', 'Biology'),
+        difficulty: 'средний',
+        question: tr(
+          'Какой органоид клетки образно называют её главной "энергетической станцией"?',
+          'Эсийн аль эрхтэнцрийг эсийн гол "эрчим хүчний станц" хэмээн нэрлэдэг вэ?',
+          'Which cell organelle is famously called the cell’s "powerhouse"?'
+        ),
+        options: [
+          tr('Рибосома', 'Рибосом', 'Ribosome'),
+          tr('Митохондрия', 'Митохондри', 'Mitochondrion'),
+          tr('Комплекс Гольджи', 'Гольджийн аппарат', 'Golgi apparatus'),
+          tr('Ядрышко', 'Бөөмхөн', 'Nucleolus'),
+        ],
+        correctIndex: 1,
+        explanation: tr(
+          'В митохондриях происходит окислительное фосфорилирование и синтез молекул АТФ — основного переносчика энергии в клетке.',
+          'Митохондрид исэлдэн фосфоржих урвал явагдаж, эсийн гол эрчим хүч тээгч болох АТФ молекул нийлэгждэг.',
+          'Mitochondria drive oxidative phosphorylation to synthesize ATP, the primary energy carrier in cells.'
+        ),
+        joke: tr(
+          'Митохондрия синтезирует АТФ быстрее, чем школьник перед контрольной поглощает шоколад! ⚡🍫',
+          'Митохондри шалгалтын өмнө сурагчийн шоколад идэхээс ч хурдан АТФ нийлэгжүүлдэг! ⚡🍫',
+          'Mitochondria synthesize ATP faster than a student eats chocolate before an exam! ⚡🍫'
+        ),
+      },
+      {
+        id: 6,
+        subject: tr('Информатика', 'Мэдээлэл зүй', 'Computer Science'),
+        difficulty: 'легкий',
+        question: tr(
+          'Чему равен ровно один байт в компьютерных битах?',
+          'Компьютерийн нэг байт яг хэдэн биттэй тэнцүү вэ?',
+          'How many bits are in exactly one byte?'
+        ),
+        options: [
+          tr('4 бита', '4 бит', '4 bits'),
+          tr('16 бит', '16 бит', '16 bits'),
+          tr('8 бит', '8 бит', '8 bits'),
+          tr('10 бит', '10 бит', '10 bits'),
+        ],
+        correctIndex: 2,
+        explanation: tr(
+          'Один байт состоит из 8 бит. Это общепринятая стандартная единица измерения объема цифровой информации.',
+          'Нэг байт нь 8 битээс бүрдэнэ. Энэ нь дижитал мэдээллийн хэмжээг хэмжих олон улсын стандарт нэгж юм.',
+          'One byte equals 8 bits — the universal standard unit of digital information.'
+        ),
+        joke: tr(
+          'В байте ровно 8 бит, как 8 лапок у дружелюбного паучка, плетущего мировую паутину интернета! 🕷️💻',
+          'Нэг байтад яг 8 бит бий — яг л дэлхийн интернэт сүлжээг нэхэж буй найрсаг аалзны 8 хөл шиг! 🕷️💻',
+          'A byte has 8 bits — just like the 8 legs of a friendly spider spinning the World Wide Web! 🕷️💻'
+        ),
+      },
+    ],
+    [tr]
+  );
+
+  const quizSubjects = useMemo(
+    () => [
+      { key: 'Все предметы', label: tr('Все предметы', 'Бүх хичээл', 'All subjects') },
+      { key: 'История', label: tr('История', 'Түүх', 'History') },
+      { key: 'Физика', label: tr('Физика', 'Физик', 'Physics') },
+      { key: 'Астрономия', label: tr('Астрономия', 'Одон орон', 'Astronomy') },
+      { key: 'Химия', label: tr('Химия', 'Хими', 'Chemistry') },
+      { key: 'Биология', label: tr('Биология', 'Биологи', 'Biology') },
+      { key: 'Информатика', label: tr('Информатика', 'Мэдээлэл зүй', 'Computer Science') },
+      { key: 'География', label: tr('География', 'Газарзүй', 'Geography') },
+      { key: 'Литература', label: tr('Литература', 'Уран зохиол', 'Literature') },
+    ],
+    [tr]
+  );
+
+  const [questions, setQuestions] = useState<QuizQuestion[]>(fallbackQuestions);
+  const [hasCustomQuestions, setHasCustomQuestions] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [isAnswered, setIsAnswered] = useState(false);
@@ -147,7 +240,19 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
   const [selectedSubject, setSelectedSubject] = useState('Все предметы');
   const [isGeneratingQuiz, setIsGeneratingQuiz] = useState(false);
 
-  const currentQ = questions[currentIndex] || INITIAL_FALLBACK_QUESTIONS[0];
+  useEffect(() => {
+    if (!hasCustomQuestions) {
+      setQuestions(fallbackQuestions);
+    }
+  }, [fallbackQuestions, hasCustomQuestions]);
+
+  const currentQ = questions[currentIndex] || fallbackQuestions[0];
+
+  const getDifficultyLabel = (diff: QuizQuestion['difficulty']) => {
+    if (diff === 'легкий') return tr('легкий', 'хөнгөн', 'easy');
+    if (diff === 'сложный') return tr('сложный', 'хүнд', 'hard');
+    return tr('средний', 'дунд', 'medium');
+  };
 
   // Randomize / shuffle answers helper
   const shuffleQuestionOptions = (qList: QuizQuestion[]): QuizQuestion[] => {
@@ -183,11 +288,11 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
         }),
       });
 
-      if (!res.ok) throw new Error('Ошибка генерации викторины');
+      if (!res.ok) throw new Error('Quiz generation failed');
       const data = await res.json();
       if (data.questions && Array.isArray(data.questions) && data.questions.length > 0) {
-        // Guarantee each question has 4 options and shuffle
         const shuffled = shuffleQuestionOptions(data.questions);
+        setHasCustomQuestions(true);
         setQuestions(shuffled);
         setCurrentIndex(0);
         setSelectedOption(null);
@@ -205,7 +310,8 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
       }
     } catch (err) {
       console.warn('Using client-side shuffled question bank:', err);
-      const shuffledFallback = shuffleQuestionOptions(INITIAL_FALLBACK_QUESTIONS);
+      const shuffledFallback = shuffleQuestionOptions(fallbackQuestions);
+      setHasCustomQuestions(false);
       setQuestions(shuffledFallback);
       setCurrentIndex(0);
       setSelectedOption(null);
@@ -253,36 +359,63 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
   }, [quizFinished, isAnswered, selectedOption, currentQ]);
 
   const getOwlDialogue = () => {
-    if (isGeneratingQuiz) return 'Генерирую свежие вопросы по теме... 🧠✨';
+    if (isGeneratingQuiz) {
+      return tr(
+        'Генерирую свежие вопросы по теме... 🧠✨',
+        'Сэдвийн шинэ асуултууд үүсгэж байна... 🧠✨',
+        'Generating fresh questions on the topic... 🧠✨'
+      );
+    }
     switch (owlEmotion) {
-      case 'thinking': return 'Хм-м… сосредоточься, ты точно знаешь ответ! 💡';
-      case 'happy': return 'Великолепно! В яблочко! +Очки скорости! 🎉';
-      case 'sad': return 'Упс! Ничего страшного, учимся на ошибках! 🦉';
-      default: return 'Время идёт! Выбирай один из 4 вариантов! ⚡';
+      case 'thinking':
+        return tr(
+          'Хм-м… сосредоточься, ты точно знаешь ответ! 💡',
+          'Хм-м… анхаарлаа төвлөрүүл, чи хариуг нь гарцаагүй мэдэж байгаа! 💡',
+          'Hmm… focus, you definitely know this one! 💡'
+        );
+      case 'happy':
+        return tr(
+          'Великолепно! В яблочко! +Очки скорости! 🎉',
+          'Гайхалтай! Яг ончлоо! +Хурдны оноо! 🎉',
+          'Brilliant! Spot on! +Speed bonus! 🎉'
+        );
+      case 'sad':
+        return tr(
+          'Упс! Ничего страшного, учимся на ошибках! 🦉',
+          'Өө! Зүгээр ээ, алдаанаасаа суралцацгаая! 🦉',
+          'Oops! No worries, we learn from mistakes! 🦉'
+        );
+      default:
+        return tr(
+          'Время идёт! Выбирай один из 4 вариантов! ⚡',
+          'Цаг явж байна! 4 хувилбараас нэгийг сонгоорой! ⚡',
+          'Clock is ticking! Pick one of the 4 options! ⚡'
+        );
     }
   };
 
-  const handleSelectOption = useCallback((index: number) => {
-    if (isAnswered || isGeneratingQuiz) return;
-    setSelectedOption(index);
-    setIsAnswered(true);
+  const handleSelectOption = useCallback(
+    (index: number) => {
+      if (isAnswered || isGeneratingQuiz) return;
+      setSelectedOption(index);
+      setIsAnswered(true);
 
-    if (index === currentQ.correctIndex) {
-      // Points calculation based on speed (500 to 1000 points)
-      const speedBonus = Math.round(500 + (timeLeft / 20) * 500);
-      setScore((s) => s + speedBonus);
-      setStreak((st) => st + 1);
-    } else {
-      setStreak(0);
-    }
-  }, [isAnswered, isGeneratingQuiz, currentQ, timeLeft]);
+      if (index === currentQ.correctIndex) {
+        const speedBonus = Math.round(500 + (timeLeft / 20) * 500);
+        setScore((s) => s + speedBonus);
+        setStreak((st) => st + 1);
+      } else {
+        setStreak(0);
+      }
+    },
+    [isAnswered, isGeneratingQuiz, currentQ, timeLeft]
+  );
 
   // Timer countdown
   useEffect(() => {
     if (!isOpen || quizFinished || isAnswered || isGeneratingQuiz) return;
 
     if (timeLeft <= 0) {
-      // Time's up! Mark as incorrect automatically
       handleSelectOption(-1);
       return;
     }
@@ -315,7 +448,13 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
     const cleaned = whyArgument.trim().replace(/\s+/g, ' ');
     const words = cleaned.split(' ').filter((w) => w.length >= 2);
     if (cleaned.length < 15 || words.length < 3) {
-      setArgumentError('Опишите причину или закон в 1–2 осмысленных предложениях (минимум 3 слова).');
+      setArgumentError(
+        tr(
+          'Опишите причину или закон в 1–2 осмысленных предложениях (минимум 3 слова).',
+          'Шалтгаан эсвэл хуулийг 1–2 утга бүхий өгүүлбэрээр тайлбарлана уу (хамгийн багадаа 3 үг).',
+          'Explain the reason or underlying law in 1–2 meaningful sentences (at least 3 words).'
+        )
+      );
       return;
     }
     setArgumentError(null);
@@ -327,7 +466,6 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
   };
 
   const restartQuiz = () => {
-    // Reshuffle questions and answer order on restart
     const shuffled = shuffleQuestionOptions(questions);
     setQuestions(shuffled);
     setCurrentIndex(0);
@@ -354,7 +492,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
     window.speechSynthesis.cancel();
     const clean = text.replace(/[\u{1F300}-\u{1F9FF}]/gu, '');
     const utter = new SpeechSynthesisUtterance(clean);
-    utter.lang = 'ru-RU';
+    utter.lang = language === 'mn' ? 'mn-MN' : language === 'en' ? 'en-US' : 'ru-RU';
     utter.rate = 1.05;
     utter.onend = () => setIsSpeaking(false);
     utter.onerror = () => setIsSpeaking(false);
@@ -362,12 +500,11 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
     window.speechSynthesis.speak(utter);
   };
 
-  // 4 Vibrant answer button styles (Red, Blue, Amber, Emerald)
   const optionColors = [
-    { bg: 'bg-rose-600 hover:bg-rose-500 border-rose-400', shadow: 'shadow-rose-950/50', icon: 'А', label: 'Вариант А' },
-    { bg: 'bg-blue-600 hover:bg-blue-500 border-blue-400', shadow: 'shadow-blue-950/50', icon: 'Б', label: 'Вариант Б' },
-    { bg: 'bg-amber-500 hover:bg-amber-400 border-amber-300', shadow: 'shadow-amber-950/50', icon: 'В', label: 'Вариант В' },
-    { bg: 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400', shadow: 'shadow-emerald-950/50', icon: 'Г', label: 'Вариант Г' }
+    { bg: 'bg-rose-600 hover:bg-rose-500 border-rose-400', shadow: 'shadow-rose-950/50', icon: language === 'en' ? 'A' : 'А' },
+    { bg: 'bg-blue-600 hover:bg-blue-500 border-blue-400', shadow: 'shadow-blue-950/50', icon: language === 'en' ? 'B' : 'Б' },
+    { bg: 'bg-amber-500 hover:bg-amber-400 border-amber-300', shadow: 'shadow-amber-950/50', icon: language === 'en' ? 'C' : 'В' },
+    { bg: 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400', shadow: 'shadow-emerald-950/50', icon: language === 'en' ? 'D' : 'Г' },
   ];
 
   return (
@@ -383,13 +520,23 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-[#F4F1EA] tracking-wide">
-                  БИТВА ЗНАТОКОВ: СОВА АРХИ & УЧИТЕЛЬ
+                  {tr(
+                    'БИТВА ЗНАТОКОВ: СОВА АРХИ & УЧИТЕЛЬ',
+                    'МЭДЛЭГИЙН ТУЛААН: УХААНТ ШАР ШУВУУ АРХИ',
+                    'KNOWLEDGE ARENA: OWL ARCHI'
+                  )}
                 </h3>
                 <span className="text-[11px] font-mono text-blue-700 dark:text-[#60A5FA]">
-                  · Интеллектуальный Квиз
+                  {tr('· Интеллектуальный Квиз', '· Оюун ухааны асуулт хариулт', '· Smart Quiz')}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 dark:text-[#848077]">Школьная викторина с 4 вариантами, таймером и проверкой аргументации</p>
+              <p className="text-xs text-slate-500 dark:text-[#848077]">
+                {tr(
+                  'Школьная викторина с 4 вариантами, таймером и проверкой аргументации',
+                  '4 хувилбар, цаг хэмжигч болон үндэслэл шалгах сургуулийн асуулт хариулт',
+                  '4-choice school quiz with speed timer and reasoning verification'
+                )}
+              </p>
             </div>
           </div>
 
@@ -399,17 +546,17 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
               onClick={() => handleGenerateQuestions(selectedSubject)}
               disabled={isGeneratingQuiz}
               className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              title="Подобрать новый набор вопросов"
+              title={tr('Подобрать новый набор вопросов', 'Шинэ багц асуулт бэлдэх', 'Generate a fresh set of questions')}
             >
               {isGeneratingQuiz ? (
                 <>
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>Подбираем вопросы…</span>
+                  <span>{tr('Подбираем вопросы…', 'Асуултууд бэлдэж байна…', 'Generating questions…')}</span>
                 </>
               ) : (
                 <>
                   <Shuffle className="w-3.5 h-3.5 text-amber-200" />
-                  <span>Новые вопросы</span>
+                  <span>{tr('Новые вопросы', 'Шинэ асуултууд', 'New questions')}</span>
                 </>
               )}
             </button>
@@ -422,10 +569,18 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                   ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-[#34D399] border-emerald-300 dark:border-emerald-800/60'
                   : 'bg-slate-100 dark:bg-[#1A1D23] text-slate-700 dark:text-[#B8B3A8] border-slate-200 dark:border-[#262A33] hover:bg-slate-200 dark:hover:bg-[#262A33]'
               }`}
-              title="Переключить режим объяснения ответа (+250 бонус)"
+              title={tr(
+                'Переключить режим объяснения ответа (+250 бонус)',
+                'Хариугаа тайлбарлах горим солих (+250 урамшуулал)',
+                'Toggle reasoning explanation mode (+250 bonus)'
+              )}
             >
               <Users className="w-3.5 h-3.5" />
-              <span>{quizMode === 'argue_why' ? 'Режим аргументации (+250)' : 'Скоростной режим'}</span>
+              <span>
+                {quizMode === 'argue_why'
+                  ? tr('Режим аргументации (+250)', 'Үндэслэлийн горим (+250)', 'Reasoning Mode (+250)')
+                  : tr('Скоростной режим', 'Хурдны горим', 'Speed Mode')}
+              </span>
             </button>
 
             <button
@@ -433,6 +588,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                 if ('speechSynthesis' in window) window.speechSynthesis.cancel();
                 onClose();
               }}
+              aria-label={tr('Закрыть', 'Хаах', 'Close')}
               className="p-2 rounded-xl bg-slate-100 dark:bg-[#1A1D23] hover:bg-slate-200 dark:hover:bg-[#262A33] text-slate-500 dark:text-[#848077] hover:text-slate-900 dark:hover:text-[#F4F1EA] transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
@@ -443,16 +599,17 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
         {/* Subject Filter Bar */}
         <div className="px-6 py-2.5 bg-slate-50 dark:bg-[#0B0C0E] border-b border-slate-200 dark:border-[#262A33] flex items-center gap-2 overflow-x-auto text-xs no-scrollbar">
           <span className="text-[11px] font-bold text-slate-500 dark:text-[#848077] shrink-0 flex items-center gap-1">
-            <BookOpen className="w-3.5 h-3.5 text-blue-600 dark:text-[#3B82F6]" /> Предмет:
+            <BookOpen className="w-3.5 h-3.5 text-blue-600 dark:text-[#3B82F6]" />
+            <span>{tr('Предмет:', 'Хичээл:', 'Subject:')}</span>
           </span>
-          {QUIZ_SUBJECTS.map((subj) => {
-            const isSel = selectedSubject === subj;
+          {quizSubjects.map((subj) => {
+            const isSel = selectedSubject === subj.key;
             return (
               <button
-                key={subj}
+                key={subj.key}
                 onClick={() => {
-                  setSelectedSubject(subj);
-                  handleGenerateQuestions(subj);
+                  setSelectedSubject(subj.key);
+                  handleGenerateQuestions(subj.key);
                 }}
                 disabled={isGeneratingQuiz}
                 className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${
@@ -461,7 +618,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                     : 'bg-white dark:bg-[#121418] text-slate-600 dark:text-[#B8B3A8] hover:text-slate-900 dark:hover:text-[#F4F1EA] hover:bg-slate-100 dark:hover:bg-[#1A1D23] border border-slate-200 dark:border-[#262A33]'
                 }`}
               >
-                {subj}
+                {subj.label}
               </button>
             );
           })}
@@ -473,10 +630,24 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
           {quizMode === 'argue_why' && (
             <div className="p-3 rounded-2xl bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] text-xs text-slate-700 dark:text-[#B8B3A8] flex flex-wrap items-center justify-between gap-2 animate-fadeIn">
               <span>
-                <strong>Human First:</strong> после ответа кратко объясните «почему» в 1–2 предложениях и получите <strong className="font-mono text-emerald-700 dark:text-[#34D399]">+250</strong> очков за аргументацию.
+                {tr(
+                  <>
+                    <strong>Human First:</strong> после ответа кратко объясните «почему» в 1–2 предложениях и получите <strong className="font-mono text-emerald-700 dark:text-[#34D399]">+250</strong> очков за аргументацию.
+                  </>,
+                  <>
+                    <strong>Human First:</strong> хариулсны дараа яагаад гэдгийг 1–2 өгүүлбэрээр товч тайлбарлаад үндэслэлийн <strong className="font-mono text-emerald-700 dark:text-[#34D399]">+250</strong> оноо аваарай.
+                  </>,
+                  <>
+                    <strong>Human First:</strong> after answering, briefly explain “why” in 1–2 sentences to earn a <strong className="font-mono text-emerald-700 dark:text-[#34D399]">+250</strong> reasoning bonus.
+                  </>
+                )}
               </span>
               <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-[#848077]">
-                Аргументов защищено: {reasoningBonusCount}
+                {tr(
+                  `Аргументов защищено: ${reasoningBonusCount}`,
+                  `Хамгаалсан үндэслэл: ${reasoningBonusCount}`,
+                  `Arguments defended: ${reasoningBonusCount}`
+                )}
               </span>
             </div>
           )}
@@ -486,7 +657,9 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
               {/* Top Stats Bar: Progress, Timer, Score, Streak */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] rounded-2xl p-3 flex items-center justify-between shadow-xs">
-                  <span className="text-xs text-slate-500 dark:text-[#848077] font-medium">Вопрос</span>
+                  <span className="text-xs text-slate-500 dark:text-[#848077] font-medium">
+                    {tr('Вопрос', 'Асуулт', 'Question')}
+                  </span>
                   <span className="text-sm font-black font-mono tabular-nums text-slate-900 dark:text-[#F4F1EA]">{currentIndex + 1} / {questions.length}</span>
                 </div>
 
@@ -495,7 +668,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                 }`}>
                   <span className="text-xs text-slate-500 dark:text-[#848077] font-medium flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5 text-amber-500" />
-                    <span>Таймер</span>
+                    <span>{tr('Таймер', 'Цаг', 'Timer')}</span>
                   </span>
                   <span className={`text-sm font-black font-mono tabular-nums ${timeLeft <= 5 ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'}`}>
                     00:{timeLeft < 10 ? `0${timeLeft}` : timeLeft}
@@ -505,7 +678,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                 <div className="bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] rounded-2xl p-3 flex items-center justify-between shadow-xs">
                   <span className="text-xs text-slate-500 dark:text-[#848077] font-medium flex items-center gap-1">
                     <Trophy className="w-3.5 h-3.5 text-amber-500" />
-                    <span>Очки</span>
+                    <span>{tr('Очки', 'Оноо', 'Score')}</span>
                   </span>
                   <span className="text-sm font-black font-mono tabular-nums text-blue-700 dark:text-blue-400">{score}</span>
                 </div>
@@ -513,7 +686,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                 <div className="bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] rounded-2xl p-3 flex items-center justify-between shadow-xs">
                   <span className="text-xs text-slate-500 dark:text-[#848077] font-medium flex items-center gap-1">
                     <Flame className="w-3.5 h-3.5 text-orange-500" />
-                    <span>Серия</span>
+                    <span>{tr('Серия', 'Цуврал', 'Streak')}</span>
                   </span>
                   <span className="text-sm font-black font-mono tabular-nums text-orange-600 dark:text-orange-400">x{streak}</span>
                 </div>
@@ -539,9 +712,11 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
 
                   <div className="mt-1 text-center">
                     <span className="text-[11px] font-black text-blue-800 dark:text-blue-300">
-                      Учитель Архи
+                      {tr('Учитель Архи', 'Багш Архи', 'Teacher Archi')}
                     </span>
-                    <p className="text-[10px] text-slate-500 dark:text-[#848077] mt-0.5 font-medium">профессор викторины</p>
+                    <p className="text-[10px] text-slate-500 dark:text-[#848077] mt-0.5 font-medium">
+                      {tr('профессор викторины', 'асуулт хариултын профессор', 'quiz professor')}
+                    </p>
                   </div>
                 </div>
 
@@ -553,16 +728,16 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                         {currentQ.subject}
                       </span>
                       <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-lg border border-emerald-200 dark:border-emerald-500/30">
-                        Сложность: {currentQ.difficulty}
+                        {tr('Сложность:', 'Хүндрэл:', 'Difficulty:')} {getDifficultyLabel(currentQ.difficulty)}
                       </span>
                     </div>
                     <button
                       onClick={() => handleSpeakText(currentQ.question)}
                       className="p-1.5 rounded-lg bg-white dark:bg-[#121418] hover:bg-slate-100 dark:hover:bg-[#1A1D23] border border-slate-200 dark:border-[#262A33] text-slate-700 dark:text-[#B8B3A8] transition-colors cursor-pointer flex items-center gap-1 text-xs"
-                      title="Озвучить вопрос"
+                      title={tr('Озвучить вопрос', 'Асуултыг уншуулах', 'Read question aloud')}
                     >
                       {isSpeaking ? <VolumeX className="w-4 h-4 text-blue-600 dark:text-blue-400" /> : <Volume2 className="w-4 h-4" />}
-                      <span>Читать</span>
+                      <span>{tr('Читать', 'Унших', 'Read')}</span>
                     </button>
                   </div>
 
@@ -621,11 +796,25 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                     <div className="flex items-center gap-2 font-black text-sm">
                       {selectedOption === currentQ.correctIndex ? (
                         <span className="text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-                          <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" /> Правильно! Бонус за скорость начислен.
+                          <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                          <span>
+                            {tr(
+                              'Правильно! Бонус за скорость начислен.',
+                              'Зөв! Хурдны урамшууллын оноо нэмэгдлээ.',
+                              'Correct! Speed bonus awarded.'
+                            )}
+                          </span>
                         </span>
                       ) : (
                         <span className="text-rose-700 dark:text-rose-400 flex items-center gap-1.5">
-                          <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400" /> Время вышло или ответ неверный. Правильный — зелёный.
+                          <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
+                          <span>
+                            {tr(
+                              'Время вышло или ответ неверный. Правильный — зелёный.',
+                              'Хугацаа дууссан эсвэл буруу хариулт. Зөв нь — ногоон.',
+                              'Time’s up or incorrect answer. The green option is correct.'
+                            )}
+                          </span>
                         </span>
                       )}
                     </div>
@@ -636,19 +825,25 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                   </p>
 
                   <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] text-xs font-semibold text-slate-700 dark:text-[#B8B3A8] italic flex items-center justify-between gap-3">
-                    <span>Комментарий Архи: {currentQ.joke}</span>
+                    <span>
+                      {tr('Комментарий Архи:', 'Архигийн тайлбар:', 'Archi’s note:')} {currentQ.joke}
+                    </span>
                     <button
                       onClick={() => handleSpeakText(currentQ.explanation + '. ' + currentQ.joke)}
                       className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#1A1D23] border border-slate-200 dark:border-[#262A33] hover:bg-slate-100 dark:hover:bg-[#232730] text-slate-800 dark:text-[#F4F1EA] text-[10px] not-italic cursor-pointer shrink-0"
                     >
-                      Озвучить
+                      {tr('Озвучить', 'Унших', 'Listen')}
                     </button>
                   </div>
 
                   {quizMode === 'argue_why' && (
                     <form onSubmit={handleSubmitArgument} className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B0C0E] border border-slate-200 dark:border-[#262A33] space-y-2">
                       <label htmlFor="quiz-why-input" className="block text-xs font-bold text-slate-800 dark:text-[#F4F1EA]">
-                        Объясните почему (1–2 предложения) для бонуса +250:
+                        {tr(
+                          'Объясните почему (1–2 предложения) для бонуса +250:',
+                          '+250 оноо авахын тулд яагаад гэдгийг (1–2 өгүүлбэрээр) тайлбарлана уу:',
+                          'Explain why (1–2 sentences) for a +250 bonus:'
+                        )}
                       </label>
                       <div className="flex flex-col sm:flex-row gap-2">
                         <input
@@ -657,7 +852,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                           value={whyArgument}
                           onChange={(e) => setWhyArgument(e.target.value)}
                           disabled={argumentSubmitted}
-                          placeholder="Потому что..."
+                          placeholder={tr('Потому что...', 'Учир нь...', 'Because...')}
                           className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-[#262A33] bg-white dark:bg-[#121418] text-xs text-slate-900 dark:text-[#F4F1EA] placeholder-slate-400 dark:placeholder-[#66635B] focus:outline-none focus:ring-1 focus:ring-blue-600"
                         />
                         <button
@@ -665,7 +860,9 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                           disabled={argumentSubmitted || !whyArgument.trim()}
                           className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
                         >
-                          {argumentSubmitted ? 'Засчитано +250' : 'Защитить ответ'}
+                          {argumentSubmitted
+                            ? tr('Засчитано +250', 'Тооцогдлоо +250', 'Awarded +250')
+                            : tr('Защитить ответ', 'Хариугаа хамгаалах', 'Defend answer')}
                         </button>
                       </div>
                       {argumentError && (
@@ -681,14 +878,18 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                         onClick={handleNext}
                         className="text-xs font-semibold text-slate-500 dark:text-[#848077] hover:text-slate-800 dark:hover:text-[#F4F1EA] cursor-pointer"
                       >
-                        Пропустить объяснение
+                        {tr('Пропустить объяснение', 'Тайлбарыг алгасах', 'Skip explanation')}
                       </button>
                     )}
                     <button
                       onClick={handleNext}
                       className="px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm shadow-sm flex items-center gap-2 cursor-pointer transition-all"
                     >
-                      <span>{currentIndex < questions.length - 1 ? 'Следующий вопрос' : 'Итоги викторины'}</span>
+                      <span>
+                        {currentIndex < questions.length - 1
+                          ? tr('Следующий вопрос', 'Дараагийн асуулт', 'Next question')
+                          : tr('Итоги викторины', 'Асуулт хариултын дүн', 'View quiz results')}
+                      </span>
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   </div>
@@ -706,16 +907,30 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
               </div>
 
               <div className="space-y-2">
-                <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-[#F4F1EA]">Викторина завершена!</h2>
+                <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-[#F4F1EA]">
+                  {tr('Викторина завершена!', 'Асуулт хариулт дууслаа!', 'Quiz complete!')}
+                </h2>
                 <p className="text-sm text-slate-600 dark:text-[#B8B3A8] max-w-md mx-auto">
-                  Итоги интеллектуальной сессии с профессором Архи:
+                  {tr(
+                    'Итоги интеллектуальной сессии с профессором Архи:',
+                    'Профессор Архитай хийсэн оюун ухааны тэмцээний дүн:',
+                    'Results of your quiz session with Professor Archi:'
+                  )}
                 </p>
               </div>
 
               <div className="inline-flex flex-col items-center p-6 rounded-3xl bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] shadow-sm">
-                <span className="text-xs uppercase font-extrabold tracking-widest text-slate-500 dark:text-[#848077]">Набрано очков</span>
+                <span className="text-xs uppercase font-extrabold tracking-widest text-slate-500 dark:text-[#848077]">
+                  {tr('Набрано очков', 'Цуглуулсан оноо', 'Total score')}
+                </span>
                 <span className="text-4xl sm:text-5xl font-black font-mono text-blue-700 dark:text-blue-400 mt-1 tabular-nums">{score}</span>
-                <span className="text-xs text-emerald-700 dark:text-emerald-400 mt-2 font-semibold tabular-nums">Максимальная серия: x{maxStreak} · Аргументов: {reasoningBonusCount}</span>
+                <span className="text-xs text-emerald-700 dark:text-emerald-400 mt-2 font-semibold tabular-nums">
+                  {tr(
+                    `Максимальная серия: x${maxStreak} · Аргументов: ${reasoningBonusCount}`,
+                    `Хамгийн урт цуврал: x${maxStreak} · Үндэслэл: ${reasoningBonusCount}`,
+                    `Best streak: x${maxStreak} · Reasoning bonuses: ${reasoningBonusCount}`
+                  )}
+                </span>
               </div>
 
               <div className="flex flex-wrap justify-center gap-4 pt-4">
@@ -724,7 +939,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                   className="px-6 py-3.5 rounded-2xl bg-white dark:bg-[#121418] border border-slate-200 dark:border-[#262A33] hover:bg-slate-100 dark:hover:bg-[#1A1D23] text-slate-800 dark:text-[#F4F1EA] font-extrabold text-sm flex items-center gap-2 cursor-pointer"
                 >
                   <RefreshCw className="w-4 h-4" />
-                  <span>Переиграть эти вопросы</span>
+                  <span>{tr('Переиграть эти вопросы', 'Эдгээр асуултыг дахин тоглох', 'Replay these questions')}</span>
                 </button>
 
                 <button
@@ -732,7 +947,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                   className="px-8 py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm shadow-sm flex items-center gap-2 cursor-pointer transition-all"
                 >
                   <Shuffle className="w-4 h-4 text-white" />
-                  <span>Сгенерировать новые вопросы</span>
+                  <span>{tr('Сгенерировать новые вопросы', 'Шинэ асуулт үүсгэх', 'Generate new questions')}</span>
                 </button>
 
                 <button
@@ -742,7 +957,7 @@ export const OwlQuizModal: React.FC<OwlQuizModalProps> = ({ isOpen, onClose }) =
                   }}
                   className="px-6 py-3.5 rounded-2xl bg-slate-100 dark:bg-[#1A1D23] border border-slate-200 dark:border-[#262A33] hover:bg-slate-200 dark:hover:bg-[#232730] text-slate-700 dark:text-[#D5D0C5] font-extrabold text-sm cursor-pointer"
                 >
-                  Вернуться на сайт
+                  {tr('Вернуться на сайт', 'Сайт руу буцах', 'Back to site')}
                 </button>
               </div>
             </div>

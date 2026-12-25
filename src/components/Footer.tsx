@@ -7,8 +7,7 @@ interface FooterProps {
 }
 
 export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenAbout }) => {
-  const { lang, t } = useLanguage();
-  const isMn = lang === 'mn';
+  const { t, tr } = useLanguage();
 
   return (
     <footer className="bg-[#FFFFFF] dark:bg-[#0B0C0E] py-12 text-[#475569] dark:text-[#B8B3A8] text-xs">
@@ -19,22 +18,17 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenAbout }) => {
               Bilimora · {t.brandTitle}
             </div>
             <p className="text-xs text-[#64748B] dark:text-[#848077] max-w-sm leading-relaxed">
-              {isMn
-                ? 'Bilimora ба Архи-г бүтээгч: Амаржаргал · Хүн нэгдүгээрт, Хиймэл оюун хоёрдугаарт.'
-                : 'Создатель Bilimora и Архи: Амаржаргал · Наука от Первых Принципов (Human First. AI Second).'}
+              {tr(
+                'Открытый учебный проект Амаржаргала по математике, физике, химии и другим наукам.',
+                'Амаржаргалын бүтээсэн математик, физик, химийн нээлттэй сургалтын платформ.',
+                'An open study platform by Amarjargal for math, physics, chemistry, and more.'
+              )}
             </p>
           </div>
 
           <div className="md:col-span-7 flex flex-wrap items-center md:justify-end gap-x-5 gap-y-2.5 text-xs font-medium">
             {onNavigate && (
               <>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('shiva-lab')}
-                  className="hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer transition-colors whitespace-nowrap"
-                >
-                  SHIVA 3D
-                </button>
                 <button
                   type="button"
                   onClick={() => onNavigate('discoveries')}
@@ -58,45 +52,38 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenAbout }) => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => onNavigate('agents-catalog')}
+                  onClick={() => onNavigate('lab-3d')}
                   className="hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer transition-colors whitespace-nowrap"
                 >
-                  {isMn ? 'Агентууд (101)' : 'Агенты (101)'}
+                  {tr('Лаборатория', 'Лаборатори', 'Labs')}
                 </button>
                 <button
                   type="button"
-                  onClick={() => onNavigate('cognitive-engine')}
+                  onClick={() => onNavigate('whiteboard')}
                   className="hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer transition-colors whitespace-nowrap"
                 >
-                  {isMn ? 'Танин мэдэхүй' : 'Когнитив-профиль'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('knowledge-graph')}
-                  className="hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer transition-colors whitespace-nowrap"
-                >
-                  {isMn ? 'Мэдлэгийн граф' : 'Граф знаний'}
+                  {tr('Доска', 'Самбар', 'Whiteboard')}
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigate('simulation-labs')}
                   className="hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer transition-colors whitespace-nowrap"
                 >
-                  {isMn ? 'Симуляц' : 'Симуляторы'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('agi-architecture')}
-                  className="hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer transition-colors whitespace-nowrap"
-                >
-                  BILIMORA AGI
+                  {tr('Симуляторы', 'Симуляц', 'Simulators')}
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigate('generator')}
                   className="hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer transition-colors whitespace-nowrap"
                 >
-                  {t.navGenerator}
+                  {tr('Презентации', 'Илтгэлүүд', 'Presentations')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('research-lab')}
+                  className="hover:text-[#0F172A] dark:hover:text-[#F4F1EA] cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  {tr('Исследования', 'Судалгаа', 'Research')}
                 </button>
               </>
             )}
@@ -112,16 +99,16 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenAbout }) => {
           </div>
         </div>
 
-        <div className="pt-6 border-t border-[#E2E8F0] dark:border-[#262A33] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-[#64748B] dark:text-[#848077] font-mono text-[11px] tabular-nums">
+        <div className="pt-6 border-t border-[#E2E8F0] dark:border-[#262A33] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-[#64748B] dark:text-[#848077] text-[11px] tabular-nums">
           <p>
             © 2026 Bilimora · {t.footerRights}
           </p>
           <div className="flex flex-wrap items-center gap-3">
-            <span>700+ {isMn ? 'нээлт' : 'открытий'}</span>
+            <span>700+ {tr('открытий', 'нээлт', 'discoveries')}</span>
             <span aria-hidden="true">·</span>
-            <span>2 280 {isMn ? 'хичээл' : 'уроков'}</span>
+            <span>2 280 {tr('уроков', 'хичээл', 'lessons')}</span>
             <span aria-hidden="true">·</span>
-            <span>100% Open Access</span>
+            <span>RU / MN / EN</span>
           </div>
         </div>
       </div>

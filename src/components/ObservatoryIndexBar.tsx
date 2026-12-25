@@ -1,94 +1,100 @@
 import React from 'react';
-import { ArrowUpRight, Compass, BrainCircuit, FlaskConical, BookOpen } from 'lucide-react';
+import { Compass, BrainCircuit, FlaskConical, BookOpen, Presentation } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext.tsx';
 
 interface ObservatoryIndexBarProps {
   onNavigate: (sectionId: string) => void;
-  onOpenJuryDemo: () => void;
+  onOpenJuryDemo?: () => void;
 }
 
 export const ObservatoryIndexBar: React.FC<ObservatoryIndexBarProps> = ({
   onNavigate,
-  onOpenJuryDemo,
 }) => {
-  const { lang } = useLanguage();
-  const isMn = lang === 'mn';
+  const { tr } = useLanguage();
 
   const pillars = [
     {
       index: '01',
-      title: isMn ? '3D Ертөнц ба Симуляци' : '3D-мир SHIVA и симуляции',
-      subtitle: isMn
-        ? 'Автомат 3D экосистем ба 7 физик-математик загвар'
-        : 'Автономная 3D-среда жизни и 7 интерактивных моделей',
-      icon: FlaskConical,
+      title: tr('Учить темы и открытия', 'Сэдэв ба нээлтүүд судлах', 'Study topics & discoveries'),
+      subtitle: tr(
+        'Каталог предметов, формулы и понятные разборы ключевых открытий',
+        '18 хичээл, томьёо, шинжлэх ухааны нээлтүүдийн энгийн тайлбар',
+        'Subjects, formulas, and clear guides to key scientific discoveries'
+      ),
+      icon: BookOpen,
       links: [
-        { label: isMn ? '3D Физик ба Хими' : '3D Физика и Химия', id: 'lab-3d' },
-        { label: 'SHIVA 3D', id: 'shiva-lab' },
-        { label: isMn ? '7 Лаборатори' : '7 Симуляций', id: 'simulation-labs' },
+        { label: tr('Дисциплины', 'Ангилал', 'Disciplines'), id: 'categories' },
+        { label: tr('Открытия', 'Нээлтүүд', 'Discoveries'), id: 'discoveries' },
+        { label: tr('Предметы', 'Хичээлүүд', 'Subjects'), id: 'subjects' },
+        { label: tr('Карта мира', 'Газрын зураг', 'World map'), id: 'world-map' },
       ],
     },
     {
       index: '02',
-      title: isMn ? 'Мэдлэгийн Нэвтэрхий Толь' : 'Энциклопедия и куррикулум',
-      subtitle: isMn
-        ? '12 салбар ухаан, 700+ нээлт, 2 280 KaTeX хичээл'
-        : '12 дисциплин, 700+ открытий и 2 280 уроков с формулами',
-      icon: BookOpen,
+      title: tr('Разобрать задачу', 'Бодлого шалгах ба ойлгох', 'Work through a problem'),
+      subtitle: tr(
+        'Пошаговые объяснения, наводящие вопросы и проверка ошибок в решении',
+        'Алхамчилсан тайлбар, чиглүүлэгч асуулт ба алдаагаа олох туслах',
+        'Step-by-step explanations, hints, and error checking'
+      ),
+      icon: BrainCircuit,
       links: [
-        { label: isMn ? 'Ангилал' : 'Дисциплины', id: 'categories' },
-        { label: isMn ? 'Нээлтүүд' : 'Архив 700+', id: 'discoveries' },
-        { label: isMn ? 'Хичээлүүд' : '18 Предметов', id: 'subjects' },
+        { label: tr('ОГЭ / ЕГЭ (ФИПИ)', 'ОГЭ / ЕГЭ (ФИПИ)', 'OGE / EGE (FIPI)'), id: 'exam-prep' },
+        { label: tr('Открыть репетитор', 'Багш нээх', 'Open tutor'), id: 'ai-teacher' },
+        { label: tr('Доска', 'Самбар', 'Whiteboard'), id: 'whiteboard' },
+        { label: tr('Прогресс', 'Явц', 'Progress'), id: 'cognitive-engine' },
       ],
     },
     {
       index: '03',
-      title: isMn ? 'Архи Багш ба Студи' : 'ИИ Архи и студия материалов',
-      subtitle: isMn
-        ? '12 горимт сократ багш, 101 мэргэжилтэн, слайд бүтээгч'
-        : 'Сократовский наставник, 101 агент и генератор слайдов',
-      icon: BrainCircuit,
+      title: tr('Провести эксперимент', 'Туршилт хийх', 'Run an experiment'),
+      subtitle: tr(
+        'Меняйте параметры в 3D-лаборатории физики, химии и симуляторах',
+        '3D физик, химийн лаборатори ба симулятороор туршиж үзээрэй',
+        'Adjust parameters in the 3D physics/chemistry lab and simulators'
+      ),
+      icon: FlaskConical,
       links: [
-        { label: isMn ? 'Архи чат' : 'Чат с Архи', id: 'ai-teacher' },
-        { label: isMn ? '101 Агент' : '101 Агент', id: 'agents-catalog' },
-        { label: isMn ? 'Генератор' : 'Материалы', id: 'generator' },
+        { label: tr('3D-лаборатория', '3D лаборатори', '3D Lab'), id: 'lab-3d' },
+        { label: tr('Симуляторы', 'Симуляц', 'Simulators'), id: 'simulation-labs' },
+        { label: tr('3D-среда', '3D орчин', '3D world'), id: 'shiva-lab' },
       ],
     },
     {
       index: '04',
-      title: isMn ? 'Танин мэдэхүй ба Судалгаа' : 'Когнитивный профиль и граф',
-      subtitle: isMn
-        ? 'Бие даасан байдлын индекс, мэдлэгийн граф, Research Lab'
-        : 'Индекс самостоятельности, проверка гипотез и Pre/Post-тесты',
-      icon: Compass,
+      title: tr('Подготовить работу', 'Илтгэл ба судалгаа', 'Prepare a project'),
+      subtitle: tr(
+        'Соберите презентацию, проведите учебное исследование и проверьте связи тем',
+        'Илтгэл үүсгэж, судалгаагаа цэгцэлж, сэдвүүдийн холбоог хараарай',
+        'Build a slide deck, organize research, and map topic connections'
+      ),
+      icon: Presentation,
       links: [
-        { label: isMn ? 'Профиль' : 'Когнитив-профиль', id: 'cognitive-engine' },
-        { label: isMn ? 'Граф' : 'Граф знаний', id: 'knowledge-graph' },
-        { label: 'Research Lab', id: 'research-lab' },
+        { label: tr('Презентации', 'Илтгэлүүд', 'Presentations'), id: 'generator' },
+        { label: tr('Исследования', 'Судалгаа', 'Research'), id: 'research-lab' },
+        { label: tr('Карта тем', 'Сэдвийн зураг', 'Topic map'), id: 'knowledge-graph' },
       ],
     },
   ];
 
   return (
     <section
-      aria-label={isMn ? 'Платформын бүтэц' : 'Навигатор модулей Bilimora'}
+      aria-label={tr('С чего начать в Bilimora', 'Хаанаас эхлэх вэ', 'Where to start in Bilimora')}
       className="border-b border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC]/70 dark:bg-[#0F1115]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-mono uppercase tracking-[0.16em] text-[#64748B] dark:text-[#848077]">
-              {isMn ? 'Платформын газрын зураг' : 'Архитектурный навигатор'}
-            </span>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
+            <Compass className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6]" />
+            <span>{tr('С чего начать', 'Хаанаас эхлэх вэ', 'Where to start')}</span>
           </div>
-          <button
-            type="button"
-            onClick={onOpenJuryDemo}
-            className="self-start sm:self-auto text-xs font-medium text-[#1D4ED8] dark:text-[#60A5FA] hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <span>{isMn ? '4 үе шаттай шүүгчийн демо нээх' : 'Запустить 4-актное демо для жюри'}</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </button>
+          <span className="text-xs text-[#64748B] dark:text-[#848077]">
+            {tr(
+              'Выберите задачу — откроется нужный раздел',
+              'Хэрэгтэй хэсгээ сонгоод шууд эхлээрэй',
+              'Pick a task to jump straight in'
+            )}
+          </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 border-t border-l border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418]">

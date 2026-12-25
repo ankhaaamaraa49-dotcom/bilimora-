@@ -1,6 +1,6 @@
 import React, { Suspense, useState, useEffect, useCallback } from 'react';
 import { Navbar } from './components/Navbar.tsx';
-import { HeroSection } from './components/HeroSection.tsx';
+import { HeroSection, type HeroObservatoryTab } from './components/HeroSection.tsx';
 import { ObservatoryIndexBar } from './components/ObservatoryIndexBar.tsx';
 import { CategoriesSection } from './components/CategoriesSection.tsx';
 import { FeaturesSection } from './components/FeaturesSection.tsx';
@@ -11,6 +11,8 @@ import type { KnowledgePresetAction } from './components/KnowledgeGraphSection.t
 import type { SimulationLabId } from './components/SimulationLabsSection.tsx';
 import type { AuthModalInitialAction } from './components/GoogleAuthModal.tsx';
 import type { SimulationPreset } from './components/cognitive/MentalSimulationTab.tsx';
+import { rememberDeviceAccount } from './utils/deviceAccountStore.ts';
+import type { FipiLab3dPreset } from './data/fipiExamBank.ts';
 
 import type {
   BilimoraAgent,
@@ -29,7 +31,10 @@ import {
   setVolatileSessionToken,
 } from './services/apiClient.ts';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { DeferredSection } from './components/DeferredSection.tsx';
 import { lazyWithRetry } from './utils/lazyWithRetry.ts';
+import { useLanguage } from './i18n/LanguageContext.tsx';
+import { OfflineBanner } from './components/OfflineBanner.tsx';
 
 const ShivaWorkspace = lazyWithRetry(() =>
   import('./components/shiva/ShivaWorkspace.tsx').then((m) => ({ default: m.ShivaWorkspace }))
@@ -58,6 +63,9 @@ const SimulationLabsSection = lazyWithRetry(() =>
 const ResearchLabSection = lazyWithRetry(() =>
   import('./components/ResearchLabSection.tsx').then((m) => ({ default: m.ResearchLabSection }))
 );
+const BilimoraInnovationHub = lazyWithRetry(() =>
+  import('./components/BilimoraInnovationHub.tsx').then((m) => ({ default: m.BilimoraInnovationHub }))
+);
 const AgiResearchSection = lazyWithRetry(() =>
   import('./components/AgiResearchSection.tsx').then((m) => ({ default: m.AgiResearchSection }))
 );
@@ -66,6 +74,26 @@ const MaterialGeneratorSection = lazyWithRetry(() =>
 );
 const PhysicsChemistry3DLab = lazyWithRetry(() =>
   import('./components/PhysicsChemistry3DLab.tsx').then((m) => ({ default: m.PhysicsChemistry3DLab }))
+);
+const ScientificWhiteboardSection = lazyWithRetry(() =>
+  import('./components/ScientificWhiteboardSection.tsx').then((m) => ({
+    default: m.ScientificWhiteboardSection,
+  }))
+);
+const FipiExamPrepSection = lazyWithRetry(() =>
+  import('./components/FipiExamPrepSection.tsx').then((m) => ({
+    default: m.FipiExamPrepSection,
+  }))
+);
+const ChessStudioSection = lazyWithRetry(() =>
+  import('./components/chess/ChessStudioSection.tsx').then((m) => ({
+    default: m.ChessStudioSection,
+  }))
+);
+const OgeMathTrainerSection = lazyWithRetry(() =>
+  import('./components/oge/OgeMathTrainerSection.tsx').then((m) => ({
+    default: m.OgeMathTrainerSection,
+  }))
 );
 
 const DiscoveryDetailModal = lazyWithRetry(() =>
@@ -100,6 +128,7 @@ const JuryDemoDock = lazyWithRetry(() =>
 );
 
 export default function App() {
+  const { tr } = useLanguage();
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string | null>(null);
   const [selectedDiscovery, setSelectedDiscovery] = useState<Discovery | null>(null);
   const [selectedSubject, setSelectedSubject] = useState<Subject | null>(null);
@@ -123,6 +152,7 @@ export default function App() {
   const [cognitiveTabToken, setCognitiveTabToken] = useState(0);
   const [simulationPreset, setSimulationPreset] = useState<SimulationPreset | null>(null);
   const [knowledgePreset, setKnowledgePreset] = useState<KnowledgePresetAction | null>(null);
+  const [lab3dPreset, setLab3dPreset] = useState<FipiLab3dPreset | null>(null);
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isBookmarksOpen, setIsBookmarksOpen] = useState(false);
@@ -208,8 +238,13 @@ export default function App() {
         }
         if (res.authenticated && res.user) {
           const verifiedAccount: UserAccount = {
+            userId: res.user.userId,
             email: res.user.email,
             name: res.user.name,
+            nickname: res.user.nickname || '',
+            preferredLang: res.user.preferredLang || 'ru',
+            emailVerified: res.user.emailVerified !== false,
+            authProviders: Array.isArray(res.user.authProviders) ? res.user.authProviders : [],
             role: res.user.role === 'admin' ? 'admin' : 'user',
             plan: res.user.role === 'admin' ? 'admin' : res.user.plan,
             safetyPolicy: res.user.safetyPolicy,
@@ -220,6 +255,7 @@ export default function App() {
               ? 'ultra'
               : res.quota?.userPlan || (res.user.plan as UserPlan) || 'free'
           );
+          rememberDeviceAccount(verifiedAccount);
           try {
             localStorage.setItem('ai_current_user', JSON.stringify(verifiedAccount));
           } catch {}
@@ -274,7 +310,7 @@ export default function App() {
 
   useEffect(() => {
     const handleGlobalKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if ((e.metaKey || e.ctrlKey) && typeof e.key === 'string' && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsSearchOpen((prev) => !prev);
       }
@@ -290,7 +326,29 @@ export default function App() {
     };
   }, []);
 
+  const [forcedSections, setForcedSections] = useState<Set<string>>(() => new Set());
+  const [heroTabOverride, setHeroTabOverride] = useState<{
+    tab: HeroObservatoryTab;
+    token: number;
+  } | null>(null);
+
   const scrollToSection = useCallback((sectionId: string) => {
+    if (sectionId === 'world-map') {
+      setHeroTabOverride({ tab: 'worldmap', token: Date.now() });
+      const heroEl = document.getElementById('hero');
+      if (heroEl) {
+        heroEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
+    setForcedSections((prev) => {
+      if (prev.has(sectionId)) return prev;
+      const next = new Set(prev);
+      next.add(sectionId);
+      return next;
+    });
     const el = document.getElementById(sectionId);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -339,6 +397,8 @@ export default function App() {
     };
     setCurrentUser(updatedAccount);
     setUserPlan(adminCheck ? 'ultra' : account.plan === 'pro' ? 'pro' : 'free');
+    setCognitiveRefreshTrigger((n) => n + 1);
+    rememberDeviceAccount(updatedAccount);
     try {
       localStorage.setItem('ai_current_user', JSON.stringify(updatedAccount));
     } catch {}
@@ -348,7 +408,9 @@ export default function App() {
     apiFetch('/api/auth/logout', { method: 'POST', skipAuthPrompt: true }).catch(() => {});
     setVolatileSessionToken(null);
     setCurrentUser(null);
+    setLiveCognitiveProfile(null);
     setUserPlan('free');
+    setCognitiveRefreshTrigger((n) => n + 1);
     try {
       localStorage.removeItem('ai_current_user');
     } catch {}
@@ -358,7 +420,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-white dark:bg-[#0B0C0E] text-[#0F172A] dark:text-[#F4F1EA] transition-colors">
-      <ErrorBoundary fallbackTitle="Ошибка отображения навигации">
+      <ErrorBoundary fallbackTitle={tr('Ошибка отображения навигации', 'Навигаци харуулахад алдаа гарлаа', 'Navigation display error')}>
         <Navbar
           onNavigate={scrollToSection}
           onOpenSearch={() => setIsSearchOpen(true)}
@@ -380,226 +442,340 @@ export default function App() {
       </ErrorBoundary>
 
       <main className="flex-1">
-        <ErrorBoundary fallbackTitle="Ошибка отображения секции">
+        <ErrorBoundary fallbackTitle={tr('Ошибка отображения секции', 'Хэсэг харуулахад алдаа гарлаа', 'Section display error')}>
         <HeroSection
           onStartLearning={() => scrollToSection('categories')}
           onOpenAiTeacher={handleOpenAiTeacher}
           onOpenShivaLab={() => scrollToSection('shiva-lab')}
           onOpen3DLab={() => scrollToSection('lab-3d')}
+          onOpenWhiteboard={() => scrollToSection('whiteboard')}
+          onOpenExamPrep={() => scrollToSection('exam-prep')}
+          onOpenOgeMath={() => scrollToSection('oge-math')}
+          onOpenChess={() => scrollToSection('chess')}
+          onOpenGenerator={() => scrollToSection('generator')}
           onOpenJuryDemo={() => setIsJuryDemoOpen(true)}
           onSelectCategory={handleSelectCategory}
+          observatoryTabOverride={heroTabOverride}
           isDarkMode={isDarkMode}
         />
 
         <ObservatoryIndexBar
           onNavigate={scrollToSection}
-          onOpenJuryDemo={() => setIsJuryDemoOpen(true)}
         />
-
-        <ErrorBoundary fallbackTitle="Ошибка отображения 3D среды SHIVA">
-          <Suspense fallback={<div id="shiva-lab" className="py-16 min-h-[420px]" />}>
-            <ShivaWorkspace isEmbeddedSection />
-          </Suspense>
-        </ErrorBoundary>
 
         <CategoriesSection
           selectedCategory={selectedCategoryFilter}
           onSelectCategory={handleSelectCategory}
         />
 
-        <ErrorBoundary fallbackTitle="Ошибка отображения каталога открытий">
-          <Suspense fallback={<div id="discoveries" className="py-16 min-h-[320px]" />}>
-            <DiscoveriesSection
-              onSelectDiscovery={(d) => setSelectedDiscovery(d)}
-              savedDiscoveryIds={savedDiscoveryIds}
-              onToggleSave={toggleSaveDiscovery}
-              selectedCategoryFilter={selectedCategoryFilter}
-              onClearCategoryFilter={() => setSelectedCategoryFilter(null)}
-            />
+        <DeferredSection
+          id="discoveries"
+          fallbackTitle={tr('Ошибка отображения каталога открытий', 'Нээлтийн санг харуулахад алдаа гарлаа', 'Discoveries catalog error')}
+          forceMount={forcedSections.has('discoveries')}
+        >
+          <DiscoveriesSection
+            onSelectDiscovery={(d) => setSelectedDiscovery(d)}
+            savedDiscoveryIds={savedDiscoveryIds}
+            onToggleSave={toggleSaveDiscovery}
+            selectedCategoryFilter={selectedCategoryFilter}
+            onClearCategoryFilter={() => setSelectedCategoryFilter(null)}
+          />
+        </DeferredSection>
+
+        <DeferredSection
+          id="subjects"
+          fallbackTitle={tr('Ошибка отображения предметов', 'Хичээлүүдийг харуулахад алдаа гарлаа', 'Subjects display error')}
+          forceMount={forcedSections.has('subjects')}
+        >
+          <SubjectsSection onOpenLesson={handleOpenLesson} />
+        </DeferredSection>
+
+        <DeferredSection
+          id="ai-teacher"
+          fallbackTitle={tr('Ошибка отображения ИИ-учителя', 'Хиймэл оюунт багшийг харуулахад алдаа гарлаа', 'AI Mentor display error')}
+          forceMount={forcedSections.has('ai-teacher')}
+        >
+          <AiTeacherSection
+            initialPrompt={aiPresetPrompt}
+            presetToken={aiPresetToken}
+            presetAttempt={aiPresetAttempt}
+            selectedAgentId={selectedAgentId}
+            onSelectAgentId={setSelectedAgentId}
+            selectedModeOverride={presetTeacherMode}
+            userPlan={userPlan}
+            requestsRemaining={maxRequests}
+            maxRequests={maxRequests}
+            onOpenPricing={() => setIsAboutOpen(true)}
+            onCognitiveUpdated={() => setCognitiveRefreshTrigger((n) => n + 1)}
+            onSendToMirror={(problem, attempt) => {
+              setMirrorDraft({ problem, attempt });
+              scrollToSection('cognitive-engine');
+            }}
+          />
+        </DeferredSection>
+
+        <DeferredSection
+          id="agents"
+          fallbackTitle={tr('Ошибка отображения каталога агентов', 'Агентын санг харуулахад алдаа гарлаа', 'Agents catalog display error')}
+          minHeightClass="min-h-[240px]"
+          forceMount={forcedSections.has('agents')}
+        >
+          <AgentsCatalogSection
+            selectedAgentId={selectedAgentId}
+            onActivateAgent={(agent: BilimoraAgent) => {
+              setSelectedAgentId(agent.id);
+              setPresetTeacherMode(agent.defaultMode);
+              setAiPresetPrompt(agent.starterPrompt);
+              setAiPresetAttempt(undefined);
+              setAiPresetToken((t) => t + 1);
+              scrollToSection('ai-teacher');
+            }}
+            onResetAutoRouter={() => setSelectedAgentId('auto')}
+          />
+        </DeferredSection>
+
+        <DeferredSection
+          id="cognitive-engine"
+          fallbackTitle={tr('Ошибка отображения когнитивного модуля', 'Танин мэдэхүйн модулийг харуулахад алдаа гарлаа', 'Cognitive engine display error')}
+          forceMount={forcedSections.has('cognitive-engine')}
+        >
+          <CognitiveEngineSection
+            currentUser={currentUser}
+            refreshTrigger={cognitiveRefreshTrigger}
+            mirrorDraft={mirrorDraft}
+            activeTabOverride={cognitiveTabOverride}
+            tabOverrideToken={cognitiveTabToken}
+            simulationPreset={simulationPreset}
+            onOpenAiTeacher={handleOpenAiTeacher}
+            onOpenAuth={() => setIsAuthOpen(true)}
+            onInterestsUpdated={setUserInterests}
+            onProfileLoaded={setLiveCognitiveProfile}
+            onProfileSnapshotSync={(profile) => {
+              setLiveCognitiveProfile(profile);
+              void import('./services/firebaseDb.ts')
+                .then((m) => m.syncUserAndCognitiveSnapshot(currentUser, profile))
+                .catch(() => {});
+            }}
+          />
+        </DeferredSection>
+
+        <DeferredSection
+          id="knowledge-graph"
+          fallbackTitle={tr('Ошибка отображения графа знаний', 'Мэдлэгийн граф харуулахад алдаа гарлаа', 'Knowledge graph display error')}
+          forceMount={forcedSections.has('knowledge-graph')}
+        >
+          <KnowledgeGraphSection
+            knowledgeDecayTopics={liveCognitiveProfile?.knowledgeDecay}
+            userInterests={userInterests}
+            presetAction={knowledgePreset}
+            onOpenAiTeacher={handleOpenAiTeacher}
+            onOpenLab={(labId) => {
+              setActiveSimulationLab(labId);
+              scrollToSection('simulation-labs');
+            }}
+            onAddDecayTopic={(subject, topic) => {
+              apiFetch('/api/cognitive/decay/review', {
+                method: 'POST',
+                body: {
+                  topicOrId: topic,
+                  subject,
+                  qualityScore: 70,
+                },
+              })
+                .then(() => setCognitiveRefreshTrigger((n) => n + 1))
+                .catch(() => {});
+            }}
+          />
+        </DeferredSection>
+
+        <DeferredSection
+          id="lab-3d"
+          fallbackTitle={tr('Ошибка отображения 3D-лаборатории физики и химии', 'Физик, химийн 3D лаборатори харуулахад алдаа гарлаа', '3D Physics & Chemistry Lab display error')}
+          minHeightClass="min-h-[480px]"
+          forceMount={forcedSections.has('lab-3d')}
+        >
+          <PhysicsChemistry3DLab
+            labPreset={lab3dPreset}
+            onOpenAiTeacher={handleOpenAiTeacher}
+            onRecordSelfAttempt={(subject, topic) => {
+              apiFetch('/api/cognitive/record-event', {
+                method: 'POST',
+                body: {
+                  eventType: 'self_attempt',
+                  subject,
+                  topic,
+                  hasStudentAttempt: true,
+                },
+              })
+                .then(() => setCognitiveRefreshTrigger((n) => n + 1))
+                .catch(() => {});
+            }}
+          />
+        </DeferredSection>
+
+        <DeferredSection
+          id="whiteboard"
+          fallbackTitle={tr('Ошибка отображения интерактивной доски', 'Интерактив самбар харуулахад алдаа гарлаа', 'Whiteboard display error')}
+          minHeightClass="min-h-[480px]"
+          forceMount={forcedSections.has('whiteboard')}
+        >
+          <ScientificWhiteboardSection
+            onOpenAiTeacher={handleOpenAiTeacher}
+            onRecordSelfAttempt={(subject, topic) => {
+              apiFetch('/api/cognitive/record-event', {
+                method: 'POST',
+                body: {
+                  eventType: 'self_attempt',
+                  subject,
+                  topic,
+                  hasStudentAttempt: true,
+                },
+              })
+                .then(() => setCognitiveRefreshTrigger((n) => n + 1))
+                .catch(() => {});
+            }}
+          />
+        </DeferredSection>
+
+        <DeferredSection
+          id="oge-math"
+          fallbackTitle={tr('Ошибка отображения тренажёра ОГЭ по математике', 'ОГЭ математик дасгалын хэсгийн алдаа', 'OGE Math trainer display error')}
+          minHeightClass="min-h-[540px]"
+          forceMount={forcedSections.has('oge-math')}
+        >
+          <OgeMathTrainerSection onOpenAiTeacher={handleOpenAiTeacher} />
+        </DeferredSection>
+
+        <DeferredSection
+          id="exam-prep"
+          fallbackTitle={tr('Ошибка отображения тренажёра ОГЭ / ЕГЭ', 'ОГЭ / ЕГЭ дасгалын хэсгийн алдаа', 'OGE / EGE trainer display error')}
+          minHeightClass="min-h-[480px]"
+          forceMount={forcedSections.has('exam-prep')}
+        >
+          <FipiExamPrepSection
+            onOpenAiTeacher={handleOpenAiTeacher}
+            onNavigateSection={scrollToSection}
+            onOpen3DLabWithPreset={(preset) => {
+              setLab3dPreset(preset);
+              scrollToSection('lab-3d');
+            }}
+            onRecordSelfAttempt={(subject, topic) => {
+              apiFetch('/api/cognitive/record-event', {
+                method: 'POST',
+                body: {
+                  eventType: 'self_attempt',
+                  subject,
+                  topic,
+                  hasStudentAttempt: true,
+                },
+              })
+                .then(() => setCognitiveRefreshTrigger((n) => n + 1))
+                .catch(() => {});
+            }}
+          />
+        </DeferredSection>
+
+        <DeferredSection
+          id="chess"
+          fallbackTitle={tr('Ошибка отображения шахматной студии', 'Шатрын студи харуулахад алдаа гарлаа', 'Chess studio display error')}
+          minHeightClass="min-h-[600px]"
+          forceMount={forcedSections.has('chess')}
+        >
+          <ChessStudioSection onOpenAiTeacher={handleOpenAiTeacher} />
+        </DeferredSection>
+
+        <DeferredSection
+          id="simulation-labs"
+          fallbackTitle={tr('Ошибка отображения научных симуляций', 'Шинжлэх ухааны симуляци харуулахад алдаа гарлаа', 'Scientific simulations display error')}
+          forceMount={forcedSections.has('simulation-labs')}
+        >
+          <SimulationLabsSection
+            activeLabOverride={activeSimulationLab}
+            onOpenAiTeacher={handleOpenAiTeacher}
+            onOpen3DLab={() => scrollToSection('lab-3d')}
+            onRecordSelfAttempt={(subject, topic) => {
+              apiFetch('/api/cognitive/record-event', {
+                method: 'POST',
+                body: {
+                  eventType: 'self_attempt',
+                  subject,
+                  topic,
+                  hasStudentAttempt: true,
+                },
+              })
+                .then(() => setCognitiveRefreshTrigger((n) => n + 1))
+                .catch(() => {});
+            }}
+          />
+        </DeferredSection>
+
+        <ErrorBoundary fallbackTitle={tr('Ошибка отображения 3D-среды', '3D орчныг харуулахад алдаа гарлаа', '3D environment display error')}>
+          <Suspense fallback={<div id="shiva-lab" className="py-16 min-h-[420px]" />}>
+            <ShivaWorkspace isEmbeddedSection />
           </Suspense>
         </ErrorBoundary>
 
-        <ErrorBoundary fallbackTitle="Ошибка отображения предметов">
-          <Suspense fallback={<div id="subjects" className="py-16 min-h-[320px]" />}>
-            <SubjectsSection onOpenLesson={handleOpenLesson} />
-          </Suspense>
-        </ErrorBoundary>
+        <DeferredSection
+          id="research-lab"
+          fallbackTitle={tr('Ошибка отображения исследовательской лаборатории', 'Судалгааны лаборатори харуулахад алдаа гарлаа', 'Research Lab display error')}
+          forceMount={forcedSections.has('research-lab')}
+        >
+          <ResearchLabSection
+            currentUser={currentUser}
+            onOpenAiTeacher={handleOpenAiTeacher}
+            onCognitiveUpdated={() => setCognitiveRefreshTrigger((n) => n + 1)}
+          />
+        </DeferredSection>
 
-        <ErrorBoundary fallbackTitle="Ошибка отображения ИИ-учителя">
-          <Suspense fallback={<div id="ai-teacher" className="py-16 min-h-[320px]" />}>
-            <AiTeacherSection
-              initialPrompt={aiPresetPrompt}
-              presetToken={aiPresetToken}
-              presetAttempt={aiPresetAttempt}
-              selectedAgentId={selectedAgentId}
-              onSelectAgentId={setSelectedAgentId}
-              selectedModeOverride={presetTeacherMode}
-              userPlan={userPlan}
-              requestsRemaining={maxRequests}
-              maxRequests={maxRequests}
-              onOpenPricing={() => setIsAboutOpen(true)}
-              onCognitiveUpdated={() => setCognitiveRefreshTrigger((n) => n + 1)}
-              onSendToMirror={(problem, attempt) => {
-                setMirrorDraft({ problem, attempt });
-                scrollToSection('cognitive-engine');
-              }}
-            />
-          </Suspense>
-        </ErrorBoundary>
+        <DeferredSection
+          id="innovation-hub"
+          fallbackTitle={tr('Ошибка отображения систем создания знаний', 'Шинэ мэдлэг бүтээх модулийн алдаа', 'Innovation Hub display error')}
+          minHeightClass="min-h-[420px]"
+          forceMount={forcedSections.has('innovation-hub')}
+        >
+          <BilimoraInnovationHub
+            cognitiveProfile={liveCognitiveProfile}
+            onNavigate={scrollToSection}
+          />
+        </DeferredSection>
 
-        <ErrorBoundary fallbackTitle="Ошибка отображения каталога агентов">
-          <Suspense fallback={<div id="agents" className="py-16 min-h-[240px]" />}>
-            <AgentsCatalogSection
-              selectedAgentId={selectedAgentId}
-              onActivateAgent={(agent: BilimoraAgent) => {
-                setSelectedAgentId(agent.id);
-                setPresetTeacherMode(agent.defaultMode);
-                setAiPresetPrompt(agent.starterPrompt);
-                setAiPresetAttempt(undefined);
-                setAiPresetToken((t) => t + 1);
-                scrollToSection('ai-teacher');
-              }}
-              onResetAutoRouter={() => setSelectedAgentId('auto')}
-            />
-          </Suspense>
-        </ErrorBoundary>
+        <DeferredSection
+          id="agi-architecture"
+          fallbackTitle={tr('Ошибка отображения архитектуры AGI', 'AGI архитектур харуулахад алдаа гарлаа', 'AGI Architecture display error')}
+          forceMount={forcedSections.has('agi-architecture')}
+        >
+          <AgiResearchSection
+            currentUser={currentUser}
+            onOpenAuth={() => setIsAuthOpen(true)}
+            onNavigateShiva={() => scrollToSection('shiva-lab')}
+          />
+        </DeferredSection>
 
-        <ErrorBoundary fallbackTitle="Ошибка отображения когнитивного модуля">
-          <Suspense fallback={<div id="cognitive-engine" className="py-16 min-h-[320px]" />}>
-            <CognitiveEngineSection
-              currentUser={currentUser}
-              refreshTrigger={cognitiveRefreshTrigger}
-              mirrorDraft={mirrorDraft}
-              activeTabOverride={cognitiveTabOverride}
-              tabOverrideToken={cognitiveTabToken}
-              simulationPreset={simulationPreset}
-              onOpenAiTeacher={handleOpenAiTeacher}
-              onInterestsUpdated={setUserInterests}
-              onProfileLoaded={setLiveCognitiveProfile}
-              onProfileSnapshotSync={(profile) => {
-                setLiveCognitiveProfile(profile);
-                void import('./services/firebaseDb.ts')
-                  .then((m) => m.syncUserAndCognitiveSnapshot(currentUser, profile))
-                  .catch(() => {});
-              }}
-            />
-          </Suspense>
-        </ErrorBoundary>
-
-        <ErrorBoundary fallbackTitle="Ошибка отображения графа знаний">
-          <Suspense fallback={<div id="knowledge-graph" className="py-16 min-h-[320px]" />}>
-            <KnowledgeGraphSection
-              knowledgeDecayTopics={liveCognitiveProfile?.knowledgeDecay}
-              userInterests={userInterests}
-              presetAction={knowledgePreset}
-              onOpenAiTeacher={handleOpenAiTeacher}
-              onOpenLab={(labId) => {
-                setActiveSimulationLab(labId);
-                scrollToSection('simulation-labs');
-              }}
-              onAddDecayTopic={(subject, topic) => {
-                apiFetch('/api/cognitive/decay/review', {
-                  method: 'POST',
-                  body: {
-                    topicOrId: topic,
-                    subject,
-                    qualityScore: 70,
-                  },
-                })
-                  .then(() => setCognitiveRefreshTrigger((n) => n + 1))
-                  .catch(() => {});
-              }}
-            />
-          </Suspense>
-        </ErrorBoundary>
-
-        <ErrorBoundary fallbackTitle="Ошибка отображения 3D-лаборатории физики и химии">
-          <Suspense fallback={<div id="lab-3d" className="py-16 min-h-[480px]" />}>
-            <PhysicsChemistry3DLab
-              onOpenAiTeacher={handleOpenAiTeacher}
-              onRecordSelfAttempt={(subject, topic) => {
-                apiFetch('/api/cognitive/record-event', {
-                  method: 'POST',
-                  body: {
-                    eventType: 'self_attempt',
-                    subject,
-                    topic,
-                    hasStudentAttempt: true,
-                  },
-                })
-                  .then(() => setCognitiveRefreshTrigger((n) => n + 1))
-                  .catch(() => {});
-              }}
-            />
-          </Suspense>
-        </ErrorBoundary>
-
-        <ErrorBoundary fallbackTitle="Ошибка отображения научных симуляций">
-          <Suspense fallback={<div id="simulation-labs" className="py-16 min-h-[320px]" />}>
-            <SimulationLabsSection
-              activeLabOverride={activeSimulationLab}
-              onOpenAiTeacher={handleOpenAiTeacher}
-              onOpen3DLab={() => scrollToSection('lab-3d')}
-              onRecordSelfAttempt={(subject, topic) => {
-                apiFetch('/api/cognitive/record-event', {
-                  method: 'POST',
-                  body: {
-                    eventType: 'self_attempt',
-                    subject,
-                    topic,
-                    hasStudentAttempt: true,
-                  },
-                })
-                  .then(() => setCognitiveRefreshTrigger((n) => n + 1))
-                  .catch(() => {});
-              }}
-            />
-          </Suspense>
-        </ErrorBoundary>
-
-        <ErrorBoundary fallbackTitle="Ошибка отображения исследовательской лаборатории">
-          <Suspense fallback={<div id="research-lab" className="py-16 min-h-[320px]" />}>
-            <ResearchLabSection
-              currentUser={currentUser}
-              onOpenAiTeacher={handleOpenAiTeacher}
-              onCognitiveUpdated={() => setCognitiveRefreshTrigger((n) => n + 1)}
-            />
-          </Suspense>
-        </ErrorBoundary>
-
-        <ErrorBoundary fallbackTitle="Ошибка отображения архитектуры AGI">
-          <Suspense fallback={<div id="agi-architecture" className="py-16 min-h-[320px]" />}>
-            <AgiResearchSection
-              currentUser={currentUser}
-              onOpenAuth={() => setIsAuthOpen(true)}
-              onNavigateShiva={() => scrollToSection('shiva-lab')}
-            />
-          </Suspense>
-        </ErrorBoundary>
-
-        <ErrorBoundary fallbackTitle="Ошибка отображения генератора материалов">
-          <Suspense fallback={<div id="generator" className="py-16 min-h-[320px]" />}>
-            <MaterialGeneratorSection
-              onOpenSchoolPresentations={() => setIsSchoolPresentationsOpen(true)}
-              onOpenAiTeacher={handleOpenAiTeacher}
-              userPlan={userPlan}
-              requestsRemaining={maxRequests}
-              maxRequests={maxRequests}
-              onOpenPricing={() => setIsAboutOpen(true)}
-              presetTopic={presentationPresetTopic}
-            />
-          </Suspense>
-        </ErrorBoundary>
+        <DeferredSection
+          id="generator"
+          fallbackTitle={tr('Ошибка отображения генератора материалов', 'Материал үүсгэгчийг харуулахад алдаа гарлаа', 'Material Generator display error')}
+          forceMount={forcedSections.has('generator')}
+        >
+          <MaterialGeneratorSection
+            onOpenSchoolPresentations={() => setIsSchoolPresentationsOpen(true)}
+            onOpenAiTeacher={handleOpenAiTeacher}
+            userPlan={userPlan}
+            requestsRemaining={maxRequests}
+            maxRequests={maxRequests}
+            onOpenPricing={() => setIsAboutOpen(true)}
+            presetTopic={presentationPresetTopic}
+          />
+        </DeferredSection>
 
         <FeaturesSection />
         </ErrorBoundary>
       </main>
 
-      <ErrorBoundary fallbackTitle="Ошибка отображения нижней панели">
+      <ErrorBoundary fallbackTitle={tr('Ошибка отображения нижней панели', 'Доод самбар харуулахад алдаа гарлаа', 'Footer display error')}>
         <Footer onNavigate={scrollToSection} onOpenAbout={() => setIsAboutOpen(true)} />
       </ErrorBoundary>
 
-      <ErrorBoundary fallbackTitle="Ошибка диалогового окна">
+      <ErrorBoundary fallbackTitle={tr('Ошибка диалогового окна', 'Харилцах цонхны алдаа', 'Modal dialog error')}>
         <Suspense fallback={null}>
           {selectedDiscovery && (
             <DiscoveryDetailModal
@@ -609,7 +785,13 @@ export default function App() {
               onToggleSave={toggleSaveDiscovery}
               onAskAi={(title) => {
                 setSelectedDiscovery(null);
-                handleOpenAiTeacher(`Объясни подробно научное открытие «${title}» от Первых Принципов.`);
+                handleOpenAiTeacher(
+                  tr(
+                    `Объясни подробно научное открытие «${title}» от Первых Принципов.`,
+                    `«${title}» шинжлэх ухааны нээлтийг Анхдагч Зарчмаас нь дэлгэрэнгүй тайлбарлаж өгөөч.`,
+                    `Explain the scientific discovery "${title}" in depth from First Principles.`
+                  )
+                );
               }}
             />
           )}
@@ -680,10 +862,18 @@ export default function App() {
                 setSelectedAgentId('auto');
                 setPresetTeacherMode('socrates');
                 setAiPresetPrompt(
-                  'Почему лёгкая тележка разгоняется быстрее тяжёлой, если толкать одинаково? Сразу скажи формулу, мне некогда.'
+                  tr(
+                    'Почему лёгкая тележка разгоняется быстрее тяжёлой, если толкать одинаково? Сразу скажи формулу, мне некогда.',
+                    'Хөнгөн тэрэг яагаад хүнд тэрэгнээс илүү хурдан хурдасдаг вэ? Яаралтай байна, томьёог нь шууд хэлээч.',
+                    'Why does a light cart accelerate faster than a heavy one under the same push? Just give me the formula quickly.'
+                  )
                 );
                 setAiPresetAttempt(
-                  'Наверное, сила равна массе плюс ускорение (F = m + a), потому что чем тяжелее и быстрее, тем больше силы.'
+                  tr(
+                    'Наверное, сила равна массе плюс ускорение (F = m + a), потому что чем тяжелее и быстрее, тем больше силы.',
+                    'Хүч нь масс дээр хурдатгалыг нэмсэнтэй тэнцүү (F = m + a) байх, учир нь хүнд бөгөөд хурдан байх тусам хүч их байна.',
+                    'Maybe force equals mass plus acceleration (F = m + a), because heavier and faster means more force.'
+                  )
                 );
                 setAiPresetToken((t) => t + 1);
                 scrollToSection('ai-teacher');
@@ -704,9 +894,17 @@ export default function App() {
                 setSimulationPreset({
                   token: Date.now(),
                   scenarioId: 'newton_second_law',
-                  hypothesis: 'Сила складывается из массы и ускорения: чем больше масса и ускорение, тем больше сумма.',
+                  hypothesis: tr(
+                    'Сила складывается из массы и ускорения: чем больше масса и ускорение, тем больше сумма.',
+                    'Хүч нь масс ба хурдатгалын нийлбэрээр тодорхойлогдоно: масс, хурдатгал их байх тусам нийлбэр их байна.',
+                    'Force is the sum of mass and acceleration: larger mass and acceleration yield a larger sum.'
+                  ),
                   formula: 'F = m + a',
-                  reasoning: 'По ощущениям массы и ускорения складываются, но размерности я ещё не проверял.',
+                  reasoning: tr(
+                    'По ощущениям массы и ускорения складываются, но размерности я ещё не проверял.',
+                    'Мэдрэмжээр масс ба хурдатгал нэмэгддэг мэт, гэхдээ нэгжийн шинжилгээ хийж шалгаагүй байна.',
+                    'Intuitively mass and acceleration add together, though I have not checked dimensional consistency yet.'
+                  ),
                   confidencePercent: 75,
                 });
                 scrollToSection('cognitive-engine');
@@ -717,9 +915,17 @@ export default function App() {
                 setSimulationPreset({
                   token: Date.now(),
                   scenarioId: 'newton_second_law',
-                  hypothesis: 'При удвоении силы ускорение удваивается, а при удвоении массы уменьшается вдвое: ускорение прямо пропорционально силе и обратно пропорционально массе.',
+                  hypothesis: tr(
+                    'При удвоении силы ускорение удваивается, а при удвоении массы уменьшается вдвое: ускорение прямо пропорционально силе и обратно пропорционально массе.',
+                    'Хүчийг хоёр дахин нэмэгдүүлэхэд хурдатгал хоёр дахин өсөж, массыг хоёр дахин нэмэгдүүлэхэд хоёр дахин буурна: хурдатгал нь хүчтэй шууд, масстай урвуу хамааралтай.',
+                    'Doubling force doubles acceleration while doubling mass halves it: acceleration is directly proportional to force and inversely proportional to mass.'
+                  ),
                   formula: 'F = m * a',
-                  reasoning: 'При F = 0 ускорение равно нулю (тело движется по инерции); размерность кг * м / с^2 = Н; модель верна при постоянной массе и скоростях много меньше скорости света.',
+                  reasoning: tr(
+                    'При F = 0 ускорение равно нулю (тело движется по инерции); размерность кг * м / с^2 = Н; модель верна при постоянной массе и скоростях много меньше скорости света.',
+                    'F = 0 үед хурдатгал тэг байна (инерцээр хөдөлнө); нэгж нь кг * м / с^2 = Н; загвар нь тогтмол масстай, гэрлийн хурднаас хамаагүй бага хурдтай үед хүчинтэй.',
+                    'At F = 0, acceleration is zero (inertial motion); units are kg * m / s^2 = N; valid for constant mass and speeds far below the speed of light.'
+                  ),
                   confidencePercent: 85,
                 });
                 scrollToSection('cognitive-engine');
@@ -729,7 +935,11 @@ export default function App() {
                   token: Date.now(),
                   tab: 'verify',
                   claimDomain: 'Физика',
-                  claim: 'Если на тело действует постоянная сила, оно всегда движется с постоянной скоростью.',
+                  claim: tr(
+                    'Если на тело действует постоянная сила, оно всегда движется с постоянной скоростью.',
+                    'Биед тогтмол хүч үйлчилбэл уг бие үргэлж тогтмол хурдаар хөдөлдөг.',
+                    'If a constant net force acts on a body, it always moves at constant velocity.'
+                  ),
                 });
                 scrollToSection('knowledge-graph');
               }}
@@ -797,6 +1007,7 @@ export default function App() {
           )}
         </Suspense>
       </ErrorBoundary>
+      <OfflineBanner />
     </div>
   );
 }

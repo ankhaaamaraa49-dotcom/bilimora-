@@ -5,6 +5,8 @@ import {
   LayoutGrid, Table as TableIcon, ArrowUpDown, Download, Check, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext.tsx';
+import { getDiscoveryCategoryLabel } from '../i18n/catalogTranslations.ts';
+import { getLocalizedDiscovery } from '../i18n/discoveriesTranslations.ts';
 
 interface DiscoveriesSectionProps {
   onSelectDiscovery: (discovery: Discovery) => void;
@@ -37,8 +39,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
   selectedCategoryFilter,
   onClearCategoryFilter,
 }) => {
-  const { lang, t } = useLanguage();
-  const isMn = lang === 'mn';
+  const { lang, t, tr } = useLanguage();
 
   const [activeTab, setActiveTab] = useState<string>('Все');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -49,26 +50,36 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
   const [showAllRows, setShowAllRows] = useState<boolean>(false);
 
   const effectiveCategory =
-    selectedCategoryFilter || (activeTab === 'Все' || activeTab === 'Бүгд' ? null : activeTab);
+    selectedCategoryFilter || (activeTab === 'Все' ? null : activeTab);
 
   useEffect(() => {
     setCurrentPage(1);
   }, [effectiveCategory, searchQuery, sortOrder, viewMode]);
 
   const filteredDiscoveries = useMemo(() => {
-    let list = DISCOVERIES.filter((d) => {
-      if (effectiveCategory && d.category.toLowerCase() !== effectiveCategory.toLowerCase()) {
+    let list = DISCOVERIES.filter((raw) => {
+      if (effectiveCategory && raw.category.toLowerCase() !== effectiveCategory.toLowerCase()) {
         return false;
       }
 
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
-        const inTitle = d.title.toLowerCase().includes(q);
-        const inSummary = d.summary.toLowerCase().includes(q);
-        const inYear = d.year.toLowerCase().includes(q);
-        const inScientists = d.scientists.some((s) => s.toLowerCase().includes(q));
-        const inTags = d.tags.some((tag) => tag.toLowerCase().includes(q));
-        return inTitle || inSummary || inYear || inScientists || inTags;
+        const loc = getLocalizedDiscovery(raw, lang);
+        const fields = [
+          raw.title,
+          raw.summary,
+          raw.year,
+          raw.category,
+          ...raw.scientists,
+          ...raw.tags,
+          loc.title,
+          loc.summary,
+          loc.year,
+          loc.category,
+          ...loc.scientists,
+          ...loc.tags,
+        ];
+        return fields.some((f) => f.toLowerCase().includes(q));
       }
 
       return true;
@@ -77,10 +88,10 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
     if (sortOrder !== 'default') {
       list = [...list].sort((a, b) => {
         const parseY = (y: string) => {
-          if (y.includes('до н.э.') || y.includes('МЭӨ')) {
+          if (y.includes('до н.э.') || y.includes('МЭӨ') || y.includes('BCE')) {
             return -(parseInt(y.replace(/\D/g, ''), 10) || 0);
           }
-          if (y.includes('млн')) {
+          if (y.includes('млн') || y.includes('million')) {
             return -(parseInt(y.replace(/\D/g, ''), 10) || 0) * 1000000;
           }
           return parseInt(y.replace(/\D/g, ''), 10) || 0;
@@ -91,8 +102,8 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
       });
     }
 
-    return list;
-  }, [effectiveCategory, searchQuery, sortOrder]);
+    return list.map((raw) => getLocalizedDiscovery(raw, lang));
+  }, [effectiveCategory, searchQuery, sortOrder, lang]);
 
   const pageSize = viewMode === 'table' ? 15 : 9;
   const totalPages = Math.max(1, Math.ceil(filteredDiscoveries.length / pageSize));
@@ -110,12 +121,13 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
     : Math.min(safePage * pageSize, filteredDiscoveries.length);
 
   const handleExportData = () => {
-    const jsonStr = JSON.stringify(DISCOVERIES, null, 2);
+    const localizedList = DISCOVERIES.map((raw) => getLocalizedDiscovery(raw, lang));
+    const jsonStr = JSON.stringify(localizedList, null, 2);
     const blob = new Blob([jsonStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = isMn ? 'Medleg_Neeltuud.json' : 'Bilimora_Discoveries.json';
+    a.download = tr('Bilimora_Discoveries_RU.json', 'Bilimora_Neeltuud_MN.json', 'Bilimora_Discoveries_EN.json');
     a.click();
     URL.revokeObjectURL(url);
     setDownloaded(true);
@@ -132,7 +144,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8">
           <div className="max-w-2xl">
             <p className="text-xs font-mono tracking-[0.08em] text-[#64748B] dark:text-[#848077] mb-2">
-              {isMn ? '03 · Шинжлэх ухааны архив' : '03 · Архив открытий'}
+              {tr('03 · Архив открытий', '03 · Шинжлэх ухааны архив', '03 · Discovery Archive')}
             </p>
             <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight text-balance">
               {t.discoveriesTitle}
@@ -166,7 +178,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                 }`}
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{isMn ? 'Хүснэгт' : 'Каталог'}</span>
+                <span className="hidden sm:inline">{tr('Каталог', 'Хүснэгт', 'Catalog')}</span>
               </button>
               <button
                 type="button"
@@ -178,7 +190,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                 }`}
               >
                 <TableIcon className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{isMn ? 'Жагсаалт' : 'Реестр'}</span>
+                <span className="hidden sm:inline">{tr('Реестр', 'Жагсаалт', 'Ledger')}</span>
               </button>
             </div>
 
@@ -193,7 +205,11 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
             >
               <ArrowUpDown className="w-3.5 h-3.5" />
               <span className="font-mono">
-                {sortOrder === 'default' ? 'Хронология' : sortOrder === 'asc' ? '↑ Древние' : '↓ Новые'}
+                {sortOrder === 'default'
+                  ? tr('Хронология', 'Он дараалал', 'Timeline')
+                  : sortOrder === 'asc'
+                  ? tr('↑ Древние', '↑ Эртний', '↑ Oldest')
+                  : tr('↓ Новые', '↓ Шинэ', '↓ Newest')}
               </span>
             </button>
 
@@ -230,7 +246,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                     : 'text-[#475569] dark:text-[#B8B3A8] hover:bg-[#F8FAFC] dark:hover:bg-[#121418]'
                 }`}
               >
-                {tab}
+                {getDiscoveryCategoryLabel(tab, lang)}
               </button>
             );
           })}
@@ -240,11 +256,11 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-mono text-[#64748B] dark:text-[#848077] mb-6">
           <div className="flex flex-wrap items-center gap-3">
             <span>
-              {isMn ? 'Харагдаж буй:' : 'Показано'}{' '}
+              {tr('Показано', 'Харагдаж буй:', 'Showing')}{' '}
               <strong className="text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
                 {rangeStart}–{rangeEnd}
               </strong>{' '}
-              {isMn ? 'нийт' : 'из'}{' '}
+              {tr('из', 'нийт', 'of')}{' '}
               <strong className="text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
                 {filteredDiscoveries.length}
               </strong>
@@ -255,7 +271,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                 onClick={onClearCategoryFilter}
                 className="text-[#1D4ED8] dark:text-[#3B82F6] hover:underline cursor-pointer"
               >
-                {effectiveCategory} ×
+                {getDiscoveryCategoryLabel(effectiveCategory, lang)} ×
               </button>
             )}
           </div>
@@ -267,12 +283,12 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
               className="text-[#1D4ED8] dark:text-[#60A5FA] hover:underline cursor-pointer whitespace-nowrap shrink-0"
             >
               {showAllRows
-                ? isMn
-                  ? 'Хуудсаар харах'
-                  : 'Свернуть постранично'
-                : isMn
-                ? `Бүгдийг харах (${filteredDiscoveries.length})`
-                : `Показать весь список (${filteredDiscoveries.length})`}
+                ? tr('Свернуть постранично', 'Хуудсаар харах', 'Paginate view')
+                : tr(
+                    `Показать весь список (${filteredDiscoveries.length})`,
+                    `Бүгдийг харах (${filteredDiscoveries.length})`,
+                    `Show all (${filteredDiscoveries.length})`
+                  )}
             </button>
           )}
         </div>
@@ -283,11 +299,11 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
             <table className="w-full text-left text-xs sm:text-sm">
               <thead className="bg-[#F8FAFC] dark:bg-[#1A1D23] text-[#64748B] dark:text-[#848077] font-mono text-[11px] tracking-wider border-b border-[#E2E8F0] dark:border-[#262A33]">
                 <tr>
-                  <th className="py-3 px-4 font-semibold">Открытие</th>
-                  <th className="py-3 px-4 font-semibold">Автор</th>
-                  <th className="py-3 px-4 font-semibold">Год</th>
-                  <th className="py-3 px-4 font-semibold hidden md:table-cell">Суть</th>
-                  <th className="py-3 px-4 font-semibold text-right">Действие</th>
+                  <th className="py-3 px-4 font-semibold">{tr('Открытие', 'Нээлт', 'Discovery')}</th>
+                  <th className="py-3 px-4 font-semibold">{tr('Автор', 'Эрдэмтэн', 'Scientist')}</th>
+                  <th className="py-3 px-4 font-semibold">{tr('Год', 'Он', 'Year')}</th>
+                  <th className="py-3 px-4 font-semibold hidden md:table-cell">{tr('Суть', 'Гол санаа', 'Summary')}</th>
+                  <th className="py-3 px-4 font-semibold text-right">{tr('Действие', 'Үйлдэл', 'Action')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#262A33]">
@@ -313,7 +329,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                       {discovery.summary}
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap font-mono text-xs text-[#64748B] dark:text-[#848077] group-hover:text-[#0F172A] dark:group-hover:text-[#F4F1EA]">
-                      Открыть →
+                      {tr('Открыть →', 'Нээх →', 'Open →')}
                     </td>
                   </tr>
                 ))}
@@ -325,6 +341,9 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {visibleDiscoveries.map((discovery) => {
               const isSaved = savedDiscoveryIds.includes(discovery.id);
+              const saveLabel = isSaved
+                ? tr('Удалить из закладок', 'Тэмдэглэлээс хасах', 'Remove bookmark')
+                : tr('Сохранить', 'Хадгалах', 'Bookmark');
 
               return (
                 <article
@@ -347,8 +366,8 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                           onToggleSave(discovery.id);
                         }}
                         className="p-1 text-[#64748B] dark:text-[#848077] hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] transition-colors cursor-pointer"
-                        title={isSaved ? 'Удалить из закладок' : 'Сохранить'}
-                        aria-label={isSaved ? 'Удалить из закладок' : 'Сохранить'}
+                        title={saveLabel}
+                        aria-label={saveLabel}
                       >
                         {isSaved ? (
                           <BookmarkCheck className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6]" />
@@ -372,7 +391,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                       {discovery.scientists.join(', ')}
                     </span>
                     <span className="font-medium text-[#0F172A] dark:text-[#F4F1EA] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6] flex items-center gap-1 shrink-0 ml-2">
-                      Подробнее <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                      {t.discoveriesDetailsBtn} <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                     </span>
                   </div>
                 </article>
@@ -385,7 +404,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
         {!showAllRows && totalPages > 1 && (
           <div className="mt-8 pt-6 border-t border-[#E2E8F0] dark:border-[#262A33] flex flex-wrap items-center justify-between gap-4">
             <div className="text-xs font-mono text-[#64748B] dark:text-[#848077] tabular-nums">
-              {isMn ? `Хуудас ${safePage} / ${totalPages}` : `Страница ${safePage} из ${totalPages}`}
+              {tr(`Страница ${safePage} из ${totalPages}`, `Хуудас ${safePage} / ${totalPages}`, `Page ${safePage} of ${totalPages}`)}
             </div>
 
             <div className="flex items-center gap-2">
@@ -396,7 +415,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                 className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] disabled:opacity-40 disabled:cursor-not-allowed hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
-                <span>{isMn ? 'Өмнөх' : 'Назад'}</span>
+                <span>{tr('Назад', 'Өмнөх', 'Prev')}</span>
               </button>
 
               <button
@@ -405,7 +424,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                 className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] disabled:opacity-40 disabled:cursor-not-allowed hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
               >
-                <span>{isMn ? 'Дараах' : 'Вперёд'}</span>
+                <span>{tr('Вперёд', 'Дараах', 'Next')}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -414,7 +433,9 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
 
         {filteredDiscoveries.length === 0 && (
           <div className="text-center py-16 text-[#64748B] dark:text-[#848077] space-y-3">
-            <p className="text-base">По вашему запросу ничего не найдено.</p>
+            <p className="text-base">
+              {tr('По вашему запросу ничего не найдено.', 'Таны хайлтад тохирох илэрц олдсонгүй.', 'No matching discoveries found.')}
+            </p>
             <button
               type="button"
               onClick={() => {
@@ -424,7 +445,7 @@ export const DiscoveriesSection: React.FC<DiscoveriesSectionProps> = ({
               }}
               className="text-xs text-[#1D4ED8] dark:text-[#3B82F6] hover:underline cursor-pointer"
             >
-              Сбросить фильтры
+              {tr('Сбросить фильтры', 'Шүүлтүүрийг арилгах', 'Reset filters')}
             </button>
           </div>
         )}

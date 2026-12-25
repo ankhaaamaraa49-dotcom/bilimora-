@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  Search, Bookmark, Menu, X, Moon, Sun, Camera, Sparkles, Info, ChevronDown, BrainCircuit, Compass, FlaskConical, Layers, Award
+  Search, Bookmark, Menu, X, Moon, Sun, Camera, HelpCircle, Info, ChevronDown, BrainCircuit, Compass, FlaskConical, Layers, Award, PenLine, Map as MapIcon, BookCheck, Crown
 } from 'lucide-react';
 import type { UserAccount, UserPlan } from '../types.ts';
 import { useLanguage } from '../i18n/LanguageContext.tsx';
@@ -40,16 +40,16 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
-  const { lang, setLang, t } = useLanguage();
-  const isMn = lang === 'mn';
+  const { lang, setLang, t, tr } = useLanguage();
+  const pick = tr;
 
   // Strict 5-link single-line top bar navigation
   const navLinks = [
     { id: 'discoveries', label: t.navDiscoveries },
     { id: 'subjects', label: t.navSubjects },
     { id: 'ai-teacher', label: t.navAiTeacher },
-    { id: 'shiva-lab', label: 'SHIVA 3D' },
-    { id: 'generator', label: t.navGenerator },
+    { id: 'lab-3d', label: tr('Лаборатория', 'Лаборатори', 'Labs') },
+    { id: 'generator', label: tr('Презентации', 'Илтгэлүүд', 'Slides') },
   ];
 
   const handleLinkClick = (id: string) => {
@@ -102,7 +102,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={() => setToolsOpen((prev) => !prev)}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              <span>{isMn ? 'Хэрэгсэл' : 'Инструменты'}</span>
+              <span>{pick('Инструменты', 'Хэрэгсэл', 'Tools')}</span>
               {bookmarksCount > 0 && (
                 <span className="font-mono text-[11px] text-[#1D4ED8] dark:text-[#3B82F6] font-semibold tabular-nums">
                   · {bookmarksCount}
@@ -119,7 +119,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 />
                 <div className="absolute right-0 mt-2 w-64 rounded-xl bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] shadow-xl p-1.5 z-50 animate-fadeIn">
                   <div className="px-3 py-1 text-[11px] font-mono text-[#64748B] dark:text-[#848077]">
-                    {isMn ? 'Шуурхай хэрэгсэл' : 'Быстрые инструменты'}
+                    {pick('Быстрые инструменты', 'Шуурхай хэрэгсэл', 'Quick tools')}
                   </div>
                   <button
                     type="button"
@@ -134,13 +134,53 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </button>
                   <button
                     type="button"
+                    onClick={() => handleLinkClick('oge-math')}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer text-left"
+                  >
+                    <BookCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>{tr('ОГЭ Матан на «5» (№1–25)', 'ОГЭ Математик «5»', 'OGE Math · Grade 5')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleLinkClick('exam-prep')}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer text-left"
+                  >
+                    <BookCheck className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
+                    <span>{tr('ОГЭ / ЕГЭ · ФИПИ', 'ОГЭ / ЕГЭ · ФИПИ', 'OGE / EGE · FIPI')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleLinkClick('chess')}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer text-left"
+                  >
+                    <Crown className="w-3.5 h-3.5 text-[#81B64C] shrink-0" />
+                    <span>{tr('Шахматы и дебюты', 'Шатар ба гараа', 'Chess & Openings')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleLinkClick('whiteboard')}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer text-left"
+                  >
+                    <PenLine className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
+                    <span>{tr('Интерактивная доска', 'Интерактив самбар', 'Whiteboard')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleLinkClick('world-map')}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer text-left"
+                  >
+                    <MapIcon className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
+                    <span>{tr('Карта мира', 'Дэлхийн газрын зураг', 'World map')}</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       onOpenOwlQuiz();
                       setToolsOpen(false);
                     }}
                     className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer text-left"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
+                    <HelpCircle className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
                     <span>{t.navQuiz}</span>
                   </button>
                   <button
@@ -162,7 +202,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                   <div className="my-1.5 border-t border-[#E2E8F0] dark:border-[#262A33]" />
                   <div className="px-3 py-1 text-[11px] font-mono text-[#64748B] dark:text-[#848077]">
-                    {isMn ? 'Модулиуд' : 'Модули платформы'}
+                    {tr('Модули платформы', 'Модулиуд', 'Platform modules')}
                   </div>
 
                   <button
@@ -171,7 +211,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer text-left"
                   >
                     <Layers className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
-                    <span>{isMn ? 'Агентуудын сан (101)' : 'Каталог агентов (101)'}</span>
+                    <span>{tr('Помощники по предметам', 'Сэдвийн туслахууд', 'Subject tutors')}</span>
                   </button>
                   <button
                     type="button"
@@ -179,7 +219,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer text-left"
                   >
                     <BrainCircuit className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
-                    <span>{isMn ? 'Танин мэдэхүйн зураг' : 'Когнитив-профиль'}</span>
+                    <span>{tr('Прогресс обучения', 'Суралцах явц', 'Learning progress')}</span>
                   </button>
                   <button
                     type="button"
@@ -187,7 +227,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer text-left"
                   >
                     <Compass className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
-                    <span>{isMn ? 'Мэдлэгийн граф' : 'Граф знаний'}</span>
+                    <span>{tr('Связи между темами', 'Сэдвүүдийн холбоо', 'Topic map')}</span>
                   </button>
                   <button
                     type="button"
@@ -195,7 +235,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer text-left"
                   >
                     <FlaskConical className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
-                    <span>{isMn ? 'Симуляц лаборатори' : 'Симуляторы (Labs)'}</span>
+                    <span>{tr('Симуляторы', 'Симуляц лаборатори', 'Simulators')}</span>
                   </button>
                   <button
                     type="button"
@@ -203,15 +243,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                     className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer text-left"
                   >
                     <FlaskConical className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
-                    <span>{isMn ? 'Судалгааны лаборатори' : 'Научная лаборатория'}</span>
+                    <span>{tr('Исследования', 'Судалгааны лаборатори', 'Research lab')}</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleLinkClick('agi-architecture')}
+                    onClick={() => handleLinkClick('innovation-hub')}
                     className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer text-left"
                   >
                     <Layers className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
-                    <span>{isMn ? 'BILIMORA AGI Архитектур' : 'Архитектура BILIMORA AGI'}</span>
+                    <span>{tr('Практические тренажёры', 'Дадлагын модулиуд', 'Practice modules')}</span>
                   </button>
                   {onOpenJuryDemo && (
                     <button
@@ -220,10 +260,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                         onOpenJuryDemo();
                         setToolsOpen(false);
                       }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer text-left"
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#1D4ED8] dark:text-[#60A5FA] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer text-left"
                     >
                       <Award className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
-                      <span>{isMn ? 'Шүүгчдийн демо (4 үе шат)' : 'Демо для жюри (4 акта)'}</span>
+                      <span>{tr('Короткий тур по сайту', 'Платформын тойм', 'Guided tour')}</span>
                     </button>
                   )}
                   <button
@@ -242,31 +282,23 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                   <div className="flex items-center justify-between px-3 py-1.5">
                     <span className="text-[11px] text-[#64748B] dark:text-[#848077]">
-                      {isMn ? 'Хэл' : 'Язык'}
+                      {pick('Язык', 'Хэл', 'Language')}
                     </span>
                     <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setLang('ru')}
-                        className={`px-2 py-0.5 rounded text-[11px] font-mono font-semibold cursor-pointer ${
-                          lang === 'ru'
-                            ? 'bg-[#0F172A] dark:bg-[#F4F1EA] text-[#FFFFFF] dark:text-[#0B0C0E]'
-                            : 'text-[#475569] dark:text-[#B8B3A8]'
-                        }`}
-                      >
-                        RU
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setLang('mn')}
-                        className={`px-2 py-0.5 rounded text-[11px] font-mono font-semibold cursor-pointer ${
-                          lang === 'mn'
-                            ? 'bg-[#0F172A] dark:bg-[#F4F1EA] text-[#FFFFFF] dark:text-[#0B0C0E]'
-                            : 'text-[#475569] dark:text-[#B8B3A8]'
-                        }`}
-                      >
-                        MN
-                      </button>
+                      {(['ru', 'mn', 'en'] as const).map((code) => (
+                        <button
+                          key={code}
+                          type="button"
+                          onClick={() => setLang(code)}
+                          className={`px-2 py-0.5 rounded text-[11px] font-mono font-semibold uppercase cursor-pointer ${
+                            lang === code
+                              ? 'bg-[#0F172A] dark:bg-[#F4F1EA] text-[#FFFFFF] dark:text-[#0B0C0E]'
+                              : 'text-[#475569] dark:text-[#B8B3A8]'
+                          }`}
+                        >
+                          {code}
+                        </button>
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -274,11 +306,34 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </div>
 
+          {/* Direct visible RU / MN / EN switcher */}
+          <div
+            className="hidden md:flex items-center p-0.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC] dark:bg-[#121418] shrink-0"
+            role="group"
+            aria-label={pick('Выбор языка', 'Хэл сонгох', 'Language selector')}
+          >
+            {(['ru', 'mn', 'en'] as const).map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => setLang(code)}
+                className={`px-1.5 py-1 rounded text-[10px] font-mono font-bold uppercase transition-colors cursor-pointer ${
+                  lang === code
+                    ? 'bg-[#0F172A] dark:bg-[#F4F1EA] text-white dark:text-[#0B0C0E]'
+                    : 'text-[#64748B] dark:text-[#9CA3AF] hover:text-[#0F172A] dark:hover:text-[#F4F1EA]'
+                }`}
+                title={code === 'ru' ? 'Русский' : code === 'mn' ? 'Монгол' : 'English'}
+              >
+                {code}
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             onClick={onToggleTheme}
             className="p-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] transition-colors cursor-pointer shrink-0"
-            title={isDarkMode ? 'Светлая тема' : 'Тёмная тема'}
+            title={isDarkMode ? pick('Светлая тема', 'Цайвар горим', 'Light theme') : pick('Тёмная тема', 'Харанхуй горим', 'Dark theme')}
             aria-label="Toggle theme"
           >
             {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -290,7 +345,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             className="px-4 py-2 rounded-lg bg-[#1D4ED8] dark:bg-[#3B82F6] hover:bg-[#1E40AF] dark:hover:bg-[#2563EB] text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
           >
             {currentUser
-              ? (currentUser.name || currentUser.email || 'Профиль').trim().split(/\s+/)[0]
+              ? (currentUser.nickname ? `@${currentUser.nickname}` : (currentUser.name || currentUser.email || pick('Профиль', 'Профайл', 'Profile')).trim().split(/\s+/)[0])
               : t.navLogin}
           </button>
 
@@ -330,13 +385,41 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span>{t.navCamera}</span>
             </button>
             <button
+              onClick={() => handleLinkClick('oge-math')}
+              className="px-3 py-2 rounded-lg border border-emerald-300 dark:border-emerald-800 text-xs font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-2"
+            >
+              <BookCheck className="w-3.5 h-3.5" />
+              <span>{tr('ОГЭ Матан «5»', 'ОГЭ Математик', 'OGE Math 5')}</span>
+            </button>
+            <button
+              onClick={() => handleLinkClick('exam-prep')}
+              className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium flex items-center gap-2"
+            >
+              <BookCheck className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
+              <span>{tr('ОГЭ / ЕГЭ', 'ОГЭ / ЕГЭ', 'OGE / EGE')}</span>
+            </button>
+            <button
+              onClick={() => handleLinkClick('chess')}
+              className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium flex items-center gap-2"
+            >
+              <Crown className="w-3.5 h-3.5 text-[#81B64C]" />
+              <span>{tr('Шахматы', 'Шатар', 'Chess')}</span>
+            </button>
+            <button
+              onClick={() => handleLinkClick('whiteboard')}
+              className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium flex items-center gap-2"
+            >
+              <PenLine className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
+              <span>{tr('Доска', 'Самбар', 'Whiteboard')}</span>
+            </button>
+            <button
               onClick={() => {
                 onOpenOwlQuiz();
                 setMobileMenuOpen(false);
               }}
               className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium flex items-center gap-2"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
+              <HelpCircle className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
               <span>{t.navQuiz}</span>
             </button>
             <button
@@ -354,35 +437,35 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium flex items-center gap-2"
             >
               <Layers className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
-              <span>{isMn ? 'Агентууд (101)' : 'Агенты (101)'}</span>
+              <span>{tr('Помощники', 'Туслахууд', 'Tutors')}</span>
             </button>
             <button
               onClick={() => handleLinkClick('cognitive-engine')}
               className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium flex items-center gap-2"
             >
               <BrainCircuit className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
-              <span>{isMn ? 'Танин мэдэхүй' : 'Когнитив-профиль'}</span>
+              <span>{tr('Прогресс', 'Явц', 'Progress')}</span>
             </button>
             <button
               onClick={() => handleLinkClick('knowledge-graph')}
               className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium flex items-center gap-2"
             >
               <Compass className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
-              <span>{isMn ? 'Мэдлэгийн граф' : 'Граф знаний'}</span>
+              <span>{tr('Карта тем', 'Сэдвийн зураг', 'Topic Map')}</span>
             </button>
             <button
               onClick={() => handleLinkClick('simulation-labs')}
               className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium flex items-center gap-2"
             >
               <FlaskConical className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
-              <span>{isMn ? 'Симуляц' : 'Симуляторы'}</span>
+              <span>{tr('Симуляторы', 'Симуляц', 'Simulators')}</span>
             </button>
             <button
-              onClick={() => handleLinkClick('agi-architecture')}
+              onClick={() => handleLinkClick('research-lab')}
               className="px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium flex items-center gap-2"
             >
-              <Layers className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
-              <span>BILIMORA AGI</span>
+              <FlaskConical className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
+              <span>{tr('Исследования', 'Судалгаа', 'Research')}</span>
             </button>
             <button
               onClick={() => {
@@ -400,37 +483,31 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onOpenJuryDemo();
                   setMobileMenuOpen(false);
                 }}
-                className="col-span-2 px-3 py-2 rounded-lg border border-[#1D4ED8]/30 dark:border-[#3B82F6]/30 bg-[#1D4ED8]/5 dark:bg-[#3B82F6]/10 text-[#1D4ED8] dark:text-[#60A5FA] text-xs font-semibold flex items-center justify-center gap-2"
+                className="col-span-2 px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-[#1D4ED8] dark:text-[#60A5FA] text-xs font-medium flex items-center justify-center gap-2"
               >
                 <Award className="w-3.5 h-3.5" />
-                <span>{isMn ? 'Шүүгчдийн танилцуулга' : 'Демо для жюри («Шаг в будущее»)'}</span>
+                <span>{tr('Короткий тур по сайту', 'Платформын тойм', 'Guided tour')}</span>
               </button>
             )}
           </div>
 
           <div className="pt-2 flex items-center justify-between text-xs text-[#64748B] dark:text-[#848077]">
-            <span>{isMn ? 'Хэл / Язык' : 'Язык / Хэл'}</span>
+            <span>{pick('Язык', 'Хэл', 'Language')}</span>
             <div className="flex gap-1.5">
-              <button
-                onClick={() => setLang('ru')}
-                className={`px-2.5 py-1 rounded font-mono font-semibold ${
-                  lang === 'ru'
-                    ? 'bg-[#0F172A] dark:bg-[#F4F1EA] text-white dark:text-[#0B0C0E]'
-                    : 'border border-[#E2E8F0] dark:border-[#262A33]'
-                }`}
-              >
-                RU
-              </button>
-              <button
-                onClick={() => setLang('mn')}
-                className={`px-2.5 py-1 rounded font-mono font-semibold ${
-                  lang === 'mn'
-                    ? 'bg-[#0F172A] dark:bg-[#F4F1EA] text-white dark:text-[#0B0C0E]'
-                    : 'border border-[#E2E8F0] dark:border-[#262A33]'
-                }`}
-              >
-                MN
-              </button>
+              {(['ru', 'mn', 'en'] as const).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setLang(code)}
+                  className={`px-2.5 py-1 rounded font-mono font-semibold uppercase ${
+                    lang === code
+                      ? 'bg-[#0F172A] dark:bg-[#F4F1EA] text-white dark:text-[#0B0C0E]'
+                      : 'border border-[#E2E8F0] dark:border-[#262A33]'
+                  }`}
+                >
+                  {code}
+                </button>
+              ))}
             </div>
           </div>
         </div>

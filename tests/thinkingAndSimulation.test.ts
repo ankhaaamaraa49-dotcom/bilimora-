@@ -33,6 +33,31 @@ import {
   computeSixDofKinematics,
   computeGibbsFreeEnergy,
 } from '../src/utils/amarLabMath.ts';
+import {
+  computeOpticsState,
+  computeElectrolysisState,
+} from '../src/utils/lab3dPhysicsChem.ts';
+import {
+  buildDeterministicArchi3DExperiment,
+  shouldRoutePromptToIllustration,
+} from '../src/utils/archiLab3dEngine.ts';
+import { sanitizeGeneratedSvg } from '../server/services/mediaAiService.ts';
+import {
+  FIPI_EXAM_TASKS,
+  buildParametricVariantMap,
+  evaluateFipiAnswer,
+  generateFreshFipiTask,
+  getFipiLab3dPreset,
+  supportsParametricFipiVariant,
+} from '../src/data/fipiExamBank.ts';
+import {
+  classifyCodingIntent,
+  mergeCodeContinuation,
+  needsCodeContinuation,
+} from '../server/geminiService.ts';
+import { resolveAiVersionRouting } from '../server/services/aiClient.ts';
+import { auditProjectFiles } from '../src/utils/projectZip.ts';
+import { evaluateSafeMath } from '../src/utils/fipiMathEvaluator.ts';
 import { getOrCreateProfile } from '../server/cognitiveService.ts';
 
 after(() => {
@@ -495,4 +520,341 @@ describe('AMAR LABORATORY — 6-DoF DH Kinematics, Jacobian & Gibbs Thermodynami
     const endothermic = computeGibbsFreeEnergy(178.3, 0.16, 298);
     assert.strictEqual(endothermic.isExothermic, false);
   });
+
+  it('should compute accurate Snell refraction, Cauchy dispersion, and Ohm 2:1 electrolysis stoichiometry', () => {
+    const violet = computeOpticsState({ glassId: 'flint', wavelengthNm: 410, incidenceDeg: 48 });
+    const red = computeOpticsState({ glassId: 'flint', wavelengthNm: 660, incidenceDeg: 48 });
+    assert.ok(violet.refractiveIndex > red.refractiveIndex);
+    assert.ok(violet.deviationDeg > red.deviationDeg);
+    assert.ok(violet.dispersionSpreadDeg > 1.0);
+
+    const open = computeElectrolysisState({ circuitClosed: false, voltageV: 8, resistanceOhms: 6 });
+    assert.strictEqual(open.currentA, 0);
+    assert.strictEqual(open.powerW, 0);
+    assert.strictEqual(open.h2RateMlMin, 0);
+
+    const closed = computeElectrolysisState({ circuitClosed: true, voltageV: 6, resistanceOhms: 6 });
+    assert.strictEqual(closed.currentA, 1);
+    assert.strictEqual(closed.powerW, 6);
+    assert.ok(closed.h2RateMlMin > 0);
+    assert.ok(Math.abs(closed.h2RateMlMin - closed.o2RateMlMin * 2) <= 0.02);
+  });
+
+  it('should verify FIPI OGE/EGE open bank tasks (25 OGE + 25 EGE = 50) and evaluate numeric/sequence/choice answers accurately', () => {
+    assert.strictEqual(FIPI_EXAM_TASKS.length, 50);
+    const ogeTasks = FIPI_EXAM_TASKS.filter((t) => t.exam === 'oge');
+    const egeTasks = FIPI_EXAM_TASKS.filter((t) => t.exam === 'ege');
+    assert.strictEqual(ogeTasks.length, 25);
+    assert.strictEqual(egeTasks.length, 25);
+
+    const uniqueIds = new Set(FIPI_EXAM_TASKS.map((t) => t.id));
+    assert.strictEqual(uniqueIds.size, FIPI_EXAM_TASKS.length, 'Every FIPI task id must be unique');
+
+    for (const task of FIPI_EXAM_TASKS) {
+      assert.strictEqual(
+        evaluateFipiAnswer(task, task.expectedAnswer).isCorrect,
+        true,
+        `Expected answer should pass for ${task.id}`,
+      );
+      assert.ok(task.solutionSteps.length >= 2, `${task.id} must have >= 2 solution steps`);
+      if (task.answerType === 'choice') {
+        assert.ok(task.choices && task.choices.length >= 2, `${task.id} choice task must define choices`);
+        assert.ok(
+          task.choices.some((c) => c.id === task.expectedAnswer),
+          `${task.id} expectedAnswer must match one of its choices`,
+        );
+      }
+    }
+
+    const numericTask = FIPI_EXAM_TASKS.find((t) => t.answerType === 'numeric');
+    assert.ok(numericTask);
+    assert.strictEqual(evaluateFipiAnswer(numericTask, '   ').isCorrect, false);
+    assert.strictEqual(evaluateFipiAnswer(numericTask, '999999').isCorrect, false);
+  });
+
+  it('should generate valid infinite parametric FIPI variants, 3D lab presets, and evaluate calculator math safely', () => {
+    const parametricTasks = FIPI_EXAM_TASKS.filter((t) => supportsParametricFipiVariant(t.id));
+    assert.ok(parametricTasks.length >= 25, 'Should support at least 25 parametric FIPI task templates');
+
+    for (const baseTask of parametricTasks) {
+      for (const seedVal of [0.05, 0.45, 0.92]) {
+        const fresh = generateFreshFipiTask(baseTask, 3, () => seedVal);
+        assert.ok(fresh.fipiCode.includes('Вар. #3'));
+        assert.strictEqual(
+          evaluateFipiAnswer(fresh, fresh.expectedAnswer).isCorrect,
+          true,
+          `Parametric variant for ${baseTask.id} (seed ${seedVal}) must validate its own expectedAnswer`
+        );
+        assert.ok(fresh.solutionSteps.length >= 1);
+      }
+    }
+
+    const labTasks = FIPI_EXAM_TASKS.filter((t) => t.relatedSectionId === 'lab-3d');
+    assert.ok(labTasks.length >= 5);
+    for (const lt of labTasks) {
+      const preset = getFipiLab3dPreset(lt);
+      assert.ok(preset !== null && typeof preset.token === 'number');
+    }
+
+    assert.strictEqual(evaluateSafeMath('2 + 3 * 4'), 14);
+    assert.strictEqual(evaluateSafeMath('sqrt(225) + 2^3'), 23);
+    assert.ok(Math.abs((evaluateSafeMath('sin(30)', 'deg') ?? 0) - 0.5) < 1e-9);
+    assert.strictEqual(evaluateSafeMath('log2(1024)'), 10);
+    assert.strictEqual(evaluateSafeMath('10 / 0'), null);
+    assert.strictEqual(evaluateSafeMath('2 + * 3'), null);
+  });
+
+  it('should support >= 40 parametric FIPI templates and buildParametricVariantMap across full variants', () => {
+    const parametricTasks = FIPI_EXAM_TASKS.filter((t) => supportsParametricFipiVariant(t.id));
+    assert.ok(parametricTasks.length >= 40, `Expected >= 40 parametric templates, got ${parametricTasks.length}`);
+
+    for (const newlyAddedId of ['oge-math-20-eq', 'ege-chem-23-equilibrium', 'ege-inf-13-ip', 'ege-bio-4-genetics']) {
+      assert.strictEqual(supportsParametricFipiVariant(newlyAddedId), true, `${newlyAddedId} must support parametric generation`);
+    }
+
+    const vMap = buildParametricVariantMap(parametricTasks.slice(0, 25), 7, () => 0.37);
+    assert.strictEqual(Object.keys(vMap).length, 25);
+    for (const entry of Object.values(vMap)) {
+      assert.strictEqual(
+        evaluateFipiAnswer(entry.task, entry.task.expectedAnswer).isCorrect,
+        true,
+        `Variant map entry ${entry.task.id} must self-validate`
+      );
+      assert.strictEqual(entry.variantNum, 7);
+    }
+  });
+
+  it('should route Archi & Shiva complex game/chess coding to 65K deep architecture, auto-continue incomplete HTML, and audit inline scripts', () => {
+    const chessIntent = classifyCodingIntent('Напиши целые шахматы без багов с ИИ и огромные коды');
+    assert.strictEqual(chessIntent.isCodingRequest, true);
+    assert.strictEqual(chessIntent.isLargeProjectRequest, true);
+
+    const taggedIntent = classifyCodingIntent('[CODE_TASK:full_app,lang=html] Build Minesweeper');
+    assert.strictEqual(taggedIntent.isCodingRequest, true);
+    assert.strictEqual(taggedIntent.isLargeProjectRequest, true);
+
+    const largeRoute = resolveAiVersionRouting('ultra-3.8', true, {
+      isCoding: true,
+      isLargeProject: true,
+    });
+    assert.strictEqual(largeRoute.maxOutputTokens, 65_536);
+
+    const truncatedHtml = '```html\n<!DOCTYPE html><html><body><script>\nfunction move(a) {\n  return a + 1;\n';
+    assert.strictEqual(needsCodeContinuation(truncatedHtml, 'STOP'), true);
+
+    const merged = mergeCodeContinuation(truncatedHtml, '```html\n<!DOCTYPE html>\n  return a + 1;\n}\n</script></body></html>\n```');
+    assert.strictEqual(needsCodeContinuation(merged, 'STOP'), false);
+    assert.ok(merged.includes('</html>'));
+
+    const badAudit = auditProjectFiles([
+      {
+        path: 'index.html',
+        language: 'html',
+        content: '<!DOCTYPE html><html><body><script>function broken() { if (true) { return 1; </script></body></html>',
+      },
+    ]);
+    assert.strictEqual(badAudit.clean, false);
+    assert.ok(badAudit.warnings.some((w) => w.includes('inline-script #1')));
+
+    const goodAudit = auditProjectFiles([
+      {
+        path: 'index.html',
+        language: 'html',
+        content: '<!DOCTYPE html><html><body><script>function ok() { return 1; }</script></body></html>',
+      },
+    ]);
+    assert.strictEqual(goodAudit.clean, true);
+  });
+
+  it('should compute deterministic reproducibility checksums and honest non-fabricated 7-metric deltas in Bilimora Core', async () => {
+    const {
+      computeReproChecksum,
+      deriveSevenCognitiveMetrics,
+      computeComparableDeltas,
+      buildRealEvolutionWeakZoneHint,
+    } = await import('../src/utils/bilimoraCoreStore.ts');
+
+    const h1 = computeReproChecksum({
+      scenarioId: 'newton_second_law',
+      hypothesis: 'Acceleration scales linearly with force',
+      method: 'Discovery Lab',
+      parameters: { mass: 4, force: 12 },
+      formula: 'a = F / m',
+      resultSummary: 'strong',
+    });
+    const h2 = computeReproChecksum({
+      scenarioId: 'newton_second_law',
+      hypothesis: 'Acceleration scales linearly with force',
+      method: 'Discovery Lab',
+      parameters: { force: 12, mass: 4 },
+      formula: 'a = F / m',
+      resultSummary: 'strong',
+    });
+    const h3 = computeReproChecksum({
+      scenarioId: 'newton_second_law',
+      hypothesis: 'Acceleration scales linearly with force',
+      method: 'Discovery Lab',
+      parameters: { force: 20, mass: 4 },
+      formula: 'a = F / m',
+      resultSummary: 'strong',
+    });
+    assert.strictEqual(h1, h2);
+    assert.notStrictEqual(h1, h3);
+    assert.ok(h1.startsWith('FNV-'));
+
+    // No evidence -> strictly null (never fake scores)
+    const emptyMetrics = deriveSevenCognitiveMetrics(
+      [
+        {
+          id: 'logical',
+          nameRu: 'Логическое',
+          nameEn: 'Logical',
+          level: 50,
+          tasksAttempted: 0,
+          tasksMastered: 0,
+          lastPracticedAt: null,
+          keyStrategies: [],
+          evidenceCount: 0,
+        },
+      ],
+      [
+        {
+          id: 'memory',
+          nameRu: 'Память',
+          nameEn: 'Memory',
+          score: 50,
+          trend: 'stable',
+          history: [],
+          scientificNote: '',
+        },
+      ]
+    );
+    assert.strictEqual(emptyMetrics.logical, null);
+    assert.strictEqual(emptyMetrics.working_memory, null);
+
+    // Real evidence -> exact mapping + delta math
+    const current = deriveSevenCognitiveMetrics(
+      [
+        {
+          id: 'systems',
+          nameRu: 'Системное',
+          nameEn: 'Systems',
+          level: 60,
+          tasksAttempted: 3,
+          tasksMastered: 2,
+          lastPracticedAt: '2026-12-20',
+          keyStrategies: [],
+          evidenceCount: 3,
+        },
+      ],
+      [
+        {
+          id: 'logic',
+          nameRu: 'Логика',
+          nameEn: 'Logic',
+          score: 59,
+          trend: 'rising',
+          history: [{ date: '2026-12-20', score: 59, taskType: 'transfer' }],
+          scientificNote: '',
+        },
+      ]
+    );
+    assert.strictEqual(current.logical, 59);
+    assert.strictEqual(current.systems, 60);
+
+    const deltas = computeComparableDeltas(
+      {
+        id: 'b1',
+        createdAt: '2026-12-01',
+        label: 'Pre',
+        sampleNote: '',
+        metrics: {
+          logical: 50,
+          abstract: null,
+          spatial: null,
+          working_memory: null,
+          attention: null,
+          critical: null,
+          systems: 50,
+        },
+      },
+      current
+    );
+    assert.strictEqual(deltas.logical, 18);
+    assert.strictEqual(deltas.systems, 20);
+    assert.strictEqual(deltas.abstract, null);
+
+    const hint = buildRealEvolutionWeakZoneHint(
+      [
+        {
+          id: 'spatial',
+          nameRu: 'Пространственное',
+          nameEn: 'Spatial',
+          level: 42,
+          tasksAttempted: 2,
+          tasksMastered: 0,
+          lastPracticedAt: '2026-12-20',
+          keyStrategies: [],
+          evidenceCount: 2,
+        },
+      ],
+      undefined
+    );
+    assert.ok(hint?.sourceSignal.includes('spatial: 42/100'));
+  });
 });
+
+describe('Archi 3D vs Text-to-Illustration Intent Routing', () => {
+  it('routes narrative/illustration requests like Newton apple to illustration instead of 3D drop towers', () => {
+    assert.strictEqual(
+      shouldRoutePromptToIllustration('ПОКАЖИ КАК НА НЬЮТОНА УПАЛО ЯБЛОКО', 'ru'),
+      true
+    );
+    assert.strictEqual(
+      buildDeterministicArchi3DExperiment('ПОКАЖИ КАК НА НЬЮТОНА УПАЛО ЯБЛОКО', 'ru'),
+      null
+    );
+    assert.strictEqual(
+      shouldRoutePromptToIllustration('Нарисуй призму и радугу', 'ru'),
+      true
+    );
+    assert.strictEqual(
+      shouldRoutePromptToIllustration('Иллюстрация вулкана в разрезе', 'ru'),
+      true
+    );
+    assert.strictEqual(
+      shouldRoutePromptToIllustration('Draw Newton under an apple tree', 'en'),
+      true
+    );
+  });
+
+  it('keeps quantitative physics, astronomy, optics, and chemistry prompts on 3D simulations', () => {
+    assert.strictEqual(
+      shouldRoutePromptToIllustration('Насколько далеко Солнце от Земли?', 'ru'),
+      false
+    );
+    assert.strictEqual(
+      shouldRoutePromptToIllustration('Покажи 3D модель атома золота (Au)', 'ru'),
+      false
+    );
+    assert.strictEqual(
+      shouldRoutePromptToIllustration('Свободное падение на Луне и на Земле с 20 метров', 'ru'),
+      false
+    );
+    assert.ok(
+      buildDeterministicArchi3DExperiment('Свободное падение на Луне и на Земле с 20 метров', 'ru')
+    );
+  });
+
+  it('sanitizes generated SVG illustrations safely while injecting default xmlns and viewBox', () => {
+    const dirty = '```svg\n<svg><script>alert(1)</script><rect width="100" height="100" onclick="evil()" fill="#10b981"/><circle cx="50" cy="50" r="30" fill="#ef4444"/><path d="M10 10 L90 90"/></svg>\n```';
+    const clean = sanitizeGeneratedSvg(dirty, 1280, 720);
+    assert.ok(clean);
+    assert.ok(clean.includes('xmlns="http://www.w3.org/2000/svg"'));
+    assert.ok(clean.includes('viewBox="0 0 1280 720"'));
+    assert.ok(!clean.includes('<script'));
+    assert.ok(!clean.includes('onclick'));
+  });
+});
+
+

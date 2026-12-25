@@ -4,7 +4,9 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
 import type { ShivaAgentId, ShivaBrainLevel } from '../../../types/shiva.ts';
 import {
+  addStudioSoftboxes,
   createCorticalBumpTexture,
+  createCorticalNormalMap,
   createGlowSpriteTexture,
   createLabDeckTexture,
   createRadialShadowTexture,
@@ -12,6 +14,11 @@ import {
   disposeObjectTree,
   scheduleNextLoopFrame,
 } from './shiva3dShared.ts';
+import { useLanguage } from '../../../i18n/LanguageContext.tsx';
+import {
+  SHIVA_BRAIN_LEVEL_META,
+  getLocalizedBrainInspectable,
+} from '../../../i18n/shivaTranslations.ts';
 
 interface BrainInspectable {
   id: string;
@@ -222,11 +229,13 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
   lastExecutionLabel,
   modeTitle,
 }) => {
+  const { lang, tr } = useLanguage();
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [level, setLevel] = useState<ShivaBrainLevel>(1);
   const [autoLodOnZoom, setAutoLodOnZoom] = useState<boolean>(true);
   const [selectedNode, setSelectedNode] = useState<BrainInspectable | null>(null);
   const [dockCollapsed, setDockCollapsed] = useState<boolean>(false);
+  const [studioTheme, setStudioTheme] = useState<'dark' | 'light'>('dark');
   const [webGlUnavailable, setWebGlUnavailable] = useState(false);
 
   const stateRef = useRef({
@@ -234,6 +243,7 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
     level,
     autoLodOnZoom,
     isLiveAiComputing,
+    studioTheme: 'dark' as 'dark' | 'light',
     cameraFlying: false,
     targetCamDistance: LEVEL_META[1].camDistance,
     targetLook: new THREE.Vector3(...LEVEL_META[1].target),
@@ -250,6 +260,10 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
   useEffect(() => {
     stateRef.current.isLiveAiComputing = isLiveAiComputing;
   }, [isLiveAiComputing]);
+
+  useEffect(() => {
+    stateRef.current.studioTheme = studioTheme;
+  }, [studioTheme]);
 
   const jumpToLevel = (nextLevel: ShivaBrainLevel) => {
     setLevel(nextLevel);
@@ -270,12 +284,14 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
     }
     const { renderer, isSoftwareGl, envMap, cleanupEnv } = studio;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#F8FAFC');
-    scene.fog = new THREE.FogExp2('#F8FAFC', 0.028);
+    const bgDark = new THREE.Color('#040814');
+    const bgLight = new THREE.Color('#F1F5F9');
+    scene.background = bgDark.clone();
+    scene.fog = new THREE.FogExp2('#040814', 0.036);
     if (envMap) scene.environment = envMap;
 
     const camera = new THREE.PerspectiveCamera(
-      44,
+      42,
       Math.max(container.clientWidth, 320) / Math.max(container.clientHeight, 260),
       0.04,
       40
@@ -294,38 +310,66 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
       stateRef.current.cameraFlying = false;
     });
 
-    // Three-point White Gallery Studio Lighting
-    const hemi = new THREE.HemisphereLight('#FFFFFF', '#CBD5E1', 1.25);
+    // Three-point Bioluminescent Gallery Lighting + Area Softboxes
+    const hemi = new THREE.HemisphereLight('#BFDBFE', '#0B1120', 0.85);
     scene.add(hemi);
-    const key = new THREE.DirectionalLight('#FFFBEB', 1.9);
+    const key = new THREE.DirectionalLight('#F0F9FF', 2.05);
     key.position.set(4, 5.5, 4);
     scene.add(key);
-    const fill = new THREE.DirectionalLight('#E0F2FE', 0.78);
+    const fill = new THREE.DirectionalLight('#818CF8', 0.92);
     fill.position.set(-4, -1.5, 3);
     scene.add(fill);
-    const rim = new THREE.DirectionalLight('#38BDF8', 1.2);
+    const rim = new THREE.DirectionalLight('#22D3EE', 2.45);
     rim.position.set(-3.5, 2.5, -4.5);
     scene.add(rim);
 
-    // Calibrated Optical Specimen Pedestal + 4 Laser Emitter Calibrators
-    const deckTex = createLabDeckTexture(renderer, '#2563EB');
+    const softboxes = addStudioSoftboxes(scene, isSoftwareGl, 'dark');
+
+    const coreLight = new THREE.PointLight('#38BDF8', 2.6, 5.2, 1.4);
+    coreLight.position.set(0, 0.15, 0);
+    scene.add(coreLight);
+
+    // Calibrated Optical Specimen Pedestal + 4 Laser Emitter Calibrators + Rising Scan Ring
+    const deckDarkTex = createLabDeckTexture(renderer, '#38BDF8', 'dark');
+    const deckLightTex = createLabDeckTexture(renderer, '#2563EB', 'light');
     const pedestalGroup = new THREE.Group();
     pedestalGroup.position.y = -1.62;
+    const deckMeshMat = new THREE.MeshPhysicalMaterial({
+      map: deckDarkTex,
+      roughness: 0.22,
+      metalness: 0.36,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.1,
+    });
     const deckMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.75, 1.9, 0.07, 56),
-      new THREE.MeshStandardMaterial({ map: deckTex, roughness: 0.34, metalness: 0.14 })
+      new THREE.CylinderGeometry(1.75, 1.92, 0.08, 64),
+      deckMeshMat
     );
     pedestalGroup.add(deckMesh);
+
+    const bezelRingMat = new THREE.MeshStandardMaterial({
+      color: '#38BDF8',
+      emissive: new THREE.Color('#0284C7'),
+      emissiveIntensity: 1.25,
+      metalness: 0.88,
+      roughness: 0.18,
+    });
     const bezelRing = new THREE.Mesh(
-      new THREE.TorusGeometry(1.76, 0.018, 12, 64),
-      new THREE.MeshStandardMaterial({ color: '#94A3B8', metalness: 0.88, roughness: 0.22 })
+      new THREE.TorusGeometry(1.755, 0.016, 12, 64),
+      bezelRingMat
     );
     bezelRing.rotation.x = Math.PI / 2;
-    bezelRing.position.y = 0.036;
+    bezelRing.position.y = 0.04;
     pedestalGroup.add(bezelRing);
 
-    const emitterMat = new THREE.MeshStandardMaterial({ color: '#1E293B', metalness: 0.85, roughness: 0.25 });
-    const laserPinMat = new THREE.MeshBasicMaterial({ color: '#38BDF8', transparent: true, opacity: 0.22 });
+    const emitterMat = new THREE.MeshStandardMaterial({ color: '#1E293B', metalness: 0.88, roughness: 0.22 });
+    const laserPinMat = new THREE.MeshBasicMaterial({
+      color: '#38BDF8',
+      transparent: true,
+      opacity: 0.3,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
     for (let e = 0; e < 4; e++) {
       const ang = (e / 4) * Math.PI * 2 + Math.PI / 4;
       const ex = Math.cos(ang) * 1.6;
@@ -333,12 +377,25 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
       const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.06, 0.08, 12), emitterMat);
       pod.position.set(ex, 0.07, ez);
       pedestalGroup.add(pod);
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.018, 0.72, 8), laserPinMat);
-      beam.position.set(ex * 0.8, 0.36, ez * 0.8);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.016, 0.85, 8), laserPinMat);
+      beam.position.set(ex * 0.8, 0.42, ez * 0.8);
       beam.lookAt(0, 1.5, 0);
       beam.rotateX(Math.PI / 2);
       pedestalGroup.add(beam);
     }
+
+    const optScanRingMat = new THREE.MeshBasicMaterial({
+      color: '#38BDF8',
+      transparent: true,
+      opacity: 0.28,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const optScanRing = new THREE.Mesh(new THREE.RingGeometry(1.36, 1.41, 64), optScanRingMat);
+    optScanRing.rotation.x = -Math.PI / 2;
+    optScanRing.position.y = 0.45;
+    pedestalGroup.add(optScanRing);
 
     const shadowTex = createRadialShadowTexture();
     const brainShadow = new THREE.Mesh(
@@ -346,7 +403,7 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
       new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.55 })
     );
     brainShadow.rotation.x = -Math.PI / 2;
-    brainShadow.position.y = 0.04;
+    brainShadow.position.y = 0.044;
     pedestalGroup.add(brainShadow);
     scene.add(pedestalGroup);
 
@@ -415,38 +472,43 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
               '#include <emissivemap_fragment>',
               `#include <emissivemap_fragment>
               float sweep = 0.5 + 0.5 * sin(vBrainPos.z * 4.2 - uOscTime * 3.2 * uOscFreq + vBrainPos.y * 2.4);
-              float crest = smoothstep(0.25, 1.35, vOscWave) * 0.55 + pow(sweep, 4.0) * 0.45;
-              totalEmissiveRadiance += uWaveColor * crest;`
+              float crest = smoothstep(0.2, 1.3, vOscWave) * 0.62 + pow(sweep, 3.6) * 0.52;
+              vec3 viewDirFrag = normalize(vViewPosition);
+              float fresnel = pow(1.0 - max(dot(normalize(normal), viewDirFrag), 0.0), 2.8);
+              totalEmissiveRadiance += uWaveColor * (crest + fresnel * 0.78);`
             );
         }
       };
       mat.customProgramCacheKey = () => cacheKey;
     };
 
-    // --- LAYER 1: HIGH-RES HEMISPHERES, HIPPOCAMPUS, AMYGDALA, WHITE-MATTER FASCICULI, CEREBELLUM & STEM ---
+    // --- LAYER 1: HIGH-RES HEMISPHERES, HIPPOCAMPUS, AMYGDALA, CORONA RADIATA, PIAL VESSELS, CEREBELLUM & STEM ---
     const fullBrainGroup = new THREE.Group();
     brainRoot.add(fullBrainGroup);
 
     const corticalBumpTex = createCorticalBumpTexture(renderer);
+    const corticalNormalTex = createCorticalNormalMap(renderer);
 
     const lobeMat = new THREE.MeshPhysicalMaterial({
       color: '#FFFFFF',
       vertexColors: true,
       emissive: new THREE.Color('#1D4ED8'),
-      emissiveIntensity: 0.16,
+      emissiveIntensity: 0.22,
+      normalMap: corticalNormalTex,
+      normalScale: new THREE.Vector2(1.05, 1.05),
       bumpMap: corticalBumpTex,
-      bumpScale: 0.062,
-      roughness: 0.22,
-      metalness: 0.06,
-      sheen: 0.85,
+      bumpScale: 0.042,
+      roughness: 0.18,
+      metalness: 0.08,
+      sheen: 0.9,
       sheenColor: new THREE.Color('#93C5FD'),
-      clearcoat: 0.95,
-      clearcoatRoughness: 0.12,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.1,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.76,
       depthWrite: true,
     });
-    attachBrainOscillation(lobeMat, 'shiva-brain-lobe-osc-v3', 1.0, true);
+    attachBrainOscillation(lobeMat, 'shiva-brain-lobe-osc-v4', 1.0, true);
 
     const wireBrainMat = new THREE.MeshBasicMaterial({
       color: '#1D4ED8',
@@ -521,6 +583,44 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
         new THREE.Vector3(side * 0.14, 0.18, -0.58),
       ]);
       hemiPivot.add(new THREE.Mesh(new THREE.TubeGeometry(fasciculusCurve, 24, 0.024, 8, false), tractMat));
+
+      // Cortical pial micro-vessels hugging the lateral outer surface
+      const vesselMat = new THREE.MeshStandardMaterial({
+        color: '#E11D48',
+        emissive: new THREE.Color('#BE123C'),
+        emissiveIntensity: 0.48,
+        roughness: 0.28,
+        transparent: true,
+        opacity: 0.68,
+      });
+      for (let v = 0; v < 4; v++) {
+        const zStart = -0.55 + v * 0.36;
+        const vesselCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(side * 0.52, -0.28, zStart),
+          new THREE.Vector3(side * 0.68, 0.05, zStart + 0.14),
+          new THREE.Vector3(side * 0.56, 0.42, zStart + 0.08),
+          new THREE.Vector3(side * 0.32, 0.68, zStart - 0.06),
+        ]);
+        hemiPivot.add(new THREE.Mesh(new THREE.TubeGeometry(vesselCurve, 18, 0.0085, 6, false), vesselMat));
+      }
+
+      // Radiating Corona Radiata white-matter fan (12 tracts per hemisphere)
+      const coronaMat = new THREE.MeshBasicMaterial({
+        color: '#7DD3FC',
+        transparent: true,
+        opacity: 0.36,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      for (let f = 0; f < 12; f++) {
+        const fanAngle = (f / 11 - 0.5) * 1.95;
+        const fanCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(side * -0.18, -0.08, -0.05),
+          new THREE.Vector3(side * (0.12 + Math.abs(Math.cos(fanAngle)) * 0.14), 0.22, Math.sin(fanAngle) * 0.35),
+          new THREE.Vector3(side * (0.34 + Math.cos(fanAngle * 0.7) * 0.12), 0.52, Math.sin(fanAngle) * 0.78),
+        ]);
+        hemiPivot.add(new THREE.Mesh(new THREE.TubeGeometry(fanCurve, 14, 0.006, 5, false), coronaMat));
+      }
 
       fullBrainGroup.add(hemiPivot);
       hemispherePivots.push({ group: hemiPivot, side });
@@ -668,6 +768,36 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
       });
     });
 
+    // Inter-region curved data arcs & traveling beads (Level 2)
+    const regionArcLinks: Array<[number, number, string]> = [
+      [0, 1, '#38BDF8'],
+      [0, 2, '#818CF8'],
+      [0, 3, '#22D3EE'],
+      [1, 4, '#A78BFA'],
+      [2, 4, '#F59E0B'],
+      [3, 5, '#34D399'],
+    ];
+    const regionArcPulses: Array<{ curve: THREE.CatmullRomCurve3; bead: THREE.Mesh; speed: number; phase: number }> = [];
+    const arcBeadGeo = new THREE.SphereGeometry(0.028, 10, 10);
+    regionArcLinks.forEach(([aIdx, bIdx, hex], li) => {
+      const aPos = new THREE.Vector3(...REGION_SPECS[aIdx].pos);
+      const bPos = new THREE.Vector3(...REGION_SPECS[bIdx].pos);
+      const mid = aPos.clone().lerp(bPos, 0.5).multiplyScalar(1.22);
+      mid.y += 0.18;
+      const curve = new THREE.CatmullRomCurve3([aPos, mid, bPos]);
+      const arcMat = new THREE.MeshBasicMaterial({
+        color: hex,
+        transparent: true,
+        opacity: 0.52,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      regionsGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.0085, 6, false), arcMat));
+      const bead = new THREE.Mesh(arcBeadGeo, new THREE.MeshBasicMaterial({ color: hex }));
+      regionsGroup.add(bead);
+      regionArcPulses.push({ curve, bead, speed: 0.34 + li * 0.04, phase: li * 0.17 });
+    });
+
     // --- LAYER 3: CRYSTALLINE NEURAL RELAY HUBS, FASCICULI & 40 IMPULSES ---
     const networkGroup = new THREE.Group();
     brainRoot.add(networkGroup);
@@ -714,32 +844,46 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
       collar.rotation.x = Math.PI / 2 + (i % 3) * 0.4;
       hubGroup.add(collar);
 
+      // Additive glow sprite halo on each relay hub
+      const haloSprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: glowSpriteTex,
+          color: i % 2 === 0 ? '#38BDF8' : '#A78BFA',
+          transparent: true,
+          opacity: 0.52,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      haloSprite.scale.set(0.18, 0.18, 1);
+      hubGroup.add(haloSprite);
+
       nodeMeshes.push({ mesh: hubGroup, basePos: pt.clone(), phase: i * 0.45 });
       networkGroup.add(hubGroup);
     }
 
     const linePoints: THREE.Vector3[] = [];
     const pulseTracts: Array<{ curve: THREE.CatmullRomCurve3; orb: THREE.Mesh; speed: number; phase: number }> = [];
-    const orbGeo = new THREE.SphereGeometry(0.024, 10, 10);
-    const orbMat = new THREE.MeshBasicMaterial({ color: '#0284C7' });
+    const orbGeo = new THREE.SphereGeometry(0.022, 10, 10);
+    const orbMat = new THREE.MeshBasicMaterial({ color: '#38BDF8' });
     const curvedTractMat = new THREE.MeshStandardMaterial({
       color: '#3B82F6',
       emissive: new THREE.Color('#2563EB'),
-      emissiveIntensity: 0.4,
+      emissiveIntensity: 0.55,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.46,
     });
 
     for (let i = 0; i < networkNodes.length; i++) {
       for (let j = i + 1; j < networkNodes.length; j++) {
         const d = networkNodes[i].distanceTo(networkNodes[j]);
-        if (d < 0.62) {
+        if (d < 0.64) {
           linePoints.push(networkNodes[i], networkNodes[j]);
-          if (pulseTracts.length < 40 && (i + j) % 3 === 0) {
+          if (pulseTracts.length < 64 && (i + j) % 2 === 0) {
             const mid = networkNodes[i].clone().lerp(networkNodes[j], 0.5);
             mid.y += 0.065;
             const curve = new THREE.CatmullRomCurve3([networkNodes[i], mid, networkNodes[j]]);
-            if (pulseTracts.length < 14) {
+            if (pulseTracts.length < 20) {
               networkGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.005, 6, false), curvedTractMat));
             }
             const orb = new THREE.Mesh(orbGeo, orbMat);
@@ -797,6 +941,15 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
       metalness: 0.1,
     });
     const ranvierMat = new THREE.MeshBasicMaterial({ color: '#F59E0B' });
+    const saltatoryFlashes: Array<{ mesh: THREE.Mesh; curve: THREE.CatmullRomCurve3; phase: number }> = [];
+    const flashGeo = new THREE.SphereGeometry(0.016, 10, 10);
+    const flashMat = new THREE.MeshBasicMaterial({
+      color: '#FDE047',
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
 
     const neuronOffsets = [
       [0, 0, 0],
@@ -849,7 +1002,7 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
             nGroup.add(spine);
           });
         } else {
-          // Segmented myelin sheaths + glowing Nodes of Ranvier along primary axon
+          // Segmented myelin sheaths + glowing Nodes of Ranvier + saltatory flash wave
           const segTs = [0.24, 0.5, 0.76];
           segTs.forEach((t, sIdx) => {
             const mp = curve.getPointAt(t);
@@ -864,6 +1017,9 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
               nGroup.add(ranvier);
             }
           });
+          const flash = new THREE.Mesh(flashGeo, flashMat);
+          nGroup.add(flash);
+          saltatoryFlashes.push({ mesh: flash, curve, phase: nIdx * 0.18 });
         }
       }
       neuronsGroup.add(nGroup);
@@ -981,6 +1137,30 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
       synapseGroup.add(receptorGroup);
     }
 
+    // Lipid bilayer membrane rings framing the synaptic cleft + Ca2+ influx ions
+    const bilayerMat = new THREE.MeshBasicMaterial({
+      color: '#38BDF8',
+      transparent: true,
+      opacity: 0.34,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    [-0.078, 0.088].forEach((bx) => {
+      const bRing = new THREE.Mesh(new THREE.TorusGeometry(0.118, 0.0045, 8, 36), bilayerMat);
+      bRing.rotation.y = Math.PI / 2;
+      bRing.position.x = bx;
+      synapseGroup.add(bRing);
+    });
+
+    const caIons: Array<{ mesh: THREE.Mesh; angle: number; phase: number }> = [];
+    const caMat = new THREE.MeshBasicMaterial({ color: '#34D399' });
+    const caGeo = new THREE.SphereGeometry(0.007, 6, 6);
+    for (let k = 0; k < 10; k++) {
+      const cm = new THREE.Mesh(caGeo, caMat);
+      synapseGroup.add(cm);
+      caIons.push({ mesh: cm, angle: (k / 10) * Math.PI * 2, phase: k / 10 });
+    }
+
     const vesicles: Array<{ mesh: THREE.Mesh; offsetZ: number; offsetY: number; phase: number }> = [];
     const vesMat = new THREE.MeshBasicMaterial({ color: '#F59E0B' });
     for (let v = 0; v < 24; v++) {
@@ -1042,13 +1222,41 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
     const onContextLost = (ev: Event) => ev.preventDefault();
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
 
+    let appliedTheme: 'dark' | 'light' = 'dark';
+
     const tick = () => {
       if (disposed) return;
       const delta = Math.min(clock.getDelta(), 0.1);
       const elapsed = clock.getElapsedTime();
       const s = stateRef.current;
 
+      if (s.studioTheme !== appliedTheme) {
+        appliedTheme = s.studioTheme;
+        const isDark = appliedTheme === 'dark';
+        const targetBg = isDark ? bgDark : bgLight;
+        (scene.background as THREE.Color).copy(targetBg);
+        (scene.fog as THREE.FogExp2).color.copy(targetBg);
+        (scene.fog as THREE.FogExp2).density = isDark ? 0.036 : 0.024;
+        hemi.color.set(isDark ? '#BFDBFE' : '#FFFFFF');
+        hemi.groundColor.set(isDark ? '#0B1120' : '#CBD5E1');
+        hemi.intensity = isDark ? 0.85 : 1.25;
+        rim.intensity = isDark ? 2.45 : 1.2;
+        coreLight.intensity = isDark ? 2.6 : 0.45;
+        deckMeshMat.map = isDark ? deckDarkTex : deckLightTex;
+        deckMeshMat.needsUpdate = true;
+        bezelRingMat.color.set(isDark ? '#38BDF8' : '#2563EB');
+        bezelRingMat.emissiveIntensity = isDark ? 1.25 : 0.2;
+        optScanRing.visible = isDark;
+        if (softboxes.length === 3) {
+          softboxes[0].intensity = isDark ? 4.2 : 2.1;
+          softboxes[1].intensity = isDark ? 3.2 : 1.7;
+          softboxes[2].intensity = isDark ? 5.6 : 2.4;
+        }
+      }
+
       const liveMultiplier = s.isLiveAiComputing ? 2.25 : 1.0;
+      optScanRing.position.y = 0.85 + Math.sin(elapsed * 0.9) * 0.52;
+      optScanRingMat.opacity = 0.16 + 0.12 * Math.abs(Math.cos(elapsed * 0.9));
 
       brainOscUniforms.uOscTime.value = elapsed;
       brainOscUniforms.uOscAmp.value = THREE.MathUtils.damp(
@@ -1131,11 +1339,35 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
         nm.mesh.rotation.y += delta * 0.8;
       }
 
+      for (const ap of regionArcPulses) {
+        const t = (elapsed * ap.speed * liveMultiplier + ap.phase) % 1;
+        ap.curve.getPointAt(t, tmpVec);
+        ap.bead.position.copy(tmpVec);
+      }
+
+      for (const sf of saltatoryFlashes) {
+        const t = (elapsed * 0.85 * liveMultiplier + sf.phase) % 1;
+        sf.curve.getPointAt(t, tmpVec);
+        sf.mesh.position.copy(tmpVec);
+        sf.mesh.scale.setScalar(0.65 + Math.sin(t * Math.PI) * 0.85);
+      }
+
       for (const tract of pulseTracts) {
         const t = (elapsed * tract.speed * liveMultiplier + tract.phase) % 1;
         tract.curve.getPointAt(t, tmpVec);
         tract.orb.position.copy(tmpVec);
       }
+
+      for (const ci of caIons) {
+        const prog = (elapsed * 0.72 * liveMultiplier + ci.phase) % 1;
+        const radius = THREE.MathUtils.lerp(0.145, 0.045, prog);
+        ci.mesh.position.set(
+          -0.11 + prog * 0.03,
+          Math.cos(ci.angle) * radius,
+          Math.sin(ci.angle) * radius
+        );
+      }
+      channelMat.emissiveIntensity = 0.8 + Math.sin(elapsed * 4.5 * liveMultiplier) * 0.4;
 
       for (const ves of vesicles) {
         const progress = (elapsed * 0.55 * liveMultiplier + ves.phase) % 1;
@@ -1218,6 +1450,8 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
     };
   }, []);
 
+  const localizedNode = selectedNode ? getLocalizedBrainInspectable(selectedNode, lang) : null;
+
   return (
     <div className="relative w-full h-[640px] lg:h-[720px] rounded-2xl overflow-hidden border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC] dark:bg-[#0B0C0E] shadow-xs">
       <div ref={mountRef} className="w-full h-full" />
@@ -1225,9 +1459,15 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
       {webGlUnavailable && (
         <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#F8FAFC] dark:bg-[#0B0C0E] text-[#0F172A] dark:text-[#F4F1EA]">
           <RotateCcw className="w-10 h-10 text-[#1D4ED8] mb-2" />
-          <p className="font-serif text-base font-semibold">3D-мозг Арчи (WebGL недоступен)</p>
+          <p className="font-serif text-base font-semibold">
+            {tr('3D-мозг Арчи (WebGL недоступен)', 'Арчигийн 3D тархи (WebGL боломжгүй)', 'ARCHI 3D Brain (WebGL Unavailable)')}
+          </p>
           <p className="text-xs text-[#64748B] dark:text-[#848077] mt-1 max-w-md">
-            Монитор ARCHIE MIND и граф памяти доступны в соседней вкладке.
+            {tr(
+              'Монитор ARCHIE MIND и граф памяти доступны в соседней вкладке.',
+              'ARCHIE MIND монитор болон санах ойн зураглал зэргэлдээ таб дээр боломжтой.',
+              'ARCHIE MIND monitor and memory graph remain available in adjacent tabs.'
+            )}
           </p>
         </div>
       )}
@@ -1238,13 +1478,13 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
           <span className="font-semibold text-slate-900 dark:text-[#F4F1EA] whitespace-nowrap">{modeTitle}</span>
           <span aria-hidden="true" className="text-slate-300 dark:text-[#444A54]">·</span>
           <span className="text-blue-700 dark:text-blue-400 font-medium whitespace-nowrap">
-            {LEVEL_META[level].code}
+            {SHIVA_BRAIN_LEVEL_META[level].code[lang]}
           </span>
           {isLiveAiComputing && (
             <>
               <span aria-hidden="true" className="text-slate-300 dark:text-[#444A54]">·</span>
               <span className="text-amber-700 dark:text-amber-400 font-medium whitespace-nowrap">
-                Пик вычислений
+                {tr('Пик вычислений', 'Тооцооллын оргил', 'Peak Compute')}
               </span>
             </>
           )}
@@ -1255,26 +1495,26 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
           className="pointer-events-auto px-3.5 py-2 rounded-xl bg-white/95 dark:bg-[#121418]/95 border border-[#E2E8F0] dark:border-[#262A33] shadow-sm hover:border-slate-300 dark:hover:border-[#3A404D] text-xs font-medium text-slate-700 dark:text-[#D5D0C5] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
         >
           <RotateCcw className="w-3.5 h-3.5 text-slate-500 dark:text-[#848077]" />
-          <span>Общий план</span>
+          <span>{tr('Общий план', 'Ерөнхий харагдац', 'Overview')}</span>
         </button>
       </div>
 
       {/* Compact Inspected Node Card */}
-      {selectedNode && (
+      {localizedNode && (
         <div className="absolute top-16 right-4 w-[min(328px,88vw)] px-4 py-3.5 rounded-2xl bg-white/95 dark:bg-[#121418]/95 border border-[#E2E8F0] dark:border-[#262A33] shadow-md text-xs text-slate-700 dark:text-[#B8B3A8] space-y-1.5">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">{selectedNode.title}</div>
-              <div className="text-[11px] text-blue-700 dark:text-blue-400 font-medium mt-0.5">{selectedNode.subtitle}</div>
+              <div className="font-semibold text-slate-900 dark:text-[#F4F1EA]">{localizedNode.title}</div>
+              <div className="text-[11px] text-blue-700 dark:text-blue-400 font-medium mt-0.5">{localizedNode.subtitle}</div>
             </div>
             <button
               onClick={() => setSelectedNode(null)}
               className="text-[11px] text-slate-500 dark:text-[#848077] hover:text-slate-900 dark:hover:text-[#F4F1EA] cursor-pointer"
             >
-              Закрыть
+              {tr('Закрыть', 'Хаах', 'Close')}
             </button>
           </div>
-          <p className="text-slate-600 dark:text-[#B8B3A8] leading-relaxed pt-1 border-t border-slate-100 dark:border-[#262A33]">{selectedNode.description}</p>
+          <p className="text-slate-600 dark:text-[#B8B3A8] leading-relaxed pt-1 border-t border-slate-100 dark:border-[#262A33]">{localizedNode.description}</p>
         </div>
       )}
 
@@ -1290,7 +1530,7 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
             className="px-3.5 py-1 rounded-t-xl bg-white/95 dark:bg-[#121418]/95 border border-b-0 border-[#E2E8F0] dark:border-[#262A33] text-[11px] font-medium text-slate-600 dark:text-[#B8B3A8] hover:text-slate-900 dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer shadow-xs"
           >
             {dockCollapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            <span>{dockCollapsed ? 'Уровни мозга' : 'Свернуть панель'}</span>
+            <span>{dockCollapsed ? tr('Уровни мозга', 'Тархины түвшнүүд', 'Brain Levels') : tr('Свернуть панель', 'Самбар хураах', 'Collapse')}</span>
           </button>
         </div>
 
@@ -1307,25 +1547,43 @@ export const ShivaBrainViewport: React.FC<ShivaBrainViewportProps> = ({
                       : 'text-slate-600 dark:text-[#848077] hover:text-slate-900 dark:hover:text-[#F4F1EA]'
                   }`}
                 >
-                  {lvl}. {LEVEL_META[lvl].label}
+                  {lvl}. {SHIVA_BRAIN_LEVEL_META[lvl].label[lang]}
                 </button>
               ))}
             </div>
 
-            <button
-              onClick={() => setAutoLodOnZoom((p) => !p)}
-              className={`px-3 py-1.5 rounded-lg border text-xs whitespace-nowrap cursor-pointer transition-colors ${
-                autoLodOnZoom
-                  ? 'border-blue-200 dark:border-blue-500/40 text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 font-medium'
-                  : 'border-slate-200 dark:border-[#262A33] text-slate-600 dark:text-[#B8B3A8] bg-white dark:bg-[#0B0C0E]'
-              }`}
-            >
-              Авто-масштаб: {autoLodOnZoom ? 'Вкл' : 'Выкл'}
-            </button>
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33]">
+                {(['dark', 'light'] as const).map((th) => (
+                  <button
+                    key={th}
+                    onClick={() => setStudioTheme(th)}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-medium cursor-pointer transition-colors ${
+                      studioTheme === th
+                        ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950'
+                        : 'text-slate-600 dark:text-[#848077]'
+                    }`}
+                  >
+                    {th === 'dark' ? tr('Неон', 'Неон', 'Neon') : tr('Студия', 'Студи', 'Studio')}
+                  </button>
+                ))}
+              </div>
+              <button
+                onClick={() => setAutoLodOnZoom((p) => !p)}
+                className={`px-3 py-1.5 rounded-lg border text-xs whitespace-nowrap cursor-pointer transition-colors ${
+                  autoLodOnZoom
+                    ? 'border-blue-200 dark:border-blue-500/40 text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 font-medium'
+                    : 'border-slate-200 dark:border-[#262A33] text-slate-600 dark:text-[#B8B3A8] bg-white dark:bg-[#0B0C0E]'
+                }`}
+              >
+                {tr('Авто-масштаб', 'Авто-томруулалт', 'Auto-LOD')}:{' '}
+                {autoLodOnZoom ? tr('Вкл', 'Асаалттай', 'On') : tr('Выкл', 'Унтраалттай', 'Off')}
+              </button>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#262A33] text-[11px] text-slate-500 dark:text-[#848077]">
-            <span className="text-slate-600 dark:text-[#B8B3A8]">{LEVEL_META[level].hint}</span>
+            <span className="text-slate-600 dark:text-[#B8B3A8]">{SHIVA_BRAIN_LEVEL_META[level].hint[lang]}</span>
             {lastExecutionLabel && (
               <span className="font-mono tabular-nums text-slate-600 dark:text-[#B8B3A8]">{lastExecutionLabel}</span>
             )}

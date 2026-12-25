@@ -36,6 +36,30 @@ export const PRESENTATION_TEMPLATE_CATEGORIES = [
 
 export const PRESENTATION_TEMPLATES_CATALOG: PresentationTemplateExample[] = [
   {
+    id: 'bilimora-overview',
+    title: 'Bilimora: Платформа для учёбы и научных проектов',
+    subtitle: 'Презентация о самом сайте: 3D-обсерватория, научная доска, лаборатория и студия слайдов',
+    category: 'ai',
+    categoryLabel: 'О проекте',
+    badge: 'Интерфейс сайта',
+    recommendedSlides: 6,
+    templateStyle: 'theme-ivory',
+    templateStyleName: '🏛️ Слоновая Кость',
+    audience: 'Жюри конкурса «Шаг в будущее», ученики, преподаватели',
+    goal: 'Показать реальные возможности и интерфейс Bilimora с иллюстрациями экранов платформы',
+    prompt: 'Создай честную и наглядную презентацию о самой платформе Bilimora для защиты проекта на конкурсе «Шаг в будущее»: главная 3D-обсерватория, интерактивная научная доска с проверкой решений, 3D-лаборатория физики и химии, 18 предметов на 3 языках (RU/MN/EN), студия презентаций с экспортом в HTML и PDF и дальнейший план развития. Используй скриншоты интерфейса сайта.',
+    coverImage: '/assets/bilimora-ui/hero-overview.jpg',
+    tags: ['Bilimora', 'О проекте', 'Интерфейс', 'Шаг в будущее', 'Доска', '3D-лаборатория'],
+    previewOutline: [
+      { slideNumber: 1, title: 'Bilimora: Среда для понимания науки', description: 'Обложка с главным экраном платформы и 3D-обсерваторией', layout: 'hero-split' },
+      { slideNumber: 2, title: '18 предметов и атлас открытий на 3 языках', description: 'Русский, монгольский и английский языки в единой открытой энциклопедии', layout: 'bento-grid' },
+      { slideNumber: 3, title: 'Научная доска и проверка попыток решения', description: 'Векторы, графики, формулы, до 6 вкладок и разбор ошибок по шагам', layout: 'hero-split' },
+      { slideNumber: 4, title: '3D-лаборатория физики и химии', description: 'Интерактивные модели атомов, орбиталей и параметров экспериментов', layout: 'stat-highlight' },
+      { slideNumber: 5, title: 'Студия презентаций и экспорт в HTML/PDF', description: '7 макетов слайдов, заметки спикера, KaTeX-формулы и готовый экспорт', layout: 'comparison-table' },
+      { slideNumber: 6, title: 'Архитектура и дальнейший план развития', description: 'Честный статус продукта и переход к полноценной исследовательской среде', layout: 'timeline-roadmap' },
+    ],
+  },
+  {
     id: 'mars-colonization',
     title: 'Миссия на Марс: Технологии и вызовы колонизации',
     subtitle: 'От марсоходов Curiosity и Perseverance к первой обитаемой марсианской базе',

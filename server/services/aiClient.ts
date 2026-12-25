@@ -58,6 +58,7 @@ export function resolveAiVersionRouting(
     isLargeProject?: boolean;
     isScienceLab?: boolean;
     isTheory?: boolean;
+    isProof?: boolean;
     complexity?: AiRoutingComplexity;
   }
 ): AiRoutingConfig {
@@ -66,6 +67,7 @@ export function resolveAiVersionRouting(
   const isLargeProject = Boolean(codingContext?.isLargeProject);
   const isScienceLab = Boolean(codingContext?.isScienceLab);
   const isTheory = Boolean(codingContext?.isTheory);
+  const isProof = Boolean(codingContext?.isProof);
   const complexity = codingContext?.complexity;
 
   if (normalized.includes('fast') || normalized.includes('lite') || normalized.includes('mini')) {
@@ -73,9 +75,9 @@ export function resolveAiVersionRouting(
       tier: 'fast',
       thinkingLevel: ThinkingLevel.LOW,
       preferFastModel: true,
-      primaryTimeoutMs: isLargeProject || isScienceLab ? 35_000 : 12_000,
-      resilienceTimeoutMs: isLargeProject || isScienceLab ? 65_000 : 30_000,
-      maxOutputTokens: 8192,
+      primaryTimeoutMs: isLargeProject || isScienceLab || isCoding ? 45_000 : 12_000,
+      resilienceTimeoutMs: isLargeProject || isScienceLab || isCoding ? 90_000 : 30_000,
+      maxOutputTokens: isLargeProject || isScienceLab || isCoding ? 32_768 : 8192,
       label: 'ARCHI Fast',
     };
   }
@@ -85,22 +87,22 @@ export function resolveAiVersionRouting(
       tier: 'deep_reasoning',
       thinkingLevel: ThinkingLevel.XHIGH,
       preferFastModel: false,
-      primaryTimeoutMs: 95_000,
-      resilienceTimeoutMs: 165_000,
+      primaryTimeoutMs: 110_000,
+      resilienceTimeoutMs: 210_000,
       maxOutputTokens: 65_536,
       label: isScienceLab ? 'ARCHI Science Lab Architect' : 'ARCHI Systems Architect',
     };
   }
 
-  if (isCoding || isTheory) {
+  if (isCoding || isTheory || isProof) {
     return {
       tier: 'deep_reasoning',
-      thinkingLevel: deepReasoning || isTheory || complexity === 'deep' ? ThinkingLevel.XHIGH : ThinkingLevel.HIGH,
+      thinkingLevel: deepReasoning || isCoding || isTheory || isProof || complexity === 'deep' ? ThinkingLevel.XHIGH : ThinkingLevel.HIGH,
       preferFastModel: false,
-      primaryTimeoutMs: 70_000,
-      resilienceTimeoutMs: 135_000,
-      maxOutputTokens: 32_768,
-      label: isTheory ? 'ARCHI Theory Architect' : 'ARCHI Code Engineer',
+      primaryTimeoutMs: isProof ? 95_000 : 100_000,
+      resilienceTimeoutMs: 200_000,
+      maxOutputTokens: 65_536,
+      label: isProof ? 'ARCHI Proof Engine' : isTheory ? 'ARCHI Theory Architect' : 'ARCHI Code Engineer',
     };
   }
 
@@ -241,8 +243,8 @@ function stripThinkingConfig(
   if (options?.stripTools) {
     delete rest.tools;
   }
-  if (typeof rest.maxOutputTokens === 'number' && rest.maxOutputTokens > 8192) {
-    rest.maxOutputTokens = 8192;
+  if (typeof rest.maxOutputTokens === 'number' && rest.maxOutputTokens > 65_536) {
+    rest.maxOutputTokens = 65_536;
   }
   return Object.keys(rest).length > 0 ? rest : undefined;
 }

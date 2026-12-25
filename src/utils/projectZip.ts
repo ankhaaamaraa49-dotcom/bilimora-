@@ -1,3 +1,11 @@
+export type ZipLocale = 'ru' | 'mn' | 'en';
+
+function pickZipLocale(lang: ZipLocale, ru: string, mn: string, en: string): string {
+  if (lang === 'mn') return mn;
+  if (lang === 'en') return en;
+  return ru;
+}
+
 export interface ProjectFile {
   path: string;
   language: string;
@@ -102,7 +110,7 @@ export function extractProjectFilesFromMarkdown(markdown: string): ProjectFile[]
   return Array.from(fileMap.values());
 }
 
-function checkBalancedCodeDelimiters(code: string): { ok: boolean; reason?: string } {
+function checkBalancedCodeDelimiters(code: string, lang: ZipLocale = 'ru'): { ok: boolean; reason?: string } {
   const stack: Array<{ ch: string; line: number }> = [];
   let inSingle = false;
   let inDouble = false;
@@ -181,16 +189,52 @@ function checkBalancedCodeDelimiters(code: string): { ok: boolean; reason?: stri
       const expected = ch === '}' ? '{' : ch === ')' ? '(' : '[';
       const top = stack.pop();
       if (!top || top.ch !== expected) {
-        return { ok: false, reason: `Несогласованная скобка '${ch}' на строке ${line}` };
+        return {
+          ok: false,
+          reason: pickZipLocale(
+            lang,
+            `Несогласованная скобка '${ch}' на строке ${line}`,
+            `${line}-р мөрөнд '${ch}' хаалт таарахгүй байна`,
+            `Mismatched bracket '${ch}' at line ${line}`
+          ),
+        };
       }
     }
   }
 
-  if (inBlockComment) return { ok: false, reason: 'Незакрытый комментарий /* ... */' };
-  if (inSingle || inDouble || inTemplate) return { ok: false, reason: 'Незакрытая строковая кавычка' };
+  if (inBlockComment) {
+    return {
+      ok: false,
+      reason: pickZipLocale(
+        lang,
+        'Незакрытый комментарий /* ... */',
+        'Хаагдаагүй /* ... */ тайлбар байна',
+        'Unclosed /* ... */ comment'
+      ),
+    };
+  }
+  if (inSingle || inDouble || inTemplate) {
+    return {
+      ok: false,
+      reason: pickZipLocale(
+        lang,
+        'Незакрытая строковая кавычка',
+        'Хаагдаагүй тэмдэгт мөрийн хашилт байна',
+        'Unclosed string literal quote'
+      ),
+    };
+  }
   if (stack.length > 0) {
     const unclosed = stack[stack.length - 1];
-    return { ok: false, reason: `Незакрытая скобка '${unclosed.ch}' (строка ${unclosed.line})` };
+    return {
+      ok: false,
+      reason: pickZipLocale(
+        lang,
+        `Незакрытая скобка '${unclosed.ch}' (строка ${unclosed.line})`,
+        `Хаагдаагүй '${unclosed.ch}' хаалт (${unclosed.line}-р мөр)`,
+        `Unclosed bracket '${unclosed.ch}' (line ${unclosed.line})`
+      ),
+    };
   }
   return { ok: true };
 }
@@ -214,7 +258,7 @@ function resolveRelativeImportPath(fromPath: string, importSpec: string): string
  * Runs a deterministic, CSP-safe static quality check on generated project files
  * to spot placeholder stubs, syntax/JSON errors, broken links/imports, and unsafe DOM sinks.
  */
-export function auditProjectFiles(files: ProjectFile[]): ProjectAuditReport {
+export function auditProjectFiles(files: ProjectFile[], lang: ZipLocale = 'ru'): ProjectAuditReport {
   const warnings: string[] = [];
   let totalLines = 0;
   const knownPaths = new Set(files.map((f) => normalizePath(f.path).toLowerCase()));
@@ -225,25 +269,92 @@ export function auditProjectFiles(files: ProjectFile[]): ProjectAuditReport {
     totalLines += content.split('\n').length;
 
     if (/(?:\/\/\s*TODO\b|\/\/\s*FIXME\b|\/\/\s*остальной\s+код|\.\.\.\s*existing\s+code|NotImplementedError)/i.test(content)) {
-      warnings.push(`В ${file.path} обнаружен незавершённый фрагмент (TODO/заглушка)`);
+      warnings.push(
+        pickZipLocale(
+          lang,
+          `В ${file.path} обнаружен незавершённый фрагмент (TODO/заглушка)`,
+          `${file.path} файлд дуусаагүй хэсэг (TODO/орлуулагч) илэрлээ`,
+          `Incomplete placeholder or TODO found in ${file.path}`
+        )
+      );
     }
 
     if (normPath.endsWith('.json')) {
       try {
         JSON.parse(content);
       } catch (err: any) {
-        warnings.push(`Ошибка JSON в ${file.path}: ${err?.message || 'невалидный синтаксис'}`);
+        warnings.push(
+          pickZipLocale(
+            lang,
+            `Ошибка JSON в ${file.path}: ${err?.message || 'невалидный синтаксис'}`,
+            `${file.path} дотор JSON алдаа: ${err?.message || 'буруу синтакс'}`,
+            `JSON error in ${file.path}: ${err?.message || 'invalid syntax'}`
+          )
+        );
       }
     } else if (/\.(?:js|mjs|cjs|ts|tsx|jsx|css)$/i.test(normPath)) {
-      const bal = checkBalancedCodeDelimiters(content);
+      const bal = checkBalancedCodeDelimiters(content, lang);
       if (!bal.ok && bal.reason) {
-        warnings.push(`В ${file.path}: ${bal.reason}`);
+        warnings.push(
+          pickZipLocale(
+            lang,
+            `В ${file.path}: ${bal.reason}`,
+            `${file.path} файлд: ${bal.reason}`,
+            `In ${file.path}: ${bal.reason}`
+          )
+        );
       }
+    } else if (/\.(?:html|htm)$/i.test(normPath)) {
+      const scriptOpenCount = (content.match(/<script\b[^>]*>/gi) || []).length;
+      const scriptCloseCount = (content.match(/<\/script>/gi) || []).length;
+      if (scriptOpenCount > scriptCloseCount) {
+        warnings.push(
+          pickZipLocale(
+            lang,
+            `В ${file.path} обнаружен незакрытый тег <script>`,
+            `${file.path} файлд хаагдаагүй <script> таг илэрлээ`,
+            `Unclosed <script> tag detected in ${file.path}`
+          )
+        );
+      }
+      if (/<html\b/i.test(content) && !/<\/html>/i.test(content)) {
+        warnings.push(
+          pickZipLocale(
+            lang,
+            `В ${file.path} отсутствует закрывающий тег </html> (документ оборван)`,
+            `${file.path} файлд </html> хаах таг дутуу байна (баримт тасарсан)`,
+            `Missing closing </html> tag in ${file.path} (truncated HTML document)`
+          )
+        );
+      }
+      const inlineScripts = [...content.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
+      inlineScripts.forEach((scriptMatch, idx) => {
+        const scriptBody = scriptMatch[1] || '';
+        if (!scriptBody.trim()) return;
+        const bal = checkBalancedCodeDelimiters(scriptBody, lang);
+        if (!bal.ok && bal.reason) {
+          warnings.push(
+            pickZipLocale(
+              lang,
+              `В ${file.path} (inline-script #${idx + 1}): ${bal.reason}`,
+              `${file.path} дотор (inline-script #${idx + 1}): ${bal.reason}`,
+              `In ${file.path} (inline-script #${idx + 1}): ${bal.reason}`
+            )
+          );
+        }
+      });
     }
 
     if (/\.(?:js|mjs|ts|tsx|jsx|html)$/i.test(normPath)) {
       if (/\beval\s*\(|new\s+Function\s*\(|document\.write\s*\(/i.test(content)) {
-        warnings.push(`В ${file.path} используется небезопасный вызов (eval / new Function / document.write)`);
+        warnings.push(
+          pickZipLocale(
+            lang,
+            `В ${file.path} используется небезопасный вызов (eval / new Function / document.write)`,
+            `${file.path} файлд аюултай дуудалт ашиглагдсан байна (eval / new Function / document.write)`,
+            `Unsafe call used in ${file.path} (eval / new Function / document.write)`
+          )
+        );
       }
     }
 
@@ -254,7 +365,14 @@ export function auditProjectFiles(files: ProjectFile[]): ProjectAuditReport {
         if (/\.(?:css|scss|sass|svg|png|jpg|json)$/i.test(spec)) {
           const resolvedAsset = resolveRelativeImportPath(file.path, spec);
           if (!knownPaths.has(resolvedAsset)) {
-            warnings.push(`В ${file.path} импортирован отсутствующий ресурс: ${spec}`);
+            warnings.push(
+              pickZipLocale(
+                lang,
+                `В ${file.path} импортирован отсутствующий ресурс: ${spec}`,
+                `${file.path} файлд байхгүй нөөц импортолсон байна: ${spec}`,
+                `Missing asset imported in ${file.path}: ${spec}`
+              )
+            );
           }
           continue;
         }
@@ -271,7 +389,14 @@ export function auditProjectFiles(files: ProjectFile[]): ProjectAuditReport {
           `${base}/index.tsx`,
         ];
         if (!candidates.some((c) => knownPaths.has(c))) {
-          warnings.push(`В ${file.path} импортирован отсутствующий модуль: ${spec}`);
+          warnings.push(
+            pickZipLocale(
+              lang,
+              `В ${file.path} импортирован отсутствующий модуль: ${spec}`,
+              `${file.path} файлд байхгүй модуль импортолсон байна: ${spec}`,
+              `Missing module imported in ${file.path}: ${spec}`
+            )
+          );
         }
       }
     }
@@ -294,7 +419,14 @@ export function auditProjectFiles(files: ProjectFile[]): ProjectAuditReport {
         const baseName = cleanRef.split('/').pop() || '';
         const hasByBase = Array.from(knownPaths).some((p) => p.endsWith(`/${baseName}`) || p === baseName);
         if (!hasByBase) {
-          warnings.push(`В ${htmlFile.path} подключён отсутствующий файл: ${ref}`);
+          warnings.push(
+            pickZipLocale(
+              lang,
+              `В ${htmlFile.path} подключён отсутствующий файл: ${ref}`,
+              `${htmlFile.path} файлд байхгүй файл холбосон байна: ${ref}`,
+              `Missing file referenced in ${htmlFile.path}: ${ref}`
+            )
+          );
         }
       }
     }
@@ -308,14 +440,18 @@ export function auditProjectFiles(files: ProjectFile[]): ProjectAuditReport {
   };
 }
 
-export function buildPreviewErrorBridgeScript(previewId: string): string {
+export function buildPreviewErrorBridgeScript(previewId: string, lang: ZipLocale = 'ru'): string {
   const safeId = previewId.replace(/[^a-zA-Z0-9_-]/g, '');
-  return `<script data-archi-bridge="true">(function(){var id="${safeId}";function fmt(a){if(typeof a==="string")return a;if(a&&a.message)return a.message;try{return JSON.stringify(a);}catch(e){return String(a);}}function send(kind,msg){try{window.parent&&window.parent.postMessage({type:"archi-preview-runtime",previewId:id,kind:kind,message:String(msg||"Unknown event").slice(0,500)},"*");}catch(e){}}window.addEventListener("error",function(ev){send("error",(ev&&ev.message?ev.message:"Runtime error")+(ev&&ev.lineno?" (строка "+ev.lineno+")":""));});window.addEventListener("unhandledrejection",function(ev){var r=ev&&ev.reason;send("error",r&&r.message?r.message:String(r||"Unhandled promise rejection"));});["error","warn","log"].forEach(function(level){var orig=console[level];if(typeof orig!=="function")return;console[level]=function(){try{var args=Array.prototype.slice.call(arguments).map(fmt).join(" ");send(level==="error"?"console.error":level==="warn"?"console.warn":"console.log",args);}catch(e){}return orig.apply(console,arguments);};});})();</script>`;
+  const lineLabel = pickZipLocale(lang, 'строка', 'мөр', 'line');
+  const runtimeErrLabel = pickZipLocale(lang, 'Ошибка выполнения', 'Ажиллах үеийн алдаа', 'Runtime error');
+  const rejectionLabel = pickZipLocale(lang, 'Необработанное отклонение Promise', 'Баригдаагүй Promise алдаа', 'Unhandled promise rejection');
+  const unknownEventLabel = pickZipLocale(lang, 'Неизвестное событие', 'Тодорхойгүй үйлдэл', 'Unknown event');
+  return `<script data-archi-bridge="true">(function(){var id="${safeId}";function fmt(a){if(typeof a==="string")return a;if(a&&a.message)return a.message;try{return JSON.stringify(a);}catch(e){return String(a);}}function send(kind,msg){try{window.parent&&window.parent.postMessage({type:"archi-preview-runtime",previewId:id,kind:kind,message:String(msg||${JSON.stringify(unknownEventLabel)}).slice(0,500)},"*");}catch(e){}}window.addEventListener("error",function(ev){send("error",(ev&&ev.message?ev.message:${JSON.stringify(runtimeErrLabel)})+(ev&&ev.lineno?" (${lineLabel} "+ev.lineno+")":""));});window.addEventListener("unhandledrejection",function(ev){var r=ev&&ev.reason;send("error",r&&r.message?r.message:String(r||${JSON.stringify(rejectionLabel)}));});["error","warn","log"].forEach(function(level){var orig=console[level];if(typeof orig!=="function")return;console[level]=function(){try{var args=Array.prototype.slice.call(arguments).map(fmt).join(" ");send(level==="error"?"console.error":level==="warn"?"console.warn":"console.log",args);}catch(e){}return orig.apply(console,arguments);};});})();</script>`;
 }
 
-export function injectPreviewErrorBridge(html: string, previewId?: string): string {
+export function injectPreviewErrorBridge(html: string, previewId?: string, lang: ZipLocale = 'ru'): string {
   if (!previewId) return html;
-  const bridge = buildPreviewErrorBridgeScript(previewId);
+  const bridge = buildPreviewErrorBridgeScript(previewId, lang);
   if (/<head[^>]*>/i.test(html)) {
     return html.replace(/<head[^>]*>/i, (m) => `${m}\n${bridge}`);
   }
@@ -335,7 +471,7 @@ function stripRelativeEsModuleSyntax(code: string): string {
  */
 export function buildLivePreviewFromProjectFiles(
   files: ProjectFile[],
-  options?: { previewId?: string }
+  options?: { previewId?: string; lang?: ZipLocale }
 ): string | null {
   if (!files || files.length === 0) return null;
 
@@ -424,7 +560,7 @@ export function buildLivePreviewFromProjectFiles(
     }
   }
 
-  return injectPreviewErrorBridge(html, options?.previewId);
+  return injectPreviewErrorBridge(html, options?.previewId, options?.lang ?? 'ru');
 }
 
 /**

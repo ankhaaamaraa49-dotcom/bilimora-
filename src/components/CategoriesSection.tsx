@@ -2,33 +2,25 @@ import React from 'react';
 import { CATEGORIES } from '../data/categories.ts';
 import { ArrowUpRight } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext.tsx';
+import { getLocalizedCategory } from '../i18n/catalogTranslations.ts';
 
 interface CategoriesSectionProps {
   selectedCategory: string | null;
   onSelectCategory: (categoryName: string) => void;
 }
 
-const CATEGORY_NAMES_MN: Record<string, string> = {
-  'Физика': 'Физик',
-  'Математика': 'Математик',
-  'Химия': 'Хими',
-  'Биология': 'Биологи',
-  'Информатика': 'Мэдээлэл зүй',
-  'Астрономия': 'Одон орон',
-  'История': 'Түүх',
-  'География': 'Газар зүй',
-  'Медицина': 'Анагаах ухаан',
-  'Технологии': 'Технологи',
-  'Философия': 'Философи',
-  'Лингвистика': 'Хэл шинжлэл',
-};
-
 export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
   selectedCategory,
   onSelectCategory,
 }) => {
-  const { lang, t } = useLanguage();
-  const isMn = lang === 'mn';
+  const { lang, t, tr } = useLanguage();
+
+  const selectedLocalizedName = selectedCategory
+    ? getLocalizedCategory(
+        CATEGORIES.find((c) => c.name === selectedCategory) || CATEGORIES[0],
+        lang
+      ).name
+    : null;
 
   return (
     <section
@@ -40,7 +32,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
           <div className="max-w-2xl">
             <p className="text-xs font-mono tracking-[0.08em] text-[#64748B] dark:text-[#848077] mb-2">
-              {isMn ? '02 · Шинжлэх ухааны ангилал' : '02 · Классификатор наук'}
+              {tr('02 · Классификатор наук', '02 · Шинжлэх ухааны ангилал', '02 · Science taxonomy')}
             </p>
             <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight text-balance">
               {t.categoriesTitle}
@@ -56,25 +48,27 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
               onClick={() => onSelectCategory('')}
               className="text-xs font-mono text-[#1D4ED8] dark:text-[#3B82F6] hover:underline cursor-pointer self-start md:self-auto whitespace-nowrap shrink-0"
             >
-              {isMn
-                ? `Шүүлтүүр цуцлах («${selectedCategory}»)`
-                : `Сбросить фильтр: ${selectedCategory}`}
+              {tr(
+                `Сбросить фильтр: ${selectedCategory}`,
+                `Шүүлтүүр цуцлах («${selectedLocalizedName || selectedCategory}»)`,
+                `Clear filter: ${selectedLocalizedName || selectedCategory}`
+              )}
             </button>
           )}
         </div>
 
         {/* Architectural Hairline Index Matrix */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t border-l border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418]">
-          {CATEGORIES.map((cat, idx) => {
-            const isSelected = selectedCategory === cat.name;
-            const displayName = isMn ? (CATEGORY_NAMES_MN[cat.name] || cat.name) : cat.name;
+          {CATEGORIES.map((rawCat, idx) => {
+            const cat = getLocalizedCategory(rawCat, lang);
+            const isSelected = selectedCategory === rawCat.name;
             const indexLabel = String(idx + 1).padStart(2, '0');
 
             return (
               <button
-                key={cat.id}
+                key={rawCat.id}
                 type="button"
-                onClick={() => onSelectCategory(cat.name)}
+                onClick={() => onSelectCategory(rawCat.name)}
                 className={`group text-left p-6 border-r border-b border-[#E2E8F0] dark:border-[#262A33] transition-colors cursor-pointer flex flex-col justify-between min-h-[180px] ${
                   isSelected
                     ? 'bg-[#EFF6FF]/60 dark:bg-[#1A1D23]'
@@ -90,7 +84,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                   </div>
 
                   <h3 className="font-serif text-xl font-semibold text-[#0F172A] dark:text-[#F4F1EA] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6] transition-colors mb-2">
-                    {displayName}
+                    {cat.name}
                   </h3>
 
                   <p className="text-xs text-[#475569] dark:text-[#B8B3A8] line-clamp-2 leading-relaxed">

@@ -16,6 +16,15 @@ const gmailLimiter = createRateLimiter({
   message: 'Превышен лимит запросов к Gmail API.',
 });
 
+function extractSafeGoogleToken(req: Request): string | null {
+  const raw = req.headers['x-google-token'];
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length < 16 || trimmed.length > 4096) return null;
+  if (/[\s\r\n\0]/.test(trimmed)) return null;
+  return trimmed;
+}
+
 export function createMediaAndGmailRouter(): Router {
   const router = Router();
 
@@ -56,10 +65,9 @@ export function createMediaAndGmailRouter(): Router {
   });
 
   router.get('/api/gmail/messages', gmailLimiter, async (req: Request, res: Response) => {
-    const googleToken =
-      typeof req.headers['x-google-token'] === 'string' ? req.headers['x-google-token'].trim() : '';
+    const googleToken = extractSafeGoogleToken(req);
     if (!googleToken) {
-      res.status(401).json({ error: 'Требуется токен доступа Google (x-google-token)' });
+      res.status(401).json({ error: 'Требуется корректный токен доступа Google (x-google-token)' });
       return;
     }
 
@@ -110,10 +118,9 @@ export function createMediaAndGmailRouter(): Router {
   });
 
   router.get('/api/gmail/message/:id', gmailLimiter, async (req: Request, res: Response) => {
-    const googleToken =
-      typeof req.headers['x-google-token'] === 'string' ? req.headers['x-google-token'].trim() : '';
+    const googleToken = extractSafeGoogleToken(req);
     if (!googleToken) {
-      res.status(401).json({ error: 'Требуется токен доступа Google' });
+      res.status(401).json({ error: 'Требуется корректный токен доступа Google' });
       return;
     }
 
@@ -143,21 +150,25 @@ export function createMediaAndGmailRouter(): Router {
   });
 
   router.post('/api/gmail/send', gmailLimiter, async (req: Request, res: Response, next) => {
-    const googleToken =
-      typeof req.headers['x-google-token'] === 'string' ? req.headers['x-google-token'].trim() : '';
+    const googleToken = extractSafeGoogleToken(req);
     if (!googleToken) {
-      res.status(401).json({ error: 'Требуется токен доступа Google' });
+      res.status(401).json({ error: 'Требуется корректный токен доступа Google' });
       return;
     }
 
     try {
       const payload = validateInput(gmailSendSchema, req.body);
-      const safeTo = payload.to.replace(/[\r\n]+/g, '').trim();
+      const safeTo = payload.to.replace(/[\r\n\0,]+/g, '').trim();
+      const safeSubject = payload.subject.replace(/[\r\n\0]+/g, ' ').trim();
+      if (!safeTo || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(safeTo)) {
+        res.status(400).json({ error: 'Некорректный адрес получателя' });
+        return;
+      }
       const rawMessage = [
         `To: ${safeTo}`,
         'Content-Type: text/plain; charset="UTF-8"',
         'MIME-Version: 1.0',
-        `Subject: =?UTF-8?B?${Buffer.from(payload.subject).toString('base64')}?=`,
+        `Subject: =?UTF-8?B?${Buffer.from(safeSubject).toString('base64')}?=`,
         '',
         payload.body,
       ].join('\r\n');

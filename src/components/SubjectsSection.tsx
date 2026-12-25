@@ -2,73 +2,54 @@ import React, { useState, useMemo } from 'react';
 import { SUBJECTS, TOTAL_LESSONS_COUNT, type Subject, type Lesson } from '../data/subjects.ts';
 import { ChevronRight, Search } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext.tsx';
+import { getLocalizedSubject } from '../i18n/catalogTranslations.ts';
 
 interface SubjectsSectionProps {
   onOpenLesson: (subject: Subject, lesson?: Lesson) => void;
 }
 
-const SUBJECT_NAMES_MN: Record<string, string> = {
-  'Алгебра': 'Алгебр',
-  'Геометрия': 'Геометр',
-  'Математический анализ': 'Математик анализ',
-  'Физика': 'Физик',
-  'Химия': 'Хими',
-  'Биология': 'Биологи',
-  'Информатика и алгоритмы': 'Мэдээлэл зүй ба алгоритм',
-  'Астрономия': 'Одон орон',
-  'География': 'Газар зүй',
-  'Всемирная история': 'Дэлхийн түүх',
-  'Обществознание': 'Нийгэм судлал',
-  'Литература': 'Уран зохиол',
-  'Русский язык': 'Хэл шинжлэл',
-  'Английский язык': 'Англи хэл',
-  'Экономика': 'Эдийн засаг',
-  'Философия и логика': 'Философи ба логик',
-  'Психология': 'Сэтгэл зүй',
-  'Инженерия и робототехника': 'Инженерчлэл ба робот техник',
-};
-
 type SubjectCluster = 'all' | 'stem' | 'natural' | 'humanities';
 
-const STEM_SUBJECTS = new Set([
-  'Алгебра',
-  'Геометрия',
-  'Математический анализ',
-  'Физика',
-  'Информатика и алгоритмы',
-  'Инженерия и робототехника',
+const STEM_IDS = new Set([
+  'math',
+  'algebra',
+  'geometry',
+  'physics',
+  'informatics',
+  'tech-ai-subject',
+  'engineering-subject',
 ]);
 
-const NATURAL_SUBJECTS = new Set([
-  'Химия',
-  'Биология',
-  'Астрономия',
-  'География',
+const NATURAL_IDS = new Set([
+  'chemistry',
+  'biology',
+  'geography',
+  'space-subject',
 ]);
 
 export const SubjectsSection: React.FC<SubjectsSectionProps> = ({ onOpenLesson }) => {
   const [filterQuery, setFilterQuery] = useState('');
   const [cluster, setCluster] = useState<SubjectCluster>('all');
-  const { lang, t } = useLanguage();
-  const isMn = lang === 'mn';
+  const { lang, t, tr } = useLanguage();
 
   const filteredSubjects = useMemo(() => {
     return SUBJECTS.filter((sub) => {
-      if (cluster === 'stem' && !STEM_SUBJECTS.has(sub.name)) return false;
-      if (cluster === 'natural' && !NATURAL_SUBJECTS.has(sub.name)) return false;
-      if (cluster === 'humanities' && (STEM_SUBJECTS.has(sub.name) || NATURAL_SUBJECTS.has(sub.name))) {
+      if (cluster === 'stem' && !STEM_IDS.has(sub.id)) return false;
+      if (cluster === 'natural' && !NATURAL_IDS.has(sub.id)) return false;
+      if (cluster === 'humanities' && (STEM_IDS.has(sub.id) || NATURAL_IDS.has(sub.id))) {
         return false;
       }
       if (!filterQuery.trim()) return true;
-      const mnName = SUBJECT_NAMES_MN[sub.name] || '';
+      const loc = getLocalizedSubject(sub, lang);
       const q = filterQuery.toLowerCase();
       return (
         sub.name.toLowerCase().includes(q) ||
-        mnName.toLowerCase().includes(q) ||
-        sub.description.toLowerCase().includes(q)
+        sub.description.toLowerCase().includes(q) ||
+        loc.name.toLowerCase().includes(q) ||
+        loc.description.toLowerCase().includes(q)
       );
-    });
-  }, [cluster, filterQuery]);
+    }).map((sub) => getLocalizedSubject(sub, lang));
+  }, [cluster, filterQuery, lang]);
 
   return (
     <section
@@ -79,9 +60,11 @@ export const SubjectsSection: React.FC<SubjectsSectionProps> = ({ onOpenLesson }
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
           <div className="max-w-2xl">
             <p className="text-xs font-mono tracking-[0.08em] text-[#64748B] dark:text-[#848077] mb-2 tabular-nums">
-              {isMn
-                ? `04 · 18 үндсэн хичээл · ${TOTAL_LESSONS_COUNT.toLocaleString('mn-MN')} сэдэв`
-                : `04 · 18 дисциплин · ${TOTAL_LESSONS_COUNT.toLocaleString('ru-RU')} уроков`}
+              {tr(
+                `04 · 18 дисциплин · ${TOTAL_LESSONS_COUNT.toLocaleString('ru-RU')} уроков`,
+                `04 · 18 үндсэн хичээл · ${TOTAL_LESSONS_COUNT.toLocaleString('mn-MN')} сэдэв`,
+                `04 · 18 disciplines · ${TOTAL_LESSONS_COUNT.toLocaleString('en-US')} lessons`
+              )}
             </p>
             <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#0F172A] dark:text-[#F4F1EA] tracking-tight text-balance">
               {t.subjectsTitle}
@@ -97,7 +80,7 @@ export const SubjectsSection: React.FC<SubjectsSectionProps> = ({ onOpenLesson }
               type="text"
               value={filterQuery}
               onChange={(e) => setFilterQuery(e.target.value)}
-              placeholder={isMn ? 'Хичээл хайх...' : 'Фильтр предметов...'}
+              placeholder={tr('Фильтр предметов...', 'Хичээл хайх...', 'Filter subjects...')}
               className="w-full bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] rounded-lg pl-9 pr-3 py-2 text-xs text-[#0F172A] dark:text-[#F4F1EA] placeholder-[#64748B] dark:placeholder-[#848077] focus:outline-none focus:border-[#1D4ED8] dark:focus:border-[#3B82F6]"
             />
           </div>
@@ -107,10 +90,10 @@ export const SubjectsSection: React.FC<SubjectsSectionProps> = ({ onOpenLesson }
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-4 mb-6 border-b border-[#E2E8F0] dark:border-[#262A33]">
           {(
             [
-              { id: 'all', label: isMn ? 'Бүх хичээл (18)' : 'Все дисциплины (18)' },
-              { id: 'stem', label: isMn ? 'Математик, Физик, ИТ (6)' : 'Точные науки и ИТ (6)' },
-              { id: 'natural', label: isMn ? 'Байгалийн ухаан (4)' : 'Естественные науки (4)' },
-              { id: 'humanities', label: isMn ? 'Хүмүүнлэг ба Эдийн засаг (8)' : 'Гуманитарные и право (8)' },
+              { id: 'all', label: tr('Все дисциплины (18)', 'Бүх хичээл (18)', 'All subjects (18)') },
+              { id: 'stem', label: tr('Точные науки и ИТ (7)', 'Математик, Физик, ИТ (7)', 'Exact sciences & IT (7)') },
+              { id: 'natural', label: tr('Естественные науки (4)', 'Байгалийн ухаан (4)', 'Natural sciences (4)') },
+              { id: 'humanities', label: tr('Гуманитарные и право (7)', 'Хүмүүнлэг ба Эдийн засаг (7)', 'Humanities & social (7)') },
             ] as const
           ).map((tab) => (
             <button
@@ -131,7 +114,6 @@ export const SubjectsSection: React.FC<SubjectsSectionProps> = ({ onOpenLesson }
         {/* Clean Curriculum Ledger */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredSubjects.map((sub, idx) => {
-            const displayName = isMn ? (SUBJECT_NAMES_MN[sub.name] || sub.name) : sub.name;
             const num = String(idx + 1).padStart(2, '0');
 
             return (
@@ -145,12 +127,12 @@ export const SubjectsSection: React.FC<SubjectsSectionProps> = ({ onOpenLesson }
                   <div className="flex items-center justify-between text-xs font-mono text-[#64748B] dark:text-[#848077] mb-3 tabular-nums">
                     <span>{num}</span>
                     <span>
-                      {sub.lessonCount} {isMn ? 'хичээл' : 'уроков'}
+                      {sub.lessonCount} {t.subjectsLessonsCount}
                     </span>
                   </div>
 
                   <h3 className="font-serif text-lg font-semibold text-[#0F172A] dark:text-[#F4F1EA] group-hover:text-[#1D4ED8] dark:group-hover:text-[#3B82F6] transition-colors">
-                    {displayName}
+                    {sub.name}
                   </h3>
                   <p className="text-xs text-[#475569] dark:text-[#B8B3A8] mt-1.5 leading-relaxed line-clamp-2">
                     {sub.description}
@@ -158,7 +140,7 @@ export const SubjectsSection: React.FC<SubjectsSectionProps> = ({ onOpenLesson }
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-[#E2E8F0]/70 dark:border-[#262A33] flex items-center justify-between text-xs font-medium text-[#475569] dark:text-[#B8B3A8] group-hover:text-[#0F172A] dark:group-hover:text-[#F4F1EA]">
-                  <span>{isMn ? 'Хичээл үзэх' : 'Открыть курс'}</span>
+                  <span>{t.subjectsStartLesson}</span>
                   <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                 </div>
               </button>

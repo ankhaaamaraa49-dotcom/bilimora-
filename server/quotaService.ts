@@ -22,10 +22,15 @@ export type UserPlan = 'free' | 'pro' | 'ultra';
 
 export type AuthProviderType = 'password' | 'google' | 'otp';
 
+export type UserLanguage = 'ru' | 'mn' | 'en';
+
 export interface UserSessionData {
   userId: string;
   email: string;
   name: string;
+  nickname?: string;
+  nicknameLower?: string;
+  preferredLang?: UserLanguage;
   role: 'admin' | 'user';
   plan: UserPlan;
   passwordHash?: string;
@@ -100,6 +105,7 @@ const DEFAULT_OWNER_ADMIN_EMAIL = 'ankhaaamaraa49@gmail.com';
 
 function isIsolatedTestEnvironment(dir: string = getDataDir()): boolean {
   if (process.env.NODE_ENV === 'test') return true;
+  if (process.env.NODE_ENV === 'production') return false;
   const tmpRoot = path.resolve(os.tmpdir());
   const resolved = path.resolve(dir);
   return resolved === tmpRoot || resolved.startsWith(tmpRoot + path.sep);
@@ -161,6 +167,22 @@ function getSessionMap(): Map<string, UserSessionData> {
           userId: record.userId,
           email: String(record.email || ''),
           name: String(record.name || 'Ученик'),
+          nickname:
+            typeof record.nickname === 'string' && record.nickname.trim()
+              ? record.nickname.trim().slice(0, 32)
+              : undefined,
+          nicknameLower:
+            typeof record.nicknameLower === 'string' && record.nicknameLower.trim()
+              ? record.nicknameLower.trim().toLowerCase().slice(0, 32)
+              : typeof record.nickname === 'string' && record.nickname.trim()
+              ? record.nickname.trim().toLowerCase().slice(0, 32)
+              : undefined,
+          preferredLang:
+            record.preferredLang === 'ru' ||
+            record.preferredLang === 'mn' ||
+            record.preferredLang === 'en'
+              ? record.preferredLang
+              : undefined,
           role: record.role === 'admin' ? 'admin' : 'user',
           plan: record.plan === 'pro' || record.plan === 'ultra' ? record.plan : 'free',
           passwordHash: typeof record.passwordHash === 'string' ? record.passwordHash : undefined,
@@ -216,6 +238,9 @@ function getSessionMap(): Map<string, UserSessionData> {
             userId: adminId,
             email: ownerEmail,
             name: 'Амаржаргал',
+            nickname: 'Amarjargal',
+            nicknameLower: 'amarjargal',
+            preferredLang: 'ru',
             role: 'admin',
             plan: 'ultra',
             passwordHash: hashPassword('Амар1234'),
@@ -244,6 +269,11 @@ function getSessionMap(): Map<string, UserSessionData> {
             ownerRecord.emailVerified = true;
             mutated = true;
           }
+          if (!ownerRecord.nickname) {
+            ownerRecord.nickname = 'Amarjargal';
+            ownerRecord.nicknameLower = 'amarjargal';
+            mutated = true;
+          }
           if (!ownerRecord.passwordHash) {
             ownerRecord.passwordHash = hashPassword('Амар1234');
             mutated = true;
@@ -260,6 +290,9 @@ function getSessionMap(): Map<string, UserSessionData> {
               userId: s.userId,
               email: s.email,
               name: s.name,
+              ...(s.nickname ? { nickname: s.nickname } : {}),
+              ...(s.nicknameLower ? { nicknameLower: s.nicknameLower } : {}),
+              ...(s.preferredLang ? { preferredLang: s.preferredLang } : {}),
               role: s.role,
               plan: s.plan,
               ...(s.passwordHash ? { passwordHash: s.passwordHash } : {}),
@@ -290,6 +323,9 @@ function persistStore(coalesce: boolean = false): void {
       userId: s.userId,
       email: s.email,
       name: s.name,
+      ...(s.nickname ? { nickname: s.nickname } : {}),
+      ...(s.nicknameLower ? { nicknameLower: s.nicknameLower } : {}),
+      ...(s.preferredLang ? { preferredLang: s.preferredLang } : {}),
       role: s.role,
       plan: s.plan,
       ...(s.passwordHash ? { passwordHash: s.passwordHash } : {}),
@@ -368,11 +404,153 @@ export function findSessionByEmail(email: string): UserSessionData | undefined {
   return undefined;
 }
 
+export function normalizeNickname(raw?: string): string | null {
+  if (!raw) return null;
+  const cleaned = raw.trim().replace(/^@+/, '').slice(0, 32);
+  if (cleaned.length < 2) return null;
+  if (!/^[a-zA-Z0-9_.\-а-яА-ЯёЁөӨүҮ]+$/.test(cleaned)) return null;
+  return cleaned;
+}
+
+export function isNicknameAvailable(rawNickname: string, excludeUserId?: string): {
+  available: boolean;
+  normalized: string | null;
+} {
+  const normalized = normalizeNickname(rawNickname);
+  if (!normalized) return { available: false, normalized: null };
+  const lower = normalized.toLowerCase();
+  for (const s of getSessionMap().values()) {
+    if (s.userId.startsWith('g_')) continue;
+    if (excludeUserId && s.userId === excludeUserId) continue;
+    if ((s.nicknameLower || s.nickname?.toLowerCase()) === lower) {
+      return { available: false, normalized };
+    }
+  }
+  return { available: true, normalized };
+}
+
+function deriveFallbackNickname(nameOrEmail: string): string {
+  const seed = nameOrEmail
+    .split('@')[0]
+    .replace(/[^a-zA-Z0-9_.\-а-яА-ЯёЁөӨүҮ]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 22);
+  const base = seed.length >= 2 ? seed : 'learner';
+  if (isNicknameAvailable(base).available) return base;
+  for (let i = 1; i <= 50; i += 1) {
+    const candidate = `${base.slice(0, 24)}_${Math.floor(10 + Math.random() * 899)}`;
+    if (isNicknameAvailable(candidate).available) return candidate;
+  }
+  return `user_${crypto.randomBytes(3).toString('hex')}`;
+}
+
+export function updateUserProfile(
+  userId: string,
+  patch: {
+    name?: string;
+    nickname?: string;
+    preferredLang?: UserLanguage;
+  }
+): {
+  success: boolean;
+  statusCode?: number;
+  errorCode?: string;
+  error?: string;
+  session?: UserSessionData;
+} {
+  const session = findSessionByUserId(userId);
+  if (!session) {
+    return {
+      success: false,
+      statusCode: 404,
+      errorCode: 'USER_NOT_FOUND',
+      error: 'Пользователь не найден',
+    };
+  }
+
+  if (patch.name !== undefined) {
+    const cleanName = patch.name.trim().slice(0, 120);
+    if (!cleanName) {
+      return {
+        success: false,
+        statusCode: 400,
+        errorCode: 'INVALID_NAME',
+        error: 'Имя не может быть пустым',
+      };
+    }
+    session.name = cleanName;
+  }
+
+  if (patch.nickname !== undefined) {
+    const check = isNicknameAvailable(patch.nickname, userId);
+    if (!check.normalized) {
+      return {
+        success: false,
+        statusCode: 400,
+        errorCode: 'INVALID_NICKNAME',
+        error: 'Некорректный никнейм (2–32 символа: буквы RU/MN/EN, цифры, _ . -)',
+      };
+    }
+    if (!check.available) {
+      return {
+        success: false,
+        statusCode: 409,
+        errorCode: 'NICKNAME_TAKEN',
+        error: 'Этот никнейм уже занят. Выберите другой.',
+      };
+    }
+    session.nickname = check.normalized;
+    session.nicknameLower = check.normalized.toLowerCase();
+  }
+
+  if (patch.preferredLang === 'ru' || patch.preferredLang === 'mn' || patch.preferredLang === 'en') {
+    session.preferredLang = patch.preferredLang;
+  }
+
+  persistStore();
+  return { success: true, session };
+}
+
+export function listPublicAccountsForAdmin(query?: string) {
+  const q = (query || '').trim().toLowerCase();
+  const rows = Array.from(getSessionMap().values())
+    .filter((s) => !s.userId.startsWith('g_'))
+    .map((s) => ({
+      userId: s.userId,
+      name: s.name,
+      nickname: s.nickname || '',
+      email: s.email,
+      preferredLang: s.preferredLang || 'ru',
+      role: s.role,
+      plan: s.plan,
+      emailVerified: s.emailVerified !== false,
+      authProviders: s.authProviders || [],
+      createdAt: s.createdAt,
+      lastActiveAt: s.lastActiveAt,
+    }))
+    .filter((row) => {
+      if (!q) return true;
+      return (
+        row.name.toLowerCase().includes(q) ||
+        row.nickname.toLowerCase().includes(q) ||
+        row.email.toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => b.lastActiveAt - a.lastActiveAt);
+
+  return {
+    total: rows.length,
+    accounts: rows.slice(0, 200),
+  };
+}
+
 export function sanitizePublicUser(s: UserSessionData) {
   return {
     userId: s.userId,
     email: s.email,
     name: s.name,
+    nickname: s.nickname || '',
+    preferredLang: s.preferredLang || 'ru',
     role: s.role,
     plan: s.plan,
     hasPassword: Boolean(s.passwordHash),
@@ -683,6 +861,8 @@ export function handleLogin(params: {
   email: string;
   password?: string;
   name?: string;
+  nickname?: string;
+  preferredLang?: UserLanguage;
   mode?: 'login' | 'register';
   verifiedExternally?: boolean;
   provider?: AuthProviderType;
@@ -709,10 +889,25 @@ export function handleLogin(params: {
     let target = existing;
     if (!target) {
       const newId = 'u_' + crypto.randomBytes(8).toString('hex');
+      const requestedNick = params.nickname ? isNicknameAvailable(params.nickname) : null;
+      const effectiveNick =
+        requestedNick && requestedNick.available && requestedNick.normalized
+          ? requestedNick.normalized
+          : isAdminTarget
+          ? 'Amarjargal'
+          : deriveFallbackNickname(params.name?.trim() || normalized);
       target = {
         userId: newId,
         email: normalized,
-        name: params.name?.trim() || (isAdminTarget ? 'Администратор' : normalized.split('@')[0]),
+        name: params.name?.trim() || (isAdminTarget ? 'Амаржаргал' : normalized.split('@')[0]),
+        nickname: effectiveNick,
+        nicknameLower: effectiveNick.toLowerCase(),
+        preferredLang:
+          params.preferredLang === 'ru' ||
+          params.preferredLang === 'mn' ||
+          params.preferredLang === 'en'
+            ? params.preferredLang
+            : 'ru',
         role: isAdminTarget ? 'admin' : 'user',
         plan: isAdminTarget ? 'ultra' : 'free',
         tokenVersion: 1,
@@ -741,6 +936,16 @@ export function handleLogin(params: {
       }
       if (params.name?.trim() && (!target.name || target.name === normalized.split('@')[0])) {
         target.name = params.name.trim();
+      }
+      if (!target.nickname) {
+        const nick = isAdminTarget
+          ? 'Amarjargal'
+          : deriveFallbackNickname(target.name || normalized);
+        target.nickname = nick;
+        target.nicknameLower = nick.toLowerCase();
+      }
+      if (params.preferredLang && !target.preferredLang) {
+        target.preferredLang = params.preferredLang;
       }
       target.emailVerified = true;
       ensureProviderLinked(target, provider);
@@ -895,6 +1100,17 @@ export function handleLogin(params: {
         !hasClaimedAdminAccount() &&
         (lower === 'амар1234' || lower === 'amar1234');
       if (!isDefaultOwnerPass) {
+        if (existing && !existing.passwordHash) {
+          return {
+            success: false,
+            statusCode: 401,
+            errorCode: 'PASSWORD_NOT_SET',
+            token: '',
+            session: null,
+            error:
+              'Для этого аккаунта пароль ещё не задан. Войдите через Google и задайте пароль в профиле.',
+          };
+        }
         return {
           success: false,
           statusCode: 401,
@@ -1062,6 +1278,8 @@ export function createAccountRegistration(params: {
   email: string;
   password: string;
   name?: string;
+  nickname?: string;
+  preferredLang?: UserLanguage;
   requireVerification: boolean;
 }): {
   success: boolean;
@@ -1139,6 +1357,30 @@ export function createAccountRegistration(params: {
     };
   }
 
+  let chosenNickname: string;
+  if (params.nickname && params.nickname.trim()) {
+    const check = isNicknameAvailable(params.nickname);
+    if (!check.normalized) {
+      return {
+        success: false,
+        statusCode: 400,
+        errorCode: 'INVALID_NICKNAME',
+        error: 'Никнейм может содержать 2–32 символа (буквы RU/MN/EN, цифры, _ . -).',
+      };
+    }
+    if (!check.available) {
+      return {
+        success: false,
+        statusCode: 409,
+        errorCode: 'NICKNAME_TAKEN',
+        error: 'Этот никнейм уже занят. Выберите другой.',
+      };
+    }
+    chosenNickname = check.normalized;
+  } else {
+    chosenNickname = deriveFallbackNickname(params.name?.trim() || normalized);
+  }
+
   const map = getSessionMap();
   const newId = 'u_' + crypto.randomBytes(8).toString('hex');
   const now = Date.now();
@@ -1146,6 +1388,14 @@ export function createAccountRegistration(params: {
     userId: newId,
     email: normalized,
     name: params.name?.trim() || normalized.split('@')[0],
+    nickname: chosenNickname,
+    nicknameLower: chosenNickname.toLowerCase(),
+    preferredLang:
+      params.preferredLang === 'ru' ||
+      params.preferredLang === 'mn' ||
+      params.preferredLang === 'en'
+        ? params.preferredLang
+        : 'ru',
     role: 'user',
     plan: 'free',
     passwordHash: hashPassword(params.password),

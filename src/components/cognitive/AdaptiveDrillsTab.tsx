@@ -16,7 +16,6 @@ import {
   type AdaptiveDrillTrack,
   type VerbalLogicItem,
   TRACK_LIMITS,
-  TRACK_META,
   computeNextDifficulty,
   createDefaultAdaptiveState,
   loadAdaptiveDrillState,
@@ -24,6 +23,11 @@ import {
   recommendWeakestDrill,
   saveAdaptiveDrillState,
 } from '../../data/adaptiveDrillsData.ts';
+import { useLanguage } from '../../i18n/LanguageContext.tsx';
+import {
+  ADAPTIVE_TRACK_META_I18N,
+  getLocalizedVerbalLogicItem,
+} from '../../i18n/cognitiveTranslations.ts';
 
 interface AdaptiveDrillsTabProps {
   onOpenAiTeacher: (presetPrompt?: string) => void;
@@ -47,7 +51,8 @@ interface CompletionSummary {
   mistakesNote?: string;
 }
 
-const N_BACK_ALPHABET = ['А', 'К', 'М', 'О', 'Р', 'Т', 'С', 'В'];
+const N_BACK_ALPHABET_CYRILLIC = ['А', 'К', 'М', 'О', 'Р', 'Т', 'С', 'В'];
+const N_BACK_ALPHABET_LATIN = ['A', 'K', 'M', 'O', 'R', 'T', 'S', 'B'];
 
 function generateDigitSequence(length: number): string {
   const digits: number[] = [];
@@ -70,7 +75,11 @@ function generateGridSequence(length: number, gridSize: number): number[] {
   return seq;
 }
 
-function generateNBackStream(n: number, total = 18): { letters: string[]; matchIndices: Set<number> } {
+function generateNBackStream(
+  n: number,
+  alphabet: string[],
+  total = 18
+): { letters: string[]; matchIndices: Set<number> } {
   const letters: string[] = [];
   const matchIndices = new Set<number>();
   for (let i = 0; i < total; i += 1) {
@@ -78,9 +87,9 @@ function generateNBackStream(n: number, total = 18): { letters: string[]; matchI
       letters.push(letters[i - n]);
       matchIndices.add(i);
     } else {
-      let pick = N_BACK_ALPHABET[Math.floor(Math.random() * N_BACK_ALPHABET.length)];
+      let pick = alphabet[Math.floor(Math.random() * alphabet.length)];
       if (i >= n && pick === letters[i - n]) {
-        pick = N_BACK_ALPHABET[(N_BACK_ALPHABET.indexOf(pick) + 1) % N_BACK_ALPHABET.length];
+        pick = alphabet[(alphabet.indexOf(pick) + 1) % alphabet.length];
       }
       letters.push(pick);
     }
@@ -100,9 +109,14 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
   onOpenAiTeacher,
   onDrillComplete,
 }) => {
+  const { lang, tr } = useLanguage();
   const [state, setState] = useState<AdaptiveDrillState>(() => loadAdaptiveDrillState());
   const [view, setView] = useState<DrillView>('overview');
   const [summary, setSummary] = useState<CompletionSummary | null>(null);
+  const trackMeta = useCallback(
+    (track: AdaptiveDrillTrack) => ADAPTIVE_TRACK_META_I18N[track][lang],
+    [lang]
+  );
 
   // ---- Verbal Logic state ----
   const [vlItems, setVlItems] = useState<VerbalLogicItem[]>([]);
@@ -232,10 +246,10 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
         track,
         accuracyPct: clampedAcc,
         levelAfter: next.nextLevel,
-        topic: TRACK_META[track].shortLabel,
+        topic: trackMeta(track).shortLabel,
       });
     },
-    [onDrillComplete, state.tracks]
+    [onDrillComplete, state.tracks, trackMeta]
   );
 
   // ---- Start helpers ----
@@ -325,7 +339,8 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
     clearTimers();
     setSummary(null);
     const nVal = state.tracks.n_back.level;
-    const { letters, matchIndices } = generateNBackStream(nVal, 18);
+    const alphabet = lang === 'en' ? N_BACK_ALPHABET_LATIN : N_BACK_ALPHABET_CYRILLIC;
+    const { letters, matchIndices } = generateNBackStream(nVal, alphabet, 18);
     setNbN(nVal);
     setNbLetters(letters);
     setNbMatches(matchIndices);
@@ -378,11 +393,15 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
       recordResult(
         'n_back',
         acc,
-        `${nVal}-Back · попаданий ${final.hits}/${matchIndices.size}, ложных ${final.falseAlarms}`
+        tr(
+          `${nVal}-Back · попаданий ${final.hits}/${matchIndices.size}, ложных ${final.falseAlarms}`,
+          `${nVal}-Back · таарсан ${final.hits}/${matchIndices.size}, хуурамч ${final.falseAlarms}`,
+          `${nVal}-Back · hits ${final.hits}/${matchIndices.size}, false ${final.falseAlarms}`
+        )
       );
     }, letters.length * stepMs + 300);
     nbTimersRef.current.push(endId);
-  }, [clearTimers, recordResult, state.tracks.n_back.level]);
+  }, [clearTimers, lang, recordResult, state.tracks.n_back.level, tr]);
 
   const triggerNBackMatch = useCallback(() => {
     if (!nbRunning || nbIdx < 0 || nbPressedRef.current) return;
@@ -415,7 +434,8 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
           if (optIdx === vlItems[vlIndex].correctIndex) {
             setVlCorrect((c) => c + 1);
           } else {
-            setVlMistakes((m) => [...m, vlItems[vlIndex].categoryLabel]);
+            const locItem = getLocalizedVerbalLogicItem(vlItems[vlIndex], lang);
+            setVlMistakes((m) => [...m, locItem.categoryLabel]);
           }
         } else if (vlSelected !== null && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
@@ -425,7 +445,11 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
             recordResult(
               'verbal_logic',
               pct,
-              `${vlCorrect}/${vlItems.length} верно (ур. ${state.tracks.verbal_logic.level})`,
+              tr(
+                `${vlCorrect}/${vlItems.length} верно (ур. ${state.tracks.verbal_logic.level})`,
+                `${vlCorrect}/${vlItems.length} зөв (түв. ${state.tracks.verbal_logic.level})`,
+                `${vlCorrect}/${vlItems.length} correct (lvl ${state.tracks.verbal_logic.level})`
+              ),
               vlMistakes.length > 0 ? vlMistakes.join(', ') : undefined
             );
           } else {
@@ -438,10 +462,12 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [
+    lang,
     nbRunning,
     recordResult,
     state.tracks.verbal_logic.level,
     summary,
+    tr,
     triggerNBackMatch,
     view,
     vlCorrect,
@@ -475,7 +501,8 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
     if (idx === vlItems[vlIndex].correctIndex) {
       setVlCorrect((c) => c + 1);
     } else {
-      setVlMistakes((m) => [...m, vlItems[vlIndex].categoryLabel]);
+      const locItem = getLocalizedVerbalLogicItem(vlItems[vlIndex], lang);
+      setVlMistakes((m) => [...m, locItem.categoryLabel]);
     }
   };
 
@@ -486,7 +513,11 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
       recordResult(
         'verbal_logic',
         pct,
-        `${vlCorrect}/${vlItems.length} верно (ур. ${state.tracks.verbal_logic.level})`,
+        tr(
+          `${vlCorrect}/${vlItems.length} верно (ур. ${state.tracks.verbal_logic.level})`,
+          `${vlCorrect}/${vlItems.length} зөв (түв. ${state.tracks.verbal_logic.level})`,
+          `${vlCorrect}/${vlItems.length} correct (lvl ${state.tracks.verbal_logic.level})`
+        ),
         vlMistakes.length > 0 ? vlMistakes.join(', ') : undefined
       );
     } else {
@@ -512,7 +543,11 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
         recordResult(
           'digit_span',
           pct,
-          `${nextCorrect}/${dsTotalTrials} верно (длина ${state.tracks.digit_span.level})`
+          tr(
+            `${nextCorrect}/${dsTotalTrials} верно (длина ${state.tracks.digit_span.level})`,
+            `${nextCorrect}/${dsTotalTrials} зөв (урт ${state.tracks.digit_span.level})`,
+            `${nextCorrect}/${dsTotalTrials} correct (len ${state.tracks.digit_span.level})`
+          )
         );
       } else {
         setDsTrial((t) => t + 1);
@@ -536,7 +571,11 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
           recordResult(
             'grid_span',
             pct,
-            `${gsCorrectCount}/${gsTotalTrials} верно (длина ${state.tracks.grid_span.level})`
+            tr(
+              `${gsCorrectCount}/${gsTotalTrials} верно (длина ${state.tracks.grid_span.level})`,
+              `${gsCorrectCount}/${gsTotalTrials} зөв (урт ${state.tracks.grid_span.level})`,
+              `${gsCorrectCount}/${gsTotalTrials} correct (len ${state.tracks.grid_span.level})`
+            )
           );
         } else {
           setGsTrial((t) => t + 1);
@@ -558,7 +597,11 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
           recordResult(
             'grid_span',
             pct,
-            `${nextCorrect}/${gsTotalTrials} верно (длина ${state.tracks.grid_span.level})`
+            tr(
+              `${nextCorrect}/${gsTotalTrials} верно (длина ${state.tracks.grid_span.level})`,
+              `${nextCorrect}/${gsTotalTrials} зөв (урт ${state.tracks.grid_span.level})`,
+              `${nextCorrect}/${gsTotalTrials} correct (len ${state.tracks.grid_span.level})`
+            )
           );
         } else {
           setGsTrial((t) => t + 1);
@@ -571,7 +614,7 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
 
   // ---- Completion Summary Screen ----
   if (summary) {
-    const meta = TRACK_META[summary.track];
+    const meta = trackMeta(summary.track);
     return (
       <div className="space-y-6 animate-fadeIn">
         <div className="p-6 sm:p-8 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-6">
@@ -581,7 +624,7 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
                 {meta.targetArea}
               </p>
               <h3 className="mt-1 font-serif text-2xl font-bold text-[#0F172A] dark:text-[#F4F1EA]">
-                {meta.title}: сессия завершена
+                {meta.title}: {tr('сессия завершена', 'дасгал дууслаа', 'session complete')}
               </h3>
             </div>
             <div className="font-mono text-3xl font-bold text-[#1D4ED8] dark:text-[#3B82F6] tabular-nums">
@@ -591,13 +634,17 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="p-4 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC] dark:bg-[#0B0C0E]">
-              <div className="text-xs text-[#64748B] dark:text-[#848077]">Результат</div>
+              <div className="text-xs text-[#64748B] dark:text-[#848077]">
+                {tr('Результат', 'Үр дүн', 'Result')}
+              </div>
               <div className="mt-1 text-sm font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
                 {summary.detail}
               </div>
             </div>
             <div className="p-4 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC] dark:bg-[#0B0C0E]">
-              <div className="text-xs text-[#64748B] dark:text-[#848077]">Адаптация сложности</div>
+              <div className="text-xs text-[#64748B] dark:text-[#848077]">
+                {tr('Адаптация сложности', 'Хүндрэлийн тохируулга', 'Difficulty adaptation')}
+              </div>
               <div className="mt-1 flex items-center gap-1.5 text-sm font-mono font-semibold text-[#0F172A] dark:text-[#F4F1EA] tabular-nums">
                 {summary.direction === 'up' && <TrendingUp className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
                 {summary.direction === 'down' && <TrendingDown className="w-4 h-4 text-amber-600 dark:text-amber-400" />}
@@ -608,9 +655,11 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
               </div>
             </div>
             <div className="p-4 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC] dark:bg-[#0B0C0E]">
-              <div className="text-xs text-[#64748B] dark:text-[#848077]">Следующий фокус</div>
+              <div className="text-xs text-[#64748B] dark:text-[#848077]">
+                {tr('Следующий фокус', 'Дараагийн анхаарах сэдэв', 'Next focus')}
+              </div>
               <div className="mt-1 text-sm font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
-                {TRACK_META[recommendedTrack].shortLabel}
+                {trackMeta(recommendedTrack).shortLabel}
               </div>
             </div>
           </div>
@@ -622,7 +671,7 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
               className="px-4 py-2.5 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-semibold flex items-center gap-2 cursor-pointer"
             >
               <Play className="w-4 h-4" />
-              <span>Пройти ещё раунд</span>
+              <span>{tr('Пройти ещё раунд', 'Дахин нэг үе тоглох', 'Play another round')}</span>
             </button>
             <button
               type="button"
@@ -632,21 +681,29 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
               }}
               className="px-4 py-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-sm font-medium text-[#0F172A] dark:text-[#F4F1EA] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D24] cursor-pointer"
             >
-              К списку тренажёров
+              {tr('К списку тренажёров', 'Дасгалжуулагчийн жагсаалт руу', 'Back to trainers')}
             </button>
             <button
               type="button"
               onClick={() =>
                 onOpenAiTeacher(
                   summary.mistakesNote
-                    ? `Я прошёл адаптивную тренировку «${meta.title}» (${summary.accuracyPct}%). Ошибки в категориях: ${summary.mistakesNote}. Разбери кратко, на чём именно я споткнулся, и дай 2 жёстких тренировочных примера без подсказок.`
-                    : `Я прошёл тренировку «${meta.title}» с точностью ${summary.accuracyPct}% (новый уровень: ${summary.levelAfter}). Подскажи, как безопасно усложнить тренировку дальше.`
+                    ? tr(
+                        `Я прошёл адаптивную тренировку «${meta.title}» (${summary.accuracyPct}%). Ошибки в категориях: ${summary.mistakesNote}. Разбери кратко, на чём именно я споткнулся, и дай 2 жёстких тренировочных примера без подсказок.`,
+                        `Би «${meta.title}» дасан зохицох дасгалыг (${summary.accuracyPct}%) хийж дуусгалаа. Алдаа гарсан ангилал: ${summary.mistakesNote}. Юун дээр алдсаныг товч тайлбарлаж, сэжүүргүй 2 хүнд дасгал өгөөч.`,
+                        `I completed the adaptive drill "${meta.title}" (${summary.accuracyPct}%). Mistakes in categories: ${summary.mistakesNote}. Briefly explain where I slipped and give 2 tough practice problems without hints.`
+                      )
+                    : tr(
+                        `Я прошёл тренировку «${meta.title}» с точностью ${summary.accuracyPct}% (новый уровень: ${summary.levelAfter}). Подскажи, как безопасно усложнить тренировку дальше.`,
+                        `Би «${meta.title}» дасгалыг ${summary.accuracyPct}% нарийвчлалтай дуусгалаа (шинэ түвшин: ${summary.levelAfter}). Цааш хүндрэлийг хэрхэн зөв нэмэхийг зөвлөөч.`,
+                        `I completed the "${meta.title}" drill with ${summary.accuracyPct}% accuracy (new level: ${summary.levelAfter}). Advise how to safely step up the difficulty next.`
+                      )
                 )
               }
               className="px-4 py-2.5 rounded-lg border border-[#1D4ED8]/40 dark:border-[#3B82F6]/40 text-sm font-medium text-[#1D4ED8] dark:text-[#3B82F6] flex items-center gap-1.5 hover:bg-[#1D4ED8]/5 cursor-pointer"
             >
               <Sparkles className="w-4 h-4" />
-              <span>Разобрать с Архи</span>
+              <span>{tr('Разобрать с Архи', 'Архитай хамт шинжлэх', 'Review with Archi')}</span>
             </button>
           </div>
         </div>
@@ -656,20 +713,24 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
 
   // ---- Overview Hub ----
   if (view === 'overview') {
-    const recMeta = TRACK_META[recommendedTrack];
+    const recMeta = trackMeta(recommendedTrack);
     return (
       <div className="space-y-8 animate-fadeIn">
         {/* Adaptive recommendation banner */}
         <div className="p-6 rounded-xl border border-[#1D4ED8]/30 dark:border-[#3B82F6]/30 bg-[#1D4ED8]/[0.03] dark:bg-[#3B82F6]/[0.05] flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-1.5">
             <p className="text-xs font-mono text-[#1D4ED8] dark:text-[#3B82F6]">
-              Адаптивный режим · приоритет слабых зон
+              {tr('Адаптивный режим · приоритет слабых зон', 'Дасан зохицох горим · сул бүсийн тэргүүлэл', 'Adaptive mode · weak-zone priority')}
             </p>
             <h3 className="font-serif text-xl sm:text-2xl font-bold text-[#0F172A] dark:text-[#F4F1EA]">
-              Рекомендуемый шаг: {recMeta.title}
+              {tr('Рекомендуемый шаг', 'Санал болгож буй алхам', 'Recommended step')}: {recMeta.title}
             </h3>
             <p className="text-sm text-[#475569] dark:text-[#B8B3A8] max-w-2xl">
-              Система автоматически отслеживает точность в 4 тренажёрах вербальной логики и рабочей памяти (целевые зоны — пункты 14 и 16) и повышает или снижает сложность после каждого раунда.
+              {tr(
+                'Система автоматически отслеживает точность в 4 тренажёрах вербальной логики и рабочей памяти (целевые зоны — пункты 14 и 16) и повышает или снижает сложность после каждого раунда.',
+                'Систем хэл зүйн логик болон ажлын санах ойн 4 дасгалжуулагчийн нарийвчлалыг (зорилтот бүс — 14 ба 16-р зүйл) автоматаар хянаж, үе бүрийн дараа хүндрэлийг өсгөж эсвэл бууруулна.',
+                'The system automatically tracks accuracy across 4 verbal-logic and working-memory trainers (target areas: items 14 & 16) and adapts difficulty after every round.'
+              )}
             </p>
           </div>
           <button
@@ -678,7 +739,7 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
             className="self-start lg:self-auto px-5 py-2.5 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-semibold flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
           >
             <Play className="w-4 h-4" />
-            <span>Запустить</span>
+            <span>{tr('Запустить', 'Эхлүүлэх', 'Start')}</span>
           </button>
         </div>
 
@@ -686,7 +747,7 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {(['verbal_logic', 'digit_span', 'grid_span', 'n_back'] as AdaptiveDrillTrack[]).map(
             (track) => {
-              const meta = TRACK_META[track];
+              const meta = trackMeta(track);
               const m = state.tracks[track];
               const lim = TRACK_LIMITS[track];
               const isRec = track === recommendedTrack;
@@ -718,7 +779,7 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
 
                   <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#262A33] flex items-center justify-between gap-3">
                     <div className="text-[11px] font-mono text-[#64748B] dark:text-[#848077] tabular-nums">
-                      Сессий: {m.sessionsCount} · Точность:{' '}
+                      {tr('Сессий', 'Оролт', 'Sessions')}: {m.sessionsCount} · {tr('Точность', 'Нарийвчлал', 'Accuracy')}:{' '}
                       {m.lastAccuracyPct !== null ? `${m.lastAccuracyPct}%` : '—'}
                     </div>
                     <button
@@ -726,7 +787,7 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
                       onClick={() => launchTrack(track)}
                       className="px-3.5 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-semibold text-[#0F172A] dark:text-[#F4F1EA] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] flex items-center gap-1.5 cursor-pointer"
                     >
-                      <span>Начать</span>
+                      <span>{tr('Начать', 'Эхлэх', 'Begin')}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -740,7 +801,7 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
         <div className="p-5 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-4">
           <div className="flex items-center justify-between gap-3">
             <h4 className="text-sm font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
-              История адаптивных сессий (локально)
+              {tr('История адаптивных сессий (локально)', 'Дасан зохицох дасгалын түүх (дотоод)', 'Adaptive session history (local)')}
             </h4>
             {state.history.length > 0 && (
               <button
@@ -749,31 +810,35 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
                 className="text-xs text-[#64748B] hover:text-red-600 dark:hover:text-red-400 flex items-center gap-1 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Сбросить прогресс</span>
+                <span>{tr('Сбросить прогресс', 'Ахицыг цэвэрлэх', 'Reset progress')}</span>
               </button>
             )}
           </div>
 
           {state.history.length === 0 ? (
             <p className="text-xs text-[#64748B] dark:text-[#848077]">
-              Пока нет завершённых сессий. Выберите любой тренажёр выше — прогресс сохраняется в браузере и отправляется в когнитивный профиль.
+              {tr(
+                'Пока нет завершённых сессий. Выберите любой тренажёр выше — прогресс сохраняется в браузере и отправляется в когнитивный профиль.',
+                'Одоогоор дууссан дасгал алга. Дээрээс аль ч дасгалжуулагчийг сонгоно уу — ахиц хөтөч болон когнитив профайлд хадгалагдана.',
+                'No completed sessions yet. Choose any trainer above — progress saves in your browser and syncs to your cognitive profile.'
+              )}
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-[#E2E8F0] dark:border-[#262A33] text-[#64748B] dark:text-[#848077]">
-                    <th className="py-2 pr-4 font-medium">Тренажёр</th>
-                    <th className="py-2 pr-4 font-medium">Результат</th>
-                    <th className="py-2 pr-4 font-medium">Точность</th>
-                    <th className="py-2 font-medium">Уровень</th>
+                    <th className="py-2 pr-4 font-medium">{tr('Тренажёр', 'Дасгалжуулагч', 'Trainer')}</th>
+                    <th className="py-2 pr-4 font-medium">{tr('Результат', 'Үр дүн', 'Result')}</th>
+                    <th className="py-2 pr-4 font-medium">{tr('Точность', 'Нарийвчлал', 'Accuracy')}</th>
+                    <th className="py-2 font-medium">{tr('Уровень', 'Түвшин', 'Level')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0]/70 dark:divide-[#262A33]/70">
                   {state.history.slice(0, 8).map((rec) => (
                     <tr key={rec.id}>
                       <td className="py-2 pr-4 font-medium text-[#0F172A] dark:text-[#F4F1EA]">
-                        {TRACK_META[rec.track].shortLabel}
+                        {trackMeta(rec.track).shortLabel}
                       </td>
                       <td className="py-2 pr-4 text-[#475569] dark:text-[#B8B3A8]">{rec.detail}</td>
                       <td className="py-2 pr-4 font-mono tabular-nums text-[#0F172A] dark:text-[#F4F1EA]">
@@ -794,7 +859,7 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
   }
 
   // ---- Back button header for active drills ----
-  const activeMeta = TRACK_META[view];
+  const activeMeta = trackMeta(view);
   const headerBar = (
     <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#E2E8F0] dark:border-[#262A33]">
       <button
@@ -807,7 +872,7 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
         className="text-xs font-medium text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
       >
         <ArrowLeft className="w-3.5 h-3.5" />
-        <span>Все тренажёры</span>
+        <span>{tr('Все тренажёры', 'Бүх дасгалжуулагчид', 'All trainers')}</span>
       </button>
       <div className="text-xs font-mono text-[#64748B] dark:text-[#848077] tabular-nums">
         {activeMeta.shortLabel} · {activeMeta.unitLabel} {state.tracks[view].level}/{TRACK_LIMITS[view].max}
@@ -819,23 +884,24 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
   if (view === 'verbal_logic') {
     const q = vlItems[vlIndex];
     if (!q) return null;
+    const locQ = getLocalizedVerbalLogicItem(q, lang);
     const isAnswered = vlSelected !== null;
     return (
       <div className="p-6 sm:p-8 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] space-y-6 animate-fadeIn">
         {headerBar}
         <div className="flex items-center justify-between gap-3 text-xs font-mono text-[#64748B] dark:text-[#848077]">
           <span>
-            Вопрос {vlIndex + 1} / {vlItems.length} · {q.categoryLabel}
+            {tr('Вопрос', 'Асуулт', 'Question')} {vlIndex + 1} / {vlItems.length} · {locQ.categoryLabel}
           </span>
-          <span>Сложность {q.difficulty}/3</span>
+          <span>{tr('Сложность', 'Хүндрэл', 'Difficulty')} {q.difficulty}/3</span>
         </div>
 
         <p className="font-serif text-xl sm:text-2xl font-semibold text-[#0F172A] dark:text-[#F4F1EA] leading-snug">
-          {q.prompt}
+          {locQ.prompt}
         </p>
 
         <div className="space-y-2.5">
-          {q.options.map((opt, idx) => {
+          {locQ.options.map((opt, idx) => {
             const isCorrect = idx === q.correctIndex;
             const isPicked = idx === vlSelected;
             let cls =
@@ -853,7 +919,7 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
             }
             return (
               <button
-                key={opt}
+                key={idx}
                 type="button"
                 disabled={isAnswered}
                 onClick={() => handleVerbalSelect(idx)}
@@ -871,15 +937,21 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
         {isAnswered && (
           <div className="p-4 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC] dark:bg-[#0B0C0E] space-y-3">
             <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
-              {vlSelected === q.correctIndex ? 'Верно.' : 'Неверно.'}{' '}
-              <span className="font-normal text-[#475569] dark:text-[#B8B3A8]">{q.explanation}</span>
+              {vlSelected === q.correctIndex
+                ? tr('Верно.', 'Зөв.', 'Correct.')
+                : tr('Неверно.', 'Буруу.', 'Incorrect.')}{' '}
+              <span className="font-normal text-[#475569] dark:text-[#B8B3A8]">{locQ.explanation}</span>
             </div>
             <button
               type="button"
               onClick={handleVerbalNext}
               className="px-4 py-2 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
             >
-              <span>{vlIndex + 1 >= vlItems.length ? 'Завершить раунд' : 'Следующий вопрос'}</span>
+              <span>
+                {vlIndex + 1 >= vlItems.length
+                  ? tr('Завершить раунд', 'Үеийг дуусгах', 'Finish round')
+                  : tr('Следующий вопрос', 'Дараагийн асуулт', 'Next question')}
+              </span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -895,9 +967,11 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
         {headerBar}
         <div className="flex items-center justify-between text-xs font-mono text-[#64748B] dark:text-[#848077]">
           <span>
-            Попытка {dsTrial + 1} / {dsTotalTrials}
+            {tr('Попытка', 'Оролдлого', 'Trial')} {dsTrial + 1} / {dsTotalTrials}
           </span>
-          <span>Введите цифры в обратном порядке</span>
+          <span>
+            {tr('Введите цифры в обратном порядке', 'Цифрүүдийг урвуу дарааллаар оруулна уу', 'Enter digits in reverse order')}
+          </span>
         </div>
 
         <div className="min-h-[180px] flex flex-col items-center justify-center rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC] dark:bg-[#0B0C0E] p-6">
@@ -910,7 +984,11 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
           {dsPhase === 'input' && (
             <form onSubmit={handleDigitSubmit} className="w-full max-w-xs space-y-4 text-center">
               <label className="block text-xs text-[#64748B] dark:text-[#848077]">
-                Запишите {dsSeq.length} цифр в обратном порядке
+                {tr(
+                  `Запишите ${dsSeq.length} цифр в обратном порядке`,
+                  `${dsSeq.length} цифрийг урвуу дарааллаар бичнэ үү`,
+                  `Type the ${dsSeq.length} digits in reverse order`
+                )}
               </label>
               <input
                 type="text"
@@ -918,7 +996,7 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
                 autoFocus
                 value={dsInput}
                 onChange={(e) => setDsInput(e.target.value.replace(/\D/g, '').slice(0, dsSeq.length + 2))}
-                placeholder="Например: 7315"
+                placeholder={tr('Например: 7315', 'Жишээ нь: 7315', 'Example: 7315')}
                 className="w-full px-4 py-3 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-center font-mono text-2xl tracking-[0.2em] text-[#0F172A] dark:text-[#F4F1EA] outline-none focus:border-[#1D4ED8]"
               />
               <button
@@ -926,7 +1004,7 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
                 disabled={dsInput.length === 0}
                 className="w-full py-2.5 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
               >
-                Проверить
+                {tr('Проверить', 'Шалгах', 'Check')}
               </button>
             </form>
           )}
@@ -940,10 +1018,10 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
                     : 'text-red-600 dark:text-red-400'
                 }`}
               >
-                {dsLastOk ? 'Точно!' : 'Есть ошибка'}
+                {dsLastOk ? tr('Точно!', 'Яг зөв!', 'Exact match!') : tr('Есть ошибка', 'Алдаа гарлаа', 'Mismatch')}
               </div>
               <div className="font-mono text-xs text-[#64748B] dark:text-[#848077]">
-                Было: {dsSeq} · Обратно: {dsSeq.split('').reverse().join('')}
+                {tr('Было', 'Өгөгдсөн', 'Shown')}: {dsSeq} · {tr('Обратно', 'Урвуу', 'Reversed')}: {dsSeq.split('').reverse().join('')}
               </div>
             </div>
           )}
@@ -960,16 +1038,20 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
         {headerBar}
         <div className="flex items-center justify-between text-xs font-mono text-[#64748B] dark:text-[#848077]">
           <span>
-            Попытка {gsTrial + 1} / {gsTotalTrials}
+            {tr('Попытка', 'Оролдлого', 'Trial')} {gsTrial + 1} / {gsTotalTrials}
           </span>
           <span>
             {gsPhase === 'showing'
-              ? 'Запомните порядок…'
+              ? tr('Запомните порядок…', 'Дарааллыг цээжилнэ үү…', 'Watch the sequence…')
               : gsPhase === 'input'
-                ? `Нажмите ${gsSeq.length} ячеек (${gsUserSeq.length}/${gsSeq.length})`
+                ? tr(
+                    `Нажмите ${gsSeq.length} ячеек (${gsUserSeq.length}/${gsSeq.length})`,
+                    `${gsSeq.length} нүдийг дарна уу (${gsUserSeq.length}/${gsSeq.length})`,
+                    `Tap ${gsSeq.length} cells (${gsUserSeq.length}/${gsSeq.length})`
+                  )
                 : gsLastOk
-                  ? 'Верно!'
-                  : 'Неверный порядок'}
+                  ? tr('Верно!', 'Зөв!', 'Correct!')
+                  : tr('Неверный порядок', 'Буруу дараалал', 'Wrong order')}
           </span>
         </div>
 
@@ -995,7 +1077,7 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
                         ? 'bg-[#1D4ED8]/20 dark:bg-[#3B82F6]/25 border-[#1D4ED8]/60'
                         : 'bg-[#F8FAFC] dark:bg-[#0B0C0E] border-[#E2E8F0] dark:border-[#262A33] hover:border-[#1D4ED8]/50'
                   }`}
-                  aria-label={`Ячейка ${cell + 1}`}
+                  aria-label={`${tr('Ячейка', 'Нүд', 'Cell')} ${cell + 1}`}
                 />
               );
             })}
@@ -1011,10 +1093,10 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
       {headerBar}
       <div className="flex items-center justify-between text-xs font-mono text-[#64748B] dark:text-[#848077] tabular-nums">
         <span>
-          Символ {Math.max(0, nbIdx + 1)} / {nbLetters.length} · правило {nbN}-Back
+          {tr('Символ', 'Тэмдэгт', 'Symbol')} {Math.max(0, nbIdx + 1)} / {nbLetters.length} · {tr('правило', 'дүрэм', 'rule')} {nbN}-Back
         </span>
         <span>
-          Попаданий: {nbStats.hits} · Ложных: {nbStats.falseAlarms}
+          {tr('Попаданий', 'Таарсан', 'Hits')}: {nbStats.hits} · {tr('Ложных', 'Хуурамч', 'False')}: {nbStats.falseAlarms}
         </span>
       </div>
 
@@ -1032,7 +1114,11 @@ export const AdaptiveDrillsTab: React.FC<AdaptiveDrillsTabProps> = ({
               : 'bg-[#1D4ED8] hover:bg-[#1E40AF] text-white'
           }`}
         >
-          Совпадение ({nbN} назад) · Пробел
+          {tr(
+            `Совпадение (${nbN} назад) · Пробел`,
+            `Таарлаа (${nbN} өмнөх) · Зай авах`,
+            `Match (${nbN} back) · Space`
+          )}
         </button>
       </div>
     </div>

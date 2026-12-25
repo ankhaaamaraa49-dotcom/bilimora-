@@ -252,17 +252,26 @@ export interface ElementDropOutcome {
   mechanism: string;
 }
 
+import type { Language } from '../i18n/translations.ts';
+import { getLocalizedElementName, getLocalizedElementNote } from '../i18n/labsTranslations.ts';
+
 export function simulateElementDrop(
   el: PeriodicElement,
-  medium: ReactionMediumId
+  medium: ReactionMediumId,
+  lang: Language = 'ru'
 ): ElementDropOutcome {
+  const tr = (ru: string, mn: string, en: string) =>
+    lang === 'mn' ? mn : lang === 'en' ? en : ru;
+  const elName = getLocalizedElementName(el, lang);
+  const elNote = getLocalizedElementNote(el, lang);
+
   // 1. Noble gases
   if (el.category === 'noble_gas') {
     return {
       elementSymbol: el.symbol,
       medium,
-      title: `${el.nameRu} (${el.symbol}) — реакции нет`,
-      equation: `${el.symbol} + ${REACTION_MEDIA[medium].formula} → ∅ (нет реакции)`,
+      title: tr(`${elName} (${el.symbol}) — реакции нет`, `${elName} (${el.symbol}) — урвал байхгүй`, `${elName} (${el.symbol}) — no reaction`),
+      equation: `${el.symbol} + ${REACTION_MEDIA[medium].formula} → ∅ (${tr('нет реакции', 'урвал явагдахгүй', 'no reaction')})`,
       liquidHex: REACTION_MEDIA[medium].baseHex,
       phAfter: REACTION_MEDIA[medium].basePh,
       deltaTempC: 0,
@@ -271,36 +280,48 @@ export function simulateElementDrop(
       flameHex: medium === 'air_flame' ? el.cpkHex : undefined,
       spontaneous: false,
       safetyTag: 'inert',
-      explanation: `У ${el.nameRu} полностью заполнена внешняя электронная оболочка (${el.shells.join(', ')}), поэтому он не отдаёт и не принимает электроны.`,
-      mechanism: 'Высочайшая энергия ионизации делает химическую связь энергетически невыгодной.',
+      explanation: tr(
+        `У ${elName} полностью заполнена внешняя электронная оболочка (${el.shells.join(', ')}), поэтому он не отдаёт и не принимает электроны.`,
+        `${elName}-ийн гаднах электрон бүрхүүл бүрэн дүүрсэн (${el.shells.join(', ')}) тул электрон алдах буюу авахгүй.`,
+        `${elName} has a completely filled outer electron shell (${el.shells.join(', ')}), so it neither donates nor accepts electrons.`
+      ),
+      mechanism: tr(
+        'Высочайшая энергия ионизации делает химическую связь энергетически невыгодной.',
+        'Иончлолын энерги маш өндөр тул химийн холбоо үүсэх нь энергийн хувьд ашиггүй.',
+        'Extremely high ionization energy makes chemical bonding energetically unfavorable.'
+      ),
     };
   }
 
   // 2. Flame test / Bunsen burner (O2 + Heat)
   if (medium === 'air_flame') {
-    const flameColors: Record<string, { hex: string; desc: string; eq: string; dt: number }> = {
-      Li: { hex: '#E11D48', desc: 'Карминово-красное пламя (671 нм)', eq: '4Li + O₂ → 2Li₂O', dt: 42 },
-      Na: { hex: '#FACC15', desc: 'Яркое золотисто-жёлтое пламя (589 нм, D-линия)', eq: '4Na + O₂ → 2Na₂O / Na₂O₂', dt: 48 },
-      K: { hex: '#C084FC', desc: 'Сиренево-фиолетовое пламя (766 нм)', eq: 'K + O₂ → KO₂', dt: 54 },
-      Rb: { hex: '#A855F7', desc: 'Красно-фиолетовое пламя', eq: 'Rb + O₂ → RbO₂', dt: 56 },
-      Cs: { hex: '#6366F1', desc: 'Сине-фиолетовое пламя', eq: 'Cs + O₂ → CsO₂', dt: 58 },
-      Ca: { hex: '#EA580C', desc: 'Кирпично-оранжевое пламя', eq: '2Ca + O₂ → 2CaO', dt: 36 },
-      Sr: { hex: '#DC2626', desc: 'Насыщенное алое пламя фейерверков', eq: '2Sr + O₂ → 2SrO', dt: 38 },
-      Ba: { hex: '#22C55E', desc: 'Яблочно-зелёное пламя', eq: '2Ba + O₂ → 2BaO', dt: 36 },
-      Cu: { hex: '#10B981', desc: 'Изумрудно-сине-зелёное пламя', eq: '2Cu + O₂ → 2CuO', dt: 28 },
-      B: { hex: '#4ADE80', desc: 'Ярко-зелёное пламя бора', eq: '4B + 3O₂ → 2B₂O₃', dt: 34 },
-      Mg: { hex: '#F8FAFC', desc: 'Ослепительно белая вспышка с УФ-свечением', eq: '2Mg + O₂ → 2MgO', dt: 65 },
-      S: { hex: '#3B82F6', desc: 'Васильково-синее пламя с образованием SO₂', eq: 'S + O₂ → SO₂↑', dt: 32 },
-      I: { hex: '#A21CAF', desc: 'Густые фиолетовые пары возгонки йода I₂', eq: 'I₂(тв) → I₂(газ) ↑', dt: 22 },
-      C: { hex: '#F97316', desc: 'Раскаление углей с яркими искрами', eq: 'C + O₂ → CO₂↑', dt: 44 },
-      Fe: { hex: '#F59E0B', desc: 'Золотой сноп искр раскалённой железной стружки', eq: '3Fe + 2O₂ → Fe₃O₄', dt: 40 },
+    const flameColors: Record<string, { hex: string; desc: [string, string, string]; eq: string; dt: number }> = {
+      Li: { hex: '#E11D48', desc: ['Карминово-красное пламя (671 нм)', 'Кармин-улаан дөл (671 нм)', 'Carmine-red flame (671 nm)'], eq: '4Li + O₂ → 2Li₂O', dt: 42 },
+      Na: { hex: '#FACC15', desc: ['Яркое золотисто-жёлтое пламя (589 нм, D-линия)', 'Тод алтан шар дөл (589 нм, D-шугам)', 'Bright golden-yellow flame (589 nm D-line)'], eq: '4Na + O₂ → 2Na₂O / Na₂O₂', dt: 48 },
+      K: { hex: '#C084FC', desc: ['Сиренево-фиолетовое пламя (766 нм)', 'Хөх ягаан дөл (766 нм)', 'Lilac-violet flame (766 nm)'], eq: 'K + O₂ → KO₂', dt: 54 },
+      Rb: { hex: '#A855F7', desc: ['Красно-фиолетовое пламя', 'Улаан ягаан дөл', 'Red-violet flame'], eq: 'Rb + O₂ → RbO₂', dt: 56 },
+      Cs: { hex: '#6366F1', desc: ['Сине-фиолетовое пламя', 'Хөх нил дөл', 'Blue-violet flame'], eq: 'Cs + O₂ → CsO₂', dt: 58 },
+      Ca: { hex: '#EA580C', desc: ['Кирпично-оранжевое пламя', 'Тоосгон улбар шар дөл', 'Brick-orange flame'], eq: '2Ca + O₂ → 2CaO', dt: 36 },
+      Sr: { hex: '#DC2626', desc: ['Насыщенное алое пламя фейерверков', 'Салютны тод час улаан дөл', 'Deep crimson fireworks flame'], eq: '2Sr + O₂ → 2SrO', dt: 38 },
+      Ba: { hex: '#22C55E', desc: ['Яблочно-зелёное пламя', 'Алимны ногоон дөл', 'Apple-green flame'], eq: '2Ba + O₂ → 2BaO', dt: 36 },
+      Cu: { hex: '#10B981', desc: ['Изумрудно-сине-зелёное пламя', 'Маргад хөх-ногоон дөл', 'Emerald blue-green flame'], eq: '2Cu + O₂ → 2CuO', dt: 28 },
+      B: { hex: '#4ADE80', desc: ['Ярко-зелёное пламя бора', 'Борын тод ногоон дөл', 'Bright boron-green flame'], eq: '4B + 3O₂ → 2B₂O₃', dt: 34 },
+      Mg: { hex: '#F8FAFC', desc: ['Ослепительно белая вспышка с УФ-свечением', 'Нүд гялбам цагаан хурц гэрэл (ХЯТ)', 'Blinding white flash with UV emission'], eq: '2Mg + O₂ → 2MgO', dt: 65 },
+      S: { hex: '#3B82F6', desc: ['Васильково-синее пламя с образованием SO₂', 'Хөх дөлөөр шатаж SO₂ үүсгэнэ', 'Cornflower-blue flame yielding SO₂'], eq: 'S + O₂ → SO₂↑', dt: 32 },
+      I: { hex: '#A21CAF', desc: ['Густые фиолетовые пары возгонки йода I₂', 'Иод I₂-ийн өтгөн ягаан сублимацын уур', 'Dense violet iodine I₂ sublimation vapor'], eq: tr('I₂(тв) → I₂(газ) ↑', 'I₂(хат) → I₂(хий) ↑', 'I₂(s) → I₂(g) ↑'), dt: 22 },
+      C: { hex: '#F97316', desc: ['Раскаление углей с яркими искрами', 'Улайссан нүүрс хурц оч хаяна', 'Glowing embers with bright sparks'], eq: 'C + O₂ → CO₂↑', dt: 44 },
+      Fe: { hex: '#F59E0B', desc: ['Золотой сноп искр раскалённой железной стружки', 'Улайссан төмрийн зоргодсын алтан оч', 'Golden shower of sparks from iron filings'], eq: '3Fe + 2O₂ → Fe₃O₄', dt: 40 },
     };
     const match = flameColors[el.symbol];
     if (match) {
       return {
         elementSymbol: el.symbol,
         medium,
-        title: `Спектральная проба: ${el.nameRu} (${el.symbol}) в пламени`,
+        title: tr(
+          `Спектральная проба: ${elName} (${el.symbol}) в пламени`,
+          `Спектрийн сорил: ${elName} (${el.symbol}) дөлөнд`,
+          `Flame test: ${elName} (${el.symbol})`
+        ),
         equation: match.eq,
         liquidHex: match.hex,
         phAfter: 7.0,
@@ -310,8 +331,16 @@ export function simulateElementDrop(
         flameHex: match.hex,
         spontaneous: true,
         safetyTag: el.z >= 80 || el.category === 'alkali' ? 'virtual_only' : 'safe_lab',
-        explanation: `${match.desc}. Электроны ${el.symbol} возбуждаются теплом горелки и при возвращении на нижний уровень испускают фотоны строго характерной длины волны.`,
-        mechanism: 'Атомно-эмиссионный спектр: ΔE = h·ν = h·c / λ определяет точный цвет свечения.',
+        explanation: tr(
+          `${match.desc[0]}. Электроны ${el.symbol} возбуждаются теплом горелки и при возвращении на нижний уровень испускают фотоны строго характерной длины волны.`,
+          `${match.desc[1]}. ${el.symbol}-ийн электронууд шатаагчийн дулаанаар өдөөгдөж, доод түвшинд буцахдаа онцлог долгионы урттай фотон цацаргадаг.`,
+          `${match.desc[2]}. ${el.symbol} electrons get excited by burner heat and emit photons at element-specific wavelengths as they relax.`
+        ),
+        mechanism: tr(
+          'Атомно-эмиссионный спектр: ΔE = h·ν = h·c / λ определяет точный цвет свечения.',
+          'Атом цацаргалтын спектр: ΔE = h·ν = h·c / λ гэрэлтэлтийн яг өнгийг тодорхойлно.',
+          'Atomic emission spectrum: ΔE = h·ν = h·c / λ sets the exact emission wavelength.'
+        ),
       };
     }
   }
@@ -324,9 +353,13 @@ export function simulateElementDrop(
       return {
         elementSymbol: el.symbol,
         medium,
-        title: `Экзотермическая реакция: ${el.nameRu} + вода`,
+        title: tr(
+          `Экзотермическая реакция: ${elName} + вода`,
+          `Экзотермик урвал: ${elName} + ус`,
+          `Exothermic reaction: ${elName} + water`
+        ),
         equation: `2${el.symbol} + 2H₂O → 2${el.symbol}OH + H₂↑ + Q`,
-        liquidHex: '#EC4899', // alkaline pink phenolphthalein cue
+        liquidHex: '#EC4899',
         phAfter: 13.0,
         deltaTempC: heatMap[el.symbol] || 30,
         bubbleIntensity: 1.0,
@@ -334,15 +367,23 @@ export function simulateElementDrop(
         flameHex: flameMap[el.symbol] || '#F59E0B',
         spontaneous: true,
         safetyTag: 'virtual_only',
-        explanation: `Щелочной металл ${el.symbol} мгновенно отдаёт единственный валентный электрон молекуле воды! Выделяется водород H₂↑ и образуется сильная щёлочь ${el.symbol}OH (индикатор розовеет). Чем ниже в группе, тем сильнее радиус атома и тем бурнее реакция.`,
-        mechanism: 'Энергия ионизации убывает сверху вниз по группе IA: Li < Na < K < Rb < Cs.',
+        explanation: tr(
+          `Щелочной металл ${el.symbol} мгновенно отдаёт единственный валентный электрон молекуле воды! Выделяется водород H₂↑ и образуется сильная щёлочь ${el.symbol}OH (индикатор розовеет). Чем ниже в группе, тем сильнее радиус атома и тем бурнее реакция.`,
+          `Шүлтийн металл ${el.symbol} ганц валентын электроноо усны молекулд агшин зуур өгнө! H₂↑ устөрөгч ялгарч хүчтэй шүлт ${el.symbol}OH үүснэ (индикатор ягаан болно). Бүлгийн доош уруудахад атомын радиус өсөж урвал улам ширүүсдэг.`,
+          `Alkali metal ${el.symbol} instantaneously donates its single valence electron to water! H₂↑ gas and strong alkali ${el.symbol}OH form (indicator turns pink). Reactivity intensifies down group IA.`
+        ),
+        mechanism: tr(
+          'Энергия ионизации убывает сверху вниз по группе IA: Li < Na < K < Rb < Cs.',
+          'Иончлолын энерги IA бүлгийн дагуу доош буурдаг: Li < Na < K < Rb < Cs.',
+          'Ionization energy decreases down Group IA: Li < Na < K < Rb < Cs.'
+        ),
       };
     }
     if (el.symbol === 'Ca' || el.symbol === 'Sr' || el.symbol === 'Ba') {
       return {
         elementSymbol: el.symbol,
         medium,
-        title: `${el.nameRu} (${el.symbol}) + вода`,
+        title: tr(`${elName} (${el.symbol}) + вода`, `${elName} (${el.symbol}) + ус`, `${elName} (${el.symbol}) + water`),
         equation: `${el.symbol} + 2H₂O → ${el.symbol}(OH)₂ + H₂↑`,
         liquidHex: '#E879F9',
         phAfter: 11.4,
@@ -352,16 +393,24 @@ export function simulateElementDrop(
         precipitateHex: '#F1F5F9',
         spontaneous: true,
         safetyTag: 'safe_lab',
-        explanation: `Металл тонет и покрывается пузырьками H₂↑. Раствор мутнеет из-за малорастворимого гидроксида ${el.symbol}(OH)₂ и становится щелочным.`,
-        mechanism: '2 электрона s-оболочки восстанавливают протоны воды до молекулярного водорода.',
+        explanation: tr(
+          `Металл тонет и покрывается пузырьками H₂↑. Раствор мутнеет из-за малорастворимого гидроксида ${el.symbol}(OH)₂ и становится щелочным.`,
+          `Металл живж H₂↑ бөмбөлгөөр бүрхэгдэнэ. Бага уусдаг ${el.symbol}(OH)₂ гидроксид үүссэнээс уусмал булингартаж шүлтлэг болно.`,
+          `The metal sinks and becomes coated in H₂↑ bubbles. Slightly soluble ${el.symbol}(OH)₂ turns the solution cloudy and alkaline.`
+        ),
+        mechanism: tr(
+          '2 электрона s-оболочки восстанавливают протоны воды до молекулярного водорода.',
+          's-бүрхүүлийн 2 электрон усны протоныг молекул устөрөгч болгон ангижруулна.',
+          'Two s-shell electrons reduce water protons to molecular hydrogen gas.'
+        ),
       };
     }
     if (el.symbol === 'Mg') {
       return {
         elementSymbol: el.symbol,
         medium,
-        title: 'Магний (Mg) в воде',
-        equation: 'Mg + 2H₂O(гор.) → Mg(OH)₂↓ + H₂↑',
+        title: tr('Магний (Mg) в воде', 'Магни (Mg) усанд', 'Magnesium (Mg) in water'),
+        equation: tr('Mg + 2H₂O(гор.) → Mg(OH)₂↓ + H₂↑', 'Mg + 2H₂O(хал.) → Mg(OH)₂↓ + H₂↑', 'Mg + 2H₂O(hot) → Mg(OH)₂↓ + H₂↑'),
         liquidHex: '#BAE6FD',
         phAfter: 8.8,
         deltaTempC: 3,
@@ -370,15 +419,23 @@ export function simulateElementDrop(
         precipitateHex: '#E2E8F0',
         spontaneous: true,
         safetyTag: 'safe_lab',
-        explanation: 'В холодной воде магний покрывается плёнкой Mg(OH)₂ и реагирует очень медленно (редкие пузырьки). При нагревании плитки скорость заметно возрастает!',
-        mechanism: 'Пассивация поверхности гидроксидом тормозит контакт металла с молекулами воды.',
+        explanation: tr(
+          'В холодной воде магний покрывается плёнкой Mg(OH)₂ и реагирует очень медленно (редкие пузырьки). При нагревании плитки скорость заметно возрастает!',
+          'Хүйтэн усанд магни Mg(OH)₂ хальсаар бүрхэгдэж маш удаан урвалд орно (цөөн бөмбөлөг). Халаахад хурд нь мэдэгдэхүйц өснө!',
+          'In cold water magnesium is passivated by a Mg(OH)₂ film and reacts slowly. Heating the hotplate accelerates H₂↑ evolution noticeably!'
+        ),
+        mechanism: tr(
+          'Пассивация поверхности гидроксидом тормозит контакт металла с молекулами воды.',
+          'Гадаргуугийн гидроксидын хальс металлыг усны молекултай шүргэлцэхийг саатуулна.',
+          'Surface hydroxide passivation slows contact between metal and water molecules.'
+        ),
       };
     }
     if (el.symbol === 'Cl' || el.symbol === 'Br' || el.symbol === 'F') {
       return {
         elementSymbol: el.symbol,
         medium,
-        title: `Галоген ${el.nameRu} (${el.symbol}) в воде`,
+        title: tr(`Галоген ${elName} (${el.symbol}) в воде`, `Галоген ${elName} (${el.symbol}) усанд`, `Halogen ${elName} (${el.symbol}) in water`),
         equation: el.symbol === 'F' ? '2F₂ + 2H₂O → 4HF + O₂↑' : `${el.symbol}₂ + H₂O ⇌ H${el.symbol} + H${el.symbol}O`,
         liquidHex: el.symbol === 'Br' ? '#B45309' : el.symbol === 'Cl' ? '#D9F99D' : '#6EE7B7',
         phAfter: 3.1,
@@ -387,15 +444,23 @@ export function simulateElementDrop(
         vaporIntensity: 0.4,
         spontaneous: true,
         safetyTag: 'virtual_only',
-        explanation: `Галоген диспропорционирует (или окисляет воду, как фтор), окрашивая раствор и делая его кислым. В реальной школьной лаборатории опыт с ${el.symbol} не проводят без вытяжного шкафа.`,
-        mechanism: 'Высокая электроотрицательность галогенов запускает окислительно-восстановительное равновесие.',
+        explanation: tr(
+          `Галоген диспропорционирует (или окисляет воду, как фтор), окрашивая раствор и делая его кислым. В реальной школьной лаборатории опыт с ${el.symbol} не проводят без вытяжного шкафа.`,
+          `Галоген диспропорцлогдож (эсвэл фтор шиг усыг исэлдүүлж) уусмалыг өнгөтэй, хүчиллэг болгоно. Бодит сургуулийн лабораторид ${el.symbol}-тэй туршилтыг татах шүүгээгүйгээр хийдэггүй.`,
+          `Halogens disproportionate (or oxidize water like fluorine), tinting the solution and turning it acidic (virtual fume-hood simulation for ${el.symbol}).`
+        ),
+        mechanism: tr(
+          'Высокая электроотрицательность галогенов запускает окислительно-восстановительное равновесие.',
+          'Галогенуудын өндөр цахилгаан сөрөг чанар исэлдэн-ангижрах тэнцвэрийг эхлүүлнэ.',
+          'High halogen electronegativity drives redox disproportionation equilibrium.'
+        ),
       };
     }
     return {
       elementSymbol: el.symbol,
       medium,
-      title: `${el.nameRu} (${el.symbol}) в холодной воде`,
-      equation: `${el.symbol} + H₂O → без заметной реакции`,
+      title: tr(`${elName} (${el.symbol}) в холодной воде`, `${elName} (${el.symbol}) хүйтэн усанд`, `${elName} (${el.symbol}) in cold water`),
+      equation: `${el.symbol} + H₂O → ${tr('без заметной реакции', 'мэдэгдэх урвал байхгүй', 'no noticeable reaction')}`,
       liquidHex: REACTION_MEDIA.water.baseHex,
       phAfter: 7.0,
       deltaTempC: 0,
@@ -404,8 +469,16 @@ export function simulateElementDrop(
       precipitateHex: el.cpkHex,
       spontaneous: false,
       safetyTag: el.z >= 80 ? 'virtual_only' : 'safe_lab',
-      explanation: `При комнатной температуре ${el.nameRu} не вытесняет водород из воды: либо из-за защитной оксидной плёнки, либо из-за положения правее водорода в ряду активности. Попробуйте опустить элемент в HCl или CuSO₄!`,
-      mechanism: 'Стандартный электродный потенциал E° и энергия активации слишком высоки для H₂O.',
+      explanation: tr(
+        `При комнатной температуре ${elName} не вытесняет водород из воды: либо из-за защитной оксидной плёнки, либо из-за положения правее водорода в ряду активности. Попробуйте опустить элемент в HCl или CuSO₄!`,
+        `Тасалгааны температурт ${elName} уснаас устөрөгчийг халдаггүй: хамгаалах исэл хальс эсвэл идэвхийн эгнээний байрлалаас болдог. Элементийг HCl эсвэл CuSO₄ руу хийж үзээрэй!`,
+        `At room temperature ${elName} does not displace H₂ from cold water due to oxide passivation or position below hydrogen. Try HCl or CuSO₄!`
+      ),
+      mechanism: tr(
+        'Стандартный электродный потенциал E° и энергия активации слишком высоки для H₂O.',
+        'Стандарт электрод потенциал E° болон идэвхжлийн энерги H₂O-д хэт өндөр байна.',
+        'Standard electrode potential E° and activation barrier are too high for cold H₂O.'
+      ),
     };
   }
 
@@ -437,7 +510,11 @@ export function simulateElementDrop(
       return {
         elementSymbol: el.symbol,
         medium,
-        title: `Реакция замещения: ${el.nameRu} (${el.symbol}) + HCl`,
+        title: tr(
+          `Реакция замещения: ${elName} (${el.symbol}) + HCl`,
+          `Халах урвал: ${elName} (${el.symbol}) + HCl`,
+          `Single displacement: ${elName} (${el.symbol}) + HCl`
+        ),
         equation: eq,
         liquidHex: r.hex,
         phAfter: Math.min(5.8, 0.5 + r.b * 3.8),
@@ -446,15 +523,23 @@ export function simulateElementDrop(
         vaporIntensity: r.dt > 18 ? 0.5 : 0.15,
         spontaneous: true,
         safetyTag: ['Li', 'Na', 'K', 'Rb', 'Cs'].includes(el.symbol) ? 'virtual_only' : 'safe_lab',
-        explanation: `${el.nameRu} стоит ЛЕВЕЕ водорода в электрохимическом ряду напряжений (E° < 0 В), поэтому вытесняет H⁺ из соляной кислоты с выделением пузырьков H₂↑! Обратите внимание на цвет ионов металла в растворе.`,
+        explanation: tr(
+          `${elName} стоит ЛЕВЕЕ водорода в электрохимическом ряду напряжений (E° < 0 В), поэтому вытесняет H⁺ из соляной кислоты с выделением пузырьков H₂↑! Обратите внимание на цвет ионов металла в растворе.`,
+          `${elName} нь цахилгаан химийн хүчдэлийн эгнээнд устөрөгчийн ЗҮҮН талд (E° < 0 В) байрлах тул давсны хүчлээс H⁺-ийг халж H₂↑ бөмбөлөг ялгаруулна! Уусмал дахь металлын ионы өнгийг ажиглаарай.`,
+          `${elName} sits above hydrogen in the electrochemical series (E° < 0 V), so it displaces H⁺ from HCl producing H₂↑ bubbles! Notice the metal ion tint in solution.`
+        ),
         mechanism: `${el.symbol}⁰ → ${el.symbol}ⁿ⁺ + n·e⁻  |  2H⁺ + 2e⁻ → H₂↑`,
       };
     }
     return {
       elementSymbol: el.symbol,
       medium,
-      title: `${el.nameRu} (${el.symbol}) + HCl — без выделения H₂`,
-      equation: `${el.symbol} + HCl(разб.) → ∅ (нет реакции)`,
+      title: tr(
+        `${elName} (${el.symbol}) + HCl — без выделения H₂`,
+        `${elName} (${el.symbol}) + HCl — H₂ ялгарахгүй`,
+        `${elName} (${el.symbol}) + HCl — no H₂ evolution`
+      ),
+      equation: `${el.symbol} + HCl(${tr('разб.', 'шинг.', 'dil.')}) → ∅ (${tr('нет реакции', 'урвалгүй', 'no reaction')})`,
       liquidHex: REACTION_MEDIA.hcl.baseHex,
       phAfter: 0.5,
       deltaTempC: 0,
@@ -463,8 +548,16 @@ export function simulateElementDrop(
       precipitateHex: el.cpkHex,
       spontaneous: false,
       safetyTag: 'safe_lab',
-      explanation: `${el.nameRu} находится правее водорода (например, Cu, Ag, Au, Pt) либо является неметаллом — он не способен восстановить протоны H⁺ из разбавленной соляной кислоты.`,
-      mechanism: 'Стандартный потенциал E° > 0 В: реакция термодинамически запрещена.',
+      explanation: tr(
+        `${elName} находится правее водорода (например, Cu, Ag, Au, Pt) либо является неметаллом — он не способен восстановить протоны H⁺ из разбавленной соляной кислоты.`,
+        `${elName} нь устөрөгчийн баруун талд (ж.нь Cu, Ag, Au, Pt) эсвэл металл бус тул шингэлсэн давсны хүчлээс H⁺ протоныг ангижруулж чадахгүй.`,
+        `${elName} lies below hydrogen (e.g., Cu, Ag, Au, Pt) or is a nonmetal — it cannot reduce H⁺ protons from dilute HCl.`
+      ),
+      mechanism: tr(
+        'Стандартный потенциал E° > 0 В: реакция термодинамически запрещена.',
+        'Стандарт потенциал E° > 0 В: урвал термодинамикийн хувьд боломжгүй.',
+        'Standard potential E° > 0 V: thermodynamically non-spontaneous.'
+      ),
     };
   }
 
@@ -476,24 +569,32 @@ export function simulateElementDrop(
       return {
         elementSymbol: el.symbol,
         medium,
-        title: `Вытеснение меди: ${el.nameRu} (${el.symbol}) + CuSO₄`,
+        title: tr(
+          `Вытеснение меди: ${elName} (${el.symbol}) + CuSO₄`,
+          `Зэсийг халах: ${elName} (${el.symbol}) + CuSO₄`,
+          `Copper displacement: ${elName} (${el.symbol}) + CuSO₄`
+        ),
         equation: `${el.symbol} + CuSO₄ → ${el.symbol}SO₄ + Cu↓`,
         liquidHex: hexAfter,
         phAfter: 5.2,
         deltaTempC: el.symbol === 'Mg' ? 22 : 11,
         bubbleIntensity: el.symbol === 'Mg' ? 0.45 : 0.14,
         vaporIntensity: 0.08,
-        precipitateHex: '#C87444', // Reddish metallic copper deposit!
+        precipitateHex: '#C87444',
         spontaneous: true,
         safetyTag: 'safe_lab',
-        explanation: `Классический красивый опыт! Более активный металл ${el.symbol} вытесняет ионы меди Cu²⁺ из раствора: голубой цвет медного купороса исчезает (например, для железа раствор становится бледно-зелёным FeSO₄), а на дно колбы выпадает красно-медный осадок Cu↓.`,
+        explanation: tr(
+          `Классический красивый опыт! Более активный металл ${el.symbol} вытесняет ионы меди Cu²⁺ из раствора: голубой цвет медного купороса исчезает (например, для железа раствор становится бледно-зелёным FeSO₄), а на дно колбы выпадает красно-медный осадок Cu↓.`,
+          `Сонгодог гоёмсог туршилт! Илүү идэвхтэй металл ${el.symbol} уусмалаас Cu²⁺ зэсийн ионыг халж, цэнхэр өнгө арилан (төмөр үед цайвар ногоон FeSO₄ болно) колбоны ёроолд улаан-зэсэн тунадас Cu↓ бууна.`,
+          `Classic redox reaction! More reactive ${el.symbol} displaces Cu²⁺ ions: blue sulfate fades (to pale-green FeSO₄ for iron) while metallic red copper Cu↓ precipitates at the bottom.`
+        ),
         mechanism: `${el.symbol}⁰ + Cu²⁺ → ${el.symbol}²⁺ + Cu⁰↓`,
       };
     }
     return {
       elementSymbol: el.symbol,
       medium,
-      title: `${el.nameRu} (${el.symbol}) в растворе CuSO₄`,
+      title: tr(`${elName} (${el.symbol}) в растворе CuSO₄`, `${elName} (${el.symbol}) CuSO₄ уусмалд`, `${elName} (${el.symbol}) in CuSO₄ solution`),
       equation: `${el.symbol} + CuSO₄ → ∅`,
       liquidHex: REACTION_MEDIA.cuso4.baseHex,
       phAfter: 4.8,
@@ -502,8 +603,16 @@ export function simulateElementDrop(
       vaporIntensity: 0,
       spontaneous: false,
       safetyTag: 'safe_lab',
-      explanation: `Чтобы вытеснить медь, элемент должен стоять левее Cu в ряду активности металлов (E° < +0.34 В). Попробуйте бросить сюда Железо (Fe), Цинк (Zn) или Магний (Mg)!`,
-      mechanism: 'Недостаточный восстановительный потенциал для реакции Cu²⁺ → Cu⁰.',
+      explanation: tr(
+        'Чтобы вытеснить медь, элемент должен стоять левее Cu в ряду активности металлов (E° < +0.34 В). Попробуйте бросить сюда Железо (Fe), Цинк (Zn) или Магний (Mg)!',
+        'Зэсийг халахын тулд элемент металлын идэвхийн эгнээнд Cu-аас зүүн талд (E° < +0.34 В) байх ёстой. Төмөр (Fe), Цайр (Zn) эсвэл Магни (Mg) хийж үзээрэй!',
+        'To displace copper, the metal must sit above Cu in the activity series (E° < +0.34 V). Try dropping Iron (Fe), Zinc (Zn), or Magnesium (Mg)!'
+      ),
+      mechanism: tr(
+        'Недостаточный восстановительный потенциал для реакции Cu²⁺ → Cu⁰.',
+        'Cu²⁺ → Cu⁰ урвалд ангижруулах потенциал хүрэлцэхгүй байна.',
+        'Insufficient reduction potential to drive Cu²⁺ → Cu⁰.'
+      ),
     };
   }
 
@@ -513,7 +622,11 @@ export function simulateElementDrop(
       return {
         elementSymbol: el.symbol,
         medium,
-        title: `Амфотерное растворение: ${el.nameRu} (${el.symbol}) + NaOH`,
+        title: tr(
+          `Амфотерное растворение: ${elName} (${el.symbol}) + NaOH`,
+          `Амфотер уусалт: ${elName} (${el.symbol}) + NaOH`,
+          `Amphoteric dissolution: ${elName} (${el.symbol}) + NaOH`
+        ),
         equation:
           el.symbol === 'Al'
             ? '2Al + 2NaOH + 6H₂O → 2Na[Al(OH)₄] + 3H₂↑'
@@ -525,15 +638,23 @@ export function simulateElementDrop(
         vaporIntensity: 0.35,
         spontaneous: true,
         safetyTag: 'safe_lab',
-        explanation: `Неожиданный факт для многих! ${el.nameRu} растворяется не только в кислоте, но и в щёлочи, образуя гидроксокомплекс и выделяя водород H₂↑.`,
-        mechanism: 'Амфотерная природа: оксидная плёнка растворяется ионами OH⁻.',
+        explanation: tr(
+          `Неожиданный факт для многих! ${elName} растворяется не только в кислоте, но и в щёлочи, образуя гидроксокомплекс и выделяя водород H₂↑.`,
+          `Сонирхолтой баримт! ${elName} нь зөвхөн хүчилд төдийгүй шүлтэд уусан гидроксокомплекс үүсгэж H₂↑ устөрөгч ялгаруулдаг.`,
+          `Surprising chemistry! ${elName} dissolves in strong alkali as well as acid, forming a hydroxo-complex and evolving H₂↑ gas.`
+        ),
+        mechanism: tr(
+          'Амфотерная природа: оксидная плёнка растворяется ионами OH⁻.',
+          'Амфотер шинж чанар: исэл хальс OH⁻ ионоор уусна.',
+          'Amphoteric behavior: oxide film dissolves via OH⁻ coordination.'
+        ),
       };
     }
     return {
       elementSymbol: el.symbol,
       medium,
-      title: `${el.nameRu} (${el.symbol}) + NaOH`,
-      equation: `${el.symbol} + NaOH → без заметной реакции`,
+      title: tr(`${elName} (${el.symbol}) + NaOH`, `${elName} (${el.symbol}) + NaOH`, `${elName} (${el.symbol}) + NaOH`),
+      equation: `${el.symbol} + NaOH → ${tr('без заметной реакции', 'мэдэгдэх урвалгүй', 'no noticeable reaction')}`,
       liquidHex: REACTION_MEDIA.naoh.baseHex,
       phAfter: 13.5,
       deltaTempC: 0,
@@ -541,15 +662,23 @@ export function simulateElementDrop(
       vaporIntensity: 0,
       spontaneous: false,
       safetyTag: 'safe_lab',
-      explanation: `Большинство металлов (Fe, Cu, Mg, Au) не реагируют со щелочами. Попробуйте бросить Алюминий (Al), Цинк (Zn) или Кремний (Si)!`,
-      mechanism: 'Недостаточная амфотерность оксида и гидроксида.',
+      explanation: tr(
+        'Большинство металлов (Fe, Cu, Mg, Au) не реагируют со щелочами. Попробуйте бросить Алюминий (Al), Цинк (Zn) или Кремний (Si)!',
+        'Ихэнх металл (Fe, Cu, Mg, Au) шүлттэй урвалд ордоггүй. Хөнгөн цагаан (Al), Цайр (Zn) эсвэл Цахиур (Si) туршаад үзээрэй!',
+        'Most metals (Fe, Cu, Mg, Au) do not react with alkalis. Try Aluminum (Al), Zinc (Zn), or Silicon (Si)!'
+      ),
+      mechanism: tr(
+        'Недостаточная амфотерность оксида и гидроксида.',
+        'Исэл ба гидроксидын амфотер чанар хангалтгүй.',
+        'Insufficient amphoteric character of oxide/hydroxide.'
+      ),
     };
   }
 
   return {
     elementSymbol: el.symbol,
     medium,
-    title: `${el.nameRu} (${el.symbol})`,
+    title: `${elName} (${el.symbol})`,
     equation: `${el.symbol} + ${REACTION_MEDIA[medium].formula}`,
     liquidHex: REACTION_MEDIA[medium].baseHex,
     phAfter: REACTION_MEDIA[medium].basePh,
@@ -558,7 +687,7 @@ export function simulateElementDrop(
     vaporIntensity: 0,
     spontaneous: false,
     safetyTag: 'safe_lab',
-    explanation: el.reactivityNote,
-    mechanism: 'Электронная конфигурация оболочек: ' + el.shells.join(', '),
+    explanation: elNote,
+    mechanism: `${tr('Электронная конфигурация оболочек', 'Бүрхүүлийн электрон бүтэц', 'Electron shell configuration')}: ${el.shells.join(', ')}`,
   };
 }

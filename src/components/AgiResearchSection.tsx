@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { UserAccount } from '../types.ts';
 import { ApiClientError, apiFetch } from '../services/apiClient.ts';
+import { useLanguage } from '../i18n/LanguageContext.tsx';
 
 interface AgiSubsystemDescriptor {
   id: string;
@@ -126,13 +127,16 @@ const SUBSYSTEM_ICONS: Record<string, React.ComponentType<{ className?: string }
   safety_core: ShieldAlert,
 };
 
-function computeLocalGravityCyclePreview(params: {
-  heightMeters: number;
-  planetGravity: number;
-  massKg: number;
-  airDrag: boolean;
-  predictedTimeSec: number;
-}): GravityCycleResult {
+function computeLocalGravityCyclePreview(
+  params: {
+    heightMeters: number;
+    planetGravity: number;
+    massKg: number;
+    airDrag: boolean;
+    predictedTimeSec: number;
+  },
+  tr: (ru: string, mn: string, en: string) => string
+): GravityCycleResult {
   const h = Math.max(0.5, Math.min(250, params.heightMeters));
   const g = Math.max(0.5, Math.min(35, params.planetGravity));
   const massKg = Math.max(0.1, Math.min(100, params.massKg));
@@ -144,9 +148,18 @@ function computeLocalGravityCyclePreview(params: {
   const predictionErrorSec = Number(Math.abs(observedTimeSec - predictedTimeSec).toFixed(3));
   const errorPercent = Number(((predictionErrorSec / Math.max(0.01, observedTimeSec)) * 100).toFixed(1));
   const gravityEstimateAfter = Number(((2 * h) / (observedTimeSec * observedTimeSec)).toFixed(2));
+  const dragPct = ((dragFactor - 1) * 100).toFixed(1);
   const hypothesisAdjusted = airDrag
-    ? `Модель мира скорректирована: на высоте ${h} м сопротивление воздуха увеличивает время падения на ${((dragFactor - 1) * 100).toFixed(1)}% (эффективное g ≈ ${gravityEstimateAfter} м/с²).`
-    : `Подтверждена независимость времени свободного падения от массы m=${massKg} кг: t ≈ √(2h/g) = ${observedTimeSec} с (оценка g = ${gravityEstimateAfter} м/с²).`;
+    ? tr(
+        `Модель мира скорректирована: на высоте ${h} м сопротивление воздуха увеличивает время падения на ${dragPct}% (эффективное g ≈ ${gravityEstimateAfter} м/с²).`,
+        `Ертөнцийн загвар засварлагдлаа: ${h} м өндрөөс агаарын эсэргүүцэл уналтын хугацааг ${dragPct}%-иар нэмэгдүүлж байна (үр ашигтай g ≈ ${gravityEstimateAfter} м/с²).`,
+        `World model calibrated: at height ${h} m, air drag increases fall duration by ${dragPct}% (effective g ≈ ${gravityEstimateAfter} m/s²).`
+      )
+    : tr(
+        `Подтверждена независимость времени свободного падения от массы m=${massKg} кг: t ≈ √(2h/g) = ${observedTimeSec} с (оценка g = ${gravityEstimateAfter} м/с²).`,
+        `Чөлөөт уналтын хугацаа биетийн масс m=${massKg} кг-аас үл хамаарах нь батлагдлаа: t ≈ √(2h/g) = ${observedTimeSec} с (үнэлгээ g = ${gravityEstimateAfter} м/с²).`,
+        `Confirmed mass independence of free-fall time for m=${massKg} kg: t ≈ √(2h/g) = ${observedTimeSec} s (estimated g = ${gravityEstimateAfter} m/s²).`
+      );
 
   return {
     heightMeters: h,
@@ -164,44 +177,68 @@ function computeLocalGravityCyclePreview(params: {
     steps: [
       {
         step: 1,
-        subsystem: 'Neural Core (Восприятие)',
-        title: 'Восприятие падающего объекта в SHIVA',
-        detail: `Зафиксирован сброс объекта (масса ${massKg} кг) с высоты ${h} м при среде g=${g} м/с²${airDrag ? ' с учётом сопротивления воздуха' : ' в вакуумной модели'}.`,
+        subsystem: tr('Neural Core (Восприятие)', 'Neural Core (Хүлээн авалт)', 'Neural Core (Perception)'),
+        title: tr('Восприятие падающего объекта в SHIVA', 'SHIVA орчинд унаж буй биетийг хүлээн авах', 'Perceiving the falling object in SHIVA'),
+        detail: tr(
+          `Зафиксирован сброс объекта (масса ${massKg} кг) с высоты ${h} м при среде g=${g} м/с²${airDrag ? ' с учётом сопротивления воздуха' : ' в вакуумной модели'}.`,
+          `Орчны таталцал g=${g} м/с² нөхцөлд ${h} м өндрөөс (${massKg} кг масстай) биет унасныг бүртгэлээ${airDrag ? ' (агаарын эсэргүүцэлтэй)' : ' (вакуум загвараар)'}.`,
+          `Observed object drop (mass ${massKg} kg) from ${h} m under g=${g} m/s²${airDrag ? ' with air drag' : ' in vacuum model'}.`
+        ),
       },
       {
         step: 2,
-        subsystem: 'Memory (Память)',
-        title: 'Запись начального положения объекта',
-        detail: `Координата z₀ = ${h.toFixed(2)} м и состояние старта (v₀ = 0 м/с) сохранены в эпизодическую и пространственную память.`,
+        subsystem: tr('Memory (Память)', 'Memory (Ой санамж)', 'Memory'),
+        title: tr('Запись начального положения объекта', 'Биетийн анхны байрлалыг хадгалах', 'Recording initial object state'),
+        detail: tr(
+          `Координата z₀ = ${h.toFixed(2)} м и состояние старта (v₀ = 0 м/с) сохранены в эпизодическую и пространственную память.`,
+          `z₀ = ${h.toFixed(2)} м координат ба эхлэх төлөв (v₀ = 0 м/с) эпизодик болон орон зайн санамжид хадгалагдлаа.`,
+          `Initial height z₀ = ${h.toFixed(2)} m and initial velocity (v₀ = 0 m/s) stored in episodic & spatial memory.`
+        ),
       },
       {
         step: 3,
-        subsystem: 'Reasoning (Мышление)',
-        title: 'Формирование гипотезы о гравитации',
-        detail: 'Гипотеза: свободное падение описывается равноускоренным движением z(t) = h − ½·g·t².',
+        subsystem: tr('Reasoning (Мышление)', 'Reasoning (Сэтгэлгээ)', 'Reasoning'),
+        title: tr('Формирование гипотезы о гравитации', 'Таталцлын тухай таамаглал дэвшүүлэх', 'Formulating gravity hypothesis'),
+        detail: tr(
+          'Гипотеза: свободное падение описывается равноускоренным движением z(t) = h − ½·g·t².',
+          'Таамаглал: чөлөөт уналт нь жигд хурдатгалт хөдөлгөөнөөр z(t) = h − ½·g·t² гэж тодорхойлогдоно.',
+          'Hypothesis: free fall follows constant acceleration kinematics z(t) = h − ½·g·t².'
+        ),
       },
       {
         step: 4,
-        subsystem: 'Planning + World Model (Прогноз)',
-        title: 'Предсказание момента приземления',
-        detail: `Прогнозное время касания грунта: t̂ = ${predictedTimeSec} с (теоретическая база ${theoreticalTimeSec.toFixed(3)} с).`,
+        subsystem: tr('Planning + World Model (Прогноз)', 'Planning + World Model (Таамаг)', 'Planning + World Model (Forecast)'),
+        title: tr('Предсказание момента приземления', 'Газарт хүрэх мөчийг урьдчилан таамаглах', 'Predicting touchdown instant'),
+        detail: tr(
+          `Прогнозное время касания грунта: t̂ = ${predictedTimeSec} с (теоретическая база ${theoreticalTimeSec.toFixed(3)} с).`,
+          `Газарт хүрэх таамаг хугацаа: t̂ = ${predictedTimeSec} с (онолын суурь ${theoreticalTimeSec.toFixed(3)} с).`,
+          `Predicted impact time: t̂ = ${predictedTimeSec} s (theoretical baseline ${theoreticalTimeSec.toFixed(3)} s).`
+        ),
       },
       {
         step: 5,
-        subsystem: 'World Model (Наблюдение)',
-        title: 'Наблюдение реального физического результата',
-        detail: `Датчики SHIVA зафиксировали фактическое приземление за t_obs = ${observedTimeSec} с.`,
+        subsystem: tr('World Model (Наблюдение)', 'World Model (Ажиглалт)', 'World Model (Observation)'),
+        title: tr('Наблюдение реального физического результата', 'Бодит физик үр дүнг ажиглах', 'Observing physical outcome'),
+        detail: tr(
+          `Датчики SHIVA зафиксировали фактическое приземление за t_obs = ${observedTimeSec} с.`,
+          `SHIVA мэдрэгч бодит газардсан хугацааг t_obs = ${observedTimeSec} с гэж бүртгэлээ.`,
+          `SHIVA sensors measured actual impact at t_obs = ${observedTimeSec} s.`
+        ),
       },
       {
         step: 6,
-        subsystem: 'Metacognition (Сравнение)',
-        title: 'Сравнение прогноза с реальностью',
-        detail: `Расхождение Δt = ${predictionErrorSec} с (${errorPercent}%). Оценка собственной точности обновлена.`,
+        subsystem: tr('Metacognition (Сравнение)', 'Metacognition (Харьцуулалт)', 'Metacognition (Comparison)'),
+        title: tr('Сравнение прогноза с реальностью', 'Таамгийг бодит байдалтай харьцуулах', 'Comparing prediction vs reality'),
+        detail: tr(
+          `Расхождение Δt = ${predictionErrorSec} с (${errorPercent}%). Оценка собственной точности обновлена.`,
+          `Зөрүү Δt = ${predictionErrorSec} с (${errorPercent}%). Өөрийн нарийвчлалын үнэлгээ шинэчлэгдлээ.`,
+          `Discrepancy Δt = ${predictionErrorSec} s (${errorPercent}%). Self-accuracy score updated.`
+        ),
       },
       {
         step: 7,
-        subsystem: 'Learning (Коррекция)',
-        title: 'Коррекция внутренней модели мира',
+        subsystem: tr('Learning (Коррекция)', 'Learning (Засвар)', 'Learning (Calibration)'),
+        title: tr('Коррекция внутренней модели мира', 'Дотоод ертөнцийн загварыг засварлах', 'Calibrating internal world model'),
         detail: hypothesisAdjusted,
       },
     ],
@@ -213,6 +250,7 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
   onOpenAuth,
   onNavigateShiva,
 }) => {
+  const { lang, tr } = useLanguage();
   const [snapshot, setSnapshot] = useState<AgiArchitectureSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedSubsystemId, setSelectedSubsystemId] = useState<string>('neural_core');
@@ -292,13 +330,16 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
     setGravityError('');
 
     if (!currentUser) {
-      const preview = computeLocalGravityCyclePreview({
-        heightMeters,
-        planetGravity,
-        massKg,
-        airDrag,
-        predictedTimeSec: predictedTimeInput,
-      });
+      const preview = computeLocalGravityCyclePreview(
+        {
+          heightMeters,
+          planetGravity,
+          massKg,
+          airDrag,
+          predictedTimeSec: predictedTimeInput,
+        },
+        tr
+      );
       setGravityResult(preview);
       animateDrop(preview.observedTimeSec);
       setRunningGravity(false);
@@ -327,17 +368,20 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
       animateDrop(data.gravityCycle.observedTimeSec);
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 401) {
-        const preview = computeLocalGravityCyclePreview({
-          heightMeters,
-          planetGravity,
-          massKg,
-          airDrag,
-          predictedTimeSec: predictedTimeInput,
-        });
+        const preview = computeLocalGravityCyclePreview(
+          {
+            heightMeters,
+            planetGravity,
+            massKg,
+            airDrag,
+            predictedTimeSec: predictedTimeInput,
+          },
+          tr
+        );
         setGravityResult(preview);
         animateDrop(preview.observedTimeSec);
       } else {
-        setGravityError(err instanceof Error ? err.message : 'Не удалось выполнить цикл SHIVA.');
+        setGravityError(err instanceof Error ? err.message : tr('Не удалось выполнить цикл SHIVA.', 'SHIVA мөчлөгийг гүйцэтгэж чадсангүй.', 'Failed to run SHIVA cycle.'));
       }
     } finally {
       setRunningGravity(false);
@@ -357,8 +401,8 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
           reason:
             killReasonInput.trim() ||
             (nextActive
-              ? 'Оперативная остановка выполнения ИИ администратором Safety Core'
-              : 'Возобновление штатного режима администратором'),
+              ? tr('Оперативная остановка выполнения ИИ администратором Safety Core', 'Safety Core админ хиймэл оюуны гүйцэтгэлийг яаралтай зогсоов', 'Emergency AI execution halt by Safety Core admin')
+              : tr('Возобновление штатного режима администратором', 'Админ хэвийн горимыг сэргээв', 'Normal operation resumed by admin')),
         },
       });
       setSnapshot((prev) =>
@@ -372,7 +416,9 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
       await loadSnapshot();
     } catch (err) {
       setSafetyActionError(
-        err instanceof Error ? err.message : 'Требуются права администратора для управления Safety Core.'
+        err instanceof Error
+          ? err.message
+          : tr('Требуются права администратора для управления Safety Core.', 'Safety Core-ийг удирдахад админ эрх шаардлагатай.', 'Administrator privileges required to control Safety Core.')
       );
     } finally {
       setTogglingKillSwitch(false);
@@ -394,16 +440,32 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
               {snapshot?.project.codeName || 'BILIMORA AGI'} · {snapshot?.project.subtitle || 'Artificial General Intelligence Research Initiative'}
             </div>
             <h2 className="font-serif text-3xl md:text-4xl font-bold tracking-tight text-[#0F172A] dark:text-[#F4F1EA]">
-              Когнитивная архитектура и путь к научному интеллекту
+              {tr(
+                'Когнитивная архитектура и путь к научному интеллекту',
+                'Танин мэдэхүйн архитектур ба шинжлэх ухааны оюун ухааны зам',
+                'Cognitive Architecture & Path to Scientific Intelligence'
+              )}
             </h2>
             <p className="text-base text-[#475569] dark:text-[#B8B3A8] leading-relaxed max-w-2xl">
               {snapshot?.project.mainObjective ||
-                'Разработать экспериментальную когнитивную архитектуру, способную к обучению, рассуждению и адаптации.'}
+                tr(
+                  'Разработать экспериментальную когнитивную архитектуру, способную к обучению, рассуждению и адаптации.',
+                  'Суралцах, сэтгэн бодох, дасан зохицох чадвартай туршилтын танин мэдэхүйн архитектур бүтээх.',
+                  'Develop an experimental cognitive architecture capable of learning, reasoning, and adaptation.'
+                )}
             </p>
             <div className="pt-2 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-mono text-[#0F172A] dark:text-[#F4F1EA]">
-              <span>Принцип: {snapshot?.project.principle || 'Human First. AI Second. Humanity Above All.'}</span>
+              <span>
+                {tr('Принцип:', 'Зарчим:', 'Principle:')} {snapshot?.project.principle || 'Human First. AI Second. Humanity Above All.'}
+              </span>
               <span className="text-[#64748B] dark:text-[#848077]">·</span>
-              <span>Стратегия: Подход Б (модульная когнитивная система + собственное ядро)</span>
+              <span>
+                {tr(
+                  'Стратегия: Подход Б (модульная когнитивная система + собственное ядро)',
+                  'Стратеги: Б арга (модуль танин мэдэхүйн систем + өөрийн цөм)',
+                  'Strategy: Approach B (modular cognitive system + custom core)'
+                )}
+              </span>
             </div>
           </div>
 
@@ -421,12 +483,12 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
                   <ShieldAlert
                     className={`w-4 h-4 ${safetyActive ? 'text-rose-600' : 'text-[#1D4ED8] dark:text-[#60A5FA]'}`}
                   />
-                  <span>8. Safety Core · Контур остановки</span>
+                  <span>{tr('8. Safety Core · Контур остановки', '8. Safety Core · Зогсоох хүрээ', '8. Safety Core · Shutdown Circuit')}</span>
                 </div>
                 <div className="text-sm font-bold text-[#0F172A] dark:text-[#F4F1EA]">
                   {safetyActive
-                    ? 'Аварийная остановка (Kill Switch) активна'
-                    : 'Штатный режим под контролем ограничений'}
+                    ? tr('Аварийная остановка (Kill Switch) активна', 'Яаралтай зогсолт (Kill Switch) идэвхтэй', 'Emergency Stop (Kill Switch) active')
+                    : tr('Штатный режим под контролем ограничений', 'Хязгаарлалтын хяналтан дорх хэвийн горим', 'Nominal mode under safety guardrails')}
                 </div>
               </div>
               <span
@@ -442,7 +504,11 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
 
             <p className="text-xs text-[#475569] dark:text-[#B8B3A8] leading-relaxed">
               {snapshot?.safetyCore.reason ||
-                'Safety Core контролирует доступ, очистку персональных данных и обеспечивает немедленную остановку выполнения ИИ-действий.'}
+                tr(
+                  'Safety Core контролирует доступ, очистку персональных данных и обеспечивает немедленную остановку выполнения ИИ-действий.',
+                  'Safety Core нь хандалт, хувийн өгөгдөл цэвэрлэлтийг хянаж, AI үйлдлийг нэн даруй зогсоох баталгааг хангана.',
+                  'Safety Core enforces access controls, PII scrubbing, and an immediate kill switch for AI execution.'
+                )}
             </p>
 
             {currentUser?.role === 'admin' ? (
@@ -451,7 +517,7 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
                   type="text"
                   value={killReasonInput}
                   onChange={(e) => setKillReasonInput(e.target.value)}
-                  placeholder="Причина переключения режима Safety Core..."
+                  placeholder={tr('Причина переключения режима Safety Core...', 'Safety Core горимыг солих шалтгаан...', 'Reason for Safety Core toggle...')}
                   className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#0B0C0E] border border-[#E2E8F0] dark:border-[#262A33] text-xs text-[#0F172A] dark:text-[#F4F1EA] placeholder-[#94A3B8] focus:outline-none focus:border-[#1D4ED8]"
                 />
                 <button
@@ -467,10 +533,10 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
                   <Power className="w-3.5 h-3.5" />
                   <span>
                     {togglingKillSwitch
-                      ? 'Применение...'
+                      ? tr('Применение...', 'Хэрэгжүүлж байна...', 'Applying...')
                       : safetyActive
-                      ? 'Снять блокировку и возобновить ИИ'
-                      : 'Активировать аварийную остановку ИИ (Kill Switch)'}
+                      ? tr('Снять блокировку и возобновить ИИ', 'Түгжээг тайлж AI-г үргэлжлүүлэх', 'Clear lock & resume AI')
+                      : tr('Активировать аварийную остановку ИИ (Kill Switch)', 'Яаралтай зогсолтыг идэвхжүүлэх (Kill Switch)', 'Activate Emergency AI Halt (Kill Switch)')}
                   </span>
                 </button>
                 {safetyActionError && (
@@ -479,7 +545,11 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
               </div>
             ) : (
               <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#262A33] text-[11px] text-[#64748B] dark:text-[#848077]">
-                Управление аварийной остановкой доступно администратору Safety Core (Амаржаргал). Физические и аналитические симуляторы при этом остаются безопасными.
+                {tr(
+                  'Управление аварийной остановкой доступно администратору Safety Core (Амаржаргал). Физические и аналитические симуляторы при этом остаются безопасными.',
+                  'Яаралтай зогсолтын удирдлага Safety Core админд (Амаржаргал) нээлттэй. Физик ба шинжилгээний симуляторууд аюулгүй хэвээр үлдэнэ.',
+                  'Emergency stop control is restricted to the Safety Core administrator (Amarjargal). Physics and analytical simulators remain safe at all times.'
+                )}
               </div>
             )}
           </div>
@@ -489,26 +559,34 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-6 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC] dark:bg-[#121418] p-5 space-y-4">
             <div className="text-xs font-mono uppercase tracking-wider text-[#64748B] dark:text-[#848077]">
-              Выбор исследовательской стратегии (А vs Б)
+              {tr('Выбор исследовательской стратегии (А vs Б)', 'Судалгааны стратеги сонголт (А ба Б)', 'Research Strategy Selection (A vs B)')}
             </div>
             <div className="space-y-3">
               <div className="p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#0B0C0E] text-xs text-[#475569] dark:text-[#B8B3A8]">
                 <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA] mb-1">
-                  Вариант А · Монолитная модель с нуля
+                  {tr('Вариант А · Монолитная модель с нуля', 'Хувилбар А · Тэгээс бүтээсэн монолит загвар', 'Option A · Monolithic Foundation Model from Scratch')}
                 </div>
                 {snapshot?.project.strategyA ||
-                  'Создать собственную фундаментальную модель с нуля, обучать её на больших массивах данных и развивать собственную архитектуру.'}
+                  tr(
+                    'Создать собственную фундаментальную модель с нуля, обучать её на больших массивах данных и развивать собственную архитектуру.',
+                    'Өөрийн суурь загварыг тэгээс бүтээж, их хэмжээний өгөгдөл дээр сургаж бие даасан архитектураа хөгжүүлэх.',
+                    'Build a custom foundation model from scratch, train on massive datasets, and iterate on an independent architecture.'
+                  )}
               </div>
               <div className="p-3.5 rounded-lg border border-[#1D4ED8]/40 dark:border-[#3B82F6]/40 bg-white dark:bg-[#0B0C0E] text-xs text-[#0F172A] dark:text-[#F4F1EA]">
                 <div className="flex items-center justify-between font-semibold mb-1">
-                  <span>Вариант Б · Модульная когнитивная архитектура</span>
+                  <span>{tr('Вариант Б · Модульная когнитивная архитектура', 'Хувилбар Б · Модуль танин мэдэхүйн архитектур', 'Option B · Modular Cognitive Architecture')}</span>
                   <span className="font-mono text-[11px] text-[#1D4ED8] dark:text-[#60A5FA]">
-                    ВЫБРАННАЯ СТРАТЕГИЯ
+                    {tr('ВЫБРАННАЯ СТРАТЕГИЯ', 'СОНГОГДСОН СТРАТЕГИ', 'CHOSEN STRATEGY')}
                   </span>
                 </div>
                 <span className="text-[#475569] dark:text-[#B8B3A8]">
                   {snapshot?.project.strategyB ||
-                    'Создать модульную когнитивную систему поверх существующих моделей, постепенно разрабатывать собственные компоненты и исследовать новые архитектуры, не отказываясь от исследований собственного нейросетевого ядра.'}
+                    tr(
+                      'Создать модульную когнитивную систему поверх существующих моделей, постепенно разрабатывать собственные компоненты и исследовать новые архитектуры, не отказываясь от исследований собственного нейросетевого ядра.',
+                      'Одоо байгаа загварууд дээр суурилан модуль танин мэдэхүйн систем бүтээж, өөрийн бүрэлдэхүүн хэсгүүдийг аажмаар хөгжүүлж, өөрийн нейро цөмийн судалгааг үргэлжлүүлэх.',
+                      'Build a modular cognitive system atop existing models while incrementally developing proprietary components and researching new neural core architectures.'
+                    )}
                 </span>
               </div>
             </div>
@@ -517,7 +595,7 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
           <div className="lg:col-span-6 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC] dark:bg-[#121418] p-5 space-y-4">
             <div className="flex items-center justify-between">
               <span className="text-xs font-mono uppercase tracking-wider text-[#64748B] dark:text-[#848077]">
-                Первые три приоритетные разработки
+                {tr('Первые три приоритетные разработки', 'Эхний гурван тэргүүлэх хөгжүүлэлт', 'First Three Priority Developments')}
               </span>
               {onNavigateShiva && (
                 <button
@@ -525,7 +603,7 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
                   onClick={onNavigateShiva}
                   className="text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA] hover:underline cursor-pointer"
                 >
-                  Открыть 3D-среду SHIVA →
+                  {tr('Открыть 3D-среду SHIVA →', 'SHIVA 3D орчныг нээх →', 'Open SHIVA 3D World →')}
                 </button>
               )}
             </div>
@@ -534,17 +612,17 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
                 {
                   order: 1,
                   title: 'Cognitive Core',
-                  summary: 'Когнитивное ядро планирования, целеполагания и Safety Core.',
+                  summary: tr('Когнитивное ядро планирования, целеполагания и Safety Core.', 'Төлөвлөлт, зорилго тодорхойлолт ба Safety Core-ийн танин мэдэхүйн цөм.', 'Cognitive core for planning, goal setting, and Safety Core.'),
                 },
                 {
                   order: 2,
                   title: 'Memory & Reasoning Engine',
-                  summary: '5-системная память, Knowledge Decay и проверка гипотез.',
+                  summary: tr('5-системная память, Knowledge Decay и проверка гипотез.', '5-системийн санамж, Knowledge Decay ба таамаглал шалгалт.', '5-system memory, Knowledge Decay, and hypothesis testing.'),
                 },
                 {
                   order: 3,
                   title: 'SHIVA Physical World',
-                  summary: 'Физически согласованная 3D-среда для обучения через взаимодействие.',
+                  summary: tr('Физически согласованная 3D-среда для обучения через взаимодействие.', 'Харилцан үйлчлэлээр суралцах физикт нийцсэн 3D орчин.', 'Physically consistent 3D environment for interactive learning.'),
                 },
               ]).map((dev) => (
                 <div
@@ -571,10 +649,10 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
         {/* Navigation Tabs */}
         <div className="border-b border-[#E2E8F0] dark:border-[#262A33] flex flex-wrap gap-6">
           {[
-            { id: 'architecture', label: '8 подсистем и стек технологий' },
-            { id: 'cycle', label: '7-шаговый цикл обучения в SHIVA' },
-            { id: 'stages', label: '6 этапов развития BILIMORA AGI' },
-            { id: 'criteria', label: '7 проверяемых критериев AGI' },
+            { id: 'architecture', label: tr('8 подсистем и стек технологий', '8 дэд систем ба технологийн стек', '8 Subsystems & Tech Stack') },
+            { id: 'cycle', label: tr('7-шаговый цикл обучения в SHIVA', 'SHIVA дахь 7 алхамт суралцах мөчлөг', '7-Step Learning Cycle in SHIVA') },
+            { id: 'stages', label: tr('6 этапов развития BILIMORA AGI', 'BILIMORA AGI-ийн хөгжлийн 6 үе шат', '6 BILIMORA AGI Development Stages') },
+            { id: 'criteria', label: tr('7 проверяемых критериев AGI', 'AGI-ийн шалгагдах 7 шалгуур', '7 Verifiable AGI Criteria') },
           ].map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -596,7 +674,7 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
 
         {loading && !snapshot ? (
           <div className="py-12 text-center text-sm text-[#64748B] dark:text-[#848077]">
-            Загрузка архитектуры BILIMORA AGI...
+            {tr('Загрузка архитектуры BILIMORA AGI...', 'BILIMORA AGI архитектурыг ачаалж байна...', 'Loading BILIMORA AGI architecture...')}
           </div>
         ) : activeTab === 'architecture' && snapshot ? (
           <div className="space-y-10">
@@ -629,7 +707,7 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
                         </span>
                       </div>
                       <div className="text-sm font-bold text-[#0F172A] dark:text-[#F4F1EA]">
-                        {sub.title} — {sub.ruTitle}
+                        {lang === 'en' ? sub.title : `${sub.title} — ${sub.ruTitle}`}
                       </div>
                       <p className="mt-1 text-xs text-[#475569] dark:text-[#B8B3A8] line-clamp-2">
                         {sub.role}
@@ -644,26 +722,26 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
                 <div className="lg:col-span-5 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC] dark:bg-[#121418] p-6 space-y-4">
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-xs text-[#1D4ED8] dark:text-[#60A5FA]">
-                      ПОДСИСТЕМА 0{selectedSubsystem.order} / 08
+                      {tr('ПОДСИСТЕМА', 'ДЭД СИСТЕМ', 'SUBSYSTEM')} 0{selectedSubsystem.order} / 08
                     </span>
                     <span className="font-mono text-xs font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
-                      Статус:{' '}
+                      {tr('Статус:', 'Төлөв:', 'Status:')}{' '}
                       {selectedSubsystem.status === 'halted'
-                        ? 'ОСТАНОВЛЕНО (SAFETY STOP)'
+                        ? tr('ОСТАНОВЛЕНО (SAFETY STOP)', 'ЗОГСООСОН (SAFETY STOP)', 'HALTED (SAFETY STOP)')
                         : selectedSubsystem.status === 'operational'
-                        ? 'РАБОТАЕТ'
-                        : 'ЭКСПЕРИМЕНТ'}
+                        ? tr('РАБОТАЕТ', 'АЖИЛЛАЖ БАЙНА', 'OPERATIONAL')
+                        : tr('ЭКСПЕРИМЕНТ', 'ТУРШИЛТ', 'EXPERIMENTAL')}
                     </span>
                   </div>
                   <h3 className="font-serif text-2xl font-bold text-[#0F172A] dark:text-[#F4F1EA]">
-                    {selectedSubsystem.title} ({selectedSubsystem.ruTitle})
+                    {lang === 'en' ? selectedSubsystem.title : `${selectedSubsystem.title} (${selectedSubsystem.ruTitle})`}
                   </h3>
                   <p className="text-sm text-[#475569] dark:text-[#B8B3A8] leading-relaxed">
                     {selectedSubsystem.role}
                   </p>
                   <div className="space-y-2 pt-2 border-t border-[#E2E8F0] dark:border-[#262A33]">
                     <div className="text-xs font-mono uppercase tracking-wider text-[#64748B] dark:text-[#848077]">
-                      Связанные модули в системе
+                      {tr('Связанные модули в системе', 'Систем дэх холбоотой модулиуд', 'Linked system modules')}
                     </div>
                     <ul className="space-y-1.5 text-xs font-mono text-[#0F172A] dark:text-[#F4F1EA]">
                       {selectedSubsystem.implementationModules.map((mod) => (
@@ -682,19 +760,19 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
             <div className="rounded-xl border border-[#E2E8F0] dark:border-[#262A33] overflow-hidden">
               <div className="px-5 py-3.5 bg-[#F8FAFC] dark:bg-[#121418] border-b border-[#E2E8F0] dark:border-[#262A33] flex items-center justify-between">
                 <span className="text-sm font-bold text-[#0F172A] dark:text-[#F4F1EA]">
-                  Технологическая архитектура по уровням
+                  {tr('Технологическая архитектура по уровням', 'Түвшин бүрийн технологийн архитектур', 'Layered Technology Architecture')}
                 </span>
                 <span className="text-xs font-mono text-[#64748B] dark:text-[#848077]">
-                  7 уровней · Подход Б
+                  {tr('7 уровней · Подход Б', '7 түвшин · Б арга', '7 Layers · Approach B')}
                 </span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-[#E2E8F0] dark:border-[#262A33] text-[#64748B] dark:text-[#848077] font-mono">
-                      <th className="py-3 px-4 font-semibold">Уровень</th>
-                      <th className="py-3 px-4 font-semibold">Технологии и методы</th>
-                      <th className="py-3 px-4 font-semibold">Реализация в Bilimora</th>
+                      <th className="py-3 px-4 font-semibold">{tr('Уровень', 'Түвшин', 'Layer')}</th>
+                      <th className="py-3 px-4 font-semibold">{tr('Технологии и методы', 'Технологи ба аргачлал', 'Technologies & Methods')}</th>
+                      <th className="py-3 px-4 font-semibold">{tr('Реализация в Bilimora', 'Bilimora дахь хэрэгжүүлэлт', 'Implementation in Bilimora')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#262A33]">
@@ -722,28 +800,28 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
             <div className="lg:col-span-5 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC] dark:bg-[#121418] p-5 space-y-4">
               <div className="space-y-1">
                 <div className="text-xs font-mono uppercase tracking-wider text-[#1D4ED8] dark:text-[#60A5FA]">
-                  Живой эксперимент SHIVA · Падающий предмет
+                  {tr('Живой эксперимент SHIVA · Падающий предмет', 'SHIVA амьд туршилт · Унаж буй биет', 'Live SHIVA Experiment · Falling Object')}
                 </div>
                 <h3 className="font-serif text-xl font-bold text-[#0F172A] dark:text-[#F4F1EA]">
-                  Цикл обучения через взаимодействие (7 шагов)
+                  {tr('Цикл обучения через взаимодействие (7 шагов)', 'Харилцан үйлчлэлээр суралцах мөчлөг (7 алхам)', 'Interactive Learning Cycle (7 Steps)')}
                 </h3>
               </div>
 
               {/* SVG Free-Fall Trajectory Box */}
               <div className="rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#0B0C0E] p-3">
                 <div className="flex items-center justify-between text-[11px] font-mono text-[#64748B] dark:text-[#848077] mb-2">
-                  <span>z₀ = {heightMeters.toFixed(1)} м</span>
-                  <span>t = {elapsedAnimSec.toFixed(2)} с</span>
-                  <span>g = {planetGravity.toFixed(2)} м/с²</span>
+                  <span>z₀ = {heightMeters.toFixed(1)} {tr('м', 'м', 'm')}</span>
+                  <span>t = {elapsedAnimSec.toFixed(2)} {tr('с', 'с', 's')}</span>
+                  <span>g = {planetGravity.toFixed(2)} {tr('м/с²', 'м/с²', 'm/s²')}</span>
                 </div>
                 <svg viewBox="0 0 300 140" className="w-full h-36">
                   {/* Sky / vertical scale */}
                   <line x1="40" y1="16" x2="40" y2="122" stroke="#CBD5E1" strokeWidth="1" strokeDasharray="3 3" />
                   <text x="8" y="22" fontSize="10" fill="#64748B" fontFamily="monospace">
-                    {heightMeters}м
+                    {heightMeters}{tr('м', 'м', 'm')}
                   </text>
                   <text x="8" y="122" fontSize="10" fill="#64748B" fontFamily="monospace">
-                    0м
+                    0{tr('м', 'м', 'm')}
                   </text>
                   {/* Ground line */}
                   <line x1="28" y1="122" x2="280" y2="122" stroke="#0F172A" strokeWidth="2" className="dark:stroke-[#F4F1EA]" />
@@ -772,8 +850,10 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
               <div className="space-y-3 text-xs">
                 <div>
                   <div className="flex justify-between mb-1">
-                    <span className="font-medium text-[#0F172A] dark:text-[#F4F1EA]">Высота сброса h</span>
-                    <span className="font-mono">{heightMeters} м</span>
+                    <span className="font-medium text-[#0F172A] dark:text-[#F4F1EA]">
+                      {tr('Высота сброса h', 'Унагах өндөр h', 'Drop height h')}
+                    </span>
+                    <span className="font-mono">{heightMeters} {tr('м', 'м', 'm')}</span>
                   </div>
                   <input
                     type="range"
@@ -788,14 +868,16 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
 
                 <div>
                   <div className="flex justify-between mb-1">
-                    <span className="font-medium text-[#0F172A] dark:text-[#F4F1EA]">Гравитация среды g</span>
-                    <span className="font-mono">{planetGravity} м/с²</span>
+                    <span className="font-medium text-[#0F172A] dark:text-[#F4F1EA]">
+                      {tr('Гравитация среды g', 'Орчны таталцал g', 'Environment gravity g')}
+                    </span>
+                    <span className="font-mono">{planetGravity} {tr('м/с²', 'м/с²', 'm/s²')}</span>
                   </div>
                   <div className="flex gap-1.5 mb-1.5">
                     {[
-                      { label: 'Земля (9.81)', val: 9.81 },
-                      { label: 'Марс (3.72)', val: 3.72 },
-                      { label: 'Луна (1.62)', val: 1.62 },
+                      { label: tr('Земля (9.81)', 'Дэлхий (9.81)', 'Earth (9.81)'), val: 9.81 },
+                      { label: tr('Марс (3.72)', 'Ангараг (3.72)', 'Mars (3.72)'), val: 3.72 },
+                      { label: tr('Луна (1.62)', 'Сар (1.62)', 'Moon (1.62)'), val: 1.62 },
                     ].map((preset) => (
                       <button
                         key={preset.label}
@@ -816,7 +898,7 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block font-medium text-[#0F172A] dark:text-[#F4F1EA] mb-1">
-                      Масса тела m (кг)
+                      {tr('Масса тела m (кг)', 'Биетийн масс m (кг)', 'Object mass m (kg)')}
                     </label>
                     <input
                       type="number"
@@ -830,7 +912,7 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
                   </div>
                   <div>
                     <label className="block font-medium text-[#0F172A] dark:text-[#F4F1EA] mb-1">
-                      Ваш прогноз времени t̂ (с)
+                      {tr('Ваш прогноз времени t̂ (с)', 'Таны таамаг хугацаа t̂ (с)', 'Your time forecast t̂ (s)')}
                     </label>
                     <input
                       type="number"
@@ -851,7 +933,7 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
                     onChange={(e) => setAirDrag(e.target.checked)}
                     className="accent-[#1D4ED8]"
                   />
-                  <span>Включить сопротивление воздуха (нелинейная поправка)</span>
+                  <span>{tr('Включить сопротивление воздуха (нелинейная поправка)', 'Агаарын эсэргүүцэл нэмэх (шугаман бус засвар)', 'Enable air drag (nonlinear correction)')}</span>
                 </label>
 
                 <div className="flex gap-2 pt-1">
@@ -862,7 +944,11 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
                     className="flex-1 py-2.5 px-4 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                   >
                     <Play className="w-3.5 h-3.5" />
-                    <span>{runningGravity ? 'Симуляция...' : 'Запустить 7-шаговый цикл'}</span>
+                    <span>
+                      {runningGravity
+                        ? tr('Симуляция...', 'Симуляци хийж байна...', 'Simulating...')
+                        : tr('Запустить 7-шаговый цикл', '7 алхамт мөчлөгийг эхлүүлэх', 'Run 7-step cycle')}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -870,7 +956,7 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
                       setDropProgress(0);
                       setElapsedAnimSec(0);
                     }}
-                    aria-label="Сбросить анимацию"
+                    aria-label={tr('Сбросить анимацию', 'Анимэйшн тэглэх', 'Reset animation')}
                     className="px-3 py-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#0B0C0E] text-[#475569] dark:text-[#B8B3A8] cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
@@ -879,15 +965,19 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
 
                 {!currentUser && (
                   <p className="text-[11px] text-[#64748B] dark:text-[#848077]">
-                    Сейчас работает локальный предпросмотр.{' '}
+                    {tr('Сейчас работает локальный предпросмотр.', 'Одоо дотоод урьдчилсан харалт ажиллаж байна.', 'Running local preview right now.')}{' '}
                     <button
                       type="button"
                       onClick={onOpenAuth}
                       className="text-[#1D4ED8] dark:text-[#60A5FA] underline cursor-pointer"
                     >
-                      Войдите в аккаунт
+                      {tr('Войдите в аккаунт', 'Бүртгэлээр нэвтэрнэ үү', 'Sign in')}
                     </button>
-                    , чтобы сохранять корректировки в долговременную модель мира SHIVA.
+                    {tr(
+                      ', чтобы сохранять корректировки в долговременную модель мира SHIVA.',
+                      ' — SHIVA-ийн урт хугацааны ертөнцийн загварт засвараа хадгална уу.',
+                      ' to save model corrections to SHIVA persistent world memory.'
+                    )}
                   </p>
                 )}
 
@@ -901,10 +991,10 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
                 <div className="rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#0B0C0E] p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0] dark:border-[#262A33]">
                     <div className="text-sm font-bold text-[#0F172A] dark:text-[#F4F1EA]">
-                      Протокол взаимодействия Арчи с физической средой SHIVA
+                      {tr('Протокол взаимодействия Арчи с физической средой SHIVA', 'Арчигийн SHIVA физик орчинтой харилцсан протокол', 'Archi Interaction Trace with SHIVA Physics Engine')}
                     </div>
                     <div className="font-mono text-xs text-[#1D4ED8] dark:text-[#60A5FA] tabular-nums">
-                      Прогноз {gravityResult.predictedTimeSec}с · Факт {gravityResult.observedTimeSec}с · Δt = {gravityResult.predictionErrorSec}с ({gravityResult.errorPercent}%)
+                      {tr('Прогноз', 'Таамаг', 'Forecast')} {gravityResult.predictedTimeSec}{tr('с', 'с', 's')} · {tr('Факт', 'Бодит', 'Observed')} {gravityResult.observedTimeSec}{tr('с', 'с', 's')} · Δt = {gravityResult.predictionErrorSec}{tr('с', 'с', 's')} ({gravityResult.errorPercent}%)
                     </div>
                   </div>
                   <ol className="space-y-2.5">
@@ -915,7 +1005,7 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-bold text-[#0F172A] dark:text-[#F4F1EA]">
-                            Шаг {st.step}. {st.title}
+                            {tr('Шаг', 'Алхам', 'Step')} {st.step}. {st.title}
                           </span>
                           <span className="font-mono text-[11px] text-[#1D4ED8] dark:text-[#60A5FA]">
                             {st.subsystem}
@@ -929,20 +1019,24 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
               ) : (
                 <div className="rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC] dark:bg-[#121418] p-6 space-y-4">
                   <h4 className="font-serif text-lg font-bold text-[#0F172A] dark:text-[#F4F1EA]">
-                    Как 8 подсистем работают вместе на примере падающего предмета
+                    {tr('Как 8 подсистем работают вместе на примере падающего предмета', 'Унаж буй биетийн жишээн дээр 8 дэд систем хэрхэн хамтран ажилладаг вэ', 'How the 8 subsystems collaborate on a falling object')}
                   </h4>
                   <ol className="space-y-2 text-xs text-[#475569] dark:text-[#B8B3A8]">
-                    <li>1. Воспринимает происходящее в SHIVA (Neural Core).</li>
-                    <li>2. Запоминает начальное положение предмета (Memory).</li>
-                    <li>3. Формирует гипотезу о гравитации (Reasoning).</li>
-                    <li>4. Предсказывает, где и когда предмет окажется (World Model + Planning).</li>
-                    <li>5. Наблюдает реальный физический результат падения.</li>
-                    <li>6. Сравнивает прогноз с реальностью (Metacognition).</li>
-                    <li>7. Корректирует внутреннюю модель мира (Learning).</li>
+                    <li>{tr('1. Воспринимает происходящее в SHIVA (Neural Core).', '1. SHIVA дахь үйл явдлыг хүлээн авна (Neural Core).', '1. Perceives events inside SHIVA (Neural Core).')}</li>
+                    <li>{tr('2. Запоминает начальное положение предмета (Memory).', '2. Биетийн анхны байрлалыг санана (Memory).', '2. Stores initial object state (Memory).')}</li>
+                    <li>{tr('3. Формирует гипотезу о гравитации (Reasoning).', '3. Таталцлын тухай таамаглал дэвшүүлнэ (Reasoning).', '3. Formulates a gravity hypothesis (Reasoning).')}</li>
+                    <li>{tr('4. Предсказывает, где и когда предмет окажется (World Model + Planning).', '4. Биет хаана, хэзээ хүрэхийг таамаглана (World Model + Planning).', '4. Predicts trajectory and impact time (World Model + Planning).')}</li>
+                    <li>{tr('5. Наблюдает реальный физический результат падения.', '5. Уналтын бодит физик үр дүнг ажиглана.', '5. Observes the actual physical outcome.')}</li>
+                    <li>{tr('6. Сравнивает прогноз с реальностью (Metacognition).', '6. Таамгийг бодит байдалтай харьцуулна (Metacognition).', '6. Compares prediction against reality (Metacognition).')}</li>
+                    <li>{tr('7. Корректирует внутреннюю модель мира (Learning).', '7. Дотоод ертөнцийн загвараа засварлана (Learning).', '7. Updates the internal world model (Learning).')}</li>
                   </ol>
                   <p className="text-xs font-medium text-[#0F172A] dark:text-[#F4F1EA] pt-2 border-t border-[#E2E8F0] dark:border-[#262A33]">
                     {snapshot?.project.honestyBoundaryNote ||
-                      'Важно: такой цикл ещё не означает AGI. Он лишь один из элементов более общей системы интеллекта.'}
+                      tr(
+                        'Важно: такой цикл ещё не означает AGI. Он лишь один из элементов более общей системы интеллекта.',
+                        'Анхаар: ийм мөчлөг нь хараахан AGI гэсэн үг биш. Энэ нь илүү өргөн оюун ухааны системийн зөвхөн нэг хэсэг юм.',
+                        'Note: a single loop does not equal AGI yet. It is one foundational component of a broader cognitive architecture.'
+                      )}
                   </p>
                 </div>
               )}
@@ -950,7 +1044,7 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
               {snapshot && (
                 <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC] dark:bg-[#121418] text-xs space-y-1">
                   <div className="font-mono text-[11px] uppercase tracking-wider text-[#64748B] dark:text-[#848077]">
-                    Текущее состояние модели мира SHIVA ({snapshot.liveShivaSummary.cycleCount} циклов)
+                    {tr('Текущее состояние модели мира SHIVA', 'SHIVA ертөнцийн загварын одоогийн төлөв', 'Current SHIVA World Model State')} ({snapshot.liveShivaSummary.cycleCount} {tr('циклов', 'мөчлөг', 'cycles')})
                   </div>
                   <div className="font-semibold text-[#0F172A] dark:text-[#F4F1EA]">
                     {snapshot.liveShivaSummary.currentHypothesis}
@@ -972,7 +1066,7 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs font-mono">
                     <span className="text-[#1D4ED8] dark:text-[#60A5FA]">
-                      STAGE 0{stage.stageNumber}
+                      {tr('ЭТАП', 'ҮЕ ШАТ', 'STAGE')} 0{stage.stageNumber}
                     </span>
                     <span className="tabular-nums text-[#0F172A] dark:text-[#F4F1EA]">
                       {stage.progressPercent}%
@@ -1005,7 +1099,11 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
             <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC] dark:bg-[#121418] flex items-start gap-3 text-xs text-[#0F172A] dark:text-[#F4F1EA]">
               <AlertTriangle className="w-4 h-4 text-[#1D4ED8] dark:text-[#60A5FA] shrink-0 mt-0.5" />
               <span>
-                Нельзя объявлять систему AGI только потому, что она хорошо разговаривает или успешно проходит несколько тестов. Ниже приведены 7 проверяемых критериев на основе реальной телеметрии платформы.
+                {tr(
+                  'Нельзя объявлять систему AGI только потому, что она хорошо разговаривает или успешно проходит несколько тестов. Ниже приведены 7 проверяемых критериев на основе реальной телеметрии платформы.',
+                  'Сайн ярилцдаг эсвэл хэдэн тест давсных нь төлөө системийг AGI гэж зарлаж болохгүй. Доор платформын бодит телеметр дээр суурилсан шалгагдах 7 шалгуурыг харуулав.',
+                  'A system cannot be declared AGI simply because it converses fluently or passes isolated tests. Below are 7 verifiable criteria backed by live platform telemetry.'
+                )}
               </span>
             </div>
 
@@ -1038,7 +1136,7 @@ export const AgiResearchSection: React.FC<AgiResearchSectionProps> = ({
                       }`}
                     >
                       {c.verified && <Check className="w-3 h-3" />}
-                      <span>{c.verified ? 'Проверено' : 'Ожидает замера'}</span>
+                      <span>{c.verified ? tr('Проверено', 'Шалгагдсан', 'Verified') : tr('Ожидает замера', 'Хэмжилт хүлээж байна', 'Pending measurement')}</span>
                     </div>
                   </div>
                 </div>
