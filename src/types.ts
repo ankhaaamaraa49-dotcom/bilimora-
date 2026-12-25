@@ -31,6 +31,62 @@ export interface ChatMessage {
   imageMimeType?: string;
   imagePrompt?: string;
   isStreaming?: boolean;
+  finishReason?: string;
+  truncated?: boolean;
+}
+
+export interface SavedConversationMeta {
+  id: string;
+  title: string;
+  preview: string;
+  mode: TeacherMode;
+  messageCount: number;
+  isResearch?: boolean;
+  researchSessionId?: string;
+  createdAt: string;
+  updatedAt: string;
+  source?: 'cloud' | 'local';
+}
+
+export type DeepResearchStatus =
+  | 'running'
+  | 'paused'
+  | 'paused_error'
+  | 'completed'
+  | 'stopped';
+
+export interface DeepResearchRound {
+  roundNumber: number;
+  lensId: string;
+  lensTitle: string;
+  startedAt: string;
+  completedAt: string;
+  durationMs: number;
+  summary: string;
+  candidateFormula?: string;
+  content: string;
+}
+
+export interface DeepResearchSession {
+  id: string;
+  title: string;
+  prompt: string;
+  lang: 'ru' | 'mn' | 'en';
+  targetDurationMinutes: number;
+  elapsedActiveMs: number;
+  status: DeepResearchStatus;
+  currentLensTitle?: string;
+  statusMessage?: string;
+  roundCount: number;
+  maxRounds: number;
+  lastError?: string;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string;
+  currentHypothesis?: string;
+  currentFormula?: string;
+  finalReport?: string;
+  rounds: DeepResearchRound[];
 }
 
 export type MaterialFormat = 'presentation' | 'lesson' | 'summary' | 'test' | 'flashcards' | 'explanation';

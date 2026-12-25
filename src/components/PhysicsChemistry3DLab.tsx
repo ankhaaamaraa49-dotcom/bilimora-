@@ -2072,14 +2072,25 @@ export const PhysicsChemistry3DLab: React.FC<PhysicsChemistry3DLabProps> = ({
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
+    let resizeRafId = 0;
+    let lastObservedW = 0;
+    let lastObservedH = 0;
     const resizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const cw = Math.max(entry.contentRect.width, 320);
-        const ch = Math.max(entry.contentRect.height, 320);
+      const lastEntry = entries[entries.length - 1];
+      if (!lastEntry) return;
+      const cw = Math.round(Math.max(lastEntry.contentRect.width, 320));
+      const ch = Math.round(Math.max(lastEntry.contentRect.height, 320));
+      if (cw === lastObservedW && ch === lastObservedH) return;
+      lastObservedW = cw;
+      lastObservedH = ch;
+      if (resizeRafId) cancelAnimationFrame(resizeRafId);
+      resizeRafId = requestAnimationFrame(() => {
+        resizeRafId = 0;
+        if (destroyed) return;
         camera.aspect = cw / ch;
         camera.updateProjectionMatrix();
         renderer.setSize(cw, ch);
-      }
+      });
     });
     resizeObserver.observe(container);
 
@@ -2993,6 +3004,7 @@ export const PhysicsChemistry3DLab: React.FC<PhysicsChemistry3DLabProps> = ({
       destroyed = true;
       if (isTimeoutTimer) window.clearTimeout(timerId);
       else cancelAnimationFrame(timerId);
+      if (resizeRafId) cancelAnimationFrame(resizeRafId);
       resizeObserver.disconnect();
       controls.removeEventListener('start', onControlsStart);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown, { capture: true });

@@ -442,7 +442,13 @@ export async function orchestrateArchiChat(params: OrchestratedChatParams): Prom
 export async function orchestrateArchiChatStream(
   params: OrchestratedChatParams & { abortSignal?: AbortSignal },
   onToken: (chunk: string) => void
-): Promise<OrchestratedChatResult & { source: 'ai' | 'local_knowledge_fallback' }> {
+): Promise<
+  OrchestratedChatResult & {
+    source: 'ai' | 'local_knowledge_fallback';
+    finishReason?: string;
+    truncated?: boolean;
+  }
+> {
   const startMs = Date.now();
   const depth = params.delegationDepth ?? 0;
 
@@ -498,7 +504,13 @@ export async function orchestrateArchiChatStream(
 
   stepsExecuted += 1;
   let streamedRaw = '';
-  let result: { text: string; activeAgent: ActiveAgentMeta; source: 'ai' | 'local_knowledge_fallback' };
+  let result: {
+    text: string;
+    activeAgent: ActiveAgentMeta;
+    source: 'ai' | 'local_knowledge_fallback';
+    finishReason?: string;
+    truncated?: boolean;
+  };
   try {
     result = await handleTeacherChatStreamWithRouting({
       message: params.message,
@@ -537,7 +549,7 @@ export async function orchestrateArchiChatStream(
     if (fixupSuffix) onToken(fixupSuffix);
   }
 
-  const extractedFiles = extractProjectFilesFromMarkdown(validation.text);
+  const extractedFiles = validation.text.includes('```') ? extractProjectFilesFromMarkdown(validation.text) : [];
   const codeAudit = extractedFiles.length >= 2 ? auditProjectFiles(extractedFiles) : undefined;
   const evaluation = evaluateEducationalResponse(validation.text, {
     mode,
@@ -552,6 +564,8 @@ export async function orchestrateArchiChatStream(
     reply: validation.text,
     activeAgent: result.activeAgent,
     source: result.source,
+    ...(result.finishReason ? { finishReason: result.finishReason } : {}),
+    ...(result.truncated ? { truncated: true } : {}),
     orchestration: {
       stepsExecuted: Math.min(stepsExecuted, MAX_EXECUTION_STEPS),
       delegationDepth: depth,

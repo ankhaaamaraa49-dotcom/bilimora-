@@ -1,17 +1,29 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   Send, Volume2, VolumeX, Copy, Check, RefreshCw,
   AlertCircle, BrainCircuit, Download, Mic, FileDown,
-  Globe, Palette, Loader2, X, Layers, FlaskConical, Code2
+  Globe, Palette, Loader2, X, Layers, FlaskConical, Code2, History, Clock
 } from 'lucide-react';
-import type { TeacherMode, ChatMessage, UserPlan, ActiveAgentMeta } from '../types.ts';
+import type {
+  TeacherMode,
+  ChatMessage,
+  UserPlan,
+  ActiveAgentMeta,
+  SavedConversationMeta,
+} from '../types.ts';
 import { FLAT_700_DISCOVERIES, type FullDiscovery } from '../data/discoveries700.ts';
 import { SUBJECTS, TOTAL_LESSONS_COUNT } from '../data/subjects.ts';
 import { KNOWLEDGE_GRAPH_NODES } from '../data/knowledgeGraphData.ts';
 import { AGENT_DIVISIONS, BILIMORA_AGENTS, AGENT_BY_ID } from '../data/agentsCatalog.ts';
 import { ScientificMarkdown } from './ScientificMarkdown.tsx';
 import { getVolatileSessionToken, notifyAuthRequired } from '../services/apiClient.ts';
-import { buildChatPdfDocument, downloadStructuredPdf } from '../utils/pdfExport.ts';
+import {
+  buildChatPdfDocument,
+  downloadStructuredPdf,
+  estimatePdfPages,
+  getPdfTitleAndExcerpt,
+  shouldDeliverAsPdf,
+} from '../utils/pdfExport.ts';
 import { MillenniumProofLab, type ExplainStyle } from './MillenniumProofLab.tsx';
 import { useLanguage } from '../i18n/LanguageContext.tsx';
 import {
@@ -19,7 +31,18 @@ import {
   getLocalizedDivision,
   getLocalizedAgent,
 } from '../i18n/agentsTranslations.ts';
-import { loadSavedDeviceChat, saveDeviceChat } from '../utils/deviceAccountStore.ts';
+import { clearDeviceChat } from '../utils/deviceAccountStore.ts';
+import {
+  deleteSavedConversation,
+  generateConversationId,
+  isCloudConversationsActive,
+  listSavedConversations,
+  loadConversationMessages,
+  renameSavedConversation,
+  saveConversation,
+} from '../services/conversationsStore.ts';
+import { SavedConversationsDrawer } from './SavedConversationsDrawer.tsx';
+import { DeepResearchMarathonModal } from './DeepResearchMarathonModal.tsx';
 
 interface AiTeacherSectionProps {
   initialPrompt?: string;
@@ -39,6 +62,7 @@ interface AiTeacherSectionProps {
 
 const QUICK_CHIPS_BY_LANG: Record<'ru' | 'mn' | 'en', Array<{ label: string; query: string }>> = {
   ru: [
+    { label: 'Новая формула', query: 'Выведи оригинальную, ранее не публиковавшуюся кандидатную формулу на стыке термодинамики и информации (или физики и биологии), которая могла бы дать серьёзный вклад: выполни анализ размерностей СИ (теорема Бакингема), выведи её из первых принципов, проверь 3 предельных перехода к известным законам, попытайся опровергнуть её контрпримером и предложи конкретный проверяемый эксперимент.' },
     { label: 'Отладка / Алгоритм', query: '[CODE_TASK:algorithm,lang=typescript] Спроектируй и реализуй быстрый LRU-кеш с TTL ($O(1)$ get/put) на TypeScript, разбери инварианты, граничные случаи и добавь 4 unit-теста.' },
     { label: 'Лаб по физике', query: '[SCIENCE_LAB:domain=physics,kind=both] Построй теорию и интерактивную лабораторию по физике: заряженная частица в скрещённых электрическом и магнитном полях (сила Лоренца, РК4, циклотронный радиус, контроль сохранения энергии и CSV-экспорт)' },
     { label: 'Лаб по химии', query: '[SCIENCE_LAB:domain=chemistry,kind=both] Построй теорию и интерактивную лабораторию по химии: кислотно-основное титрование и буферные растворы (уравнение Гендерсона–Хассельбаха, кривая pH, смена цвета индикатора в колбе и экспорт замеров)' },
@@ -48,6 +72,7 @@ const QUICK_CHIPS_BY_LANG: Record<'ru' | 'mn' | 'en', Array<{ label: string; que
     { label: 'Нарисовать', query: 'Нарисуй футуристическую космическую обсерваторию под звёздным небом и северным сиянием' },
   ],
   mn: [
+    { label: 'Шинэ томьёо', query: 'Термодинамик ба мэдээллийн онолын (эсвэл физик ба биологийн) зааг дээр өмнө нь байгаагүй шинэ кандидат томьёо гаргаж, СИ нэгжийн шинжилгээ (Бакингемийн Π-теорем), анхны зарчмын гаргалгаа, 3 хязгаарын шилжилт, эсрэг жишээ болон туршилтаар шалгах төлөвлөгөөг бичнэ үү.' },
     { label: 'Алгоритм / Код', query: '[CODE_TASK:algorithm,lang=typescript] TypeScript дээр $O(1)$ хугацааны LRU cache (TTL-тэй) бичиж, инвариант болон 4 unit-тест хавсаргана уу.' },
     { label: 'Физикийн лаб', query: '[SCIENCE_LAB:domain=physics,kind=both] Физикийн интерактив лаборатори ба онол бүтээнэ үү: гармоник болон унтралттай хэлбэлзэл, фазын хөрөг, РК4 тоон шийд' },
     { label: 'Химийн лаб', query: '[SCIENCE_LAB:domain=chemistry,kind=both] Химийн интерактив лаборатори ба онол бүтээнэ үү: хүчил-шүлтийн титрлэлт ба pH муруй' },
@@ -57,6 +82,7 @@ const QUICK_CHIPS_BY_LANG: Record<'ru' | 'mn' | 'en', Array<{ label: string; que
     { label: 'Зураг зурах', query: 'Зураг зур: Монголын тал нутгийн дээрх сүүн зам ба оддын ажиглалтын станц' },
   ],
   en: [
+    { label: 'Novel formula', query: 'Derive an original candidate formula at the boundary of thermodynamics and information (or physics and biology) with potential high impact: perform SI dimensional analysis (Buckingham Π-theorem), derive it from first principles, verify 3 classical limits, attempt a counterexample, and propose a falsifiable experiment.' },
     { label: 'Code / Algorithm', query: '[CODE_TASK:algorithm,lang=typescript] Design and implement an $O(1)$ TTL-aware LRU cache in TypeScript with invariants, edge cases, and 4 unit tests.' },
     { label: 'Physics Lab', query: '[SCIENCE_LAB:domain=physics,kind=both] Formulate the theory and build an interactive physics lab: coupled oscillators & normal modes with RK4 integration, phase portrait, energy conservation telemetry, and CSV export' },
     { label: 'Chemistry Lab', query: '[SCIENCE_LAB:domain=chemistry,kind=both] Formulate the theory and build an interactive chemistry lab: acid-base titration & Henderson-Hasselbalch buffer curve with indicator color transition and equivalence detector' },
@@ -249,34 +275,67 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
       'Hello! I am **Archie**, created by **Amarjargal**. I help master science, build interactive websites and labs with live preview, speak aloud, and generate illustrations. What shall we explore or create?'
     );
 
-  const [messages, setMessages] = useState<ChatMessage[]>(() => {
-    const saved = loadSavedDeviceChat();
-    if (saved && saved.length > 0) return saved;
-    return [
-      {
-        id: 'welcome',
-        role: 'model',
-        text: getWelcomeGreeting(),
-        timestamp: tr('Сейчас', 'Одоо', 'Now'),
-        mode: 'teacher',
-      },
-    ];
-  });
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [
+    {
+      id: 'welcome',
+      role: 'model',
+      text: getWelcomeGreeting(),
+      timestamp: tr('Сейчас', 'Одоо', 'Now'),
+      mode: 'teacher',
+    },
+  ]);
 
   useEffect(() => {
-    if (messages.length > 0 && !messages.some((m) => m.isStreaming)) {
-      saveDeviceChat(messages);
-    }
-  }, [messages]);
+    clearDeviceChat();
+  }, []);
   const [inputValue, setInputValue] = useState(initialPrompt || '');
   const [isLoading, setIsLoading] = useState(false);
   const [loadingLabel, setLoadingLabel] = useState('');
+  const [loadingElapsedSec, setLoadingElapsedSec] = useState(0);
+  const userCancelledRef = useRef(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [exportingPdfId, setExportingPdfId] = useState<string | null>(null);
+  const [expandedLongMsgIds, setExpandedLongMsgIds] = useState<Record<string, boolean>>({});
+  const autoPdfTriggeredRef = useRef<Set<string>>(new Set());
+  const [isConversationsOpen, setIsConversationsOpen] = useState(false);
+  const [savedConversations, setSavedConversations] = useState<SavedConversationMeta[]>([]);
+  const [loadingConversations, setLoadingConversations] = useState(false);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const activeConversationCreatedAtRef = useRef<string | null>(null);
+  const activeConversationIsResearchRef = useRef<boolean>(false);
+  const activeConversationResearchIdRef = useRef<string | undefined>(undefined);
+  const [isMarathonOpen, setIsMarathonOpen] = useState(false);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [ttsLoadingId, setTtsLoadingId] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const chatFeedRef = useRef<HTMLDivElement>(null);
+  const prevMsgCountRef = useRef<number>(1);
+  const sendHandlerRef = useRef<(overridePrompt?: string) => void>(() => {});
+  const handleSpeakRef = useRef<(text: string, msgId: string) => void>(() => {});
+  const stableAskArchiFix = useCallback((fixPrompt: string) => {
+    sendHandlerRef.current(fixPrompt);
+  }, []);
+
+  const agentOptgroups = useMemo(
+    () =>
+      AGENT_DIVISIONS.map((div) => {
+        const divTr = getLocalizedDivision(div, lang);
+        return (
+          <optgroup key={div.id} label={`${div.code} · ${divTr.title}`}>
+            {BILIMORA_AGENTS.filter((a) => a.divisionId === div.id).map((agent) => {
+              const agTr = getLocalizedAgent(agent, lang);
+              return (
+                <option key={agent.id} value={agent.id}>
+                  {agTr.name} — {agTr.purpose}
+                </option>
+              );
+            })}
+          </optgroup>
+        );
+      }),
+    [lang]
+  );
 
   useEffect(() => {
     if (initialPrompt) {
@@ -307,8 +366,84 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
   }, [selectedAgentId]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const feed = chatFeedRef.current;
+    if (!feed) return;
+    const isNewMessage = messages.length > prevMsgCountRef.current;
+    prevMsgCountRef.current = messages.length;
+    const distFromBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight;
+    if (!isNewMessage && distFromBottom > 180) return;
+    const raf = requestAnimationFrame(() => {
+      if (chatFeedRef.current) {
+        chatFeedRef.current.scrollTop = chatFeedRef.current.scrollHeight;
+      }
+    });
+    return () => cancelAnimationFrame(raf);
   }, [messages, isLoading]);
+
+  useEffect(() => {
+    if (!isLoading) {
+      setLoadingElapsedSec(0);
+      return;
+    }
+    const startedAt = Date.now();
+    setLoadingElapsedSec(0);
+    const timer = window.setInterval(() => {
+      setLoadingElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isLoading]);
+
+  const refreshSavedConversations = useCallback(async () => {
+    setLoadingConversations(true);
+    try {
+      const list = await listSavedConversations();
+      setSavedConversations(list);
+    } finally {
+      setLoadingConversations(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshSavedConversations();
+  }, [refreshSavedConversations]);
+
+  useEffect(() => {
+    if (isConversationsOpen) {
+      void refreshSavedConversations();
+    }
+  }, [isConversationsOpen, refreshSavedConversations]);
+
+  useEffect(() => {
+    const hasUserMessage = messages.some((m) => m.role === 'user' && m.text.trim().length > 0);
+    const stillStreaming = messages.some((m) => m.isStreaming);
+    if (!hasUserMessage || stillStreaming || isLoading) return;
+
+    const timer = window.setTimeout(() => {
+      const convId = activeConversationId || generateConversationId();
+      if (!activeConversationId) {
+        setActiveConversationId(convId);
+      }
+      if (!activeConversationCreatedAtRef.current) {
+        activeConversationCreatedAtRef.current = new Date().toISOString();
+      }
+      void saveConversation({
+        id: convId,
+        messages,
+        mode: selectedMode,
+        createdAt: activeConversationCreatedAtRef.current,
+        isResearch: activeConversationIsResearchRef.current,
+        researchSessionId: activeConversationResearchIdRef.current,
+      }).then((savedMeta) => {
+        if (!savedMeta) return;
+        setSavedConversations((prev) => [
+          savedMeta,
+          ...prev.filter((c) => c.id !== savedMeta.id),
+        ]);
+      });
+    }, 800);
+
+    return () => window.clearTimeout(timer);
+  }, [messages, isLoading, selectedMode, activeConversationId]);
 
   const activeRequestAbortRef = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -662,6 +797,15 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           text
         ));
     const isCodePrompt = composerAction === 'code' || text.includes('[CODE_TASK:');
+    const isDeepDiscoveryPrompt =
+      requestedMode === 'proof' ||
+      requestedMode === 'inventor' ||
+      requestedMode === 'researcher' ||
+      requestedStyle === 'deep' ||
+      requestedDeep ||
+      /(?:нов[а-яё]*\s+формул|ормул|формул[а-яё]*|гипотез|гепотиз|гепотез|докаж[ие]|доказательств|теорем|вывед[ие]\s+.*формул|не\s+существ|novel\s+formula|conjecture|hypothesis|prove\s+it|derive\s+.*formula|шинэ\s+томьёо|таамаглал|батал)/i.test(
+        text
+      );
 
     const attemptLabel = tr('Моя попытка', 'Миний оролдлого', 'My attempt');
     const formattedUserText = [
@@ -688,12 +832,15 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     if (trimmedCodeContext) {
       setCodeContextInput('');
     }
+    userCancelledRef.current = false;
     setIsLoading(true);
     setLoadingLabel(
       shouldDraw
         ? tr('Архи рисует изображение...', 'Архи зураг зурж байна...', 'Archie is drawing your artwork...')
         : isSciencePrompt
         ? tr('Архи выводит теорию и строит научную лабораторию...', 'Архи онол гаргаж шинжлэх ухааны лаборатори бүтээж байна...', 'Archie is deriving the theory and building the science lab...')
+        : isDeepDiscoveryPrompt
+        ? tr('Архи глубоко рассуждает, выводит и проверяет формулу...', 'Архи гүнзгий бодож, томьёог гарган шалгаж байна...', 'Archie is thinking deeply, deriving and checking the formula...')
         : isProjectPrompt
         ? tr('Архи проектирует архитектуру и пишет файлы проекта...', 'Архи архитектур зохиож төслийн файлуудыг бичиж байна...', 'Archie is designing the architecture and writing project files...')
         : isCodePrompt
@@ -808,7 +955,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           },
         ]);
         if (autoSpeak) {
-          void handleSpeak(replyText, msgId);
+          void handleSpeakRef.current(replyText, msgId);
         }
         onCognitiveUpdated?.();
         return;
@@ -824,7 +971,9 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
       activeRequestAbortRef.current = controller;
       const abortTimer = setTimeout(
         () => controller.abort(),
-        isProjectPrompt || isWebsitePrompt || isSciencePrompt || isCodePrompt ? 360000 : 120000
+        isProjectPrompt || isWebsitePrompt || isSciencePrompt || isCodePrompt || isDeepDiscoveryPrompt
+          ? 480_000
+          : 120_000
       );
 
       const effectiveAgentId =
@@ -1092,7 +1241,16 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
         const decoder = new TextDecoder('utf-8');
         let sseBuffer = '';
 
-        const upsertStreamingBubble = (nextText: string, agentMeta?: ActiveAgentMeta, done?: boolean) => {
+        let streamFinishReason: string | undefined;
+        let streamTruncated = false;
+
+        const upsertStreamingBubble = (
+          nextText: string,
+          agentMeta?: ActiveAgentMeta,
+          done?: boolean,
+          finishReason?: string,
+          truncated?: boolean
+        ) => {
           if (!streamBubbleCreated) {
             streamBubbleCreated = true;
             setMessages((prev) => [
@@ -1105,6 +1263,8 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 mode: selectedMode,
                 activeAgent: agentMeta,
                 isStreaming: !done,
+                ...(finishReason ? { finishReason } : {}),
+                ...(truncated ? { truncated: true } : {}),
               },
             ]);
           } else {
@@ -1116,11 +1276,37 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                       text: nextText,
                       activeAgent: agentMeta || m.activeAgent,
                       isStreaming: !done,
+                      ...(finishReason ? { finishReason } : {}),
+                      ...(truncated !== undefined ? { truncated } : {}),
                     }
                   : m
               )
             );
           }
+        };
+
+        let streamFlushTimer: number | null = null;
+        const flushStreamingNow = (done: boolean) => {
+          if (streamFlushTimer !== null) {
+            window.clearTimeout(streamFlushTimer);
+            streamFlushTimer = null;
+          }
+          upsertStreamingBubble(
+            accumulatedText,
+            streamResolvedAgent,
+            done,
+            streamFinishReason,
+            done ? streamTruncated : false
+          );
+        };
+        const scheduleStreamingFlush = () => {
+          if (streamFlushTimer !== null) return;
+          const delayMs =
+            accumulatedText.length > 12_000 ? 180 : accumulatedText.length > 4_000 ? 130 : 90;
+          streamFlushTimer = window.setTimeout(() => {
+            streamFlushTimer = null;
+            upsertStreamingBubble(accumulatedText, streamResolvedAgent, false);
+          }, delayMs);
         };
 
         const processSseFrame = (rawFrame: string) => {
@@ -1144,10 +1330,16 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
 
           if (eventName === 'meta' && parsed?.activeAgent) {
             streamResolvedAgent = parsed.activeAgent;
-            upsertStreamingBubble(accumulatedText, streamResolvedAgent, false);
+            if (streamBubbleCreated) {
+              scheduleStreamingFlush();
+            }
           } else if (eventName === 'delta' && typeof parsed?.text === 'string') {
             accumulatedText += parsed.text;
-            upsertStreamingBubble(accumulatedText, streamResolvedAgent, false);
+            if (!streamBubbleCreated) {
+              flushStreamingNow(false);
+            } else {
+              scheduleStreamingFlush();
+            }
           } else if (eventName === 'done') {
             const finalText =
               typeof parsed?.text === 'string' && parsed.text.length > 0
@@ -1155,14 +1347,24 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 : accumulatedText || tr('Ответ сформирован.', 'Хариулт бэлэн боллоо.', 'Response complete.');
             accumulatedText = finalText;
             streamResolvedAgent = parsed?.activeAgent || streamResolvedAgent;
-            upsertStreamingBubble(finalText, streamResolvedAgent, true);
+            if (typeof parsed?.finishReason === 'string') {
+              streamFinishReason = parsed.finishReason;
+            }
+            streamTruncated = Boolean(
+              parsed?.truncated ||
+                parsed?.finishReason === 'MAX_TOKENS' ||
+                parsed?.finishReason === 'STREAM_INTERRUPTED'
+            );
+            flushStreamingNow(true);
           } else if (eventName === 'error') {
             if (!accumulatedText) {
               const fb = generateSmartFallbackAnswer(text);
               accumulatedText = fb;
-              upsertStreamingBubble(fb, streamResolvedAgent, true);
+              flushStreamingNow(true);
             } else {
-              upsertStreamingBubble(accumulatedText, streamResolvedAgent, true);
+              streamFinishReason = parsed?.code || 'STREAM_ERROR';
+              streamTruncated = true;
+              flushStreamingNow(true);
             }
           }
         };
@@ -1180,23 +1382,48 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
               }
             }
           }
+          if (streamFlushTimer !== null) {
+            flushStreamingNow(false);
+          }
           const tail = decoder.decode();
           if (tail) sseBuffer += tail;
           if (sseBuffer.trim()) {
             processSseFrame(sseBuffer);
           }
         } catch (readErr: any) {
-          if (readErr?.name !== 'AbortError' && !accumulatedText) {
-            accumulatedText = generateSmartFallbackAnswer(text);
+          if (readErr?.name !== 'AbortError') {
+            if (!accumulatedText) {
+              accumulatedText = generateSmartFallbackAnswer(text);
+            } else {
+              streamFinishReason = 'STREAM_INTERRUPTED';
+              streamTruncated = true;
+            }
           }
         } finally {
           if (activeRequestAbortRef.current === controller) {
             activeRequestAbortRef.current = null;
           }
           const finalizedText = accumulatedText || generateSmartFallbackAnswer(text);
-          upsertStreamingBubble(finalizedText, streamResolvedAgent, true);
+          if (streamFlushTimer !== null) {
+            window.clearTimeout(streamFlushTimer);
+            streamFlushTimer = null;
+          }
+          upsertStreamingBubble(
+            finalizedText,
+            streamResolvedAgent,
+            true,
+            streamFinishReason,
+            streamTruncated
+          );
+          if (
+            shouldDeliverAsPdf(finalizedText) &&
+            !autoPdfTriggeredRef.current.has(streamMsgId)
+          ) {
+            autoPdfTriggeredRef.current.add(streamMsgId);
+            void handleDownloadNotePdf(finalizedText, streamMsgId, text);
+          }
           if (autoSpeak && finalizedText) {
-            void handleSpeak(finalizedText, streamMsgId);
+            void handleSpeakRef.current(finalizedText, streamMsgId);
           }
           onCognitiveUpdated?.();
         }
@@ -1221,12 +1448,35 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
         },
       ]);
       if (autoSpeak) {
-        void handleSpeak(replyText, streamMsgId);
+        void handleSpeakRef.current(replyText, streamMsgId);
       }
       onCognitiveUpdated?.();
     } catch (err: any) {
       if (err?.name === 'AbortError') {
-        setMessages((prev) => prev.map((m) => (m.isStreaming ? { ...m, isStreaming: false } : m)));
+        const shouldShowCancelMsg = userCancelledRef.current;
+        userCancelledRef.current = false;
+        const cancelMsgId = `ai-cancel-${Date.now()}`;
+        const cancelTimestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        setMessages((prev) => {
+          const updated = prev.map((m) => (m.isStreaming ? { ...m, isStreaming: false } : m));
+          if (shouldShowCancelMsg) {
+            return [
+              ...updated,
+              {
+                id: cancelMsgId,
+                role: 'model',
+                text: tr(
+                  'Размышление остановлено по вашему запросу.',
+                  'Таны хүсэлтээр бодолтыг зогсоолоо.',
+                  'Thinking stopped at your request.'
+                ),
+                timestamp: cancelTimestamp,
+                mode: selectedMode,
+              },
+            ];
+          }
+          return updated;
+        });
         return;
       }
       const fallbackReply = generateSmartFallbackAnswer(text);
@@ -1244,6 +1494,10 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    sendHandlerRef.current = handleSendMessage;
+  });
 
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -1392,6 +1646,10 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
     }
   };
 
+  useEffect(() => {
+    handleSpeakRef.current = handleSpeak;
+  });
+
   const clearChat = () => {
     stopAllSpeech();
     const fresh: ChatMessage[] = [
@@ -1408,7 +1666,64 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
       },
     ];
     setMessages(fresh);
-    saveDeviceChat(fresh);
+    setActiveConversationId(null);
+    activeConversationCreatedAtRef.current = null;
+    activeConversationIsResearchRef.current = false;
+    activeConversationResearchIdRef.current = undefined;
+    clearDeviceChat();
+  };
+
+  const handleLoadConversation = async (meta: SavedConversationMeta) => {
+    const loaded = await loadConversationMessages(meta);
+    if (loaded.length === 0) return;
+    setMessages(loaded);
+    setSelectedMode(meta.mode || 'teacher');
+    setActiveConversationId(meta.id);
+    activeConversationCreatedAtRef.current = meta.createdAt;
+    activeConversationIsResearchRef.current = Boolean(meta.isResearch);
+    activeConversationResearchIdRef.current = meta.researchSessionId;
+  };
+
+  const handleRenameConversation = async (meta: SavedConversationMeta, newTitle: string) => {
+    const ok = await renameSavedConversation(meta, newTitle);
+    if (!ok) return;
+    setSavedConversations((prev) =>
+      prev.map((c) => (c.id === meta.id ? { ...c, title: newTitle, updatedAt: new Date().toISOString() } : c))
+    );
+  };
+
+  const handleDeleteConversation = async (meta: SavedConversationMeta) => {
+    const ok = await deleteSavedConversation(meta);
+    if (!ok) return;
+    setSavedConversations((prev) => prev.filter((c) => c.id !== meta.id));
+    if (activeConversationId === meta.id) {
+      clearChat();
+    }
+  };
+
+  const handleImportResearchReport = (title: string, markdown: string, sessionId: string) => {
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const convId = generateConversationId();
+    setActiveConversationId(convId);
+    activeConversationCreatedAtRef.current = new Date().toISOString();
+    activeConversationIsResearchRef.current = true;
+    activeConversationResearchIdRef.current = sessionId;
+    setMessages([
+      {
+        id: `dr-user-${Date.now()}`,
+        role: 'user',
+        text: title,
+        timestamp: nowTime,
+        mode: 'researcher',
+      },
+      {
+        id: `dr-model-${Date.now()}`,
+        role: 'model',
+        text: markdown,
+        timestamp: nowTime,
+        mode: 'researcher',
+      },
+    ]);
   };
 
   return (
@@ -1483,21 +1798,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                   <option value="auto">
                     {tr('ARCHI · Авто-роутер (101)', 'ARCHI · Авто чиглүүлэгч (101)', 'ARCHI · Auto-Router (101)')}
                   </option>
-                  {AGENT_DIVISIONS.map((div) => {
-                    const divTr = getLocalizedDivision(div, lang);
-                    return (
-                      <optgroup key={div.id} label={`${div.code} · ${divTr.title}`}>
-                        {BILIMORA_AGENTS.filter((a) => a.divisionId === div.id).map((agent) => {
-                          const agTr = getLocalizedAgent(agent, lang);
-                          return (
-                            <option key={agent.id} value={agent.id}>
-                              {agTr.name} — {agTr.purpose}
-                            </option>
-                          );
-                        })}
-                      </optgroup>
-                    );
-                  })}
+                  {agentOptgroups}
                 </select>
                 <button
                   type="button"
@@ -1656,6 +1957,35 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
               </button>
 
               <button
+                type="button"
+                onClick={() => setIsConversationsOpen(true)}
+                className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
+                title={tr('Сохранённые диалоги', 'Хадгалсан яриа', 'Saved conversations')}
+              >
+                <History className="w-3.5 h-3.5" />
+                <span>{tr('Диалоги', 'Яриа', 'History')}</span>
+                {savedConversations.length > 0 && (
+                  <span className="font-mono text-[10px] tabular-nums text-[#1D4ED8] dark:text-[#60A5FA]">
+                    {savedConversations.length}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsMarathonOpen(true)}
+                className="px-3 py-1.5 rounded-lg border border-[#1D4ED8]/40 dark:border-[#3B82F6]/40 bg-[#1D4ED8]/5 dark:bg-[#3B82F6]/10 text-xs font-medium text-[#1D4ED8] dark:text-[#60A5FA] hover:bg-[#1D4ED8]/15 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                title={tr(
+                  'Запустить многочасовое исследование формулы или гипотезы',
+                  'Томьёо, таамаглалын олон цагийн судалгаа эхлүүлэх',
+                  'Launch a multi-hour deep research marathon'
+                )}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>{tr('Марафон', 'Марафон', 'Marathon')}</span>
+              </button>
+
+              <button
                 onClick={clearChat}
                 className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#262A33] text-xs font-medium text-[#475569] dark:text-[#B8B3A8] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1.5 cursor-pointer"
               >
@@ -1726,7 +2056,10 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           />
 
           {/* Chat Feed */}
-          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5 bg-[#FFFFFF]/50 dark:bg-[#0B0C0E]/50">
+          <div
+            ref={chatFeedRef}
+            className="flex-1 overflow-y-auto [overflow-anchor:none] p-5 sm:p-6 space-y-5 bg-[#FFFFFF]/50 dark:bg-[#0B0C0E]/50"
+          >
             {messages.map((msg, mIdx) => {
               const displayText =
                 msg.id === 'welcome'
@@ -1751,7 +2084,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
               return (
                 <div
                   key={msg.id}
-                  className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                  className={`flex gap-3 [contain:layout_style] ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
                     className={`max-w-[85%] sm:max-w-[78%] rounded-xl p-4 sm:p-5 text-sm leading-relaxed ${
@@ -1762,10 +2095,141 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                   >
                     {msg.role === 'model' ? (
                       <div className="space-y-3">
-                        <ScientificMarkdown
-                          content={displayText}
-                          onAskArchiFix={isLoading ? undefined : (fixPrompt) => handleSendMessage(fixPrompt)}
-                        />
+                        {(() => {
+                          const deliverAsPdf =
+                            !msg.isStreaming &&
+                            !msg.imageUrl &&
+                            shouldDeliverAsPdf(displayText);
+                          const isExpanded = Boolean(expandedLongMsgIds[msg.id]);
+
+                          if (deliverAsPdf && !isExpanded) {
+                            const prevUser = [...messages]
+                              .slice(0, mIdx)
+                              .reverse()
+                              .find((m) => m.role === 'user');
+                            const fallbackTitle =
+                              prevUser?.text ||
+                              tr('Конспект урока с Архи', 'Архитай хийсэн хичээлийн хураангуй', 'Study Note with Archie');
+                            const { title, excerpt } = getPdfTitleAndExcerpt(displayText, fallbackTitle);
+                            const approxPages = estimatePdfPages(displayText);
+                            const charCountLabel = displayText.length.toLocaleString();
+
+                            return (
+                              <div className="rounded-xl border border-[#CBD5E1] dark:border-[#283852] bg-[#F8FAFC] dark:bg-[#0D1426] p-4 space-y-3">
+                                <div className="flex items-start gap-3">
+                                  <div className="w-10 h-10 rounded-lg bg-[#1D4ED8]/10 text-[#1D4ED8] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
+                                    <FileDown className="w-5 h-5" />
+                                  </div>
+                                  <div className="min-w-0 flex-1 space-y-1">
+                                    <div className="text-[11px] font-mono font-semibold uppercase tracking-wider text-[#1D4ED8] dark:text-[#60A5FA]">
+                                      {tr(
+                                        'Большой ответ оформлен в PDF',
+                                        'Урт хариултыг PDF файл болгов',
+                                        'Long response packaged as PDF'
+                                      )}
+                                    </div>
+                                    <h4 className="text-sm font-semibold text-[#0F172A] dark:text-[#F1F5F9] leading-snug break-words">
+                                      {title}
+                                    </h4>
+                                    <div className="text-[11px] font-mono text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                                      PDF · A4 · ~{approxPages} {tr('стр.', 'хууд.', 'p.')} · {charCountLabel} {tr('симв.', 'тэмд.', 'chars')}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {excerpt && (
+                                  <p className="text-xs text-[#475569] dark:text-[#CBD5E1] leading-relaxed border-t border-[#E2E8F0] dark:border-[#1E293B] pt-2.5">
+                                    {excerpt}
+                                  </p>
+                                )}
+
+                                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                  <button
+                                    type="button"
+                                    disabled={exportingPdfId === msg.id}
+                                    onClick={() => handleDownloadNotePdf(displayText, msg.id, prevUser?.text)}
+                                    className="px-3.5 py-2 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                                  >
+                                    {exportingPdfId === msg.id ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <FileDown className="w-3.5 h-3.5" />
+                                    )}
+                                    <span>
+                                      {exportingPdfId === msg.id
+                                        ? tr('Создаю PDF...', 'PDF үүсгэж байна...', 'Building PDF...')
+                                        : tr('Скачать PDF', 'PDF татах', 'Download PDF')}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedLongMsgIds((prev) => ({ ...prev, [msg.id]: true }))
+                                    }
+                                    className="px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs font-medium text-[#334155] dark:text-[#CBD5E1] hover:border-[#1D4ED8] cursor-pointer"
+                                  >
+                                    {tr('Показать текст в чате', 'Текстийг чатад харах', 'Show text inline')}
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <>
+                              {deliverAsPdf && isExpanded && (
+                                <div className="flex justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedLongMsgIds((prev) => ({ ...prev, [msg.id]: false }))
+                                    }
+                                    className="px-2.5 py-1 rounded border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#0F172A] text-[11px] font-medium text-[#475569] dark:text-[#CBD5E1] hover:border-[#1D4ED8] cursor-pointer"
+                                  >
+                                    {tr('Свернуть в карточку PDF', 'PDF карт болгон хураах', 'Collapse to PDF card')}
+                                  </button>
+                                </div>
+                              )}
+                              <ScientificMarkdown
+                                content={displayText}
+                                isStreaming={Boolean(msg.isStreaming)}
+                                onAskArchiFix={isLoading || msg.isStreaming ? undefined : stableAskArchiFix}
+                              />
+                            </>
+                          );
+                        })()}
+                        {msg.truncated && !msg.isStreaming && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border border-amber-300/70 dark:border-amber-700/60 bg-amber-50/80 dark:bg-amber-950/30 text-xs text-amber-800 dark:text-amber-200">
+                            <span className="flex items-center gap-1.5">
+                              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                {tr(
+                                  'Ответ оборвался из-за лимита длины или сбоя потока.',
+                                  'Хариулт уртын хязгаар эсвэл холболтын тасалдлаас болж зогслоо.',
+                                  'The response stopped early due to a length limit or stream interruption.'
+                                )}
+                              </span>
+                            </span>
+                            {!isLoading && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const tail = msg.text.slice(-360).trim();
+                                  void handleSendMessage(
+                                    tr(
+                                      `Продолжи свой предыдущий ответ ровно с места обрыва, без повтора уже написанного:\n«...${tail}»`,
+                                      `Өмнөх хариултаа давталтгүйгээр яг тасарсан газраас нь үргэлжлүүлнэ үү:\n«...${tail}»`,
+                                      `Continue your previous answer from exactly where it stopped without repeating anything:\n"...${tail}"`
+                                    )
+                                  );
+                                }}
+                                className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-medium cursor-pointer shrink-0"
+                              >
+                                {tr('Продолжить ответ', 'Үргэлжлүүлэх', 'Continue')}
+                              </button>
+                            )}
+                          </div>
+                        )}
                         {msg.imageUrl && (
                           <div className="rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-[#FFFFFF] dark:bg-[#0B0C0E] p-2.5 space-y-2">
                             <img
@@ -2022,20 +2486,43 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
               );
             })}
 
-            {isLoading && !messages.some((m) => m.isStreaming) && (
+            {isLoading && !messages.some((m) => m.isStreaming && m.text.length > 0) && (
               <div className="flex justify-start animate-fadeIn">
-                <div className="bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] rounded-xl px-4 py-3 text-xs text-[#475569] dark:text-[#B8B3A8] flex items-center gap-2.5">
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#1D4ED8] dark:text-[#3B82F6]" />
-                  <span>{loadingLabel || tr('Архи анализирует задачу...', 'Архи бодлогыг шинжилж байна...', 'Archie is analyzing the task...')}</span>
-                  {composerAction !== 'draw' && (
-                    <button
-                      type="button"
-                      onClick={() => activeRequestAbortRef.current?.abort()}
-                      className="ml-1 px-2 py-0.5 rounded border border-[#E2E8F0] dark:border-[#262A33] text-[11px] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
-                    >
-                      <X className="w-3 h-3" />
-                      <span>{tr('Отмена', 'Цуцлах', 'Cancel')}</span>
-                    </button>
+                <div className="bg-white dark:bg-[#121418] border border-[#E2E8F0] dark:border-[#262A33] rounded-xl px-4 py-3 text-xs text-[#475569] dark:text-[#B8B3A8] flex flex-col gap-1.5 max-w-md">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
+                    <span className="font-medium text-[#0F172A] dark:text-[#F4F1EA]">
+                      {loadingLabel || tr('Архи анализирует задачу...', 'Архи бодлогыг шинжилж байна...', 'Archie is analyzing the task...')}
+                    </span>
+                    {loadingElapsedSec > 0 && (
+                      <span className="font-mono text-[11px] tabular-nums text-[#64748B] dark:text-[#94A3B8]">
+                        {loadingElapsedSec >= 60
+                          ? `${Math.floor(loadingElapsedSec / 60)} ${tr('мин', 'мин', 'm')} ${loadingElapsedSec % 60} ${tr('с', 'с', 's')}`
+                          : `${loadingElapsedSec} ${tr('с', 'с', 's')}`}
+                      </span>
+                    )}
+                    {composerAction !== 'draw' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          userCancelledRef.current = true;
+                          activeRequestAbortRef.current?.abort();
+                        }}
+                        className="ml-auto px-2 py-0.5 rounded border border-[#E2E8F0] dark:border-[#262A33] text-[11px] hover:text-[#0F172A] dark:hover:text-[#F4F1EA] flex items-center gap-1 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                        <span>{tr('Отмена', 'Цуцлах', 'Cancel')}</span>
+                      </button>
+                    )}
+                  </div>
+                  {loadingElapsedSec >= 8 && composerAction !== 'draw' && (
+                    <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8] leading-snug">
+                      {tr(
+                        'Глубокое рассуждение и проверка формулы могут занять до 3–5 минут — соединение поддерживается автоматически.',
+                        'Гүнзгий бодолт болон томьёо шалгах нь 3–5 минут үргэлжилж болно — холболт автоматаар хадгалагдана.',
+                        'Deep reasoning and formula verification may take up to 3–5 minutes — the connection is kept alive automatically.'
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
@@ -2483,6 +2970,27 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           </form>
         </div>
       </div>
+
+      <SavedConversationsDrawer
+        isOpen={isConversationsOpen}
+        onClose={() => setIsConversationsOpen(false)}
+        conversations={savedConversations}
+        activeConversationId={activeConversationId}
+        isLoadingList={loadingConversations}
+        isCloudSynced={isCloudConversationsActive()}
+        onNewChat={clearChat}
+        onSelectConversation={(meta) => void handleLoadConversation(meta)}
+        onRenameConversation={(meta, title) => void handleRenameConversation(meta, title)}
+        onDeleteConversation={(meta) => void handleDeleteConversation(meta)}
+      />
+
+      <DeepResearchMarathonModal
+        isOpen={isMarathonOpen}
+        onClose={() => setIsMarathonOpen(false)}
+        defaultPrompt={inputValue.trim() || undefined}
+        lang={activeLang}
+        onImportReportToChat={handleImportResearchReport}
+      />
     </section>
   );
 };

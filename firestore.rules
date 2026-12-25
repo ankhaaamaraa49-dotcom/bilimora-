@@ -6,6 +6,8 @@ service cloud.firestore {
     // - /users/{userId} holds private PII strictly isolated to its authenticated owner.
     // - /public_profiles/{userId} holds only non-PII display fields (name, nickname, language).
     // - /nicknames/{nicknameKey} reserves unique lowercase nicknames per owner.
+    // - /users/{userId}/conversations/{conversationId} holds saved Archie conversations.
+    // - /users/{userId}/conversations/{conversationId}/messages/{messageId} holds bounded message subcollections gated on parent ownership.
 
     function isAuthenticated() {
       return request.auth != null;
@@ -21,6 +23,23 @@ service cloud.firestore {
 
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId && userId.size() <= 128;
+    }
+
+    function isValidTeacherMode(m) {
+      return m in [
+        'teacher',
+        'socrates',
+        'examiner',
+        'checker',
+        'trainer',
+        'researcher',
+        'architect',
+        'debater',
+        'inventor',
+        'proof',
+        'reverse',
+        'challenge'
+      ];
     }
 
     function isValidUserDoc(data, userId) {
@@ -112,6 +131,65 @@ service cloud.firestore {
         && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
     }
 
+    function isValidConversationDoc(data, userId) {
+      return data.keys().hasAll(['userId', 'title', 'messageCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'userId',
+          'title',
+          'preview',
+          'mode',
+          'messageCount',
+          'isResearch',
+          'researchSessionId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId == userId
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 160
+        && (!('preview' in data) || (data.preview is string && data.preview.size() <= 320))
+        && (!('mode' in data) || isValidTeacherMode(data.mode))
+        && data.messageCount is number && data.messageCount >= 0 && data.messageCount <= 2000
+        && (!('isResearch' in data) || (data.isResearch is bool))
+        && (!('researchSessionId' in data) || isValidId(data.researchSessionId))
+        && data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidConversationMessage(data, userId, conversationId) {
+      return data.keys().hasAll(['userId', 'conversationId', 'role', 'text', 'seq', 'createdAt'])
+        && data.keys().hasOnly([
+          'userId',
+          'conversationId',
+          'role',
+          'text',
+          'timestamp',
+          'mode',
+          'studentAttempt',
+          'finishReason',
+          'truncated',
+          'seq',
+          'createdAt'
+        ])
+        && data.userId == userId
+        && data.conversationId == conversationId
+        && data.role in ['user', 'model']
+        && data.text is string && data.text.size() <= 200000
+        && (!('timestamp' in data) || (data.timestamp is string && data.timestamp.size() <= 64))
+        && (!('mode' in data) || isValidTeacherMode(data.mode))
+        && (!('studentAttempt' in data) || (data.studentAttempt is string && data.studentAttempt.size() <= 16000))
+        && (!('finishReason' in data) || (data.finishReason is string && data.finishReason.size() <= 64))
+        && (!('truncated' in data) || (data.truncated is bool))
+        && data.seq is number && data.seq >= 0 && data.seq <= 10000
+        && data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    function ownsParentConversation(userId, conversationId) {
+      return isOwner(userId)
+        && isValidId(userId)
+        && isValidId(conversationId)
+        && get(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId)).data.userId == userId;
+    }
+
     // Default deny catch-all safety net
     match /{document=**} {
       allow read, write: if false;
@@ -136,6 +214,48 @@ service cloud.firestore {
           && isValidCognitiveSummary(request.resource.data, userId)
           && request.resource.data.userId == resource.data.userId;
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(profileId);
+      }
+
+      // Saved Archie conversations (strictly owner-scoped)
+      match /conversations/{conversationId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(conversationId);
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(conversationId)
+          && isValidConversationDoc(request.resource.data, userId);
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(conversationId)
+          && isValidConversationDoc(request.resource.data, userId)
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'title',
+            'preview',
+            'mode',
+            'messageCount',
+            'isResearch',
+            'researchSessionId',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(conversationId);
+
+        // Messages subcollection gated on parent conversation ownership (Master Gate)
+        match /messages/{messageId} {
+          allow get: if ownsParentConversation(userId, conversationId) && isValidId(messageId);
+          allow list: if ownsParentConversation(userId, conversationId);
+          allow create: if ownsParentConversation(userId, conversationId) && isValidId(messageId)
+            && isValidConversationMessage(request.resource.data, userId, conversationId);
+          allow update: if ownsParentConversation(userId, conversationId) && isValidId(messageId)
+            && isValidConversationMessage(request.resource.data, userId, conversationId)
+            && request.resource.data.userId == resource.data.userId
+            && request.resource.data.conversationId == resource.data.conversationId
+            && request.resource.data.createdAt == resource.data.createdAt
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'text',
+              'timestamp',
+              'finishReason',
+              'truncated'
+            ]);
+          allow delete: if ownsParentConversation(userId, conversationId) && isValidId(messageId);
+        }
       }
     }
 

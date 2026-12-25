@@ -283,6 +283,27 @@ const GREEK_AND_MATH_MAP: Record<string, string> = {
   '\\circ': '°',
   '\\hbar': 'ℏ',
   '\\ell': 'ℓ',
+  '\\ll': '≪',
+  '\\gg': '≫',
+  '\\sim': '∼',
+  '\\simeq': '≃',
+  '\\langle': '⟨',
+  '\\rangle': '⟩',
+  '\\ln': 'ln',
+  '\\log': 'log',
+  '\\exp': 'exp',
+  '\\sin': 'sin',
+  '\\cos': 'cos',
+  '\\tan': 'tan',
+  '\\lim': 'lim',
+  '\\min': 'min',
+  '\\max': 'max',
+  '\\emptyset': '∅',
+  '\\otimes': '⊗',
+  '\\oplus': '⊕',
+  '\\land': '∧',
+  '\\lor': '∨',
+  '\\neg': '¬',
   '\\vec': '',
 };
 
@@ -318,13 +339,26 @@ export function formatMathForPrint(input: string): string {
     .replace(/\r\n/g, '\n')
     .replace(/```[\w-]*\n([\s\S]*?)```/g, (_, code: string) => code.trim())
     .replace(/\$\$([\s\S]*?)\$\$/g, (_, inner: string) => `\n${inner.trim()}\n`)
+    .replace(/\\\[([\s\S]*?)\\\]/g, (_, inner: string) => `\n${inner.trim()}\n`)
+    .replace(/\\\(([\s\S]*?)\\\)/g, (_, inner: string) => inner.trim())
     .replace(/\$([^$\n]+?)\$/g, (_, inner: string) => inner.trim());
+
+  // Render LaTeX derivatives and accents with proper Unicode combining marks instead of losing them
+  text = text
+    .replace(/\\dot\{([^{}]+)\}/g, '$1\u0307')
+    .replace(/\\ddot\{([^{}]+)\}/g, '$1\u0308')
+    .replace(/\\hat\{([^{}]+)\}/g, '$1\u0302')
+    .replace(/\\widehat\{([^{}]+)\}/g, '$1\u0302')
+    .replace(/\\bar\{([^{}]+)\}/g, '$1\u0304')
+    .replace(/\\overline\{([^{}]+)\}/g, '$1\u0304')
+    .replace(/\\tilde\{([^{}]+)\}/g, '$1\u0303')
+    .replace(/\\vec\{([^{}]+)\}/g, '$1\u20D7');
 
   // Replace \frac{a}{b} (handles nested single-level braces cleanly)
   for (let pass = 0; pass < 3; pass++) {
     text = text.replace(/\\d?frac\{([^{}]+)\}\{([^{}]+)\}/g, '($1)/($2)');
     text = text.replace(/\\sqrt\{([^{}]+)\}/g, '√($1)');
-    text = text.replace(/\\(?:text|mathrm|mathbf|mathit|vec|hat|bar|overline)\{([^{}]+)\}/g, '$1');
+    text = text.replace(/\\(?:text|mathrm|mathbf|mathit|mathbb|mathcal)\{([^{}]+)\}/g, '$1');
   }
 
   for (const [cmd, glyph] of Object.entries(GREEK_AND_MATH_MAP)) {
@@ -341,9 +375,9 @@ export function formatMathForPrint(input: string): string {
 
   // Strip remaining markdown formatting tokens cleanly
   return text
-    .replace(/\\left|\\right|\\,/g, ' ')
-    .replace(/\\;/g, ' ')
+    .replace(/\\left|\\right|\\big|\\Big|\\bigg|\\Bigg|\\,|\\quad|\\qquad|\\;/g, ' ')
     .replace(/\\!/g, '')
+    .replace(/\\\\/g, '\n')
     .replace(/\\([a-zA-Z]+)/g, '$1')
     .replace(/\{([^{}]+)\}/g, '$1')
     .replace(/\*\*(.*?)\*\*/g, '$1')
@@ -588,6 +622,63 @@ export function buildChatPdfDocument(title: string, modeLabel: string, markdownT
   };
 }
 
+export const LONG_RESPONSE_PDF_CHARS = 3500;
+const MAX_PDF_BLOCKS = 280;
+
+/**
+ * Determines whether a completed model reply is large prose/proof text that should be
+ * delivered primarily as a downloadable PDF card instead of a heavy inline DOM wall.
+ * Multi-file projects and standalone HTML apps stay inline for interactive preview.
+ */
+export function shouldDeliverAsPdf(markdownText: string): boolean {
+  const trimmed = String(markdownText || '').trim();
+  if (trimmed.length < LONG_RESPONSE_PDF_CHARS) return false;
+  if (/```[^\n]*file\s*=\s*["'][^"']+["']/i.test(trimmed)) return false;
+  if (/<!doctype\s+html/i.test(trimmed)) return false;
+  return true;
+}
+
+export function estimatePdfPages(markdownText: string): number {
+  const len = String(markdownText || '').trim().length;
+  return Math.max(1, Math.ceil(len / 2200));
+}
+
+export function getPdfTitleAndExcerpt(markdownText: string, fallbackTitle: string): {
+  title: string;
+  excerpt: string;
+} {
+  const raw = String(markdownText || '').replace(/\r\n/g, '\n');
+  const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
+  const heading = lines.find((l) => /^#{1,3}\s+/.test(l));
+  const title = heading
+    ? heading.replace(/^#{1,3}\s+/, '').replace(/\*\*/g, '').slice(0, 96).trim()
+    : fallbackTitle.slice(0, 96).trim();
+
+  const excerptParts: string[] = [];
+  let inCode = false;
+  let totalLen = 0;
+  for (const line of lines) {
+    if (line.startsWith('```')) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode || line.startsWith('#') || line.startsWith('$$') || /^[-*_]{3,}$/.test(line)) continue;
+    const cleaned = line
+      .replace(/^[-*•]\s+/, '')
+      .replace(/^\d+[.)]\s+/, '')
+      .replace(/\*\*/g, '')
+      .replace(/`+/g, '')
+      .trim();
+    if (!cleaned) continue;
+    excerptParts.push(cleaned);
+    totalLen += cleaned.length;
+    if (totalLen >= 260) break;
+  }
+  const joined = excerptParts.join(' ');
+  const excerpt = joined.length > 280 ? `${joined.slice(0, 277).trim()}...` : joined;
+  return { title: title || fallbackTitle, excerpt };
+}
+
 function parseMarkdownIntoBlocks(markdown: string): PdfBlock[] {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   const blocks: PdfBlock[] = [];
@@ -595,27 +686,68 @@ function parseMarkdownIntoBlocks(markdown: string): PdfBlock[] {
   let currentBullets: string[] = [];
   let inDisplayMath = false;
   let mathBuffer: string[] = [];
+  let inCodeBlock = false;
+  let codeLang = '';
+  let codeBuffer: string[] = [];
 
   const flushPara = () => {
-    if (currentPara.length > 0) {
+    if (currentPara.length > 0 && blocks.length < MAX_PDF_BLOCKS) {
       blocks.push({ type: 'paragraph', text: formatMathForPrint(currentPara.join(' ')) });
+      currentPara = [];
+    } else {
       currentPara = [];
     }
   };
   const flushBullets = () => {
-    if (currentBullets.length > 0) {
+    if (currentBullets.length > 0 && blocks.length < MAX_PDF_BLOCKS) {
       blocks.push({ type: 'bullets', items: currentBullets.map((b) => formatMathForPrint(b)) });
+      currentBullets = [];
+    } else {
       currentBullets = [];
     }
   };
+  const flushCode = () => {
+    if (codeBuffer.length > 0 && blocks.length < MAX_PDF_BLOCKS) {
+      const text = codeBuffer.slice(0, 120).join('\n');
+      blocks.push({
+        type: 'callout',
+        title: codeLang ? `CODE (${codeLang.toUpperCase()})` : 'CODE',
+        text,
+      });
+    }
+    codeBuffer = [];
+    codeLang = '';
+  };
 
   for (const rawLine of lines) {
+    if (blocks.length >= MAX_PDF_BLOCKS) break;
     const line = rawLine.trim();
 
-    if (line.startsWith('$$')) {
+    if (line.startsWith('```')) {
       flushPara();
       flushBullets();
-      if (line.endsWith('$$') && line.length > 4) {
+      if (!inCodeBlock) {
+        inCodeBlock = true;
+        codeLang = line.slice(3).trim().split(/\s+/)[0] || '';
+        codeBuffer = [];
+      } else {
+        inCodeBlock = false;
+        flushCode();
+      }
+      continue;
+    }
+
+    if (inCodeBlock) {
+      codeBuffer.push(rawLine.slice(0, 160));
+      continue;
+    }
+
+    if (line.startsWith('$$') || line.startsWith('\\[')) {
+      const isBracket = line.startsWith('\\[');
+      const closeDelim = isBracket ? '\\]' : '$$';
+      flushPara();
+      flushBullets();
+      if (line.endsWith(closeDelim) && line.length > 4) {
         blocks.push({ type: 'formula', tex: formatMathForPrint(line.slice(2, -2)) });
       } else if (!inDisplayMath) {
         inDisplayMath = true;
@@ -627,6 +759,15 @@ function parseMarkdownIntoBlocks(markdown: string): PdfBlock[] {
         blocks.push({ type: 'formula', tex: formatMathForPrint(mathBuffer.join(' ')) });
         mathBuffer = [];
       }
+      continue;
+    }
+
+    if (inDisplayMath && line.endsWith('\\]')) {
+      const before = line.slice(0, -2).trim();
+      if (before) mathBuffer.push(before);
+      inDisplayMath = false;
+      blocks.push({ type: 'formula', tex: formatMathForPrint(mathBuffer.join(' ')) });
+      mathBuffer = [];
       continue;
     }
 
@@ -673,7 +814,8 @@ function parseMarkdownIntoBlocks(markdown: string): PdfBlock[] {
 
   flushPara();
   flushBullets();
-  if (inDisplayMath && mathBuffer.length > 0) {
+  if (inCodeBlock) flushCode();
+  if (inDisplayMath && mathBuffer.length > 0 && blocks.length < MAX_PDF_BLOCKS) {
     blocks.push({ type: 'formula', tex: formatMathForPrint(mathBuffer.join(' ')) });
   }
   return blocks;
@@ -1130,11 +1272,22 @@ export async function downloadStructuredPdf(spec: PdfDocumentSpec): Promise<void
     compress: true,
   });
 
-  pages.forEach((pCanvas, idx) => {
-    if (idx > 0) pdf.addPage();
-    const imgData = pCanvas.toDataURL('image/jpeg', 0.92);
-    pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
-  });
+  try {
+    pages.forEach((pCanvas, idx) => {
+      if (idx > 0) pdf.addPage();
+      const imgData = pCanvas.toDataURL('image/jpeg', 0.9);
+      pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+      pCanvas.width = 0;
+      pCanvas.height = 0;
+    });
+  } finally {
+    pages.forEach((pCanvas) => {
+      if (pCanvas.width !== 0 || pCanvas.height !== 0) {
+        pCanvas.width = 0;
+        pCanvas.height = 0;
+      }
+    });
+  }
 
   pdf.save(sanitizeFilename(spec.filename));
 }

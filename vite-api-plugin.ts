@@ -20,7 +20,7 @@ export function apiPlugin(): Plugin {
 
       server.middlewares.use((req, res, next) => {
         const url = req.url || '';
-        if (url.startsWith('/api/') || url === '/api' || url === '/healthz') {
+        if (url.startsWith('/api/') || url === '/api' || url === '/healthz' || url === '/readyz') {
           apiApp(req as any, res as any, next);
           return;
         }

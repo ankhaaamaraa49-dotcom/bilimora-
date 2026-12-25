@@ -29,8 +29,15 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Never cache API routes, auth endpoints, or SSE streams
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/auth/')) return;
+  // Never cache API routes, auth endpoints, health probes, or SSE streams
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/auth/') ||
+    url.pathname === '/healthz' ||
+    url.pathname === '/readyz'
+  ) {
+    return;
+  }
 
   // Navigation requests: network-first with cached shell fallback for offline resilience
   if (req.mode === 'navigate') {

@@ -115,3 +115,11 @@ export function saveDeviceChat(messages: ChatMessage[]): void {
     }
   }
 }
+
+export function clearDeviceChat(): void {
+  try {
+    localStorage.removeItem(DEVICE_CHAT_KEY);
+  } catch {
+    // Ignore restricted storage
+  }
+}

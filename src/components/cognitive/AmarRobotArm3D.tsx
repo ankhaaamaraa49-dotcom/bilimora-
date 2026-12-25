@@ -671,12 +671,23 @@ export const AmarRobotArm3D: React.FC<AmarRobotArm3DProps> = ({ joints, kinemati
       }
     };
 
+    let resizeRafId = 0;
+    let lastWidth = 0;
+    let lastHeight = 0;
     const resizeObserver = new ResizeObserver(() => {
-      const w = Math.max(container.clientWidth || 600, 240);
-      const h = Math.max(container.clientHeight || 360, 200);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      if (resizeRafId) return;
+      resizeRafId = requestAnimationFrame(() => {
+        resizeRafId = 0;
+        if (disposed) return;
+        const w = Math.max(container.clientWidth || 600, 240);
+        const h = Math.max(container.clientHeight || 360, 200);
+        if (w === lastWidth && h === lastHeight) return;
+        lastWidth = w;
+        lastHeight = h;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      });
     });
     resizeObserver.observe(container);
 
@@ -711,6 +722,7 @@ export const AmarRobotArm3D: React.FC<AmarRobotArm3DProps> = ({ joints, kinemati
       disposed = true;
       if (isTimeout) window.clearTimeout(timerId);
       else cancelAnimationFrame(timerId);
+      if (resizeRafId) cancelAnimationFrame(resizeRafId);
       resizeObserver.disconnect();
       controls.dispose();
       cleanupEnv();

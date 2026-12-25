@@ -33,31 +33,51 @@ import {
   type ProjectFile,
 } from '../utils/projectZip.ts';
 import { useLanguage } from '../i18n/LanguageContext.tsx';
+import {
+  MAX_HIGHLIGHTED_CODE_LINES,
+  MAX_KATEX_TEX_CHARS,
+  MAX_RENDERED_MARKDOWN_LINES,
+  tokenizeCodeLineLinear,
+  tokenizeInlineMarkdownLinear,
+  tokenizeMathLinear,
+} from '../utils/markdownSafety.ts';
 
 interface ScientificMarkdownProps {
   content: string;
   className?: string;
   inlineOnly?: boolean;
+  isStreaming?: boolean;
   onAskArchiFix?: (prompt: string) => void;
 }
 
-export const ScientificMarkdown: React.FC<ScientificMarkdownProps> = ({
+export const ScientificMarkdown: React.FC<ScientificMarkdownProps> = React.memo(({
   content,
   className = '',
   inlineOnly = false,
+  isStreaming = false,
   onAskArchiFix,
 }) => {
   const renderedContent = useMemo(() => {
-    if (!content) return null;
+    if (!content || isStreaming) return null;
     return renderMarkdownWithMath(content, inlineOnly, onAskArchiFix);
-  }, [content, inlineOnly, onAskArchiFix]);
+  }, [content, inlineOnly, isStreaming, onAskArchiFix]);
+
+  if (isStreaming) {
+    return (
+      <div
+        className={`scientific-markdown whitespace-pre-wrap break-words text-xs sm:text-sm leading-relaxed text-[#0F172A] dark:text-[#CBD5E1] ${className}`}
+      >
+        {content}
+      </div>
+    );
+  }
 
   if (inlineOnly) {
     return <span className={`scientific-markdown ${className}`}>{renderedContent}</span>;
   }
 
   return <div className={`scientific-markdown ${className}`}>{renderedContent}</div>;
-};
+});
 
 function isRenderableWebsiteCode(lang: string, code: string): boolean {
   const normalizedLang = lang.toLowerCase();
@@ -90,52 +110,30 @@ const CODE_KEYWORDS = new Set([
 
 function renderSyntaxHighlightedLine(line: string, lang: string): React.ReactNode {
   if (!line) return '\u00A0';
-  const normalizedLang = (lang || '').toLowerCase();
-  if (normalizedLang === 'text' || normalizedLang === 'txt' || normalizedLang === 'md' || normalizedLang === 'markdown') {
+  const tokens = tokenizeCodeLineLinear(line, lang);
+  if (tokens.length === 1 && tokens[0].kind === 'plain') {
     return line;
   }
-
-  const tokenRegex = /(\/\/.*$|#.*$|\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|`(?:\\.|[^`])*`|"(?:\\.|[^"])*"|'(?:\\.|[^'])*'|\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b|<\/?[a-zA-Z][a-zA-Z0-9-]*|\b[A-Za-z_][A-Za-z0-9_]*\b)/g;
-  const parts: React.ReactNode[] = [];
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-  let idx = 0;
-
-  while ((match = tokenRegex.exec(line)) !== null) {
-    if (match.index > lastIndex) {
-      parts.push(line.slice(lastIndex, match.index));
-    }
-    const tok = match[0];
+  return tokens.map((tok, idx) => {
     let cls = '';
-    if (tok.startsWith('//') || tok.startsWith('/*') || tok.startsWith('<!--') || (tok.startsWith('#') && !normalizedLang.includes('css'))) {
+    if (tok.kind === 'comment') {
       cls = 'text-[#64748B] dark:text-[#64748B] italic';
-    } else if (tok.startsWith('"') || tok.startsWith("'") || tok.startsWith('`')) {
+    } else if (tok.kind === 'string') {
       cls = 'text-[#059669] dark:text-[#34D399]';
-    } else if (/^\d/.test(tok)) {
+    } else if (tok.kind === 'number') {
       cls = 'text-[#B45309] dark:text-[#FBBF24]';
-    } else if (tok.startsWith('<')) {
+    } else if (tok.kind === 'tag') {
       cls = 'text-[#BE123C] dark:text-[#FB7185] font-medium';
-    } else if (CODE_KEYWORDS.has(tok)) {
+    } else if (tok.kind === 'ident' && CODE_KEYWORDS.has(tok.value)) {
       cls = 'text-[#1D4ED8] dark:text-[#60A5FA] font-semibold';
     }
-
-    if (cls) {
-      parts.push(
-        <span key={idx++} className={cls}>
-          {tok}
-        </span>
-      );
-    } else {
-      parts.push(tok);
-    }
-    lastIndex = tokenRegex.lastIndex;
-  }
-
-  if (lastIndex < line.length) {
-    parts.push(line.slice(lastIndex));
-  }
-
-  return parts.length > 0 ? parts : line;
+    if (!cls) return tok.value;
+    return (
+      <span key={idx} className={cls}>
+        {tok.value}
+      </span>
+    );
+  });
 }
 
 function normalizeRuntimeLogKind(rawKind: unknown): 'error' | 'warn' | 'log' {
@@ -287,6 +285,10 @@ const CodeSnippetCard: React.FC<{
             sandbox=""
             className="w-full h-64 border-0 block"
           />
+        </div>
+      ) : lineCount > MAX_HIGHLIGHTED_CODE_LINES ? (
+        <div className="overflow-x-auto max-h-[520px] font-mono text-xs leading-relaxed bg-[#F8FAFC] dark:bg-[#0D1426]">
+          <pre className="p-3.5 text-[#0F172A] dark:text-[#CBD5E1] whitespace-pre">{code}</pre>
         </div>
       ) : (
         <div className="overflow-x-auto flex font-mono text-xs leading-relaxed bg-[#F8FAFC] dark:bg-[#0D1426]">
@@ -829,6 +831,10 @@ const ProjectWorkspaceCard: React.FC<{
                       spellCheck={false}
                       className="flex-1 w-full p-3.5 bg-[#0F172A] text-[#E2E8F0] font-mono text-xs leading-relaxed focus:outline-none resize-none overflow-auto"
                     />
+                  ) : activeLines.length > MAX_HIGHLIGHTED_CODE_LINES ? (
+                    <div className="flex-1 overflow-auto font-mono text-xs leading-relaxed">
+                      <pre className="p-3.5 text-[#0F172A] dark:text-[#CBD5E1] whitespace-pre">{activeFile.content}</pre>
+                    </div>
                   ) : (
                     <div className="flex-1 overflow-auto flex font-mono text-xs leading-relaxed">
                       <div
@@ -1215,13 +1221,15 @@ export const KaTeXMath: React.FC<{ tex: string; displayMode?: boolean }> = ({ te
   const [copiedTex, setCopiedTex] = useState(false);
 
   const html = useMemo(() => {
+    const trimmed = tex.trim();
+    if (!trimmed || trimmed.length > MAX_KATEX_TEX_CHARS) return null;
     try {
-      return katex.renderToString(tex.trim(), {
+      return katex.renderToString(trimmed, {
         displayMode,
         throwOnError: false,
         errorColor: '#ef4444',
         trust: false,
-        maxExpand: 1000,
+        maxExpand: 300,
         maxSize: 10,
         strict: 'ignore',
       });
@@ -1270,40 +1278,7 @@ export const KaTeXMath: React.FC<{ tex: string; displayMode?: boolean }> = ({ te
 };
 
 function tokenizeMath(text: string): Array<{ type: 'text' | 'inline-math' | 'block-math'; content: string }> {
-  const tokens: Array<{ type: 'text' | 'inline-math' | 'block-math'; content: string }> = [];
-  let remaining = text;
-  const mathRegex = /(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|(?<!\$|\w)\$(?!\s|\$|\d+(?:[.,]\d+)?\b)(?:\\\$|[^$\n])+?(?<!\s|\$)\$)/;
-
-  while (remaining.length > 0) {
-    const match = remaining.match(mathRegex);
-    if (!match || match.index === undefined) {
-      tokens.push({ type: 'text', content: remaining });
-      break;
-    }
-
-    const matchIndex = match.index;
-    const matchStr = match[0];
-
-    if (matchIndex > 0) {
-      tokens.push({ type: 'text', content: remaining.slice(0, matchIndex) });
-    }
-
-    if (matchStr.startsWith('$$') && matchStr.endsWith('$$')) {
-      tokens.push({ type: 'block-math', content: matchStr.slice(2, -2) });
-    } else if (matchStr.startsWith('\\[') && matchStr.endsWith('\\]')) {
-      tokens.push({ type: 'block-math', content: matchStr.slice(2, -2) });
-    } else if (matchStr.startsWith('\\(') && matchStr.endsWith('\\)')) {
-      tokens.push({ type: 'inline-math', content: matchStr.slice(2, -2) });
-    } else if (matchStr.startsWith('$') && matchStr.endsWith('$')) {
-      tokens.push({ type: 'inline-math', content: matchStr.slice(1, -1) });
-    } else {
-      tokens.push({ type: 'text', content: matchStr });
-    }
-
-    remaining = remaining.slice(matchIndex + matchStr.length);
-  }
-
-  return tokens;
+  return tokenizeMathLinear(text);
 }
 
 function renderInlineWithMath(text: string, keyPrefix: string = ''): React.ReactNode[] {
@@ -1325,61 +1300,36 @@ function renderInlineWithMath(text: string, keyPrefix: string = ''): React.React
 }
 
 function parseInlineMarkdown(text: string, keyPrefix: string): React.ReactNode[] {
+  const tokens = tokenizeInlineMarkdownLinear(text);
   const result: React.ReactNode[] = [];
-  const inlineRegex = /(\*\*.*?\*\*|`.*?`|\*.*?\*|__.*?__|(?<![A-Za-z0-9_])_[^_\n]+?_(?![A-Za-z0-9_]))/g;
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-  let subIndex = 0;
 
-  while ((match = inlineRegex.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      result.push(
-        <React.Fragment key={`${keyPrefix}-txt-${subIndex++}`}>
-          {text.slice(lastIndex, match.index)}
-        </React.Fragment>
-      );
-    }
-
-    const matched = match[0];
-    if (matched.startsWith('`') && matched.endsWith('`')) {
+  tokens.forEach((tok, idx) => {
+    const key = `${keyPrefix}-${tok.type}-${idx}`;
+    if (tok.type === 'code') {
       result.push(
         <code
-          key={`${keyPrefix}-code-${subIndex++}`}
+          key={key}
           className="font-mono text-xs px-1.5 py-0.5 rounded bg-[#EAEFF5] dark:bg-[#101827] text-[#3B6FD8] dark:text-[#93C5FD] border border-[#D8E0EB] dark:border-[#283852]"
         >
-          {matched.slice(1, -1)}
+          {tok.content}
         </code>
       );
-    } else if (
-      (matched.startsWith('**') && matched.endsWith('**')) ||
-      (matched.startsWith('__') && matched.endsWith('__'))
-    ) {
+    } else if (tok.type === 'bold') {
       result.push(
-        <strong key={`${keyPrefix}-b-${subIndex++}`} className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
-          {matched.slice(2, -2)}
+        <strong key={key} className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+          {tok.content}
         </strong>
       );
-    } else if (
-      (matched.startsWith('*') && matched.endsWith('*')) ||
-      (matched.startsWith('_') && matched.endsWith('_'))
-    ) {
+    } else if (tok.type === 'italic') {
       result.push(
-        <em key={`${keyPrefix}-i-${subIndex++}`} className="italic text-[#334155] dark:text-[#CBD5E1]">
-          {matched.slice(1, -1)}
+        <em key={key} className="italic text-[#334155] dark:text-[#CBD5E1]">
+          {tok.content}
         </em>
       );
+    } else {
+      result.push(<React.Fragment key={key}>{tok.content}</React.Fragment>);
     }
-
-    lastIndex = inlineRegex.lastIndex;
-  }
-
-  if (lastIndex < text.length) {
-    result.push(
-      <React.Fragment key={`${keyPrefix}-end-${subIndex}`}>
-        {text.slice(lastIndex)}
-      </React.Fragment>
-    );
-  }
+  });
 
   return result;
 }
@@ -1393,8 +1343,10 @@ function renderMarkdownWithMath(
     return <>{renderInlineWithMath(content, 'inline')}</>;
   }
 
-  const lines = content.split('\n');
-  const namedProjectFiles = extractProjectFilesFromMarkdown(content);
+  const allLines = content.split('\n');
+  const overflowLines = allLines.length > MAX_RENDERED_MARKDOWN_LINES ? allLines.slice(MAX_RENDERED_MARKDOWN_LINES) : [];
+  const lines = overflowLines.length > 0 ? allLines.slice(0, MAX_RENDERED_MARKDOWN_LINES) : allLines;
+  const namedProjectFiles = content.includes('```') ? extractProjectFilesFromMarkdown(content) : [];
   const hasMultiFileWorkspace = namedProjectFiles.length >= 2;
   let workspaceRendered = false;
 
@@ -1597,6 +1549,17 @@ function renderMarkdownWithMath(
       <p key={`p-${i}`} className="my-2 text-xs sm:text-sm text-[#0F172A] dark:text-[#CBD5E1] leading-relaxed">
         {renderInlineWithMath(pLines.join(' '), `p-${i}`)}
       </p>
+    );
+  }
+
+  if (overflowLines.length > 0) {
+    elements.push(
+      <pre
+        key="md-overflow"
+        className="mt-3 p-3 rounded-lg bg-[#F8FAFC] dark:bg-[#0D1426] border border-[#D8E0EB] dark:border-[#283852] text-xs font-mono whitespace-pre-wrap break-words text-[#334155] dark:text-[#CBD5E1] overflow-x-auto max-h-96"
+      >
+        {overflowLines.join('\n')}
+      </pre>
     );
   }
 

@@ -469,13 +469,19 @@ export const ScientificWhiteboardSection: React.FC<ScientificWhiteboardSectionPr
 
   // Resize canvas to crisp HiDPI dimensions matching container
   useEffect(() => {
+    let rafId = 0;
+    let lastWidth = 0;
+    let unmounted = false;
+
     const syncSize = () => {
       const container = containerRef.current;
       const canvas = canvasRef.current;
-      if (!container || !canvas) return;
+      if (!container || !canvas || unmounted) return;
       const rect = container.getBoundingClientRect();
       const width = Math.max(320, Math.round(rect.width));
       const height = 520;
+      if (width === lastWidth) return;
+      lastWidth = width;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       canvasSizeRef.current = { width, height };
       canvas.width = Math.round(width * dpr);
@@ -490,9 +496,19 @@ export const ScientificWhiteboardSection: React.FC<ScientificWhiteboardSectionPr
     };
 
     syncSize();
-    const ro = new ResizeObserver(syncSize);
+    const ro = new ResizeObserver(() => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        syncSize();
+      });
+    });
     if (containerRef.current) ro.observe(containerRef.current);
-    return () => ro.disconnect();
+    return () => {
+      unmounted = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
   }, [activeSheet, redrawCanvas]);
 
   useEffect(() => {

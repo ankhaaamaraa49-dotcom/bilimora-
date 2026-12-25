@@ -47,6 +47,8 @@ import {
   saveLoopState,
 } from '../../utils/bilimoraCoreStore.ts';
 import { CasVerifierPanel } from './CasVerifierPanel.tsx';
+import { GeniusForgePanel } from './GeniusForgePanel.tsx';
+import { SystemObservatoryCard } from './SystemObservatoryCard.tsx';
 
 interface BilimoraCoreTabProps {
   profile: UserCognitiveProfile | null;
@@ -993,7 +995,11 @@ export const BilimoraCoreTab: React.FC<BilimoraCoreTabProps> = ({
         )}
       </div>
 
+      <GeniusForgePanel onOpenAiTeacher={onOpenAiTeacher} />
+
       <CasVerifierPanel onOpenAiTeacher={onOpenAiTeacher} />
+
+      <SystemObservatoryCard />
     </div>
   );
 };

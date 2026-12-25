@@ -601,6 +601,7 @@ export function mergeCodeContinuation(prefix: string, continuation: string): str
 export interface ScientificIntentClassification {
   isScienceLab: boolean;
   isTheory: boolean;
+  isNovelFormula: boolean;
   domain: 'physics' | 'chemistry' | 'math' | 'general';
 }
 
@@ -623,15 +624,22 @@ export function classifyScientificIntent(text: string): ScientificIntentClassifi
     /(?:создай|сделай|напиши|построй|сгенерируй|собери|разработай)\s+(?:мне\s+)?(?:[а-яёa-z0-9_-]+\s+){0,2}(?:лаборатори|лаб[уа]|симулятор|стенд|эксперимент|модел)/i.test(input) ||
     /(?:лаборатори[яюий]|виртуальн[а-яё]+\s+эксперимент|симулятор\s+по\s+(?:физик|хими|математ))/i.test(input);
 
+  const isNovelFormula =
+    /(?:(?:нов\p{L}*|оригинальн\p{L}*|неизвестн\p{L}*|никогда\s+не\s+существ\p{L}*|прорывн\p{L}*|сво[юйя]|собственн\p{L}*|novel|original|never\s+existed|new|шинэ)\s+(?:\p{L}+\s+){0,2}(?:ф?ормул\p{L}*|закон\p{L}*|уравнен\p{L}*|теорем\p{L}*|ги?е?поти?ез\p{L}*|formula|equation|law|conjecture|томьёо|хууль))|(?:(?:придум\p{L}*|изобрет\p{L}*|откро\p{L}*|вывед\p{L}*|созда\p{L}*|сдела\p{L}*|сформулир\p{L}*|derive|invent|discover)\s+(?:\p{L}+\s+){0,3}(?:ф?ормул\p{L}*|закон\p{L}*|ги?е?поти?ез\p{L}*|formula|equation|conjecture|томьёо))/iu.test(
+      input
+    );
+
   const isTheoryKeyword =
-    /(?:построй|создай|сформулируй|выведи|разработай)\s+(?:[а-яёa-z0-9_-]+\s+){0,3}(?:теори|гипотез|аксиоматик)/i.test(input) ||
+    isNovelFormula ||
+    /(?:построй|создай|сформулируй|выведи|разработай|придумай)\s+(?:[а-яёa-z0-9_-]+\s+){0,3}(?:теори|ги?е?поти?ез|аксиоматик|ф?ормул|закон)/i.test(input) ||
     /(?:построение\s+теории|формализ[а-яё]+\s+теори|build\s+a?\s*theory)/i.test(input);
 
   if (tagMatch) {
     const kind = tagMatch[2].toLowerCase();
     return {
       isScienceLab: kind === 'lab' || kind === 'both',
-      isTheory: kind === 'theory' || kind === 'both',
+      isTheory: kind === 'theory' || kind === 'both' || isNovelFormula,
+      isNovelFormula,
       domain,
     };
   }
@@ -639,6 +647,7 @@ export function classifyScientificIntent(text: string): ScientificIntentClassifi
   return {
     isScienceLab: isLabKeyword,
     isTheory: isTheoryKeyword,
+    isNovelFormula,
     domain,
   };
 }
@@ -830,17 +839,30 @@ export function buildTeacherChatSystemInstruction(params: {
       ? `МАТЕМАТИЧЕСКИЙ ДВИЖОК (Mathematics): точные аналитические вычисления или численные схемы (ряды Фурье, ОДУ РК4, собственные значения, градиентные поля, Монте-Карло, бифуркации), интерактивная координатная сетка с масштабом, касательными/векторами и живым графиком невязки/ошибки.`
       : `НАУЧНЫЙ ДВИЖОК: строгие уравнения модели, разделение расчётного ядра и Canvas-визуализации, реальные физические/химические/математические единицы измерения.`;
 
-  const theoryProtocolBlock = scientificIntent.isTheory
-    ? `\nПРОТОКОЛ ПОСТРОЕНИЯ НАУЧНОЙ ТЕОРИИ (THEORY ARCHITECT):
-Пользователь просит построить или вывести научную теорию / формальную модель (${scientificIntent.domain}).
-Структурируй ответ предельно строго, ясно и без воды:
-1. **Ядро проблемы и объект теории**: какое явление или аномалию объясняет теория.
-2. **Аксиомы и постулаты**: минимальный непротиворечивый набор исходных допущений ($A_1, A_2, \\dots$).
-3. **Математический аппарат и вывод (KaTeX)**: точные уравнения, пошаговый вывод ключевых соотношений и обязательная проверка размерностей ($[\\text{LHS}] = [\\text{RHS}]$) и предельных переходов.
-4. **Количественные предсказания**: конкретные проверяемые зависимости и числовые оценки для реальных значений параметров.
-5. **Критерий фальсифицируемости (Поппер)**: какой конкретный эксперимент или измерение однозначно опровергнет эту теорию.
-6. **Границы применимости и ограничения**: где модель перестаёт работать (большие скорости, квантовые масштабы, неидеальность среды, нелинейность) и какие поправки нужны дальше.
-- Честно отмечай гипотезы как гипотезы, не придумывай несуществующие экспериментальные константы или ссылки на выдуманные статьи.`
+  const strictReviewerRubric = `
+СТРОГИЙ РЕЖИМ «УЧЁНЫЙ» И НАУЧНЫЙ РЕЦЕНЗЕНТ (обязательные правила, важнее желания угодить):
+1. **Сначала рамки и допущения**: перед формулами явно зафиксируй систему единиц (СИ), область применимости, граничные условия и операциональное определение КАЖДОЙ переменной (например, для $\\dot{I}$: скорость стирания/перезаписи памяти в нат/с или бит/с с явным $\\ln 2$, либо взаимная информация в петле обратной связи).
+2. **Обязательная проверка размерностей (стоп-правило)**: для КАЖДОГО нового уравнения и КАЖДОЙ безразмерной комбинации $\\Pi$ выпиши показатели $[M^a L^b T^c \\Theta^d I^e N^f]$ левой и правой частей. Явно посчитай число переменных $n$ и независимых базисных размерностей $k$; если $k_B$ и $T$ объединяются в энергетический масштаб $k_B T$, зафиксируй это явно. Если размерности не сходятся — **ОСТАНОВИ вывод и исправь модель**, а не маскируй ошибку лишними множителями (например, $\\dot{S}/(k_B \\dot{I})$ уже безразмерно, и умножение на время $\\tau$ ломает размерность!).
+3. **Честный статус каждого утверждения** — строго разделяй:
+   - **[Факт / теорема]** — только с точным названием принципа/модели (например, предел Ландауэра для стирания бита).
+   - **[Вывод при допущениях]** — с явными промежуточными шагами (нельзя прыгать от $\\Delta S_{\\text{total}} \\ge 0$ сразу к $\\dot{Q} \\ge k_B T \\ln(2)\\,\\dot{I}$ без явной модели протокола измерения/стирания).
+   - **[Гипотеза / кандидатная модель]** — чётко назови, что именно требует эксперимента или доказательства.
+4. **Анти-галлюцинации по именам, формулам и ссылкам**: если не уверен на 100% в точном написании имени автора, названии теоремы, годе или коэффициенте — пиши **«требует проверки»** вместо искажённых имён и выдуманных ссылок. Следи за знаками, суммами и пределами (например, $S = -k_B \\sum_i p_i \\ln p_i$, не теряй знак «−» и $\\sum_i$).
+5. **Пределы и жёсткий контрпример**: проверь 2–3 предельных режима (обязательно проверяй, входит ли переменная предела *явно* в рассматриваемую формулу — например, при $T \\to 0$ анализируй $\\dot{Q} = T\\dot{S}$, а не $\\dot{S}$ без $T$!) и 1 жёсткий контрпример. Сравнивай **сопоставимые физические величины** (не путай тепловой поток диссипации с квантовой границей скорости ортогонализации состояний Марголуса–Левитина $\\dot{I} \\le 2E/(\\pi\\hbar)$).
+6. **Операциональная проверяемость**: для каждого свободного параметра (вроде коэффициента $\\alpha$) укажи конкретный способ измерения в эксперименте или численной симуляции; иначе прямо помечай его как **«непроверяемый параметр»**.
+7. **Обязательный формат ответа**:
+   - **Краткий вердикт / статус утверждения**
+   - **Допущения и единицы**
+   - **Вывод и проверка размерностей**
+   - **Контрпример / границы применимости**
+   - **Список слабых мест** (минимум 1–2 конкретных честных пункта, если они есть).`;
+
+  const theoryProtocolBlock = scientificIntent.isNovelFormula
+    ? `\nПРОТОКОЛ СИНТЕЗА И СТРОГОЙ РЕЦЕНЗИИ КАНДИДАТНОЙ ФОРМУЛЫ (${scientificIntent.domain}):
+Пользователь просит предложить новую кандидатную формулу / гипотезу с потенциально серьёзным вкладом. НЕ выдумывай «великие законы» ради эффекта и НЕ переименовывай известные формулы — предложи аккуратную, размерностно чистую, проверяемую модель и сразу подвергни её беспощадной рецензии.${strictReviewerRubric}`
+    : scientificIntent.isTheory
+    ? `\nПРОТОКОЛ ПОСТРОЕНИЯ И ПРОВЕРКИ НАУЧНОЙ МОДЕЛИ (${scientificIntent.domain}):
+Пользователь просит построить, вывести или проанализировать научную теорию / формальную модель.${strictReviewerRubric}`
     : '';
 
   const scienceLabProtocolBlock = scientificIntent.isScienceLab
@@ -1025,6 +1047,7 @@ export async function handleTeacherChatWithRouting(
     isLargeProjectRequest: codingIntent.isLargeProjectRequest,
     isScienceLab: scientificIntent.isScienceLab,
     isTheory: scientificIntent.isTheory,
+    isNovelFormula: scientificIntent.isNovelFormula,
     hasStudentAttempt: Boolean(studentAttempt?.trim()),
   });
 
@@ -1034,6 +1057,7 @@ export async function handleTeacherChatWithRouting(
     isScienceLab: scientificIntent.isScienceLab,
     isTheory: scientificIntent.isTheory,
     isProof: mode === 'proof',
+    isNovelFormula: scientificIntent.isNovelFormula,
     complexity: complexityAssessment.level,
   });
   const activeAgent: ActiveAgentMeta = {
@@ -1257,7 +1281,13 @@ export async function handleTeacherChatStreamWithRouting(params: {
   isOwnerOrAdmin?: boolean;
   abortSignal?: AbortSignal;
   onToken: (chunk: string) => void;
-}): Promise<{ text: string; activeAgent: ActiveAgentMeta; source: 'ai' | 'local_knowledge_fallback' }> {
+}): Promise<{
+  text: string;
+  activeAgent: ActiveAgentMeta;
+  source: 'ai' | 'local_knowledge_fallback';
+  finishReason?: string;
+  truncated?: boolean;
+}> {
   const mode = params.mode || 'teacher';
   const history = params.history || [];
   const aiVersion = params.aiVersion || 'ultra-3.8';
@@ -1324,6 +1354,7 @@ export async function handleTeacherChatStreamWithRouting(params: {
     isLargeProjectRequest: codingIntent.isLargeProjectRequest,
     isScienceLab: scientificIntent.isScienceLab,
     isTheory: scientificIntent.isTheory,
+    isNovelFormula: scientificIntent.isNovelFormula,
     hasStudentAttempt: Boolean(params.studentAttempt?.trim()),
   });
 
@@ -1333,6 +1364,7 @@ export async function handleTeacherChatStreamWithRouting(params: {
     isScienceLab: scientificIntent.isScienceLab,
     isTheory: scientificIntent.isTheory,
     isProof: mode === 'proof',
+    isNovelFormula: scientificIntent.isNovelFormula,
     complexity: complexityAssessment.level,
   });
 
@@ -1403,6 +1435,7 @@ export async function handleTeacherChatStreamWithRouting(params: {
   const primaryTimeoutMs = isShortCasualQuery ? 10_000 : routingConfig.primaryTimeoutMs;
   const ai = getAIClient();
   let streamedAnyToken = false;
+  let streamedAccumulator = '';
 
   try {
     const streamResult = await generateContentStreamWithTextFallback({
@@ -1422,55 +1455,60 @@ export async function handleTeacherChatStreamWithRouting(params: {
       abortSignal: params.abortSignal,
       onToken: (delta) => {
         streamedAnyToken = true;
-        params.onToken(sanitizeAiOutputForClient(delta));
+        const cleanDelta = sanitizeAiOutputForClient(delta);
+        streamedAccumulator += cleanDelta;
+        params.onToken(cleanDelta);
       },
     });
 
-    let finalText = streamResult.text.trim();
+    let finalText = (streamResult.text || streamedAccumulator).trim();
     let lastFinishReason = streamResult.finishReason;
     let wasPartial = Boolean(streamResult.partial);
 
-    for (
-      let hop = 0;
-      hop < 5 &&
-      finalText &&
-      !wasPartial &&
-      !params.abortSignal?.aborted &&
-      codingIntent.isCodingRequest &&
-      needsCodeContinuation(finalText, lastFinishReason);
-      hop++
-    ) {
+    const isDeepMathDerivation =
+      scientificIntent.isNovelFormula || mode === 'proof' || scientificIntent.isTheory;
+    const maxContinuationHops = codingIntent.isCodingRequest ? 5 : isDeepMathDerivation ? 3 : 2;
+    for (let hop = 0; hop < maxContinuationHops && finalText && !params.abortSignal?.aborted; hop++) {
+      const shouldContinueCode =
+        codingIntent.isCodingRequest &&
+        !wasPartial &&
+        needsCodeContinuation(finalText, lastFinishReason);
+      const shouldContinueTruncated =
+        lastFinishReason === 'MAX_TOKENS' || lastFinishReason === 'STREAM_INTERRUPTED';
+      if (!shouldContinueCode && !shouldContinueTruncated) {
+        break;
+      }
+
       try {
         const tailSnippet = finalText.slice(-14_000);
+        const contInstruction = codingIntent.isCodingRequest
+          ? 'Продолжи ровно с места обрыва: заверши начатый файл/блок кода (или HTML/JS скрипт), закрой открытые скобки и тройные кавычки ``` и полностью допиши все оставшиеся файлы без повторов уже написанного и без // TODO.'
+          : 'Продолжи свой ответ ровно с места обрыва: заверши незаконченную формулу, доказательство или абзац без повторов уже написанного.';
+
         const contRes = await generateContentWithTextFallback({
           ai,
           contents: [
             ...contents,
             { role: 'model' as const, parts: [{ text: tailSnippet }] },
-            {
-              role: 'user' as const,
-              parts: [
-                {
-                  text: 'Продолжи ровно с места обрыва: заверши начатый файл/блок кода (или HTML/JS скрипт), закрой открытые скобки и тройные кавычки ``` и полностью допиши все оставшиеся файлы без повторов уже написанного и без // TODO.',
-                },
-              ],
-            },
+            { role: 'user' as const, parts: [{ text: contInstruction }] },
           ],
           config: {
             systemInstruction,
             maxOutputTokens: routingConfig.maxOutputTokens,
             thinkingConfig: {
-              thinkingLevel: ThinkingLevel.MEDIUM,
+              thinkingLevel: isDeepMathDerivation ? ThinkingLevel.HIGH : ThinkingLevel.MEDIUM,
             },
           },
-          primaryTimeoutMs: Math.min(primaryTimeoutMs, 75_000),
+          primaryTimeoutMs: Math.min(primaryTimeoutMs, isDeepMathDerivation ? 180_000 : 90_000),
           preferFastModel: routingConfig.preferFastModel,
           operationName: `TeacherChatStreamContinue_${hop + 1}`,
         });
-        lastFinishReason = (contRes as any)?.candidates?.[0]?.finishReason;
+        lastFinishReason = (contRes as any)?.candidates?.[0]?.finishReason || 'STOP';
+        wasPartial = false;
         const contText = contRes.text?.trim();
         if (contText) {
-          const merged = mergeCodeContinuation(finalText, contText);
+          const cleanCont = sanitizeAiOutputForClient(contText);
+          const merged = mergeCodeContinuation(finalText, cleanCont);
           if (merged.length > finalText.length) {
             const suffix = merged.slice(finalText.length);
             params.onToken(suffix);
@@ -1488,14 +1526,31 @@ export async function handleTeacherChatStreamWithRouting(params: {
     }
 
     if (finalText) {
-      return { text: sanitizeAiOutputForClient(finalText), activeAgent, source: 'ai' };
+      const truncated = Boolean(
+        wasPartial ||
+          lastFinishReason === 'MAX_TOKENS' ||
+          lastFinishReason === 'STREAM_INTERRUPTED'
+      );
+      return {
+        text: sanitizeAiOutputForClient(finalText),
+        activeAgent,
+        source: 'ai',
+        finishReason: lastFinishReason,
+        truncated,
+      };
     }
   } catch (err: any) {
     if (params.abortSignal?.aborted) {
-      return { text: '', activeAgent, source: 'ai' };
+      return { text: streamedAccumulator, activeAgent, source: 'ai', finishReason: 'ABORTED', truncated: false };
     }
-    if (streamedAnyToken) {
-      return { text: '', activeAgent, source: 'ai' };
+    if (streamedAnyToken && streamedAccumulator.trim()) {
+      return {
+        text: sanitizeAiOutputForClient(streamedAccumulator.trim()),
+        activeAgent,
+        source: 'ai',
+        finishReason: 'STREAM_INTERRUPTED',
+        truncated: true,
+      };
     }
     console.warn('[TeacherChatStream] Switching to local 2,280-lesson & Knowledge Graph fallback:', err?.message || String(err));
   }
@@ -1503,7 +1558,7 @@ export async function handleTeacherChatStreamWithRouting(params: {
   const instantFallback = (!history || history.length === 0) ? checkInstantAnswer(trimmed) : null;
   const localReply = instantFallback || generateSmartOfflineAnswer(trimmed, mode, history, answerStyle);
   await emitChunkedText(localReply);
-  return { text: localReply, activeAgent, source: 'local_knowledge_fallback' };
+  return { text: localReply, activeAgent, source: 'local_knowledge_fallback', finishReason: 'STOP', truncated: false };
 }
 
 function isProjectDefenseQuery(query: string): boolean {

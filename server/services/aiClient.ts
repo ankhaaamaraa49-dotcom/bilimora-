@@ -59,6 +59,7 @@ export function resolveAiVersionRouting(
     isScienceLab?: boolean;
     isTheory?: boolean;
     isProof?: boolean;
+    isNovelFormula?: boolean;
     complexity?: AiRoutingComplexity;
   }
 ): AiRoutingConfig {
@@ -68,6 +69,7 @@ export function resolveAiVersionRouting(
   const isScienceLab = Boolean(codingContext?.isScienceLab);
   const isTheory = Boolean(codingContext?.isTheory);
   const isProof = Boolean(codingContext?.isProof);
+  const isNovelFormula = Boolean(codingContext?.isNovelFormula);
   const complexity = codingContext?.complexity;
 
   if (normalized.includes('fast') || normalized.includes('lite') || normalized.includes('mini')) {
@@ -82,25 +84,38 @@ export function resolveAiVersionRouting(
     };
   }
 
+  if (isNovelFormula) {
+    return {
+      tier: 'deep_reasoning',
+      thinkingLevel: ThinkingLevel.XHIGH,
+      preferFastModel: false,
+      primaryTimeoutMs: 300_000,
+      resilienceTimeoutMs: 420_000,
+      maxOutputTokens: 65_536,
+      label: 'ARCHI Deep Discovery',
+    };
+  }
+
   if (isLargeProject || isScienceLab) {
     return {
       tier: 'deep_reasoning',
       thinkingLevel: ThinkingLevel.XHIGH,
       preferFastModel: false,
-      primaryTimeoutMs: 110_000,
-      resilienceTimeoutMs: 210_000,
+      primaryTimeoutMs: 180_000,
+      resilienceTimeoutMs: 300_000,
       maxOutputTokens: 65_536,
       label: isScienceLab ? 'ARCHI Science Lab Architect' : 'ARCHI Systems Architect',
     };
   }
 
   if (isCoding || isTheory || isProof) {
+    const isMathDerivation = isProof || isTheory;
     return {
       tier: 'deep_reasoning',
       thinkingLevel: deepReasoning || isCoding || isTheory || isProof || complexity === 'deep' ? ThinkingLevel.XHIGH : ThinkingLevel.HIGH,
       preferFastModel: false,
-      primaryTimeoutMs: isProof ? 95_000 : 100_000,
-      resilienceTimeoutMs: 200_000,
+      primaryTimeoutMs: isMathDerivation ? 240_000 : 120_000,
+      resilienceTimeoutMs: isMathDerivation ? 360_000 : 240_000,
       maxOutputTokens: 65_536,
       label: isProof ? 'ARCHI Proof Engine' : isTheory ? 'ARCHI Theory Architect' : 'ARCHI Code Engineer',
     };
@@ -111,8 +126,8 @@ export function resolveAiVersionRouting(
       tier: 'deep_reasoning',
       thinkingLevel: ThinkingLevel.XHIGH,
       preferFastModel: false,
-      primaryTimeoutMs: 85_000,
-      resilienceTimeoutMs: 145_000,
+      primaryTimeoutMs: 180_000,
+      resilienceTimeoutMs: 300_000,
       maxOutputTokens: 32_768,
       label: 'ARCHI Deep System-2',
     };
@@ -326,7 +341,7 @@ export async function generateContentWithTextFallback(params: {
   const safeContents = sanitizeOutboundAiContents(params.contents);
   const safeConfig = sanitizeOutboundAiConfig(params.config);
   const preferred = params.preferFastModel ? FALLBACK_TEXT_MODEL : getPreferredTextModel();
-  const fallbackTimeoutMs = Math.max(25_000, params.primaryTimeoutMs ?? 25_000);
+  const fallbackTimeoutMs = Math.min(120_000, Math.max(25_000, params.primaryTimeoutMs ?? 25_000));
 
   if (preferred === FALLBACK_TEXT_MODEL) {
     return await generateOnFallbackModel({
@@ -478,7 +493,7 @@ export async function generateContentStreamWithTextFallback(params: {
     }
   };
 
-  const fallbackTimeoutMs = Math.max(25_000, params.primaryTimeoutMs ?? 25_000);
+  const fallbackTimeoutMs = Math.min(120_000, Math.max(25_000, params.primaryTimeoutMs ?? 25_000));
 
   const runFallbackStream = async (): Promise<StreamTextResult> => {
     try {

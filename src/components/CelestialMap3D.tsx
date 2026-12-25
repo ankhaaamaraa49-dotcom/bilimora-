@@ -542,14 +542,23 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
 
     animate();
 
+    let resizeRafId = 0;
+    let lastWidth = 0;
+    let lastHeight = 0;
     const handleResize = () => {
-      if (!container) return;
-      const newWidth = container.clientWidth;
-      const newHeight = container.clientHeight;
-      if (!newWidth || !newHeight) return;
-      camera.aspect = newWidth / newHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(newWidth, newHeight);
+      if (resizeRafId) return;
+      resizeRafId = requestAnimationFrame(() => {
+        resizeRafId = 0;
+        if (disposed || !container) return;
+        const newWidth = container.clientWidth;
+        const newHeight = container.clientHeight;
+        if (!newWidth || !newHeight || (newWidth === lastWidth && newHeight === lastHeight)) return;
+        lastWidth = newWidth;
+        lastHeight = newHeight;
+        camera.aspect = newWidth / newHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(newWidth, newHeight);
+      });
     };
 
     const resizeObserver = new ResizeObserver(handleResize);
@@ -559,6 +568,7 @@ export const CelestialMap3D: React.FC<CelestialMap3DProps> = ({
       disposed = true;
       if (timerIsTimeout) window.clearTimeout(timerId);
       else cancelAnimationFrame(timerId);
+      if (resizeRafId) cancelAnimationFrame(resizeRafId);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);

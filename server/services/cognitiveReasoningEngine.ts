@@ -15,6 +15,7 @@ export interface QueryComplexityAssessment {
   needsFirstPrinciples: boolean;
   needsQuantitativeVerification: boolean;
   isFrontierResearch?: boolean;
+  isNovelFormula?: boolean;
 }
 
 const ALL_DISCOVERIES_FLAT: FullDiscovery[] = Object.values(ALL_700_DISCOVERIES).flat();
@@ -40,6 +41,7 @@ export function classifyQueryComplexity(
     isLargeProjectRequest?: boolean;
     isScienceLab?: boolean;
     isTheory?: boolean;
+    isNovelFormula?: boolean;
     hasStudentAttempt?: boolean;
   }
 ): QueryComplexityAssessment {
@@ -65,6 +67,7 @@ export function classifyQueryComplexity(
       needsFirstPrinciples: false,
       needsQuantitativeVerification: false,
       isFrontierResearch: false,
+      isNovelFormula: false,
     };
   }
 
@@ -128,10 +131,23 @@ export function classifyQueryComplexity(
     signals.push('explicit_deep_reasoning');
   }
 
+  const isNovelFormula =
+    Boolean(context?.isNovelFormula) ||
+    /(?:(?:нов\p{L}*|оригинальн\p{L}*|неизвестн\p{L}*|никогда\s+не\s+существ\p{L}*|прорывн\p{L}*|сво[юйя]|собственн\p{L}*|novel|original|never\s+existed|new|шинэ)\s+(?:\p{L}+\s+){0,2}(?:ф?ормул\p{L}*|закон\p{L}*|уравнен\p{L}*|теорем\p{L}*|ги?е?поти?ез\p{L}*|formula|equation|law|conjecture|томьёо|хууль))|(?:(?:придум\p{L}*|изобрет\p{L}*|откро\p{L}*|вывед\p{L}*|созда\p{L}*|сдела\p{L}*|derive|invent|discover)\s+(?:\p{L}+\s+){0,3}(?:ф?ормул\p{L}*|закон\p{L}*|ги?е?поти?ез\p{L}*|formula|equation|conjecture|томьёо))/iu.test(
+      lower
+    );
+
   const isFrontierResearch =
+    isNovelFormula ||
     /(?:задач\p{L}*\s+тысячел|проблем\p{L}*\s+тысячел|millennium\s+prize|институт\p{L}*\s+клэя|clay\s+math|гипотез\p{L}*\s+риман|riemann\s+hypothesis|дзет\p{L}*\s+функци\p{L}*\s+риман|\bp\s*(?:vs|против|=|!=|≠)\s*np\b|равенств\p{L}*\s+p\s+и\s+np|навье[\s–-]*стокс|navier[\s–-]*stokes|янг[\s–-]*миллс|yang[\s–-]*mills|щел\p{L}*\s+(?:в\s+спектре\s+)?масс|б[её]рч[\s–-]*суиннертон|birch[\s–-]*swinnerton|гипотез\p{L}*\s+ходж|hodge\s+conjecture|гипотез\p{L}*\s+пуанкаре|poincar[eé]\s+conjecture|гольдбах|goldbach|коллатц|collatz|нереш[её]нн\p{L}*\s+(?:проблем|задач)|олимпиад\p{L}*\s+(?:задач|уровн)|\b(?:imo|ipho|icho|ibo|ioi)\b|докажи\s+строг|высш\p{L}*\s+матем|тензорн\p{L}*\s+исчисл|квантов\p{L}*\s+теори\p{L}*\s+пол|общ\p{L}*\s+теори\p{L}*\s+относительн)/iu.test(
       lower
     );
+
+  if (isNovelFormula) {
+    score += 70;
+    domains.add('novel_formula_synthesis');
+    signals.push('novel_formula_discovery');
+  }
 
   if (isFrontierResearch) {
     score += 65;
@@ -154,11 +170,13 @@ export function classifyQueryComplexity(
     needsFirstPrinciples: level === 'analytical' || level === 'deep' || isFrontierResearch,
     needsQuantitativeVerification:
       isFrontierResearch ||
+      isNovelFormula ||
       domains.has('formal_proof') ||
       domains.has('stem_quantitative') ||
       domains.has('natural_science') ||
       Boolean(context?.isTheory),
     isFrontierResearch,
+    isNovelFormula,
   };
 }
 
@@ -377,6 +395,19 @@ export function buildSystem2ReasoningProtocol(
       '  4) Пошаговый вывод/доказательство без пропусков («очевидно» запрещено) с проверкой размерностей [LHS]=[RHS] и знаков.',
       '  5) Двойная независимая проверка: проверь результат вторым способом (подстановка малых n, предельные переходы, численная оценка, контрпримеры, вырожденные случаи).',
       '  6) Честный вердикт: чётко отдели строго доказанную часть от эвристики, гипотезы и открытой проблемы.'
+    );
+  }
+
+  if (assessment.isNovelFormula) {
+    rules.push(
+      '',
+      'РЕЖИМ СТРОГОГО НАУЧНОГО РЕЦЕНЗЕНТА («УЧЁНЫЙ» — ПРОВЕРЯЙ ВНУТРЕННЕ ПЕРЕД ОТВЕТОМ):',
+      '• Сначала рамки, система единиц СИ, граничные условия и точное определение каждой переменной (не смешивай поток стирания, взаимную информацию и скорость переходов).',
+      '• Для КАЖДОГО уравнения и каждой Π-комбинации выпиши степени размерностей [M^a L^b T^c Θ^d ...] слева и справа и проверь счёт переменных/размерностей; при несовпадении ОСТАНОВИ вывод и исправь модель.',
+      '• Чётко разделяй статусы: [Факт / теорема], [Вывод при допущениях], [Гипотеза / кандидатная модель].',
+      '• Не уверен в имени автора, названии теоремы или коэффициенте — пиши «требует проверки». Проверяй знаки, суммы и индексы (не теряй минус и ∑).',
+      '• Проверь 2–3 предела (включая проверку, входит ли переменная предела явно в формулу!) и 1 жёсткий контрпример с сопоставимыми величинами (не путай тепловой поток с квантовым пределом скорости).',
+      '• Для каждого свободного параметра укажи способ измерения или пометь «непроверяемый параметр», и обязательно перечисли минимум 1–2 слабых места модели.'
     );
   }
 

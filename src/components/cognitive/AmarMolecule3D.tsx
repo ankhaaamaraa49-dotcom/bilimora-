@@ -483,12 +483,23 @@ export const AmarMolecule3D: React.FC<AmarMolecule3DProps> = ({
     rebuildFnRef.current = rebuildMolecule;
     rebuildMolecule();
 
+    let resizeRafId = 0;
+    let lastWidth = 0;
+    let lastHeight = 0;
     const resizeObserver = new ResizeObserver(() => {
-      const w = Math.max(container.clientWidth || 500, 240);
-      const h = Math.max(container.clientHeight || 280, 180);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      if (resizeRafId) return;
+      resizeRafId = requestAnimationFrame(() => {
+        resizeRafId = 0;
+        if (disposed) return;
+        const w = Math.max(container.clientWidth || 500, 240);
+        const h = Math.max(container.clientHeight || 280, 180);
+        if (w === lastWidth && h === lastHeight) return;
+        lastWidth = w;
+        lastHeight = h;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      });
     });
     resizeObserver.observe(container);
 
@@ -565,6 +576,7 @@ export const AmarMolecule3D: React.FC<AmarMolecule3DProps> = ({
       disposed = true;
       if (isTimeout) window.clearTimeout(timerId);
       else cancelAnimationFrame(timerId);
+      if (resizeRafId) cancelAnimationFrame(resizeRafId);
       resizeObserver.disconnect();
       controls.dispose();
       cleanupEnv();

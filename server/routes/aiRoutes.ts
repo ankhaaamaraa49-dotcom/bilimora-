@@ -318,6 +318,8 @@ export function createAiRouter(aiGuard: RequestHandler[] = buildDefaultAiGuard()
       res.setHeader('Cache-Control', 'no-cache, no-transform');
       res.setHeader('Connection', 'keep-alive');
       res.setHeader('X-Accel-Buffering', 'no');
+      req.setTimeout?.(0);
+      res.setTimeout?.(0);
       res.flushHeaders?.();
 
       const writeSse = (event: string, data: unknown) => {
@@ -325,8 +327,15 @@ export function createAiRouter(aiGuard: RequestHandler[] = buildDefaultAiGuard()
         res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
       };
 
+      const keepAliveTimer = setInterval(() => {
+        if (!res.writableEnded) {
+          res.write(': keepalive\n\n');
+        }
+      }, 15_000);
+
       const abortController = new AbortController();
       res.on('close', () => {
+        clearInterval(keepAliveTimer);
         if (!res.writableEnded) {
           abortController.abort();
         }
@@ -371,6 +380,8 @@ export function createAiRouter(aiGuard: RequestHandler[] = buildDefaultAiGuard()
           reply: orchestrated.reply,
           activeAgent: orchestrated.activeAgent,
           orchestration: orchestrated.orchestration,
+          ...(orchestrated.finishReason ? { finishReason: orchestrated.finishReason } : {}),
+          ...(orchestrated.truncated ? { truncated: true } : {}),
           ...(orchestrated.codeAudit ? { codeAudit: orchestrated.codeAudit } : {}),
           source: orchestrated.source,
           quota,
@@ -383,6 +394,7 @@ export function createAiRouter(aiGuard: RequestHandler[] = buildDefaultAiGuard()
           });
         }
       } finally {
+        clearInterval(keepAliveTimer);
         if (!res.writableEnded) {
           res.end();
         }
