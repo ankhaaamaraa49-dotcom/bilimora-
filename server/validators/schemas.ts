@@ -232,6 +232,7 @@ export const chatSchema = z.object({
   webSearch: z.boolean().optional().default(false),
   studentAttempt: z.string().max(16000).optional(),
   agentId: z.string().trim().max(80).optional(),
+  independenceMode: z.enum(['independent', 'socrates', 'guided', 'demonstration']).optional(),
 });
 
 export const drawImageSchema = z.object({
@@ -614,6 +615,74 @@ export const programCompleteDaySchema = z.object({
   score: z.number().min(0).max(100).optional().default(85),
   reflection: z.string().trim().max(4000).optional(),
   timeSpentMinutes: z.number().int().min(1).max(480).optional(),
+});
+
+export const INDEPENDENCE_MODES = ['independent', 'socrates', 'guided', 'demonstration'] as const;
+
+export const TRANSFER_PRINCIPLES = [
+  'exponential_half_life',
+  'invariant_momentum',
+  'marginal_optimum',
+  'graph_degree_parity',
+] as const;
+
+export const TRANSFER_VARIANTS = [
+  'familiar_practice',
+  'reworded_context',
+  'cross_domain',
+  'extra_constraint',
+  'incomplete_data',
+] as const;
+
+export const reasoningVerifySchema = z.object({
+  userId: z.string().trim().max(128).optional(),
+  problemStatement: z.string().trim().max(4000).optional().default(''),
+  givenContext: z.string().trim().max(3000).optional().default(''),
+  solutionText: z.string().trim().min(1, 'Введите хотя бы один шаг рассуждения').max(16000),
+  statedConfidencePct: z.number().min(0).max(100).nullable().optional(),
+  recordCalibration: z.boolean().optional().default(false),
+});
+
+export const independenceSessionSchema = z.object({
+  userId: z.string().trim().max(128).optional(),
+  topic: z.string().trim().min(1).max(160),
+  mode: z.enum(INDEPENDENCE_MODES),
+  startedIndependently: z.boolean().optional().default(true),
+  hintsCount: z.number().int().min(0).max(50).optional().default(0),
+  hintTypesUsed: z
+    .array(z.enum(['conceptual', 'structural', 'worked_step', 'demonstration']))
+    .max(20)
+    .optional()
+    .default([]),
+  continuedWithoutFurtherHelp: z.boolean().optional().default(true),
+  selfDetectedErrors: z.number().int().min(0).max(20).optional().default(0),
+  selfCorrected: z.boolean().optional().default(false),
+  explanationQualityScore: z.number().min(0).max(100).nullable().optional().default(null),
+  solvedUnfamiliarTask: z.boolean().optional().default(false),
+  transferredAcrossDomain: z.boolean().optional().default(false),
+  solvedSuccessfully: z.boolean().optional().default(false),
+});
+
+export const independenceActionCheckSchema = z.object({
+  mode: z.enum(INDEPENDENCE_MODES),
+  requestedAction: z.enum(['ask_hint', 'show_solution', 'verify_attempt']),
+});
+
+export const transferGenerateParametricSchema = z.object({
+  userId: z.string().trim().max(128).optional(),
+  principleId: z.enum(TRANSFER_PRINCIPLES).optional().default('exponential_half_life'),
+  variantKind: z.enum(TRANSFER_VARIANTS).optional().default('cross_domain'),
+  difficulty: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+  seed: z.number().int().min(0).max(2_000_000_000).optional(),
+});
+
+export const transferSubmitAttemptSchema = z.object({
+  userId: z.string().trim().max(128).optional(),
+  taskId: z.string().trim().min(3, 'Идентификатор задачи обязателен').max(120),
+  answerText: z.string().trim().min(1, 'Введите ответ или вывод о неполноте данных').max(1000),
+  explanationText: z.string().trim().max(2000).optional().default(''),
+  usedHint: z.boolean().optional().default(false),
+  independenceMode: z.enum(INDEPENDENCE_MODES).optional(),
 });
 
 export function validateInput<T>(schema: z.ZodType<T>, rawBody: unknown): T {

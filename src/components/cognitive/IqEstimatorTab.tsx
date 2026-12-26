@@ -418,9 +418,9 @@ export const IqEstimatorTab: React.FC<IqEstimatorTabProps> = ({ onOpenAiTeacher 
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <p className="leading-relaxed">
                 {tr(
-                  'Это образовательная ориентировочная оценка (доверительный интервал ±6 баллов, потолок 142). Она не заменяет стандартизированную клиническую или психометрическую диагностику.',
-                  'Энэ нь сургалтын зориулалттай ойролцоо үнэлгээ (±6 онооны итгэх завсар, дээд хязгаар 142). Стандартчилагдсан эмнэлзүйн болон психометрийн оношилгоог орлохгүй.',
-                  'This is an educational estimate (confidence interval ±6 points, ceiling 142). It does not replace standardized clinical or psychometric evaluation.'
+                  'Это учебная тренировка навыков распознавания закономерностей (ориентировочный разброс ±6, потолок 142), а не фиксированная оценка интеллекта или ценности человека. Результат показывает текущую практику и не заменяет клиническую диагностику.',
+                  'Энэ нь зүй тогтол таних дадлагын үнэлгээ (±6 зөрүү, дээд хязгаар 142) бөгөөд хүний оюуны тогтмол хэмжүүр эсвэл үнэ цэнийн шалгуур биш юм. Одоогийн дадлагын явцыг л харуулна.',
+                  'This is a pattern-reasoning practice check (educational spread ±6, ceiling 142), not a fixed intelligence label or measure of human worth. It reflects current practice and does not replace standardized psychometric testing.'
                 )}
               </p>
             </div>

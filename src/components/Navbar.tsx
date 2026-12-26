@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  Search, Bookmark, Menu, X, Moon, Sun, Camera, HelpCircle, Info, ChevronDown, BrainCircuit, Compass, FlaskConical, Layers, Award, PenLine, Map as MapIcon, BookCheck, Crown
+  Search, Bookmark, Menu, X, Moon, Sun, Camera, HelpCircle, Info, ChevronDown, BrainCircuit, Compass, FlaskConical, Layers, Award, PenLine, Map as MapIcon, BookCheck, Crown, GraduationCap
 } from 'lucide-react';
 import type { UserAccount, UserPlan } from '../types.ts';
 import { useLanguage } from '../i18n/LanguageContext.tsx';
@@ -147,6 +147,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                   >
                     <BookCheck className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
                     <span>{tr('ОГЭ / ЕГЭ · ФИПИ', 'ОГЭ / ЕГЭ · ФИПИ', 'OGE / EGE · FIPI')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleLinkClick('harvard-prep')}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-[#A51C30] dark:text-[#F06478] hover:bg-[#F8FAFC] dark:hover:bg-[#1A1D23] transition-colors cursor-pointer text-left"
+                  >
+                    <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+                    <span>{tr('Гарвард (SAT / ACT / AP)', 'Харвард (SAT / ACT / AP)', 'Harvard (SAT / ACT / AP)')}</span>
                   </button>
                   <button
                     type="button"
@@ -397,6 +405,13 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <BookCheck className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
               <span>{tr('ОГЭ / ЕГЭ', 'ОГЭ / ЕГЭ', 'OGE / EGE')}</span>
+            </button>
+            <button
+              onClick={() => handleLinkClick('harvard-prep')}
+              className="px-3 py-2 rounded-lg border border-[#A51C30]/40 text-xs font-semibold text-[#A51C30] dark:text-[#F06478] flex items-center gap-2"
+            >
+              <GraduationCap className="w-3.5 h-3.5" />
+              <span>{tr('Гарвард / SAT', 'Харвард / SAT', 'Harvard / SAT')}</span>
             </button>
             <button
               onClick={() => handleLinkClick('chess')}

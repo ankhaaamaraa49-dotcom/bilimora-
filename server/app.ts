@@ -87,6 +87,10 @@ export function createApiApp(): Express {
       '.server_research_store.json',
       '.server_shiva_store.json',
       '.server_agi_store.json',
+      '.server_deep_research_store.json',
+      '.server_predictive_store.json',
+      '.server_independence_store.json',
+      '.server_transfer_store.json',
     ].map((f) => verifyLatestBackupIntegrity(f));
 
     res.json({
@@ -110,13 +114,13 @@ export function createApiApp(): Express {
   ];
 
   app.use(createAuthRouter());
-  app.use(createAiRouter(aiGuard));
+  app.use(createAiRouter(aiGuard, aiIpLimiter));
   app.use(createMediaAndGmailRouter());
   app.use(createResearchAndKnowledgeRouter(aiGuard));
   app.use(createCognitiveRouter(aiGuard));
   app.use(createShivaRouter(aiGuard));
   app.use(createAgiRouter());
-  app.use(createInnovationRouter(aiGuard));
+  app.use(createInnovationRouter(aiGuard, aiIpLimiter));
   app.use(createDeepResearchRouter(aiGuard));
 
   app.use('/api', (_req: Request, res: Response) => {

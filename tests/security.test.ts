@@ -1160,6 +1160,51 @@ describe('Bilimora Security Verification Suite', () => {
     });
     assert.equal(badGmailToken.status, 401);
   });
+
+  it('enforces magic-byte signature checks on arrayBuffer fallback and strict deep-research duration whitelist', async () => {
+    const { safeFetchImage } = await import('../server/utils/ssrfGuard.ts');
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = (async () =>
+        ({
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'image/png' }),
+          body: null,
+          arrayBuffer: async () => Buffer.from('<html>not a png</html>').buffer,
+        }) as unknown as Response) as typeof fetch;
+
+      const spoofed = await safeFetchImage('https://example.com/fake.png');
+      assert.equal(spoofed.ok, false);
+      if (!spoofed.ok) {
+        assert.equal(spoofed.status, 415);
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    const reg = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'marathon.whitelist@example.com',
+        password: 'StrongPassword#456',
+        mode: 'register',
+      }),
+    });
+    const cookie = extractCookieHeader(reg.headers.getSetCookie?.() || []);
+
+    const badDuration = await fetch(`${baseUrl}/api/deep-research/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        prompt: 'Проверить термодинамический предел стирания памяти в цикле',
+        targetDurationMinutes: 17,
+        lang: 'ru',
+      }),
+    });
+    assert.equal(badDuration.status, 400);
+  });
 });
 
 

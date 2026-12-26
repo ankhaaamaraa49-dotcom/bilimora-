@@ -19,6 +19,22 @@ export type TeacherMode =
   | 'reverse'
   | 'challenge';
 
+export interface ChatVerificationCertificate {
+  status: 'verified' | 'si_verified' | 'mismatch' | 'invalid_syntax' | 'incomplete';
+  mode: 'equivalence' | 'derivative' | 'dimensions';
+  input: string;
+  reproChecksum: string;
+  steps: string[];
+  origin?: 'user_input' | 'assistant_output';
+}
+
+export interface ChatResponseEvaluation {
+  isSocraticCompliant: boolean;
+  hallucinationRisk: 'low' | 'moderate' | 'unverified';
+  pedagogicalQualityScore: number;
+  notes?: string[];
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'model';
@@ -27,6 +43,9 @@ export interface ChatMessage {
   mode?: TeacherMode;
   studentAttempt?: string;
   activeAgent?: ActiveAgentMeta;
+  verificationCertificates?: ChatVerificationCertificate[];
+  orchestrationWarnings?: string[];
+  evaluation?: ChatResponseEvaluation;
   imageUrl?: string;
   imageMimeType?: string;
   imagePrompt?: string;

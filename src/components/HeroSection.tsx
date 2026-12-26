@@ -1,11 +1,15 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { ArrowRight, Send, Globe as GlobeIcon, Map as MapIcon, Compass, BrainCircuit, FlaskConical, Presentation, PenLine, BookCheck, Crown } from 'lucide-react';
-import { Globe3D } from './Globe3D.tsx';
-import { WorldMapExplorer } from './WorldMapExplorer.tsx';
 import { ErrorBoundary } from './ErrorBoundary.tsx';
 import { useLanguage } from '../i18n/LanguageContext.tsx';
 import { lazyWithRetry } from '../utils/lazyWithRetry.ts';
 
+const Globe3D = lazyWithRetry(() =>
+  import('./Globe3D.tsx').then((m) => ({ default: m.Globe3D }))
+);
+const WorldMapExplorer = lazyWithRetry(() =>
+  import('./WorldMapExplorer.tsx').then((m) => ({ default: m.WorldMapExplorer }))
+);
 const CelestialMap3D = lazyWithRetry(() =>
   import('./CelestialMap3D.tsx').then((m) => ({ default: m.CelestialMap3D }))
 );
@@ -307,10 +311,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             {activeTab === 'globe' && (
               <div className="animate-fadeIn flex-1">
                 <ErrorBoundary fallbackTitle={tr('3D-глобус временно недоступен', '3D дэлхий түр ачаалагдсангүй', '3D globe temporarily unavailable')}>
-                  <Globe3D
-                    onSelectCategory={onSelectCategory}
-                    onExploreKnowledge={onStartLearning}
-                  />
+                  <Suspense fallback={<div className="w-full h-[460px] rounded-xl bg-[#F1F5F9] dark:bg-[#0B1220] border border-[#E2E8F0] dark:border-[#283852]" />}>
+                    <Globe3D
+                      onSelectCategory={onSelectCategory}
+                      onExploreKnowledge={onStartLearning}
+                    />
+                  </Suspense>
                 </ErrorBoundary>
               </div>
             )}
@@ -318,11 +324,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             {activeTab === 'worldmap' && (
               <div className="animate-fadeIn flex-1">
                 <ErrorBoundary fallbackTitle={tr('Карта мира временно недоступна', 'Дэлхийн газрын зураг түр ачаалагдсангүй', 'World map temporarily unavailable')}>
-                  <WorldMapExplorer
-                    onSelectCategory={onSelectCategory}
-                    onExploreKnowledge={onStartLearning}
-                    onOpenAiTeacher={onOpenAiTeacher}
-                  />
+                  <Suspense fallback={<div className="w-full h-[460px] rounded-xl bg-[#F1F5F9] dark:bg-[#0B1220] border border-[#E2E8F0] dark:border-[#283852]" />}>
+                    <WorldMapExplorer
+                      onSelectCategory={onSelectCategory}
+                      onExploreKnowledge={onStartLearning}
+                      onOpenAiTeacher={onOpenAiTeacher}
+                    />
+                  </Suspense>
                 </ErrorBoundary>
               </div>
             )}

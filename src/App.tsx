@@ -95,6 +95,11 @@ const OgeMathTrainerSection = lazyWithRetry(() =>
     default: m.OgeMathTrainerSection,
   }))
 );
+const HarvardExamPrepSection = lazyWithRetry(() =>
+  import('./components/HarvardExamPrepSection.tsx').then((m) => ({
+    default: m.HarvardExamPrepSection,
+  }))
+);
 
 const DiscoveryDetailModal = lazyWithRetry(() =>
   import('./components/DiscoveryDetailModal.tsx').then((m) => ({ default: m.DiscoveryDetailModal }))
@@ -219,9 +224,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    void import('./services/firebaseDb.ts')
-      .then((m) => m.testFirestoreConnection())
-      .catch(() => {});
+    let cancelled = false;
     purgeLegacyAuthStorage();
     const controller = new AbortController();
     apiFetch<{
@@ -270,7 +273,32 @@ export default function App() {
       .catch(() => {
         // Offline or cancelled during unmount
       });
-    return () => controller.abort();
+
+    // Defer Firebase SDK import & warmup off the critical boot burst so unauthenticated landings stay lightweight
+    const scheduleIdle =
+      typeof window !== 'undefined' && 'requestIdleCallback' in window
+        ? (cb: () => void) => (window as any).requestIdleCallback(cb, { timeout: 4500 })
+        : (cb: () => void) => window.setTimeout(cb, 3200);
+    const idleHandle = scheduleIdle(() => {
+      if (cancelled) return;
+      void import('./services/firebaseDb.ts')
+        .then((m) => m.testFirestoreConnection())
+        .catch(() => {});
+    });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      if (typeof window !== 'undefined' && 'cancelIdleCallback' in window && typeof idleHandle === 'number') {
+        try {
+          (window as any).cancelIdleCallback(idleHandle);
+        } catch {
+          window.clearTimeout(idleHandle);
+        }
+      } else if (typeof idleHandle === 'number') {
+        window.clearTimeout(idleHandle);
+      }
+    };
   }, []);
 
   const [savedDiscoveryIds, setSavedDiscoveryIds] = useState<string[]>(() => {
@@ -343,16 +371,26 @@ export default function App() {
       }
       return;
     }
+
+    let resolvedId = sectionId;
+    if (sectionId === 'reasoning-verifier' || sectionId === 'transfer-lab') {
+      setCognitiveTabOverride('reasoning_transfer');
+      setCognitiveTabToken((t) => t + 1);
+      resolvedId = 'cognitive-engine';
+    } else if (sectionId === 'agents') {
+      resolvedId = 'agents-catalog';
+    }
+
     setForcedSections((prev) => {
-      if (prev.has(sectionId)) return prev;
+      if (prev.has(resolvedId)) return prev;
       const next = new Set(prev);
-      next.add(sectionId);
+      next.add(resolvedId);
       return next;
     });
-    const el = document.getElementById(sectionId);
+    const el = document.getElementById(resolvedId);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } else if (sectionId === 'hero') {
+    } else if (resolvedId === 'hero') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }, []);
@@ -515,10 +553,10 @@ export default function App() {
         </DeferredSection>
 
         <DeferredSection
-          id="agents"
+          id="agents-catalog"
           fallbackTitle={tr('Ошибка отображения каталога агентов', 'Агентын санг харуулахад алдаа гарлаа', 'Agents catalog display error')}
           minHeightClass="min-h-[240px]"
-          forceMount={forcedSections.has('agents')}
+          forceMount={forcedSections.has('agents-catalog') || forcedSections.has('agents')}
         >
           <AgentsCatalogSection
             selectedAgentId={selectedAgentId}
@@ -676,6 +714,30 @@ export default function App() {
         </DeferredSection>
 
         <DeferredSection
+          id="harvard-prep"
+          fallbackTitle={tr('Ошибка отображения подготовки к Гарварду', 'Харвардын бэлтгэл хэсгийн алдаа', 'Harvard prep display error')}
+          minHeightClass="min-h-[520px]"
+          forceMount={forcedSections.has('harvard-prep')}
+        >
+          <HarvardExamPrepSection
+            onOpenAiTeacher={handleOpenAiTeacher}
+            onRecordSelfAttempt={(subject, topic) => {
+              apiFetch('/api/cognitive/record-event', {
+                method: 'POST',
+                body: {
+                  eventType: 'self_attempt',
+                  subject,
+                  topic,
+                  hasStudentAttempt: true,
+                },
+              })
+                .then(() => setCognitiveRefreshTrigger((n) => n + 1))
+                .catch(() => {});
+            }}
+          />
+        </DeferredSection>
+
+        <DeferredSection
           id="chess"
           fallbackTitle={tr('Ошибка отображения шахматной студии', 'Шатрын студи харуулахад алдаа гарлаа', 'Chess studio display error')}
           minHeightClass="min-h-[600px]"
@@ -709,11 +771,14 @@ export default function App() {
           />
         </DeferredSection>
 
-        <ErrorBoundary fallbackTitle={tr('Ошибка отображения 3D-среды', '3D орчныг харуулахад алдаа гарлаа', '3D environment display error')}>
-          <Suspense fallback={<div id="shiva-lab" className="py-16 min-h-[420px]" />}>
-            <ShivaWorkspace isEmbeddedSection />
-          </Suspense>
-        </ErrorBoundary>
+        <DeferredSection
+          id="shiva-lab"
+          fallbackTitle={tr('Ошибка отображения 3D-среды', '3D орчныг харуулахад алдаа гарлаа', '3D environment display error')}
+          minHeightClass="min-h-[520px]"
+          forceMount={forcedSections.has('shiva-lab')}
+        >
+          <ShivaWorkspace isEmbeddedSection />
+        </DeferredSection>
 
         <DeferredSection
           id="research-lab"

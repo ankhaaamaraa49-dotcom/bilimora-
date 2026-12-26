@@ -2058,140 +2058,310 @@ function buildWolfModel(
 
 function buildBearModel(): THREE.Group {
   const g = new THREE.Group();
-  const bearPair = createFurTexturePair('#4D2610', '#241006', '#7E421A', {
-    dorsalDarkHex: '#1D0C04',
-    grizzleAmount: 0.22, // Classic silver-tipped grizzly coat
+  const bearPair = createFurTexturePair('#4D2610', '#241006', '#8B4B20', {
+    dorsalDarkHex: '#1A0A03',
+    grizzleAmount: 0.28, // Classic silver-tipped grizzly coat
   });
   const bearMat = makeFurMaterial(bearPair, '#C8A582', {
-    roughness: 0.94,
-    bumpScale: 0.026,
-    sheen: 0.72,
+    roughness: 0.93,
+    bumpScale: 0.032,
+    sheen: 0.78,
   });
-  const muzzleMat = makeVelvetSolid('#9F6B43', '#E6C29F', 0.88);
-  const noseMat = makeWetKeratin('#0D0F12', 0.14, 0.96);
-  const clawMat = makeWetKeratin('#DCE3EA', 0.28, 0.65);
+  const darkFurMat = makeFurMaterial(bearPair, '#6B4226', {
+    roughness: 0.96,
+    bumpScale: 0.034,
+    sheen: 0.65,
+  });
+  const muzzleMat = makeVelvetSolid('#A67148', '#E9C8A6', 0.86);
+  const noseMat = makeWetKeratin('#0B0D10', 0.12, 0.98);
+  const padMat = makeWetKeratin('#1F1B18', 0.68, 0.25);
+  const mouthMat = new THREE.MeshStandardMaterial({ color: '#3A1216', roughness: 0.55 });
+  const tongueMat = new THREE.MeshStandardMaterial({ color: '#9E3A42', roughness: 0.42 });
+  const fangMat = makeWetKeratin('#F8F4EC', 0.18, 0.88);
+  const clawMat = makeWetKeratin('#DDE4EC', 0.24, 0.72);
 
   // Towering grizzly silhouette lofted seamlessly (heavy rump -> broad ribcage -> iconic muscular hump)
   const torso = new THREE.Group();
   const bodyGeo = createLoftedBodyGeometry(
     [
-      { z: -0.82, y: 0.78, rx: 0.09, ry: 0.1 },
-      { z: -0.66, y: 0.84, rx: 0.43, ry: 0.4, ridge: 0.04, bellyFlat: 0.15 },
-      { z: -0.35, y: 0.86, rx: 0.48, ry: 0.46, ridge: 0.045, bellyFlat: 0.24 },
-      { z: 0.05, y: 0.89, rx: 0.52, ry: 0.51, ridge: 0.065, bellyFlat: 0.22 },
-      { z: 0.36, y: 0.98, rx: 0.46, ry: 0.54, ridge: 0.16, bellyFlat: 0.16 }, // Grizzly shoulder hump!
-      { z: 0.62, y: 0.99, rx: 0.32, ry: 0.34, ridge: 0.06 },
-      { z: 0.72, y: 0.99, rx: 0.14, ry: 0.15 },
+      { z: -0.86, y: 0.78, rx: 0.1, ry: 0.11 },
+      { z: -0.68, y: 0.84, rx: 0.45, ry: 0.42, ridge: 0.045, bellyFlat: 0.16 },
+      { z: -0.35, y: 0.86, rx: 0.5, ry: 0.48, ridge: 0.055, bellyFlat: 0.24 },
+      { z: 0.05, y: 0.9, rx: 0.54, ry: 0.52, ridge: 0.075, bellyFlat: 0.22 },
+      { z: 0.37, y: 0.99, rx: 0.48, ry: 0.56, ridge: 0.18, bellyFlat: 0.16 }, // Grizzly shoulder hump
+      { z: 0.64, y: 1.0, rx: 0.34, ry: 0.36, ridge: 0.07 },
+      { z: 0.74, y: 1.0, rx: 0.15, ry: 0.16 },
     ],
-    24,
-    22
+    28,
+    24
   );
   const body = new THREE.Mesh(bodyGeo, bearMat);
   body.castShadow = true;
   torso.add(body);
 
-  // Shaggy layered shoulder fur plumes along the hump for rugged organic silhouette
-  for (let i = -2; i <= 2; i++) {
-    const plume = createTaperedTubeMesh(
+  // Muscular shoulder deltoid bolsters & heavy thigh haunches
+  [-1, 1].forEach((sx) => {
+    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 14), bearMat);
+    deltoid.scale.set(0.76, 1.15, 1.05);
+    deltoid.position.set(sx * 0.35, 0.95, 0.36);
+    deltoid.castShadow = true;
+    torso.add(deltoid);
+
+    const haunch = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 14), bearMat);
+    haunch.scale.set(0.78, 1.12, 1.14);
+    haunch.position.set(sx * 0.33, 0.88, -0.46);
+    haunch.castShadow = true;
+    torso.add(haunch);
+  });
+
+  // Broad chest ruff / bib fur collar
+  for (let i = -3; i <= 3; i++) {
+    const ruff = createTaperedTubeMesh(
       [
-        new THREE.Vector3(i * 0.12, 1.38 - Math.abs(i) * 0.05, 0.44),
-        new THREE.Vector3(i * 0.14, 1.46 - Math.abs(i) * 0.06, 0.22),
+        new THREE.Vector3(i * 0.09, 0.86 - Math.abs(i) * 0.03, 0.66),
+        new THREE.Vector3(i * 0.11, 0.66 - Math.abs(i) * 0.025, 0.62 - Math.abs(i) * 0.04),
       ],
-      0.11,
-      0.03,
-      bearMat,
-      6,
+      0.095,
+      0.026,
+      darkFurMat,
+      7,
       6
     );
-    torso.add(plume);
+    torso.add(ruff);
+  }
+
+  // Shaggy layered shoulder/hump & spine fur plumes for rugged organic silhouette
+  for (let i = -3; i <= 3; i++) {
+    const humpPlume = createTaperedTubeMesh(
+      [
+        new THREE.Vector3(i * 0.1, 1.4 - Math.abs(i) * 0.048, 0.48),
+        new THREE.Vector3(i * 0.12, 1.5 - Math.abs(i) * 0.055, 0.18),
+      ],
+      0.115,
+      0.028,
+      i % 2 === 0 ? bearMat : darkFurMat,
+      7,
+      6
+    );
+    torso.add(humpPlume);
+
+    if (Math.abs(i) <= 2) {
+      const flankPlume = createTaperedTubeMesh(
+        [
+          new THREE.Vector3(i * 0.12, 1.24 - Math.abs(i) * 0.04, 0.06),
+          new THREE.Vector3(i * 0.14, 1.2 - Math.abs(i) * 0.04, -0.34),
+        ],
+        0.09,
+        0.024,
+        bearMat,
+        6,
+        5
+      );
+      torso.add(flankPlume);
+    }
   }
   g.add(torso);
 
-  // Massive broad flat-skulled head + heavy brows + sculpted muzzle & chin
+  // Massive broad flat-skulled head + heavy brows + cheek ruffs + parted jaws & fangs
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 1.04, 0.74);
+  headGroup.position.set(0, 1.05, 0.76);
   const headGeo = createLoftedBodyGeometry(
     [
-      { z: -0.22, y: 0.0, rx: 0.22, ry: 0.22 },
-      { z: -0.02, y: 0.03, rx: 0.31, ry: 0.27, ridge: 0.02 },
-      { z: 0.17, y: 0.0, rx: 0.24, ry: 0.21, bellyFlat: 0.25 },
-      { z: 0.28, y: -0.05, rx: 0.135, ry: 0.125 },
+      { z: -0.24, y: 0.0, rx: 0.24, ry: 0.23 },
+      { z: -0.02, y: 0.035, rx: 0.33, ry: 0.285, ridge: 0.028 },
+      { z: 0.18, y: 0.005, rx: 0.255, ry: 0.215, bellyFlat: 0.26 },
+      { z: 0.29, y: -0.048, rx: 0.14, ry: 0.13 },
     ],
-    18,
-    12
+    22,
+    14
   );
   const headMesh = new THREE.Mesh(headGeo, bearMat);
   headMesh.castShadow = true;
   headGroup.add(headMesh);
 
+  // Heavy grizzled cheekbone ruffs & brow ridges
+  [-1, 1].forEach((sx) => {
+    const brow = createTaperedTubeMesh(
+      [
+        new THREE.Vector3(sx * 0.045, 0.125, 0.22),
+        new THREE.Vector3(sx * 0.16, 0.11, 0.19),
+      ],
+      0.042,
+      0.026,
+      darkFurMat,
+      6,
+      6
+    );
+    headGroup.add(brow);
+
+    for (let r = 0; r < 3; r++) {
+      const cheekTuft = createTaperedTubeMesh(
+        [
+          new THREE.Vector3(sx * (0.24 + r * 0.02), -0.02 + r * 0.04, 0.06 - r * 0.04),
+          new THREE.Vector3(sx * (0.36 + r * 0.02), -0.08 + r * 0.02, -0.06 - r * 0.03),
+        ],
+        0.072,
+        0.018,
+        darkFurMat,
+        6,
+        5
+      );
+      headGroup.add(cheekTuft);
+    }
+  });
+
+  // Sculpted nasal bridge & upper muzzle
   const snout = createTaperedTubeMesh(
     [
-      new THREE.Vector3(0, -0.035, 0.14),
-      new THREE.Vector3(0, -0.06, 0.37),
+      new THREE.Vector3(0, -0.028, 0.14),
+      new THREE.Vector3(0, -0.052, 0.39),
     ],
-    0.135,
-    0.092,
+    0.14,
+    0.095,
+    muzzleMat,
+    12,
+    12
+  );
+  headGroup.add(snout);
+
+  // Parted lower jaw, dark mouth cavity, tongue & 4 gleaming canine fangs
+  const lowerJaw = createTaperedTubeMesh(
+    [
+      new THREE.Vector3(0, -0.115, 0.14),
+      new THREE.Vector3(0, -0.148, 0.345),
+    ],
+    0.098,
+    0.068,
     muzzleMat,
     10,
     10
   );
-  headGroup.add(snout);
-
-  const lowerJaw = createTaperedTubeMesh(
-    [
-      new THREE.Vector3(0, -0.115, 0.14),
-      new THREE.Vector3(0, -0.125, 0.33),
-    ],
-    0.095,
-    0.065,
-    muzzleMat,
-    8,
-    8
-  );
   headGroup.add(lowerJaw);
 
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 10), noseMat);
-  nose.scale.set(1.24, 0.86, 0.9);
-  nose.position.set(0, -0.035, 0.425);
-  headGroup.add(nose);
+  const mouthCavity = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.038, 0.16), mouthMat);
+  mouthCavity.position.set(0, -0.102, 0.27);
+  headGroup.add(mouthCavity);
 
+  const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 8), tongueMat);
+  tongue.scale.set(1.05, 0.35, 1.55);
+  tongue.position.set(0, -0.114, 0.285);
+  headGroup.add(tongue);
+
+  [-1, 1].forEach((sx) => {
+    const upperFang = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.038, 8), fangMat);
+    upperFang.rotation.x = Math.PI;
+    upperFang.position.set(sx * 0.044, -0.098, 0.352);
+    headGroup.add(upperFang);
+
+    const lowerFang = new THREE.Mesh(new THREE.ConeGeometry(0.009, 0.028, 8), fangMat);
+    lowerFang.position.set(sx * 0.036, -0.118, 0.338);
+    headGroup.add(lowerFang);
+  });
+
+  // Wet sculpted nose pad with nostrils
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.06, 14, 12), noseMat);
+  nose.scale.set(1.28, 0.88, 0.92);
+  nose.position.set(0, -0.03, 0.44);
+  headGroup.add(nose);
+  [-1, 1].forEach((sx) => {
+    const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), padMat);
+    nostril.scale.set(1.1, 0.72, 0.6);
+    nostril.position.set(sx * 0.028, -0.032, 0.49);
+    headGroup.add(nostril);
+  });
+
+  // Deep-set amber eyes + cupped rounded grizzly ears with rim fur tufts
   const ears: THREE.Object3D[] = [];
   [-1, 1].forEach((sx) => {
-    addLifelikeEye(headGroup, sx * 0.128, 0.068, 0.215, 0.026, '#3B1E0D', bearMat, sx as -1 | 1);
+    addLifelikeEye(headGroup, sx * 0.132, 0.072, 0.222, 0.026, '#4A2511', bearMat, sx as -1 | 1);
     const ear = new THREE.Group();
-    ear.position.set(sx * 0.205, 0.24, -0.035);
-    const outer = new THREE.Mesh(new THREE.SphereGeometry(0.084, 12, 10), bearMat);
-    outer.scale.set(0.92, 0.92, 0.48);
-    const inner = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), muzzleMat);
-    inner.scale.set(0.85, 0.85, 0.25);
-    inner.position.z = 0.028;
-    ear.add(outer, inner);
+    ear.position.set(sx * 0.215, 0.25, -0.038);
+    const outer = new THREE.Mesh(new THREE.SphereGeometry(0.09, 14, 12), bearMat);
+    outer.scale.set(0.95, 0.95, 0.5);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.02, 8, 16), darkFurMat);
+    rim.position.z = 0.022;
+    const inner = new THREE.Mesh(new THREE.SphereGeometry(0.054, 10, 8), muzzleMat);
+    inner.scale.set(0.86, 0.86, 0.24);
+    inner.position.z = 0.03;
+    ear.add(outer, rim, inner);
     headGroup.add(ear);
     ears.push(ear);
   });
   g.add(headGroup);
 
-  const shortTail = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), bearMat);
-  shortTail.scale.set(0.95, 0.95, 1.15);
-  shortTail.position.set(0, 0.82, -0.82);
+  const shortTail = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), bearMat);
+  shortTail.scale.set(0.95, 0.95, 1.18);
+  shortTail.position.set(0, 0.82, -0.86);
   g.add(shortTail);
 
-  // Massive pillar legs with articulated elbows/knees & 5 curved sickle claws per paw
+  // Helper to sculpt heavy paw with 5 individual toe knuckles, leathery pads & 5 sickle claws
+  const buildBearPaw = (zOffset: number, parent: THREE.Group) => {
+    const pawCore = new THREE.Mesh(new THREE.SphereGeometry(0.128, 14, 12), bearMat);
+    pawCore.scale.set(1.08, 0.46, 1.32);
+    pawCore.position.set(0, -0.255, zOffset);
+    parent.add(pawCore);
+
+    const mainPad = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 8), padMat);
+    mainPad.scale.set(1.12, 0.24, 0.95);
+    mainPad.position.set(0, -0.296, zOffset - 0.01);
+    parent.add(mainPad);
+
+    for (let c = -2; c <= 2; c++) {
+      const spreadX = c * 0.039;
+      const archZ = (2 - Math.abs(c)) * 0.016;
+      const knuckle = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), bearMat);
+      knuckle.scale.set(0.92, 0.82, 1.25);
+      knuckle.position.set(spreadX, -0.258, zOffset + 0.115 + archZ);
+      parent.add(knuckle);
+
+      const toePad = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), padMat);
+      toePad.scale.set(0.95, 0.45, 1.15);
+      toePad.position.set(spreadX, -0.292, zOffset + 0.115 + archZ);
+      parent.add(toePad);
+
+      const claw = createTaperedTubeMesh(
+        [
+          new THREE.Vector3(spreadX, -0.248, zOffset + 0.125 + archZ),
+          new THREE.Vector3(spreadX * 1.04, -0.252, zOffset + 0.188 + archZ),
+          new THREE.Vector3(spreadX * 1.04, -0.298, zOffset + 0.218 + archZ),
+        ],
+        0.016,
+        0.0025,
+        clawMat,
+        8,
+        6
+      );
+      parent.add(claw);
+    }
+  };
+
+  // Massive pillar legs with articulated elbows/knees, shaggy feathering tufts & detailed paws
   const bearLegs: THREE.Object3D[] = [];
   [-1, 1].forEach((sx) => {
     const front = new THREE.Group();
-    front.position.set(sx * 0.32, 0.62, 0.4);
+    front.position.set(sx * 0.33, 0.62, 0.41);
     const fUpper = createTaperedTubeMesh(
       [
-        new THREE.Vector3(0, 0.08, 0.0),
-        new THREE.Vector3(0, -0.24, -0.045),
+        new THREE.Vector3(0, 0.1, 0.0),
+        new THREE.Vector3(0, -0.24, -0.048),
         new THREE.Vector3(0, -0.34, 0.0),
       ],
-      0.165,
-      0.115,
+      0.175,
+      0.12,
       bearMat,
-      10,
-      10
+      12,
+      12
+    );
+    const fTuft = createTaperedTubeMesh(
+      [
+        new THREE.Vector3(0, -0.14, -0.1),
+        new THREE.Vector3(0, -0.3, -0.17),
+      ],
+      0.068,
+      0.018,
+      darkFurMat,
+      6,
+      5
     );
     const fLower = new THREE.Group();
     fLower.position.set(0, -0.34, 0.0);
@@ -2200,50 +2370,42 @@ function buildBearModel(): THREE.Group {
         new THREE.Vector3(0, 0, 0),
         new THREE.Vector3(0, -0.24, 0.025),
       ],
-      0.112,
-      0.098,
+      0.118,
+      0.102,
       bearMat,
-      8,
-      10
+      10,
+      12
     );
-    const fPaw = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), bearMat);
-    fPaw.scale.set(1.06, 0.48, 1.38);
-    fPaw.position.set(0, -0.255, 0.075);
-    fLower.add(fFore, fPaw);
-
-    // 5 True Curved Grizzly Sickle Claws!
-    for (let c = -2; c <= 2; c++) {
-      const claw = createTaperedTubeMesh(
-        [
-          new THREE.Vector3(c * 0.036, -0.245, 0.18),
-          new THREE.Vector3(c * 0.038, -0.252, 0.235),
-          new THREE.Vector3(c * 0.038, -0.295, 0.265),
-        ],
-        0.015,
-        0.0025,
-        clawMat,
-        7,
-        5
-      );
-      fLower.add(claw);
-    }
-    front.add(fUpper, fLower);
+    fLower.add(fFore);
+    buildBearPaw(0.075, fLower);
+    front.add(fUpper, fTuft, fLower);
     front.userData.lowerPivot = fLower;
     g.add(front);
 
     const hind = new THREE.Group();
-    hind.position.set(sx * 0.31, 0.62, -0.44);
+    hind.position.set(sx * 0.32, 0.62, -0.45);
     const hUpper = createTaperedTubeMesh(
       [
-        new THREE.Vector3(0, 0.08, 0.03),
+        new THREE.Vector3(0, 0.1, 0.03),
         new THREE.Vector3(0, -0.22, 0.04),
         new THREE.Vector3(0, -0.35, -0.055),
       ],
-      0.185,
-      0.115,
+      0.195,
+      0.12,
       bearMat,
-      10,
-      10
+      12,
+      12
+    );
+    const hTuft = createTaperedTubeMesh(
+      [
+        new THREE.Vector3(0, -0.15, -0.11),
+        new THREE.Vector3(0, -0.31, -0.18),
+      ],
+      0.072,
+      0.018,
+      darkFurMat,
+      6,
+      5
     );
     const hLower = new THREE.Group();
     hLower.position.set(0, -0.35, -0.055);
@@ -2252,31 +2414,15 @@ function buildBearModel(): THREE.Group {
         new THREE.Vector3(0, 0, 0),
         new THREE.Vector3(0, -0.24, 0.05),
       ],
-      0.112,
-      0.098,
+      0.118,
+      0.102,
       bearMat,
-      8,
-      10
+      10,
+      12
     );
-    const hPaw = fPaw.clone();
-    hPaw.position.set(0, -0.252, 0.115);
-    hLower.add(hShin, hPaw);
-    for (let c = -2; c <= 2; c++) {
-      const claw = createTaperedTubeMesh(
-        [
-          new THREE.Vector3(c * 0.036, -0.242, 0.22),
-          new THREE.Vector3(c * 0.038, -0.25, 0.275),
-          new THREE.Vector3(c * 0.038, -0.292, 0.305),
-        ],
-        0.015,
-        0.0025,
-        clawMat,
-        7,
-        5
-      );
-      hLower.add(claw);
-    }
-    hind.add(hUpper, hLower);
+    hLower.add(hShin);
+    buildBearPaw(0.115, hLower);
+    hind.add(hUpper, hTuft, hLower);
     hind.userData.lowerPivot = hLower;
     g.add(hind);
 

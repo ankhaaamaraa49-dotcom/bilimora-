@@ -14,6 +14,11 @@ import {
   mentalSimulationHypothesisSchema,
   thinkingLoopSchema,
   programCompleteDaySchema,
+  reasoningVerifySchema,
+  independenceSessionSchema,
+  independenceActionCheckSchema,
+  transferGenerateParametricSchema,
+  transferSubmitAttemptSchema,
   validateInput,
 } from '../validators/schemas.ts';
 import {
@@ -51,6 +56,21 @@ import {
 } from '../services/universalThinkingEngine.ts';
 import { validateAndConsumeQuota } from '../quotaService.ts';
 import { handleAiRouteError } from './aiRoutes.ts';
+import { verifyStepByStepReasoning } from '../../src/math/reasoningVerifier.ts';
+import {
+  buildIndependenceSummary,
+  checkHintPolicyForMode,
+  deleteUserIndependenceMetrics,
+  getIndependenceModeSpec,
+  getUserIndependenceMetrics,
+  recordIndependenceSession,
+} from '../services/independenceEngine.ts';
+import {
+  deleteUserTransferData,
+  generateAndStoreTransferTask,
+  getUserTransferAnalytics,
+  submitTransferTaskAttempt,
+} from '../services/transferAnalyticsService.ts';
 
 const cogLoopLimiter = createRateLimiter({
   windowMs: 60 * 1000,
@@ -119,6 +139,8 @@ export function createCognitiveRouter(
     const profile = deleteUserProfile(scoped.targetKey);
     deleteThinkingAndCapabilitiesData(scoped.targetKey);
     deleteProgramStatesForUser(scoped.targetKey);
+    deleteUserIndependenceMetrics(scoped.targetKey);
+    deleteUserTransferData(scoped.targetKey);
     res.json({ success: true, profile });
   });
 
@@ -532,6 +554,184 @@ export function createCognitiveRouter(
       ...AMAR_LABORATORY_SPECIFICATION,
       spec: AMAR_LABORATORY_SPECIFICATION,
     });
+  });
+
+  // --- Priority Zero: Step-by-Step Reasoning Verification Engine ---
+  router.post('/api/cognitive/verify-reasoning', cogLoopLimiter, (req: Request, res: Response, next) => {
+    try {
+      const payload = validateInput(reasoningVerifySchema, req.body);
+      const scoped = resolveScopedCognitiveUser(req, res, payload.userId);
+      if (!scoped.allowed) {
+        res.status(scoped.status).json({ error: scoped.error, code: 'FORBIDDEN' });
+        return;
+      }
+
+      const report = verifyStepByStepReasoning({
+        problemStatement: payload.problemStatement,
+        givenContext: payload.givenContext,
+        solutionText: payload.solutionText,
+        statedConfidencePct: payload.statedConfidencePct ?? undefined,
+      });
+
+      let profile: ReturnType<typeof getOrCreateProfile> | undefined;
+      if (
+        payload.recordCalibration &&
+        typeof payload.statedConfidencePct === 'number' &&
+        Number.isFinite(payload.statedConfidencePct)
+      ) {
+        const calResult = recordConfidenceCalibration(
+          scoped.targetKey,
+          payload.statedConfidencePct,
+          report.confidenceCalibration.verifiedCoveragePct
+        );
+        profile = calResult.profile;
+      }
+
+      res.json({
+        report,
+        ...(profile ? { profile } : {}),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // --- Priority Zero: Human Independence Engine (MODES A-D + 8 Signals) ---
+  router.get('/api/cognitive/independence', (req: Request, res: Response) => {
+    const requested = typeof req.query.userId === 'string' ? req.query.userId : undefined;
+    const scoped = resolveScopedCognitiveUser(req, res, requested);
+    if (!scoped.allowed) {
+      res.status(scoped.status).json({ error: scoped.error, code: 'FORBIDDEN' });
+      return;
+    }
+    const metrics = getUserIndependenceMetrics(scoped.targetKey);
+    const summary = buildIndependenceSummary(metrics);
+    res.json({ metrics, summary });
+  });
+
+  router.post('/api/cognitive/independence/session', cogLoopLimiter, (req: Request, res: Response, next) => {
+    try {
+      const payload = validateInput(independenceSessionSchema, req.body);
+      const scoped = resolveScopedCognitiveUser(req, res, payload.userId);
+      if (!scoped.allowed) {
+        res.status(scoped.status).json({ error: scoped.error, code: 'FORBIDDEN' });
+        return;
+      }
+      const { metrics, summary } = recordIndependenceSession(scoped.targetKey, {
+        topic: payload.topic,
+        mode: payload.mode,
+        startedIndependently: payload.startedIndependently,
+        hintsCount: payload.hintsCount,
+        hintTypesUsed: payload.hintTypesUsed,
+        continuedWithoutFurtherHelp: payload.continuedWithoutFurtherHelp,
+        selfDetectedErrors: payload.selfDetectedErrors,
+        selfCorrected: payload.selfCorrected,
+        explanationQualityScore: payload.explanationQualityScore ?? null,
+        solvedUnfamiliarTask: payload.solvedUnfamiliarTask,
+        transferredAcrossDomain: payload.transferredAcrossDomain,
+        solvedSuccessfully: payload.solvedSuccessfully,
+      });
+      res.json({ metrics, summary });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/api/cognitive/independence/check-action', (req: Request, res: Response, next) => {
+    try {
+      const payload = validateInput(independenceActionCheckSchema, req.body);
+      const policy = checkHintPolicyForMode(payload.mode, payload.requestedAction);
+      const spec = getIndependenceModeSpec(payload.mode);
+      res.json({
+        ...policy,
+        mode: payload.mode,
+        code: spec.code,
+        aiAllowedHints: spec.aiAllowedHints,
+        aiAllowedFullSolution: spec.aiAllowedFullSolution,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // --- Priority One: Parametric Transfer Intelligence & Analytics ---
+  router.get('/api/cognitive/transfer-lab/analytics', (req: Request, res: Response) => {
+    const requested = typeof req.query.userId === 'string' ? req.query.userId : undefined;
+    const scoped = resolveScopedCognitiveUser(req, res, requested);
+    if (!scoped.allowed) {
+      res.status(scoped.status).json({ error: scoped.error, code: 'FORBIDDEN' });
+      return;
+    }
+    const result = getUserTransferAnalytics(scoped.targetKey);
+    res.json(result);
+  });
+
+  router.post('/api/cognitive/transfer-lab/generate', cogLoopLimiter, (req: Request, res: Response, next) => {
+    try {
+      const payload = validateInput(transferGenerateParametricSchema, req.body);
+      const scoped = resolveScopedCognitiveUser(req, res, payload.userId);
+      if (!scoped.allowed) {
+        res.status(scoped.status).json({ error: scoped.error, code: 'FORBIDDEN' });
+        return;
+      }
+      const generated = generateAndStoreTransferTask(scoped.targetKey, {
+        principleId: payload.principleId,
+        variantKind: payload.variantKind,
+        difficulty: payload.difficulty,
+        seed: payload.seed,
+      });
+      res.json(generated);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/api/cognitive/transfer-lab/submit', cogLoopLimiter, (req: Request, res: Response, next) => {
+    try {
+      const payload = validateInput(transferSubmitAttemptSchema, req.body);
+      const scoped = resolveScopedCognitiveUser(req, res, payload.userId);
+      if (!scoped.allowed) {
+        res.status(scoped.status).json({ error: scoped.error, code: 'FORBIDDEN' });
+        return;
+      }
+
+      const submitted = submitTransferTaskAttempt(scoped.targetKey, {
+        taskId: payload.taskId,
+        answerText: payload.answerText,
+        explanationText: payload.explanationText,
+        usedHint: payload.usedHint,
+        independenceMode: payload.independenceMode,
+      });
+
+      const profile = recordLearningEvent({
+        userId: scoped.targetKey,
+        eventType: submitted.record.isTrueTransfer ? 'transfer_attempt' : 'self_attempt',
+        subject: submitted.record.domain,
+        topic: `${submitted.record.principleId} (${submitted.record.variantKind})`,
+        hintsUsed: submitted.record.usedHint ? 1 : 0,
+        hasStudentAttempt: true,
+        transferSolved: submitted.record.isTrueTransfer && submitted.evaluation.correct,
+        rubricScore: submitted.evaluation.correct ? 92 : 38,
+      });
+
+      const independenceMetrics = getUserIndependenceMetrics(scoped.targetKey);
+      const independenceSummary = buildIndependenceSummary(independenceMetrics);
+
+      res.json({
+        ...submitted,
+        profile,
+        independenceSummary,
+      });
+    } catch (err: any) {
+      if (err?.message === 'TRANSFER_TASK_NOT_FOUND') {
+        res.status(404).json({
+          error: 'Задача переноса не найдена или устарела — сгенерируйте новую задачу.',
+          code: 'TRANSFER_TASK_NOT_FOUND',
+        });
+        return;
+      }
+      next(err);
+    }
   });
 
   return router;

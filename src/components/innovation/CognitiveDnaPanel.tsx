@@ -3,6 +3,10 @@ import { ArrowRight, RefreshCw, Compass, Download, Target } from 'lucide-react';
 import type { UserCognitiveProfile } from '../../types.ts';
 import type { InnovationProgress } from './innovationProgress.ts';
 import { useLanguage } from '../../i18n/LanguageContext.tsx';
+import {
+  computeCognitiveDnaSnapshot,
+  type DnaReflection,
+} from './cognitiveDnaHelpers.ts';
 
 interface CognitiveDnaPanelProps {
   profile: UserCognitiveProfile | null;
@@ -18,17 +22,11 @@ interface DnaDimension {
   id: 'logic_chain' | 'perception' | 'strategy' | 'abstraction' | 'error_awareness';
   label: string;
   score: number;
+  hasData: boolean;
   note: string;
 }
 
 const LOCAL_DNA_KEY = 'bilimora_cognitive_dna_log_v1';
-
-interface DnaReflection {
-  id: string;
-  strategy: 'visual' | 'algebraic' | 'experimental' | 'first_principles';
-  note: string;
-  ts: string;
-}
 
 function loadReflections(): DnaReflection[] {
   try {
@@ -57,85 +55,69 @@ export const CognitiveDnaPanel: React.FC<CognitiveDnaPanelProps> = ({
 
   const lawsCount = progress?.lawsDiscovered.length ?? 0;
   const errorsPassed = progress?.errorDrillsPassed.length ?? 0;
-  const galaxiesCount = progress?.galaxiesExplored.length ?? 1;
+  const galaxiesCount = progress?.galaxiesExplored.length ?? 0;
   const debatesCount = progress?.councilDebates ?? 0;
   const researchCount = progress?.researchReviews ?? 0;
 
-  const dimensions: DnaDimension[] = useMemo(() => {
-    const hf = profile?.humanFirst;
-    const indep = hf?.independenceRatio ?? 62;
-    const selfCount = hf?.selfSolvedCount ?? 0;
-    const transferRatio =
-      hf && hf.transferTasksAttempted > 0
-        ? Math.round((hf.transferTasksSolved / hf.transferTasksAttempted) * 100)
-        : 54;
-    const argScore = hf?.argumentationScore || 58;
-    const expScore = hf?.explanationScore || 60;
-    const errEntries = profile?.errorDna
-      ? Object.values(profile.errorDna).reduce((acc, rec) => acc + (rec?.count || 0), 0)
-      : 0;
-
-    return [
-      {
-        id: 'logic_chain',
-        label: tr('Логические цепочки', 'Логик гинж', 'Logic Chains'),
-        score: Math.max(20, Math.min(98, Math.round(argScore * 0.65 + indep * 0.3 + debatesCount * 4 + researchCount * 3))),
-        note: tr('Как вы связываете шаги вывода без скачков.', 'Алхам алгасалгүй дүгнэлт холбох чадвар.', 'How cleanly you link deduction steps without jumps.'),
-      },
-      {
-        id: 'perception',
-        label: tr('Восприятие нового', 'Шинэ мэдээлэл хүлээн авалт', 'New Info Intake'),
-        score: Math.max(20, Math.min(98, Math.round(expScore * 0.6 + 24 + galaxiesCount * 2))),
-        note: tr('Скорость выделения структуры в незнакомой теме.', 'Танил бус сэдвийн бүтцийг ялгах хурд.', 'How fast you extract structure from unfamiliar concepts.'),
-      },
-      {
-        id: 'strategy',
-        label: tr('Гибкость стратегий', 'Арга барилын уян хатан байдал', 'Strategy Flexibility'),
-        score: Math.max(20, Math.min(98, Math.round(50 + reflections.length * 3 + (selfCount > 0 ? 10 : 0) + lawsCount * 5))),
-        note: tr('Способность менять подход: график, формула, модель.', 'График, томьёо, загвар хооронд шилжих чадвар.', 'Switching smoothly between visual, algebraic, and experimental views.'),
-      },
-      {
-        id: 'abstraction',
-        label: tr('Рост абстракции', 'Хийсвэрлэх чадвар', 'Abstraction Growth'),
-        score: Math.max(20, Math.min(98, Math.round(transferRatio + lawsCount * 4 + Math.min(10, galaxiesCount)))),
-        note: tr('Перенос принципа на задачу из другой области.', 'Зарчмыг өөр салбарын бодлогод шилжүүлэх байдал.', 'Transferring core principles across unfamiliar domains.'),
-      },
-      {
-        id: 'error_awareness',
-        label: tr('Контроль ошибок', 'Алдааны хяналт', 'Error Awareness'),
-        score: Math.max(25, Math.min(98, Math.round(68 - errEntries * 2 + Math.min(16, selfCount * 2) + errorsPassed * 5))),
-        note: tr('Частота проверки единиц, знаков и крайних случаев.', 'Нэгж, тэмдэг ба хязгаарын утгыг шалгах дадал.', 'Frequency of checking units, signs, and boundary cases.'),
-      },
-    ];
-  }, [profile, reflections.length, lawsCount, errorsPassed, galaxiesCount, debatesCount, researchCount, tr]);
-
-  const weakest = useMemo(
-    () => [...dimensions].sort((a, b) => a.score - b.score)[0],
-    [dimensions]
+  const snapshot = useMemo(
+    () => computeCognitiveDnaSnapshot(profile, progress, reflections),
+    [profile, progress, reflections]
   );
 
-  // Evolution sparkline points based on reflections count & activity progression
-  const sparkPoints = useMemo(() => {
-    const base = Math.round(dimensions.reduce((s, d) => s + d.score, 0) / dimensions.length);
-    const steps = 8;
-    const activityBoost = Math.min(20, lawsCount * 3 + errorsPassed * 2 + reflections.length * 1.5);
-    const start = Math.max(24, base - activityBoost - 8);
-    return Array.from({ length: steps }, (_, i) => {
-      const t = i / (steps - 1);
-      const wave = Math.sin(i * 1.4) * 2.5;
-      return Math.max(15, Math.min(98, Math.round(start + (base - start) * t + (i === steps - 1 ? 0 : wave))));
-    });
-  }, [dimensions, lawsCount, errorsPassed, reflections.length]);
+  const dimensionMeta: Record<DnaDimension['id'], { label: string; note: string }> = useMemo(
+    () => ({
+      logic_chain: {
+        label: tr('Логические цепочки', 'Логик гинж', 'Logic Chains'),
+        note: tr('Как вы связываете шаги вывода без скачков.', 'Алхам алгасалгүй дүгнэлт холбох чадвар.', 'How cleanly you link deduction steps without jumps.'),
+      },
+      perception: {
+        label: tr('Восприятие нового', 'Шинэ мэдээлэл хүлээн авалт', 'New Info Intake'),
+        note: tr('Скорость выделения структуры в незнакомой теме.', 'Танил бус сэдвийн бүтцийг ялгах хурд.', 'How fast you extract structure from unfamiliar concepts.'),
+      },
+      strategy: {
+        label: tr('Гибкость стратегий', 'Арга барилын уян хатан байдал', 'Strategy Flexibility'),
+        note: tr('Способность менять подход: график, формула, модель.', 'График, томьёо, загвар хооронд шилжих чадвар.', 'Switching smoothly between visual, algebraic, and experimental views.'),
+      },
+      abstraction: {
+        label: tr('Рост абстракции', 'Хийсвэрлэх чадвар', 'Abstraction Growth'),
+        note: tr('Перенос принципа на задачу из другой области.', 'Зарчмыг өөр салбарын бодлогод шилжүүлэх байдал.', 'Transferring core principles across unfamiliar domains.'),
+      },
+      error_awareness: {
+        label: tr('Контроль ошибок', 'Алдааны хяналт', 'Error Awareness'),
+        note: tr('Частота проверки единиц, знаков и крайних случаев.', 'Нэгж, тэмдэг ба хязгаарын утгыг шалгах дадал.', 'Frequency of checking units, signs, and boundary cases.'),
+      },
+    }),
+    [tr]
+  );
 
+  const dimensions: DnaDimension[] = useMemo(
+    () =>
+      snapshot.dimensions.map((d) => ({
+        ...d,
+        label: dimensionMeta[d.id].label,
+        note: dimensionMeta[d.id].note,
+      })),
+    [snapshot.dimensions, dimensionMeta]
+  );
+
+  const weakest = useMemo(
+    () => dimensions.find((d) => d.id === snapshot.weakestId) || dimensions[0],
+    [dimensions, snapshot.weakestId]
+  );
+
+  const sparkPoints = snapshot.sparkPoints;
   const sparkW = 240;
   const sparkH = 44;
-  const sparkPath = sparkPoints
-    .map((val, i) => {
-      const x = (i / (sparkPoints.length - 1)) * (sparkW - 8) + 4;
-      const y = sparkH - 6 - ((val - 15) / 85) * (sparkH - 12);
-      return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
-    })
-    .join(' ');
+  const sparkPath =
+    sparkPoints.length >= 2
+      ? sparkPoints
+          .map((val, i) => {
+            const x = (i / (sparkPoints.length - 1)) * (sparkW - 8) + 4;
+            const y = sparkH - 6 - (val / 100) * (sparkH - 12);
+            return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+          })
+          .join(' ')
+      : '';
 
   // SVG Radar coordinates
   const size = 260;
@@ -153,19 +135,7 @@ export const CognitiveDnaPanel: React.FC<CognitiveDnaPanelProps> = ({
     .join(' ');
 
   const gridRings = [0.25, 0.5, 0.75, 1];
-
-  const strategyCounts = useMemo(() => {
-    const counts: Record<DnaReflection['strategy'], number> = {
-      first_principles: 2,
-      visual: 1,
-      algebraic: 1,
-      experimental: 1,
-    };
-    reflections.forEach((r) => {
-      counts[r.strategy] += 1;
-    });
-    return counts;
-  }, [reflections]);
+  const strategyCounts = snapshot.strategyCounts;
 
   const handleSaveReflection = (e: React.FormEvent) => {
     e.preventDefault();
@@ -187,7 +157,13 @@ export const CognitiveDnaPanel: React.FC<CognitiveDnaPanelProps> = ({
   const handleExportJson = () => {
     const payload = {
       exportedAt: new Date().toISOString(),
-      dimensions: dimensions.map((d) => ({ id: d.id, label: d.label, score: d.score })),
+      hasAnyEvidence: snapshot.hasAnyEvidence,
+      dimensions: dimensions.map((d) => ({
+        id: d.id,
+        label: d.label,
+        score: d.hasData ? d.score : null,
+        hasData: d.hasData,
+      })),
       strategies: strategyCounts,
       reflections,
       progress: progress ?? null,
@@ -327,31 +303,35 @@ export const CognitiveDnaPanel: React.FC<CognitiveDnaPanelProps> = ({
                       dominantBaseline="middle"
                       className="fill-[#475569] dark:fill-[#B8B3A8] text-[9px] font-mono tabular-nums"
                     >
-                      {d.score}%
+                      {d.hasData ? `${d.score}%` : '—'}
                     </text>
                   </g>
                 );
               })}
 
-              <polygon
-                points={polygonPoints}
-                fill="rgba(29, 78, 216, 0.16)"
-                stroke="#1D4ED8"
-                strokeWidth="2"
-              />
-              {dimensions.map((d, i) => {
-                const r = (d.score / 100) * maxR;
-                const a = -Math.PI / 2 + i * angleStep;
-                return (
-                  <circle
-                    key={d.id}
-                    cx={cx + Math.cos(a) * r}
-                    cy={cy + Math.sin(a) * r}
-                    r="4"
-                    fill="#1D4ED8"
+              {snapshot.hasAnyEvidence && (
+                <>
+                  <polygon
+                    points={polygonPoints}
+                    fill="rgba(29, 78, 216, 0.16)"
+                    stroke="#1D4ED8"
+                    strokeWidth="2"
                   />
-                );
-              })}
+                  {dimensions.map((d, i) => {
+                    const r = (d.score / 100) * maxR;
+                    const a = -Math.PI / 2 + i * angleStep;
+                    return (
+                      <circle
+                        key={d.id}
+                        cx={cx + Math.cos(a) * r}
+                        cy={cy + Math.sin(a) * r}
+                        r="4"
+                        fill="#1D4ED8"
+                      />
+                    );
+                  })}
+                </>
+              )}
             </svg>
 
             {/* Evolution sparkline */}
@@ -361,18 +341,26 @@ export const CognitiveDnaPanel: React.FC<CognitiveDnaPanelProps> = ({
                   {tr('Траектория роста', 'Өсөлтийн замнал', 'Growth trajectory')}
                 </div>
                 <div className="font-mono text-xs font-bold text-[#1D4ED8] dark:text-[#60A5FA] tabular-nums">
-                  {sparkPoints[0]}% → {sparkPoints[sparkPoints.length - 1]}%
+                  {snapshot.hasTrajectory
+                    ? `${sparkPoints[0]}% → ${sparkPoints[sparkPoints.length - 1]}%`
+                    : tr('Нет замеров — решите первую задачу', 'Одоогоор хэмжилт алга', 'No measurements yet')}
                 </div>
               </div>
-              <svg viewBox={`0 0 ${sparkW} ${sparkH}`} className="w-40 h-11 shrink-0" aria-label="Growth sparkline">
-                <path d={sparkPath} fill="none" stroke="#1D4ED8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                <circle
-                  cx={sparkW - 4}
-                  cy={sparkH - 6 - ((sparkPoints[sparkPoints.length - 1] - 15) / 85) * (sparkH - 12)}
-                  r="3"
-                  fill="#1D4ED8"
-                />
-              </svg>
+              {snapshot.hasTrajectory ? (
+                <svg viewBox={`0 0 ${sparkW} ${sparkH}`} className="w-40 h-11 shrink-0" aria-label="Growth sparkline">
+                  <path d={sparkPath} fill="none" stroke="#1D4ED8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                  <circle
+                    cx={sparkW - 4}
+                    cy={sparkH - 6 - (sparkPoints[sparkPoints.length - 1] / 100) * (sparkH - 12)}
+                    r="3"
+                    fill="#1D4ED8"
+                  />
+                </svg>
+              ) : (
+                <div className="w-40 h-11 shrink-0 flex items-center justify-end font-mono text-[11px] text-[#94A3B8]">
+                  —
+                </div>
+              )}
             </div>
 
             {onJumpToCognitiveEngine && (
@@ -394,7 +382,9 @@ export const CognitiveDnaPanel: React.FC<CognitiveDnaPanelProps> = ({
               <span>{tr('Зона наибольшего рычага', 'Хамгийн их өсөлтийн цэг', 'Highest-leverage focus')}</span>
             </div>
             <div className="text-sm font-bold text-[#0F172A] dark:text-[#F4F1EA]">
-              {weakest.label} ({weakest.score}%)
+              {weakest.hasData
+                ? `${weakest.label} (${weakest.score}%)`
+                : `${weakest.label} (${tr('нет данных', 'өгөгдөл алга', 'no data yet')})`}
             </div>
             <p className="text-xs text-[#475569] dark:text-[#B8B3A8] leading-relaxed">{weakest.note}</p>
             <button
@@ -419,13 +409,13 @@ export const CognitiveDnaPanel: React.FC<CognitiveDnaPanelProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-[#0F172A] dark:text-[#F4F1EA]">{d.label}</span>
                   <span className="font-mono text-sm font-bold text-[#1D4ED8] dark:text-[#60A5FA] tabular-nums">
-                    {d.score}%
+                    {d.hasData ? `${d.score}%` : tr('Нет данных', 'Өгөгдөл алга', 'No data')}
                   </span>
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-[#E2E8F0] dark:bg-[#1E232B] overflow-hidden">
                   <div
                     className="h-full bg-[#1D4ED8] dark:bg-[#3B82F6] transition-all"
-                    style={{ width: `${d.score}%` }}
+                    style={{ width: `${d.hasData ? d.score : 0}%` }}
                   />
                 </div>
                 <p className="text-xs text-[#64748B] dark:text-[#848077] leading-relaxed">{d.note}</p>

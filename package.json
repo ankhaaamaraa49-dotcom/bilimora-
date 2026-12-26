@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "start": "node server.ts",
     "clean": "rm -rf dist server.js",
-    "test": "tsx --test server/cognitiveService.test.ts tests/unit.test.ts tests/integration.test.ts tests/security.test.ts tests/databaseSecurity.test.ts tests/aiEvaluation.test.ts tests/thinkingAndSimulation.test.ts tests/shiva_autonomous.test.ts tests/agi_and_hardening.test.ts",
+    "test": "tsx --test server/cognitiveService.test.ts tests/*.test.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . && tsc --noEmit"
   },

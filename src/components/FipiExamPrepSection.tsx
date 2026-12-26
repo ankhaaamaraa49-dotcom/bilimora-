@@ -12,6 +12,7 @@ import {
   ExternalLink,
   Flag,
   FlaskConical,
+  GraduationCap,
   HelpCircle,
   Lightbulb,
   PenTool,
@@ -470,14 +471,24 @@ export const FipiExamPrepSection: React.FC<FipiExamPrepSectionProps> = ({
                 'Solve curated exam prototypes modeled on official FIPI specifications, verify numeric & step answers, run timed mock variants, and review derivations with Archi.'
               )}
             </p>
-            <button
-              type="button"
-              onClick={() => onNavigateSection('oge-math')}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:border-emerald-500 cursor-pointer transition-colors"
-            >
-              <Award className="w-3.5 h-3.5" />
-              <span>{tr('Открыть полный тренажёр ОГЭ Математика на «5» (№1–25 · 31 балл)', 'ОГЭ Математик «5» бүрэн дасгалыг нээх', 'Open full OGE Math Grade 5 Trainer (#1–25 · 31 pts)')}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigateSection('oge-math')}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:border-emerald-500 cursor-pointer transition-colors"
+              >
+                <Award className="w-3.5 h-3.5" />
+                <span>{tr('Открыть полный тренажёр ОГЭ Математика на «5» (№1–25 · 31 балл)', 'ОГЭ Математик «5» бүрэн дасгалыг нээх', 'Open full OGE Math Grade 5 Trainer (#1–25 · 31 pts)')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateSection('harvard-prep')}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#A51C30]/40 bg-[#A51C30]/8 text-xs font-semibold text-[#A51C30] dark:text-[#F06478] hover:border-[#A51C30] cursor-pointer transition-colors"
+              >
+                <GraduationCap className="w-3.5 h-3.5" />
+                <span>{tr('Подготовка к Гарварду (SAT · ACT · AP · Эссе)', 'Харвардын бэлтгэл (SAT · ACT · AP)', 'Harvard Prep (SAT · ACT · AP · Essays)')}</span>
+              </button>
+            </div>
           </div>
 
           {/* KPI Strip & Variant Runner (5 / 15 / 25 tasks) */}

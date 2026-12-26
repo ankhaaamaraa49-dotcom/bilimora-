@@ -31,10 +31,11 @@ function buildDefaultInnovationGuard(): RequestHandler[] {
  * so learners can always explore every mode cleanly. Rate limiting still applies on IP.
  */
 export function createInnovationRouter(
-  aiGuard: RequestHandler[] = buildDefaultInnovationGuard()
+  aiGuard: RequestHandler[] = buildDefaultInnovationGuard(),
+  sharedIpLimiter?: RequestHandler
 ): Router {
   const router = Router();
-  const { ipLimiter } = createAiRateLimiters();
+  const ipLimiter = sharedIpLimiter || createAiRateLimiters().ipLimiter;
   const lightGuard: RequestHandler[] = [ipLimiter];
 
   // Keep guard reference used cleanly if strict mode is desired on future routes

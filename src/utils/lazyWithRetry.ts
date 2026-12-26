@@ -3,7 +3,7 @@ import { lazy, type ComponentType } from 'react';
 const RELOAD_STORAGE_KEY = 'bilimora_preload_reload_ts';
 // Serialize dynamic imports with a short breather to prevent preview-proxy 429 bursts
 const MAX_CONCURRENT_LAZY_IMPORTS = 1;
-const RELEASE_BREATHER_MS = 60;
+const RELEASE_BREATHER_MS = 95;
 
 let activeImports = 0;
 const importQueue: Array<() => void> = [];
@@ -29,9 +29,14 @@ function releaseImportSlot(): void {
   }
 }
 
+export function isRateLimitImportError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error || '');
+  return /Rate exceeded|429|Too Many Requests/i.test(msg);
+}
+
 export function isDynamicImportError(error: unknown): boolean {
   const msg = error instanceof Error ? error.message : String(error || '');
-  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Outdated Optimize Dep|Loading chunk .* failed|NetworkError when attempting to fetch resource|Load failed|Rate exceeded/i.test(
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Outdated Optimize Dep|Loading chunk .* failed|NetworkError when attempting to fetch resource|Load failed|Rate exceeded|429|Too Many Requests/i.test(
     msg
   );
 }
@@ -62,7 +67,7 @@ export function tryRecoverStaleChunks(cooldownMs: number = 120000): boolean {
  */
 export function lazyWithRetry<T extends ComponentType<any>>(
   importer: () => Promise<{ default: T }>,
-  maxRetries: number = 4
+  maxRetries: number = 6
 ) {
   return lazy(async () => {
     await acquireImportSlot();
@@ -76,8 +81,11 @@ export function lazyWithRetry<T extends ComponentType<any>>(
           if (!isDynamicImportError(err) || attempt === maxRetries) {
             break;
           }
+          const isRate = isRateLimitImportError(err);
+          const base = isRate ? 1100 : 650;
+          const cap = isRate ? 6500 : 4500;
           const delayMs =
-            Math.min(4500, 650 * Math.pow(2, attempt)) + Math.floor(Math.random() * 250);
+            Math.min(cap, base * Math.pow(2, attempt)) + Math.floor(Math.random() * 350);
           await new Promise((resolve) => setTimeout(resolve, delayMs));
         }
       }

@@ -39,6 +39,7 @@ import {
   createSharedWildlifeGeometries,
   disposeSharedWildlifeGeometries,
 } from './shivaWildlifeModels.ts';
+import { buildWorldEnrichment } from './shivaWorldEnrichment.ts';
 import { useLanguage } from '../../../i18n/LanguageContext.tsx';
 import { SHIVA_WEAPON_LABELS, getLocalizedZoneName } from '../../../i18n/shivaTranslations.ts';
 
@@ -254,17 +255,17 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
       opacity: 0.85,
     });
     const cloudClusters: Array<{ group: THREE.Group; speed: number }> = [];
-    for (let c = 0; c < 7; c++) {
+    for (let c = 0; c < 11; c++) {
       const cg = new THREE.Group();
-      cg.position.set(-32 + c * 11, 15 + (c % 3) * 2.2, -22 + ((c * 13) % 24));
-      for (let p = 0; p < 3 + (c % 2); p++) {
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(1.5 + (p % 2) * 0.55, 14, 12), cloudMat);
-        puff.scale.set(1.6, 0.68, 1.15);
-        puff.position.set((p - 1) * 1.45, (p % 2) * 0.35, ((p * 7) % 3 - 1) * 0.5);
+      cg.position.set(-40 + c * 8.2, 14.5 + (c % 4) * 2.1, -28 + ((c * 13) % 36));
+      for (let p = 0; p < 4 + (c % 2); p++) {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(1.55 + (p % 2) * 0.65, 14, 12), cloudMat);
+        puff.scale.set(1.65, 0.66, 1.18);
+        puff.position.set((p - 1.5) * 1.45, (p % 2) * 0.38, ((p * 7) % 3 - 1) * 0.55);
         cg.add(puff);
       }
       cloudsGroup.add(cg);
-      cloudClusters.push({ group: cg, speed: 0.35 + (c % 3) * 0.14 });
+      cloudClusters.push({ group: cg, speed: 0.28 + (c % 3) * 0.14 });
     }
     scene.add(cloudsGroup);
 
@@ -290,14 +291,15 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
     scene.add(rimLight);
 
     // --- PROCEDURAL GRADIENT TERRAIN ---
-    const terrainSize = 104;
-    const segments = 92;
+    const terrainSize = 108;
+    const segments = 136;
     const terrainGeo = new THREE.PlaneGeometry(terrainSize, terrainSize, segments, segments);
     terrainGeo.rotateX(-Math.PI / 2);
     const pos = terrainGeo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
     const terrainHeights = new Float32Array(pos.count);
     const terrainRiverDist = new Float32Array(pos.count);
+    const terrainMeadowPatch = new Float32Array(pos.count);
 
     for (let i = 0; i < pos.count; i++) {
       const vx = pos.getX(i);
@@ -307,6 +309,7 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
       terrainHeights[i] = vy;
       const riverCenterX = 2.5 * Math.sin(vz * 0.18) + 4.8;
       terrainRiverDist[i] = Math.abs(vx - riverCenterX);
+      terrainMeadowPatch[i] = 0.5 + 0.5 * Math.sin(vx * 0.24) * Math.cos(vz * 0.22);
     }
     terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     terrainGeo.computeVertexNormals();
@@ -314,16 +317,21 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
     const terrainGrain = createTerrainGrainTexture(renderer);
     const terrainMat = new THREE.MeshStandardMaterial({
       map: terrainGrain,
+      bumpMap: terrainGrain,
+      bumpScale: 0.08,
       vertexColors: true,
-      roughness: 0.86,
+      roughness: 0.88,
       metalness: 0.04,
     });
     const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
     terrainMesh.receiveShadow = true;
     scene.add(terrainMesh);
 
-    const colBank = new THREE.Color('#D6CFC2');
+    const colRiverBed = new THREE.Color('#78716C');
+    const colBank = new THREE.Color('#D6CBB8');
     const colValley = new THREE.Color();
+    const colMeadowAccent = new THREE.Color();
+    const colMoss = new THREE.Color('#3F6212');
     const colRock = new THREE.Color('#64748B');
     const colSnow = new THREE.Color('#F8FAFC');
     const colTmp = new THREE.Color();
@@ -336,24 +344,37 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
           : season === 'summer'
           ? '#22C55E'
           : season === 'autumn'
-          ? '#D99B4E'
+          ? '#C28A3F'
           : '#E2E8F0';
+      const accentHex =
+        season === 'spring'
+          ? '#86EFAC'
+          : season === 'summer'
+          ? '#4D7C0F'
+          : season === 'autumn'
+          ? '#9A3412'
+          : '#CBD5E1';
       colValley.set(valleyHex);
+      colMeadowAccent.set(accentHex);
 
       for (let i = 0; i < pos.count; i++) {
         const vy = terrainHeights[i];
         const rDist = terrainRiverDist[i];
-        if (vy > 3.1) {
-          const t = THREE.MathUtils.clamp((vy - 3.1) / 2.0, 0, 1);
+        const patch = terrainMeadowPatch[i];
+        if (vy > 3.0) {
+          const t = THREE.MathUtils.clamp((vy - 3.0) / 1.9, 0, 1);
           colTmp.copy(colRock).lerp(colSnow, t);
-        } else if (vy > 1.35) {
-          const t = THREE.MathUtils.clamp((vy - 1.35) / 1.75, 0, 1);
-          colTmp.copy(colValley).lerp(colRock, t);
-        } else if (rDist < 2.6 || vy < -0.05) {
-          const t = THREE.MathUtils.clamp(Math.max(0, (rDist - 1.2) / 1.4), 0, 1);
+        } else if (vy > 1.45) {
+          const t = THREE.MathUtils.clamp((vy - 1.45) / 1.55, 0, 1);
+          const base = colValley.clone().lerp(season === 'winter' ? colSnow : colMoss, 0.35);
+          colTmp.copy(base).lerp(colRock, t);
+        } else if (vy < -0.22) {
+          colTmp.copy(colRiverBed);
+        } else if (rDist < 2.6 || vy < -0.02) {
+          const t = THREE.MathUtils.clamp(Math.max(0, (rDist - 1.15) / 1.45), 0, 1);
           colTmp.copy(colBank).lerp(colValley, t);
         } else {
-          colTmp.copy(colValley);
+          colTmp.copy(colValley).lerp(colMeadowAccent, patch * 0.38);
         }
         cAttr.setXYZ(i, colTmp.r, colTmp.g, colTmp.b);
       }
@@ -739,6 +760,18 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
     const shingleRedTex = createRoofShingleTexture(renderer, '#991B1B', '#B91C1C');
     const shingleSlateTex = createRoofShingleTexture(renderer, '#1E293B', '#334155');
     const stoneMasonryMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.9, metalness: 0.08 });
+    const glowSpriteTex = createGlowSpriteTexture();
+
+    // --- ENRICHED WORLD BIOMES, WATERFALL, RUINS, PIER, BIRCH GROVES & WILDFLOWERS ---
+    const worldEnrichment = buildWorldEnrichment({
+      scene,
+      renderer,
+      barkTex,
+      stoneTex,
+      glowSpriteTex,
+      bridgeCenterX,
+      bridgeZ,
+    });
 
     // --- DYNAMIC HARVESTABLE RESOURCE NODES ---
     const worldNodeMeshes = new Map<string, { full: THREE.Group; stump: THREE.Group }>();
@@ -1146,7 +1179,6 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
     const armorPanelTex = createArmorPanelTexture(renderer);
     const armorNormalTex = createArmorPanelNormalMap(renderer);
     const carbonWeaveTex = createCarbonWeaveTexture(renderer);
-    const glowSpriteTex = createGlowSpriteTexture();
     const axeBladeGeo = createBeardedAxeBladeGeometry();
     const crystalBladeGeo = createCrystalSwordBladeGeometry();
 
@@ -1708,8 +1740,10 @@ export const ShivaWorldViewport: React.FC<ShivaWorldViewportProps> = ({
 
       for (const cl of cloudClusters) {
         cl.group.position.x += cl.speed * delta;
-        if (cl.group.position.x > 42) cl.group.position.x = -42;
+        if (cl.group.position.x > 46) cl.group.position.x = -46;
       }
+
+      worldEnrichment.update(elapsed, delta, env.season, nightGlow);
 
       // 2. Seasons
       if (lastSeasonApplied !== env.season) {

@@ -206,7 +206,15 @@ export async function safeFetchImage(rawUrl: string): Promise<
         if (arrBuf.byteLength > MAX_IMAGE_BYTES) {
           return { ok: false, status: 413, reason: 'Размер изображения превышает 5 МБ' };
         }
-        return { ok: true, contentType, buffer: Buffer.from(arrBuf) };
+        const finalBuffer = Buffer.from(arrBuf);
+        if (!hasMatchingImageSignature(finalBuffer, contentType)) {
+          return {
+            ok: false,
+            status: 415,
+            reason: 'Содержимое файла не соответствует заявленному формату изображения',
+          };
+        }
+        return { ok: true, contentType, buffer: finalBuffer };
       }
 
       const chunks: Buffer[] = [];

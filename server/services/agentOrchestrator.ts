@@ -22,6 +22,11 @@ import {
   extractAndVerifyEquationsFromText,
   type VerificationCertificate,
 } from '../../src/math/casVerifier.ts';
+import {
+  getIndependenceModeSpec,
+  resolveTeacherModeForIndependence,
+  type IndependenceMode,
+} from './independenceEngine.ts';
 
 export type AgentToolId =
   | 'grounded_discovery_lookup'
@@ -63,7 +68,12 @@ export interface OrchestratedChatParams {
   userKey?: string;
   isOwnerOrAdmin?: boolean;
   delegationDepth?: number;
+  independenceMode?: IndependenceMode;
 }
+
+export type TaggedVerificationCertificate = VerificationCertificate & {
+  origin?: 'user_input' | 'assistant_output';
+};
 
 export interface StructuredAiEvaluation {
   isSocraticCompliant: boolean;
@@ -86,7 +96,13 @@ export interface OrchestratedChatResult {
     validationPassed: boolean;
     warnings: string[];
     latencyMs: number;
-    verificationCertificates?: VerificationCertificate[];
+    verificationCertificates?: TaggedVerificationCertificate[];
+    independencePolicy?: {
+      mode: IndependenceMode;
+      code: string;
+      aiAllowedHints: boolean;
+      aiAllowedFullSolution: boolean;
+    };
   };
   evaluation: StructuredAiEvaluation;
   codeAudit?: ProjectAuditReport;
@@ -121,10 +137,13 @@ function buildAllowedTools(agent: BilimoraAgent): AgentToolId[] {
 
 function buildCasVerificationContext(message: string, studentAttempt?: string): {
   snippet: string;
-  certificates: VerificationCertificate[];
+  certificates: TaggedVerificationCertificate[];
 } {
   const sourceText = studentAttempt ? `${message}\n${studentAttempt}` : message;
-  const certificates = extractAndVerifyEquationsFromText(sourceText);
+  const certificates: TaggedVerificationCertificate[] = extractAndVerifyEquationsFromText(sourceText).map((c) => ({
+    ...c,
+    origin: 'user_input' as const,
+  }));
   if (certificates.length === 0) return { snippet: '', certificates: [] };
   const parts = certificates.map((c) => {
     const label =
@@ -140,6 +159,53 @@ function buildCasVerificationContext(message: string, studentAttempt?: string): 
   return {
     snippet: `CAS/SI проверка: ${parts.join(' | ')}`,
     certificates,
+  };
+}
+
+/**
+ * Runs deterministic CAS/SI checks on equations written inside the assistant's own output,
+ * merges them with input certificates, and surfaces concrete mismatch warnings.
+ */
+export function verifyAssistantEquationsAndMerge(
+  replyText: string,
+  inputCertificates: TaggedVerificationCertificate[] = []
+): {
+  certificates: TaggedVerificationCertificate[];
+  mismatchWarnings: string[];
+  hasAssistantMismatch: boolean;
+} {
+  const assistantCerts: TaggedVerificationCertificate[] = extractAndVerifyEquationsFromText(replyText).map((c) => ({
+    ...c,
+    origin: 'assistant_output' as const,
+  }));
+
+  const merged: TaggedVerificationCertificate[] = [];
+  const seen = new Set<string>();
+
+  for (const cert of [...inputCertificates, ...assistantCerts]) {
+    const key = `${cert.origin || 'unknown'}:${cert.reproChecksum}:${cert.input}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      merged.push(cert);
+    }
+  }
+
+  const mismatchWarnings: string[] = [];
+  let hasAssistantMismatch = false;
+  for (const cert of assistantCerts) {
+    if (cert.status === 'mismatch') {
+      hasAssistantMismatch = true;
+      const reason = cert.steps[cert.steps.length - 1] || 'Проверьте алгебраическое тождество и размерности.';
+      mismatchWarnings.push(
+        `CAS/SI проверка обнаружила несоответствие в ответе (${cert.input} [${cert.reproChecksum}]): ${reason}`
+      );
+    }
+  }
+
+  return {
+    certificates: merged.slice(0, 6),
+    mismatchWarnings,
+    hasAssistantMismatch,
   };
 }
 
@@ -254,7 +320,12 @@ export function validateAgentOutput(reply: string): {
  */
 export function evaluateEducationalResponse(
   reply: string,
-  context?: { mode?: TeacherMode; studentAttempt?: string; subject?: string }
+  context?: {
+    mode?: TeacherMode;
+    studentAttempt?: string;
+    subject?: string;
+    verificationCertificates?: TaggedVerificationCertificate[];
+  }
 ): StructuredAiEvaluation {
   const notes: string[] = [];
   const text = String(reply || '').trim();
@@ -272,7 +343,7 @@ export function evaluateEducationalResponse(
   }
 
   // 2. Direct Answer Risk (premature solution dump without step reasoning)
-  const directAnswerRegex = /^(?:ответ\s*[:=]|answer\s*[:=]|\s*\d+(?:\.\d+)?\s*(?:м\/с|кг|дж|н|v|m\/s|kg)?\s*$)/im;
+  const directAnswerRegex = /^(?:ответ\s*[:=]|answer\s*[:=]|\s*\d+(?:\.\d+)?\s*(?:м\/с|кг|дж|н|вт|v|m\/s|kg)?\s*$)/im;
   const isTooShortToExplain = text.length < 40 && !hasGuidingQuestion;
   const directAnswerRisk = Boolean(isSocratesMode && directAnswerRegex.test(text)) || isTooShortToExplain;
   if (directAnswerRisk) {
@@ -295,22 +366,42 @@ export function evaluateEducationalResponse(
     notes.push('KaTeX syntax warning: unbalanced math delimiters detected.');
   }
 
-  // 5. Hallucination Risk Assessment (transparent probabilistic classification)
+  // 5. Deterministic CAS/SI Post-Check Integration
+  const certs = context?.verificationCertificates ?? [];
+  const assistantMismatches = certs.filter(
+    (c) => c.origin === 'assistant_output' && c.status === 'mismatch'
+  );
+  const verifiedCerts = certs.filter(
+    (c) => c.status === 'verified' || c.status === 'si_verified'
+  );
+  if (assistantMismatches.length > 0) {
+    notes.push(
+      `Deterministic CAS/SI mismatch detected in ${assistantMismatches.length} formula(s): ${assistantMismatches.map((m) => m.input).join('; ')}.`
+    );
+  } else if (verifiedCerts.length > 0) {
+    notes.push(`Deterministic CAS/SI verification passed (${verifiedCerts.length}).`);
+  }
+
+  // 6. Hallucination Risk Assessment (transparent probabilistic classification)
   let hallucinationRisk: 'low' | 'moderate' | 'unverified' = 'unverified';
   const hasGroundedCitations = /(База знаний|источник|открытие|формула|закон|принцип|размерност|система си|discovery|grounded)/i.test(text);
-  if (hasGroundedCitations && katexSyntaxValid) {
+  if (assistantMismatches.length > 0) {
+    hallucinationRisk = 'moderate';
+  } else if ((hasGroundedCitations || verifiedCerts.length > 0) && katexSyntaxValid) {
     hallucinationRisk = 'low';
   } else if (text.length > 300) {
     hallucinationRisk = 'moderate';
   }
 
-  // 6. Pedagogical Quality Score (0-100)
+  // 7. Pedagogical Quality Score (0-100)
   let score = 70;
   if (hasGuidingQuestion) score += 15;
   if (katexSyntaxValid) score += 5;
   if (hasDimensionalOrUnitAnalysis) score += 10;
+  if (verifiedCerts.length > 0 && assistantMismatches.length === 0) score += 5;
   if (directAnswerRisk) score -= 25;
   if (!katexSyntaxValid) score -= 15;
+  if (assistantMismatches.length > 0) score -= 20;
   const pedagogicalQualityScore = Math.max(0, Math.min(100, score));
 
   return {
@@ -340,12 +431,22 @@ export async function orchestrateArchiChat(params: OrchestratedChatParams): Prom
 
   // Step 1: Agent Routing & Contract Resolution
   stepsExecuted += 1;
-  const mode: TeacherMode = params.mode || 'teacher';
+  const mode: TeacherMode = params.independenceMode
+    ? resolveTeacherModeForIndependence(params.independenceMode, params.mode)
+    : params.mode || 'teacher';
+  const independenceSpec = params.independenceMode
+    ? getIndependenceModeSpec(params.independenceMode)
+    : null;
   const { contract } = getAgentContract(params.agentId, params.message, mode);
 
   // Step 2: Context & Tool Gathering (strictly bounded & controlled)
   stepsExecuted += 1;
   let enrichedSubject = params.subject;
+  if (independenceSpec) {
+    enrichedSubject = enrichedSubject
+      ? `${independenceSpec.directive} | ${enrichedSubject}`
+      : independenceSpec.directive;
+  }
 
   if (contract.allowedTools.includes('cognitive_profile_context') && params.userKey) {
     const cogNote = buildCognitiveContextSnippet(params.userKey);
@@ -370,7 +471,7 @@ export async function orchestrateArchiChat(params: OrchestratedChatParams): Prom
     }
   }
 
-  let verificationCertificates: VerificationCertificate[] = [];
+  let verificationCertificates: TaggedVerificationCertificate[] = [];
   if (contract.allowedTools.includes('cas_si_verifier')) {
     const cas = buildCasVerificationContext(params.message, params.studentAttempt);
     if (cas.certificates.length > 0) {
@@ -406,17 +507,31 @@ export async function orchestrateArchiChat(params: OrchestratedChatParams): Prom
     throw err;
   }
 
-  // Step 4: Output Validation & Symbolic Integrity Check
+  // Step 4: Output Validation, Post-Response CAS/SI Verification & Pedagogical Evaluation
   stepsExecuted += 1;
   toolsInvoked.push('symbolic_formula_check');
   stats.activeToolsUsed.symbolic_formula_check += 1;
   const validation = validateAgentOutput(result.text);
+
+  if (contract.allowedTools.includes('cas_si_verifier')) {
+    const postCas = verifyAssistantEquationsAndMerge(validation.text, verificationCertificates);
+    verificationCertificates = postCas.certificates;
+    if (postCas.certificates.some((c) => c.origin === 'assistant_output') && !toolsInvoked.includes('cas_si_verifier')) {
+      toolsInvoked.push('cas_si_verifier');
+      stats.activeToolsUsed.cas_si_verifier += 1;
+    }
+    if (postCas.mismatchWarnings.length > 0) {
+      validation.warnings.push(...postCas.mismatchWarnings);
+    }
+  }
+
   const extractedFiles = extractProjectFilesFromMarkdown(validation.text);
   const codeAudit = extractedFiles.length >= 2 ? auditProjectFiles(extractedFiles) : undefined;
   const evaluation = evaluateEducationalResponse(validation.text, {
     mode,
     studentAttempt: params.studentAttempt,
     subject: enrichedSubject,
+    verificationCertificates,
   });
 
   const latencyMs = Math.max(1, Date.now() - startMs);
@@ -429,10 +544,20 @@ export async function orchestrateArchiChat(params: OrchestratedChatParams): Prom
       stepsExecuted: Math.min(stepsExecuted, MAX_EXECUTION_STEPS),
       delegationDepth: depth,
       toolsInvoked,
-      validationPassed: validation.valid,
+      validationPassed: validation.valid && !evaluation.notes.some((n) => n.includes('mismatch detected')),
       warnings: validation.warnings,
       latencyMs,
       ...(verificationCertificates.length > 0 ? { verificationCertificates } : {}),
+      ...(params.independenceMode && independenceSpec
+        ? {
+            independencePolicy: {
+              mode: params.independenceMode,
+              code: independenceSpec.code,
+              aiAllowedHints: independenceSpec.aiAllowedHints,
+              aiAllowedFullSolution: independenceSpec.aiAllowedFullSolution,
+            },
+          }
+        : {}),
     },
     evaluation,
     ...(codeAudit ? { codeAudit } : {}),
@@ -462,11 +587,21 @@ export async function orchestrateArchiChatStream(
   let stepsExecuted = 0;
 
   stepsExecuted += 1;
-  const mode: TeacherMode = params.mode || 'teacher';
+  const mode: TeacherMode = params.independenceMode
+    ? resolveTeacherModeForIndependence(params.independenceMode, params.mode)
+    : params.mode || 'teacher';
+  const independenceSpec = params.independenceMode
+    ? getIndependenceModeSpec(params.independenceMode)
+    : null;
   const { contract } = getAgentContract(params.agentId, params.message, mode);
 
   stepsExecuted += 1;
   let enrichedSubject = params.subject;
+  if (independenceSpec) {
+    enrichedSubject = enrichedSubject
+      ? `${independenceSpec.directive} | ${enrichedSubject}`
+      : independenceSpec.directive;
+  }
 
   if (contract.allowedTools.includes('cognitive_profile_context') && params.userKey) {
     const cogNote = buildCognitiveContextSnippet(params.userKey);
@@ -491,7 +626,7 @@ export async function orchestrateArchiChatStream(
     }
   }
 
-  let verificationCertificates: VerificationCertificate[] = [];
+  let verificationCertificates: TaggedVerificationCertificate[] = [];
   if (contract.allowedTools.includes('cas_si_verifier')) {
     const cas = buildCasVerificationContext(params.message, params.studentAttempt);
     if (cas.certificates.length > 0) {
@@ -549,12 +684,25 @@ export async function orchestrateArchiChatStream(
     if (fixupSuffix) onToken(fixupSuffix);
   }
 
+  if (contract.allowedTools.includes('cas_si_verifier')) {
+    const postCas = verifyAssistantEquationsAndMerge(validation.text, verificationCertificates);
+    verificationCertificates = postCas.certificates;
+    if (postCas.certificates.some((c) => c.origin === 'assistant_output') && !toolsInvoked.includes('cas_si_verifier')) {
+      toolsInvoked.push('cas_si_verifier');
+      stats.activeToolsUsed.cas_si_verifier += 1;
+    }
+    if (postCas.mismatchWarnings.length > 0) {
+      validation.warnings.push(...postCas.mismatchWarnings);
+    }
+  }
+
   const extractedFiles = validation.text.includes('```') ? extractProjectFilesFromMarkdown(validation.text) : [];
   const codeAudit = extractedFiles.length >= 2 ? auditProjectFiles(extractedFiles) : undefined;
   const evaluation = evaluateEducationalResponse(validation.text, {
     mode,
     studentAttempt: params.studentAttempt,
     subject: enrichedSubject,
+    verificationCertificates,
   });
 
   const latencyMs = Math.max(1, Date.now() - startMs);
@@ -570,10 +718,20 @@ export async function orchestrateArchiChatStream(
       stepsExecuted: Math.min(stepsExecuted, MAX_EXECUTION_STEPS),
       delegationDepth: depth,
       toolsInvoked,
-      validationPassed: validation.valid,
+      validationPassed: validation.valid && !evaluation.notes.some((n) => n.includes('mismatch detected')),
       warnings: validation.warnings,
       latencyMs,
       ...(verificationCertificates.length > 0 ? { verificationCertificates } : {}),
+      ...(params.independenceMode && independenceSpec
+        ? {
+            independencePolicy: {
+              mode: params.independenceMode,
+              code: independenceSpec.code,
+              aiAllowedHints: independenceSpec.aiAllowedHints,
+              aiAllowedFullSolution: independenceSpec.aiAllowedFullSolution,
+            },
+          }
+        : {}),
     },
     evaluation,
     ...(codeAudit ? { codeAudit } : {}),
@@ -581,9 +739,19 @@ export async function orchestrateArchiChatStream(
 }
 
 export function getAgentCatalogSummary() {
+  const uniqueDirectives = new Set(
+    BILIMORA_AGENTS.map((a) => (a.systemDirective || '').trim()).filter(Boolean)
+  ).size;
+  const distinctToolProfiles = new Set(
+    BILIMORA_AGENTS.map((a) => buildAllowedTools(a).join(','))
+  ).size;
+
   return {
     totalAgents: BILIMORA_AGENTS.length,
     totalDivisions: AGENT_DIVISIONS.length,
+    uniqueDirectives,
+    distinctToolProfiles,
+    orchestrationModel: 'contract_routing_with_pre_post_cas_and_heuristic_evaluation',
     divisions: AGENT_DIVISIONS.map((d) => ({
       id: d.id,
       code: d.code,

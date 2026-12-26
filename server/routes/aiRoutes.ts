@@ -231,7 +231,10 @@ export function handleAiRouteError(res: Response, err: unknown, fallbackMessage:
   res.status(500).json({ error: fallbackMessage, code: 'AI_ERROR' });
 }
 
-export function createAiRouter(aiGuard: RequestHandler[] = buildDefaultAiGuard()): Router {
+export function createAiRouter(
+  aiGuard: RequestHandler[] = buildDefaultAiGuard(),
+  sharedIpLimiter?: RequestHandler
+): Router {
   const router = Router();
 
   router.post('/api/chat', ...aiGuard, async (req: Request, res: Response, next) => {
@@ -272,6 +275,7 @@ export function createAiRouter(aiGuard: RequestHandler[] = buildDefaultAiGuard()
         agentId: payload.agentId,
         userKey,
         isOwnerOrAdmin,
+        independenceMode: payload.independenceMode,
       });
 
       res.json({
@@ -279,6 +283,7 @@ export function createAiRouter(aiGuard: RequestHandler[] = buildDefaultAiGuard()
         reply: orchestrated.reply,
         activeAgent: orchestrated.activeAgent,
         orchestration: orchestrated.orchestration,
+        evaluation: orchestrated.evaluation,
         ...(orchestrated.codeAudit ? { codeAudit: orchestrated.codeAudit } : {}),
         quota,
       });
@@ -368,6 +373,7 @@ export function createAiRouter(aiGuard: RequestHandler[] = buildDefaultAiGuard()
             agentId: payload.agentId,
             userKey,
             isOwnerOrAdmin,
+            independenceMode: payload.independenceMode,
             abortSignal: abortController.signal,
           },
           (chunk) => {
@@ -380,6 +386,7 @@ export function createAiRouter(aiGuard: RequestHandler[] = buildDefaultAiGuard()
           reply: orchestrated.reply,
           activeAgent: orchestrated.activeAgent,
           orchestration: orchestrated.orchestration,
+          evaluation: orchestrated.evaluation,
           ...(orchestrated.finishReason ? { finishReason: orchestrated.finishReason } : {}),
           ...(orchestrated.truncated ? { truncated: true } : {}),
           ...(orchestrated.codeAudit ? { codeAudit: orchestrated.codeAudit } : {}),
@@ -647,7 +654,7 @@ export function createAiRouter(aiGuard: RequestHandler[] = buildDefaultAiGuard()
     }
   });
 
-  const { ipLimiter } = createAiRateLimiters();
+  const ipLimiter = sharedIpLimiter || createAiRateLimiters().ipLimiter;
   router.post('/api/lab3d/experiment', ipLimiter, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(lab3dExperimentSchema, req.body);

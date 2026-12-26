@@ -22,8 +22,8 @@ const startMarathonSchema = z.object({
     .int()
     .min(15)
     .max(720)
-    .refine((v) => ALLOWED_DURATIONS_MIN.includes(v as any) || v >= 15, {
-      message: 'Допустимая длительность от 15 мин до 12 часов.',
+    .refine((v) => ALLOWED_DURATIONS_MIN.includes(v as any), {
+      message: 'Допустимая длительность: 15, 30, 60, 120, 240, 360 или 720 минут.',
     }),
   lang: z.enum(['ru', 'mn', 'en']).optional().default('ru'),
 });

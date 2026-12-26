@@ -49,6 +49,11 @@ export default defineConfig(({ command }) => {
         'katex',
         'jspdf',
         'pptxgenjs',
+        'chess.js',
+        'zod',
+        'firebase/app',
+        'firebase/auth',
+        'firebase/firestore',
       ],
     },
     server: {

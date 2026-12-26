@@ -338,11 +338,11 @@ export const BilimoraCoreTab: React.FC<BilimoraCoreTabProps> = ({
     },
     {
       key: 'verification',
-      title: 'Verification Engine',
-      sub: tr('Проверка утверждений и формул', 'Баталгаажуулалт ба томьёо', 'Claim & formula verification'),
-      metric: `${reproRecords.filter((r) => r.verificationStatus === 'verified').length} ✓`,
+      title: 'Reasoning & Transfer',
+      sub: tr('Верификатор шагов, режимы A–D и перенос', 'Алхам шалгалт, A–D горим ба шилжүүлэлт', 'Step verifier, modes A–D & transfer'),
+      metric: `${reproRecords.filter((r) => r.verificationStatus === 'verified').length} CAS`,
       icon: ShieldCheck,
-      action: SCROLL_TO_GRAPH,
+      action: () => onNavigateTab('reasoning_transfer'),
     },
     {
       key: 'memory',

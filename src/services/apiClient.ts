@@ -13,6 +13,7 @@ export class ApiClientError extends Error {
 const LEGACY_TOKEN_KEYS = ['ai_session_token', 'ai_google_token', 'ai_user_email'];
 
 let volatileSessionToken: string | null = null;
+const inFlightGetRequests = new Map<string, Promise<unknown>>();
 
 export function setVolatileSessionToken(token: string | null): void {
   volatileSessionToken = token && token.trim() ? token.trim() : null;
@@ -74,26 +75,62 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown;
   timeoutMs?: number;
   skipAuthPrompt?: boolean;
+  retries?: number;
+}
+
+function delayWithAbort(ms: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    function onAbort() {
+      window.clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function parseRetryAfterMs(res: Response, attempt: number): number {
+  const header = res.headers.get('retry-after');
+  if (header) {
+    const numeric = Number(header);
+    if (Number.isFinite(numeric) && numeric > 0) {
+      return Math.min(6000, Math.max(400, numeric * 1000));
+    }
+  }
+  return Math.min(5000, 900 * Math.pow(2, attempt)) + Math.floor(Math.random() * 250);
 }
 
 export async function apiFetch<T = any>(
   url: string,
   options: ApiRequestOptions = {}
 ): Promise<T> {
-  const { body, timeoutMs = 45000, headers, signal, skipAuthPrompt, ...rest } = options;
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  const method = String(options.method || 'GET').toUpperCase();
+  const isIdempotentRead = method === 'GET' || method === 'HEAD';
+  const canDedupe = isIdempotentRead && !options.signal && !options.body;
+  const dedupeKey = canDedupe ? `${method}:${url}:${volatileSessionToken ? 'auth' : 'anon'}` : null;
 
-  const onExternalAbort = () => controller.abort();
-  if (signal) {
-    if (signal.aborted) {
-      controller.abort();
-    } else {
-      signal.addEventListener('abort', onExternalAbort, { once: true });
-    }
+  if (dedupeKey && inFlightGetRequests.has(dedupeKey)) {
+    return inFlightGetRequests.get(dedupeKey) as Promise<T>;
   }
 
-  try {
+  const execute = async (): Promise<T> => {
+    const {
+      body,
+      timeoutMs = 45000,
+      headers,
+      signal,
+      skipAuthPrompt,
+      retries = isIdempotentRead ? 2 : 0,
+      ...rest
+    } = options;
+
     const mergedHeaders: Record<string, string> = {};
     if (body !== undefined) {
       mergedHeaders['Content-Type'] = 'application/json';
@@ -120,70 +157,126 @@ export async function apiFetch<T = any>(
       mergedHeaders.Authorization = `Bearer ${volatileSessionToken}`;
     }
 
-    const res = await fetch(url, {
-      ...rest,
-      credentials: 'include',
-      headers: mergedHeaders,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal: controller.signal,
-    });
-
-    const contentType = res.headers.get('content-type') || '';
-    const isJson = contentType.includes('application/json');
-    const data = isJson ? await res.json() : await res.text();
-
-    if (!res.ok) {
-      const errObj = typeof data === 'object' && data !== null ? (data as Record<string, any>) : {};
-      const errMsg = String(
-        errObj.message ||
-          errObj.error ||
-          pickClientMsg(
-            `Ошибка сервера (${res.status})`,
-            `Серверийн алдаа (${res.status})`,
-            `Server error (${res.status})`
-          )
-      );
-      if (res.status === 401) {
-        volatileSessionToken = null;
-        if (!skipAuthPrompt) {
-          notifyAuthRequired(errMsg);
+    let lastErr: unknown;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+      const onExternalAbort = () => controller.abort();
+      if (signal) {
+        if (signal.aborted) {
+          controller.abort();
+        } else {
+          signal.addEventListener('abort', onExternalAbort, { once: true });
         }
       }
-      throw new ApiClientError(res.status, errMsg, String(errObj.code || 'HTTP_ERROR'));
+
+      try {
+        const res = await fetch(url, {
+          ...rest,
+          method,
+          credentials: 'include',
+          headers: mergedHeaders,
+          body: body !== undefined ? JSON.stringify(body) : undefined,
+          signal: controller.signal,
+        });
+
+        const contentType = res.headers.get('content-type') || '';
+        const isJson = contentType.includes('application/json');
+        const data = isJson ? await res.json() : await res.text();
+
+        if (!res.ok) {
+          const isTransientProxy =
+            isIdempotentRead &&
+            attempt < retries &&
+            (res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504);
+
+          if (isTransientProxy) {
+            await delayWithAbort(parseRetryAfterMs(res, attempt), signal);
+            continue;
+          }
+
+          const errObj = typeof data === 'object' && data !== null ? (data as Record<string, any>) : {};
+          const rawText = typeof data === 'string' ? data.trim() : '';
+          const isRateLimit = res.status === 429 || /rate exceeded/i.test(rawText);
+          const errMsg = isRateLimit && !errObj.message && !errObj.error
+            ? pickClientMsg(
+                'Прокси или сервер временно ограничил частоту запросов. Попробуйте через пару секунд.',
+                'Хүсэлтийн давтамж түр хязгаарлагдлаа. Хэдэн секундийн дараа дахин оролдоно уу.',
+                'Requests were temporarily rate-limited. Please retry in a few seconds.'
+              )
+            : String(
+                errObj.message ||
+                  errObj.error ||
+                  pickClientMsg(
+                    `Ошибка сервера (${res.status})`,
+                    `Серверийн алдаа (${res.status})`,
+                    `Server error (${res.status})`
+                  )
+              );
+          if (res.status === 401) {
+            volatileSessionToken = null;
+            if (!skipAuthPrompt) {
+              notifyAuthRequired(errMsg);
+            }
+          }
+          throw new ApiClientError(
+            res.status,
+            errMsg,
+            isRateLimit ? 'RATE_LIMIT_EXCEEDED' : String(errObj.code || 'HTTP_ERROR')
+          );
+        }
+
+        return data as T;
+      } catch (err: any) {
+        if (err instanceof ApiClientError) {
+          throw err;
+        }
+        if (err?.name === 'AbortError') {
+          throw new ApiClientError(
+            408,
+            pickClientMsg(
+              'Превышено время ожидания ответа от сервера.',
+              'Серверээс хариу хүлээх хугацаа дууслаа.',
+              'Server request timed out.'
+            ),
+            'TIMEOUT'
+          );
+        }
+        lastErr = err;
+        if (isIdempotentRead && attempt < retries) {
+          await delayWithAbort(900 * Math.pow(2, attempt), signal);
+          continue;
+        }
+        throw new ApiClientError(
+          0,
+          pickClientMsg(
+            'Нет соединения с сервером. Проверьте подключение и попробуйте снова.',
+            'Сервертэй холбогдож чадсангүй. Холболтоо шалгаад дахин оролдоно уу.',
+            'Unable to connect to server. Please check your connection and try again.'
+          ),
+          'NETWORK_ERROR'
+        );
+      } finally {
+        window.clearTimeout(timer);
+        if (signal) {
+          signal.removeEventListener('abort', onExternalAbort);
+        }
+      }
     }
 
-    return data as T;
-  } catch (err: any) {
-    if (err instanceof ApiClientError) {
-      throw err;
+    throw lastErr instanceof Error ? lastErr : new ApiClientError(0, 'Unknown network error', 'NETWORK_ERROR');
+  };
+
+  const promise = execute().finally(() => {
+    if (dedupeKey) {
+      inFlightGetRequests.delete(dedupeKey);
     }
-    if (err?.name === 'AbortError') {
-      throw new ApiClientError(
-        408,
-        pickClientMsg(
-          'Превышено время ожидания ответа от сервера.',
-          'Серверээс хариу хүлээх хугацаа дууслаа.',
-          'Server request timed out.'
-        ),
-        'TIMEOUT'
-      );
-    }
-    throw new ApiClientError(
-      0,
-      pickClientMsg(
-        'Нет соединения с сервером. Проверьте подключение и попробуйте снова.',
-        'Сервертэй холбогдож чадсангүй. Холболтоо шалгаад дахин оролдоно уу.',
-        'Unable to connect to server. Please check your connection and try again.'
-      ),
-      'NETWORK_ERROR'
-    );
-  } finally {
-    window.clearTimeout(timer);
-    if (signal) {
-      signal.removeEventListener('abort', onExternalAbort);
-    }
+  });
+
+  if (dedupeKey) {
+    inFlightGetRequests.set(dedupeKey, promise);
   }
+  return promise;
 }
 
 export const AUTH_REQUEST_TIMEOUT_MS = 15000;
-

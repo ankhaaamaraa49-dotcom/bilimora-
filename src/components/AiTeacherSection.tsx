@@ -245,6 +245,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
 
   const [showAttemptBox, setShowAttemptBox] = useState<boolean>(true);
   const [studentAttempt, setStudentAttempt] = useState<string>('');
+  const [independenceMode, setIndependenceMode] = useState<'auto' | 'independent' | 'socrates' | 'guided' | 'demonstration'>('auto');
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<any>(null);
 
@@ -1159,6 +1160,7 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
             composerAction === 'code',
           lang: activeLang,
           studentAttempt: trimmedAttempt || undefined,
+          ...(independenceMode !== 'auto' ? { independenceMode } : {}),
         }),
       });
       clearTimeout(abortTimer);
@@ -1249,7 +1251,12 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           agentMeta?: ActiveAgentMeta,
           done?: boolean,
           finishReason?: string,
-          truncated?: boolean
+          truncated?: boolean,
+          metaExtras?: {
+            verificationCertificates?: ChatMessage['verificationCertificates'];
+            orchestrationWarnings?: string[];
+            evaluation?: ChatMessage['evaluation'];
+          }
         ) => {
           if (!streamBubbleCreated) {
             streamBubbleCreated = true;
@@ -1265,6 +1272,13 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 isStreaming: !done,
                 ...(finishReason ? { finishReason } : {}),
                 ...(truncated ? { truncated: true } : {}),
+                ...(metaExtras?.verificationCertificates?.length
+                  ? { verificationCertificates: metaExtras.verificationCertificates }
+                  : {}),
+                ...(metaExtras?.orchestrationWarnings?.length
+                  ? { orchestrationWarnings: metaExtras.orchestrationWarnings }
+                  : {}),
+                ...(metaExtras?.evaluation ? { evaluation: metaExtras.evaluation } : {}),
               },
             ]);
           } else {
@@ -1278,6 +1292,13 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                       isStreaming: !done,
                       ...(finishReason ? { finishReason } : {}),
                       ...(truncated !== undefined ? { truncated } : {}),
+                      ...(metaExtras?.verificationCertificates?.length
+                        ? { verificationCertificates: metaExtras.verificationCertificates }
+                        : {}),
+                      ...(metaExtras?.orchestrationWarnings?.length
+                        ? { orchestrationWarnings: metaExtras.orchestrationWarnings }
+                        : {}),
+                      ...(metaExtras?.evaluation ? { evaluation: metaExtras.evaluation } : {}),
                     }
                   : m
               )
@@ -1285,6 +1306,11 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           }
         };
 
+        let streamMetaExtras: {
+          verificationCertificates?: ChatMessage['verificationCertificates'];
+          orchestrationWarnings?: string[];
+          evaluation?: ChatMessage['evaluation'];
+        } | undefined;
         let streamFlushTimer: number | null = null;
         const flushStreamingNow = (done: boolean) => {
           if (streamFlushTimer !== null) {
@@ -1296,7 +1322,8 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
             streamResolvedAgent,
             done,
             streamFinishReason,
-            done ? streamTruncated : false
+            done ? streamTruncated : false,
+            done ? streamMetaExtras : undefined
           );
         };
         const scheduleStreamingFlush = () => {
@@ -1355,6 +1382,11 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                 parsed?.finishReason === 'MAX_TOKENS' ||
                 parsed?.finishReason === 'STREAM_INTERRUPTED'
             );
+            streamMetaExtras = {
+              verificationCertificates: parsed?.orchestration?.verificationCertificates,
+              orchestrationWarnings: parsed?.orchestration?.warnings,
+              evaluation: parsed?.evaluation,
+            };
             flushStreamingNow(true);
           } else if (eventName === 'error') {
             if (!accumulatedText) {
@@ -1413,7 +1445,8 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
             streamResolvedAgent,
             true,
             streamFinishReason,
-            streamTruncated
+            streamTruncated,
+            streamMetaExtras
           );
           if (
             shouldDeliverAsPdf(finalizedText) &&
@@ -1445,6 +1478,13 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
           timestamp: streamTimestamp,
           mode: selectedMode,
           activeAgent: resolvedAgent,
+          ...(data.orchestration?.verificationCertificates?.length
+            ? { verificationCertificates: data.orchestration.verificationCertificates }
+            : {}),
+          ...(data.orchestration?.warnings?.length
+            ? { orchestrationWarnings: data.orchestration.warnings }
+            : {}),
+          ...(data.evaluation ? { evaluation: data.evaluation } : {}),
         },
       ]);
       if (autoSpeak) {
@@ -2257,6 +2297,78 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                       <div className="whitespace-pre-wrap">{displayText}</div>
                     )}
 
+                    {msg.role === 'model' &&
+                      ((msg.verificationCertificates && msg.verificationCertificates.length > 0) ||
+                        (msg.orchestrationWarnings && msg.orchestrationWarnings.length > 0) ||
+                        (msg.evaluation && !msg.evaluation.isSocraticCompliant)) && (
+                        <div className="mt-3 rounded-xl border border-[#E2E8F0] dark:border-[#262A33] bg-[#F8FAFC] dark:bg-[#0B0C0E] p-3 space-y-2 text-[11px]">
+                          {msg.verificationCertificates && msg.verificationCertificates.length > 0 && (
+                            <div className="space-y-1.5">
+                              <div className="font-mono uppercase tracking-wider text-[10px] text-[#64748B] dark:text-[#848077]">
+                                {tr(
+                                  'Детерминированная CAS / SI проверка (отдельно от текста ИИ)',
+                                  'Тодорхой CAS / SI шалгалт (AI тайлбараас тусдаа)',
+                                  'Deterministic CAS / SI verification (separate from AI prose)'
+                                )}
+                              </div>
+                              <div className="flex flex-col gap-1.5">
+                                {msg.verificationCertificates.map((cert) => {
+                                  const isMismatch = cert.status === 'mismatch';
+                                  const badgeColor = isMismatch
+                                    ? 'text-red-700 dark:text-red-400 border-red-300 dark:border-red-800/60 bg-red-50 dark:bg-red-950/30'
+                                    : 'text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/30';
+                                  return (
+                                    <div
+                                      key={`${cert.reproChecksum}-${cert.input}`}
+                                      className={`rounded-lg border px-2.5 py-1.5 ${badgeColor}`}
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-2 font-mono">
+                                        <span className="font-semibold break-all">{cert.input}</span>
+                                        <span>
+                                          {cert.status === 'mismatch'
+                                            ? tr('ОШИБКА / НЕСОВПАДЕНИЕ', 'ЗӨРҮҮ / АЛДАА', 'MISMATCH')
+                                            : cert.status === 'si_verified'
+                                            ? tr('СИ-размерность OK', 'СИ хэмжээс OK', 'SI Units OK')
+                                            : tr('Алгебра/производная OK', 'Алгебр/уламжлал OK', 'CAS Verified')}
+                                          {' · '}
+                                          {cert.reproChecksum}
+                                        </span>
+                                      </div>
+                                      {cert.steps.length > 0 && (
+                                        <div className="mt-0.5 text-[11px] opacity-90">
+                                          {cert.steps[cert.steps.length - 1]}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {msg.orchestrationWarnings &&
+                            msg.orchestrationWarnings.filter((w) => w.includes('CAS/SI')).length > 0 && (
+                              <div className="text-red-700 dark:text-red-400 font-medium">
+                                {msg.orchestrationWarnings
+                                  .filter((w) => w.includes('CAS/SI'))
+                                  .map((warn, wi) => (
+                                    <div key={wi}>{warn}</div>
+                                  ))}
+                              </div>
+                            )}
+
+                          {msg.evaluation && !msg.evaluation.isSocraticCompliant && (
+                            <div className="text-amber-700 dark:text-amber-400">
+                              {tr(
+                                'Методическая заметка: в режиме «Сократ» ответ не содержит наводящего вопроса — попробуйте сформулировать собственный следующий шаг.',
+                                'Арга зүйн тэмдэглэл: «Сократ» горимд чиглүүлэх асуулт дутуу байна — дараагийн алхмаа өөрөө дэвшүүлж үзээрэй.',
+                                'Pedagogical note: Socratic reply lacked a guiding question — propose your own next reasoning step.'
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
                     {msg.role === 'model' && (
                       <div className="mt-4 pt-3 border-t border-[#E2E8F0] dark:border-[#262A33] flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#64748B] dark:text-[#848077]">
                         <div className="flex flex-wrap items-center gap-2 font-mono">
@@ -2848,6 +2960,25 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                       ? tr('Скрыть мою попытку', 'Миний оролдлогыг нуух', 'Hide my attempt')
                       : tr('+ Моя попытка (Human First)', '+ Миний оролдлого (Human First)', '+ My Attempt (Human First)')}
                   </button>
+                )}
+
+                {composerAction === 'chat' && (
+                  <select
+                    aria-label={tr('Режим самостоятельности (MODE A–D)', 'Бие даасан байдлын горим', 'Autonomy mode (MODE A–D)')}
+                    value={independenceMode}
+                    onChange={(e) =>
+                      setIndependenceMode(
+                        e.target.value as 'auto' | 'independent' | 'socrates' | 'guided' | 'demonstration'
+                      )
+                    }
+                    className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-[11px] font-mono text-[#0F172A] dark:text-[#F4F1EA]"
+                  >
+                    <option value="auto">{tr('Автономия: Авто', 'Авто: Горим', 'Autonomy: Auto')}</option>
+                    <option value="independent">{tr('MODE A: Без подсказок', 'MODE A: Бие даасан', 'MODE A: Independent')}</option>
+                    <option value="socrates">{tr('MODE B: Сократ', 'MODE B: Сократ', 'MODE B: Socratic')}</option>
+                    <option value="guided">{tr('MODE C: Шаги с опорой', 'MODE C: Алхамтай', 'MODE C: Guided')}</option>
+                    <option value="demonstration">{tr('MODE D: Полный разбор', 'MODE D: Бүрэн тайлбар', 'MODE D: Demonstration')}</option>
+                  </select>
                 )}
               </div>
               {onSendToMirror && inputValue.trim() && studentAttempt.trim() && (

@@ -35,6 +35,8 @@ import { AmarLaboratoryTab } from './cognitive/AmarLaboratoryTab.tsx';
 import { IqEstimatorTab } from './cognitive/IqEstimatorTab.tsx';
 import { AdaptiveDrillsTab } from './cognitive/AdaptiveDrillsTab.tsx';
 import { BilimoraCoreTab } from './cognitive/BilimoraCoreTab.tsx';
+import { ReasoningVerifierPanel } from './cognitive/ReasoningVerifierPanel.tsx';
+import { TransferAndIndependencePanel } from './cognitive/TransferAndIndependencePanel.tsx';
 import type { AdaptiveDrillTrack } from '../data/adaptiveDrillsData.ts';
 import { useLanguage } from '../i18n/LanguageContext.tsx';
 import {
@@ -45,6 +47,7 @@ import {
 
 export type CognitiveSectionTab =
   | 'core'
+  | 'reasoning_transfer'
   | 'thinking'
   | 'iq_test'
   | 'adaptive_drills'
@@ -259,13 +262,10 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
 
   const fetchThinkingAndPrograms = useCallback(async (signal?: AbortSignal) => {
     try {
-      const [modRes, capRes, chalRes, scenRes, progRes, specRes] = await Promise.allSettled([
+      const [modRes, capRes, scenRes] = await Promise.allSettled([
         apiFetch<{ modalities: Record<ThinkingModalityId, ThinkingModalityScore> }>('/api/thinking/modalities', { signal }),
         apiFetch<{ capabilities: Record<string, CognitiveCapabilityMetric> }>('/api/thinking/capabilities', { signal }),
-        apiFetch<{ challenges: any[] }>('/api/thinking/challenges', { signal }),
         apiFetch<{ scenarios: MentalSimulationScenario[] }>('/api/simulation/scenarios', { signal }),
-        apiFetch<{ programState: DevelopmentProgramState }>(`/api/programs/${activeTrack}`, { signal }),
-        apiFetch<{ spec: AmarLaboratorySpec }>('/api/amar-laboratory/spec', { signal }),
       ]);
 
       if (modRes.status === 'fulfilled' && modRes.value.modalities) {
@@ -274,26 +274,15 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
       if (capRes.status === 'fulfilled' && capRes.value.capabilities) {
         setCapabilities(capRes.value.capabilities);
       }
-      if (chalRes.status === 'fulfilled' && chalRes.value.challenges) {
-        setChallenges(chalRes.value.challenges);
-      }
       if (scenRes.status === 'fulfilled' && scenRes.value.scenarios) {
         setScenarios(scenRes.value.scenarios);
-      }
-      if (progRes.status === 'fulfilled' && progRes.value.programState) {
-        setProgramState(progRes.value.programState);
-      }
-      if (specRes.status === 'fulfilled') {
-        const specPayload = (specRes.value as { spec?: AmarLaboratorySpec } & Partial<AmarLaboratorySpec>);
-        const resolvedSpec = specPayload?.spec ?? (specPayload?.workstationCluster ? (specPayload as AmarLaboratorySpec) : null);
-        if (resolvedSpec) setAmarSpec(resolvedSpec);
       }
     } catch (err: any) {
       if (err?.name !== 'AbortError') {
         console.warn('Non-blocking thinking load warning:', err);
       }
     }
-  }, [activeTrack]);
+  }, []);
 
   const authIdentityKey = `${currentUser?.email || 'guest'}:${currentUser?.role || 'user'}`;
 
@@ -303,6 +292,39 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
     fetchThinkingAndPrograms(controller.signal);
     return () => controller.abort();
   }, [fetchProfile, fetchThinkingAndPrograms, refreshTrigger, authIdentityKey]);
+
+  // Lazy per-tab fetches: avoids hammering 7 endpoints simultaneously on initial scroll-into-view
+  useEffect(() => {
+    const controller = new AbortController();
+    if (activeTab === 'thinking' && challenges.length === 0) {
+      apiFetch<{ challenges: any[] }>('/api/thinking/challenges', { signal: controller.signal })
+        .then((res) => {
+          if (res?.challenges) setChallenges(res.challenges);
+        })
+        .catch(() => {});
+    } else if (activeTab === 'programs') {
+      apiFetch<{ programState: DevelopmentProgramState }>(`/api/programs/${activeTrack}`, {
+        signal: controller.signal,
+      })
+        .then((res) => {
+          if (res?.programState) setProgramState(res.programState);
+        })
+        .catch(() => {});
+    } else if (activeTab === 'amar_lab' && !amarSpec) {
+      apiFetch<{ spec: AmarLaboratorySpec }>('/api/amar-laboratory/spec', {
+        signal: controller.signal,
+      })
+        .then((res) => {
+          const specPayload = res as { spec?: AmarLaboratorySpec } & Partial<AmarLaboratorySpec>;
+          const resolvedSpec =
+            specPayload?.spec ??
+            (specPayload?.workstationCluster ? (specPayload as AmarLaboratorySpec) : null);
+          if (resolvedSpec) setAmarSpec(resolvedSpec);
+        })
+        .catch(() => {});
+    }
+    return () => controller.abort();
+  }, [activeTab, activeTrack, challenges.length, amarSpec]);
 
   const handleCompleteProgramDay = async (day: number, reflection: string, timeMinutes: number): Promise<boolean> => {
     setErrorMsg(null);
@@ -654,6 +676,14 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
                 label: tr('BILIMORA CORE · Экосистема', 'BILIMORA CORE · Экосистем', 'BILIMORA CORE · Hub'),
               },
               {
+                id: 'reasoning_transfer',
+                label: tr(
+                  'Верификатор и перенос (Next Stage)',
+                  'Шалгуур ба шилжүүлэлт',
+                  'Reasoning & Transfer'
+                ),
+              },
+              {
                 id: 'thinking',
                 label: tr(
                   'Universal Thinking (9 модальностей)',
@@ -810,6 +840,18 @@ export const CognitiveEngineSection: React.FC<CognitiveEngineSectionProps> = ({
             }}
             onOpenAiTeacher={onOpenAiTeacher}
           />
+        )}
+
+        {/* TAB 0-NEXT: REASONING VERIFICATION, INDEPENDENCE MODES A-D & TRANSFER INTELLIGENCE */}
+        {activeTab === 'reasoning_transfer' && (
+          <div className="space-y-8 animate-fadeIn">
+            <ReasoningVerifierPanel onCalibrationSaved={() => void fetchProfile()} />
+            <TransferAndIndependencePanel
+              refreshTrigger={refreshTrigger}
+              onProfileUpdated={() => void fetchProfile()}
+              onOpenAiTeacher={onOpenAiTeacher}
+            />
+          </div>
         )}
 
         {/* TAB 0A: UNIVERSAL THINKING ENGINE (9 MODALITIES & METRIC DYNAMICS) */}

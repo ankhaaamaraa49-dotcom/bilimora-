@@ -403,9 +403,9 @@ describe('Bilimora Unit Tests — Security Crypto, SSRF, AtomicStore, Orchestrat
     } = await import('../src/utils/projectZip.ts');
 
     const codingRoute = resolveAiVersionRouting('ultra-3.8', false, { isCoding: true });
-    assert.equal(codingRoute.thinkingLevel, ThinkingLevel.HIGH);
+    assert.equal(codingRoute.thinkingLevel, ThinkingLevel.XHIGH);
     assert.ok(codingRoute.primaryTimeoutMs >= 65_000);
-    assert.equal(codingRoute.maxOutputTokens, 32_768);
+    assert.equal(codingRoute.maxOutputTokens, 65_536);
 
     const projectRoute = resolveAiVersionRouting('ultra-3.8', false, {
       isCoding: true,
@@ -508,7 +508,7 @@ describe('Bilimora Unit Tests — Security Crypto, SSRF, AtomicStore, Orchestrat
 
     const theoryRoute = resolveAiVersionRouting('ultra-3.8', false, { isTheory: true });
     assert.equal(theoryRoute.thinkingLevel, ThinkingLevel.XHIGH);
-    assert.equal(theoryRoute.maxOutputTokens, 32_768);
+    assert.equal(theoryRoute.maxOutputTokens, 65_536);
     assert.ok(theoryRoute.primaryTimeoutMs >= 70_000);
 
     // 2. Chemistry Titration Charge-Balance Solver
