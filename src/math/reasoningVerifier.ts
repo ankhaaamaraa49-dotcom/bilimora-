@@ -178,7 +178,7 @@ function splitReasoningSteps(rawSolution: string, givenContext?: string): Array<
 
   const lines = rawSolution
     .split(/\r?\n/)
-    .map((line) => line.replace(/^\s*(?:Шаг\s*\d+\s*[:.)-]|\d+[.)]|[-*•])\s*/i, '').trim())
+    .map((line) => line.replace(/^\s*(?:Шаг\s*\d+\s*[:.)-]\s*|\d+[.)]\s+|[-*•]\s+)/i, '').trim())
     .filter((line) => line.length > 0);
 
   // If a single long line uses arrows `=>` or `;`, split cleanly
@@ -215,6 +215,16 @@ function extractInlineEquations(line: string): ParsedEquationClaim[] {
     // Strip leading prose labels like "Дано:" or "Тогда "
     const colonIdx = seg.lastIndexOf(':');
     const candidateSource = (colonIdx >= 0 ? seg.slice(colonIdx + 1) : seg).trim();
+    // Skip genuine calculus / bound-operator expressions (limits, integrals, sums, products, derivatives):
+    // pointwise algebraic sampling cannot verify them and stripping operator prefixes causes false positives.
+    // Avoid matching ordinary variable names such as `limit = 5`, `sum = a + b`, `prod = x * y`, `interval = 2`.
+    if (
+      /(?:\\(?:lim|i{1,2}nt|sum|prod|partial)\b|\blim\s*(?:_|\{)|\blim\s+[a-zA-Z]\s*->|\bi{1,2}nt\s*(?:_|\{)|\b(?:sum|prod)\s*_|\bd\/d[a-zA-Z]\b|\(\(d\)\/\(d[a-zA-Z]\)\)|\s+d[xyztu]\s*=)/i.test(
+        candidateSource
+      )
+    ) {
+      continue;
+    }
     const eqParts = candidateSource.split('=');
     if (eqParts.length !== 2) continue;
 
@@ -250,23 +260,55 @@ function extractInlineEquations(line: string): ParsedEquationClaim[] {
       return kept.join(' ').trim();
     };
 
-    const lhs = stripLeadingProse(lhsMatch[1]);
-    let rhs = stripTrailingProse(rhsMatch[1]);
+    const lhs = stripLeadingProse(lhsMatch[1]).replace(/[.,;:!?]+$/, '');
+    let rhs = stripTrailingProse(rhsMatch[1]).replace(/[.,;:!?]+$/, '');
     if (!lhs || !rhs) continue;
 
-    // Extract SI value + unit pattern such as "4 kg", "3 m/s^2", "12 N"
+    // Extract SI value + unit pattern such as "4 kg", "3 m/s^2", "12 N", "15 см", "50 мс"
     let unitSuffix: string | undefined;
     const unitTailMatch = /^(-?\d+(?:\.\d+)?)\s+([a-zA-Zа-яА-ЯёЁµμΩ°][a-zA-Zа-яА-ЯёЁ0-9/*^._-]*)$/.exec(rhs);
     if (unitTailMatch) {
       rhs = unitTailMatch[1];
+      const cyrillicUnitMap: Record<string, string> = {
+        моль: 'mol',
+        мин: 'min',
+        мкс: 'us',
+        см: 'cm',
+        мм: 'mm',
+        км: 'km',
+        мс: 'ms',
+        мвт: 'mW',
+        квт: 'kW',
+        мгц: 'MHz',
+        кгц: 'kHz',
+        кдж: 'kJ',
+        кпа: 'kPa',
+        кг: 'kg',
+        дж: 'J',
+        па: 'Pa',
+        вт: 'W',
+        кл: 'C',
+        ом: 'Ohm',
+        гц: 'Hz',
+        вб: 'Wb',
+        тл: 'T',
+        гн: 'H',
+        ма: 'mA',
+        м: 'm',
+        с: 's',
+        ч: 'h',
+        н: 'N',
+        в: 'V',
+        а: 'A',
+        к: 'K',
+        г: 'g',
+      };
       unitSuffix = unitTailMatch[2]
-        .replace(/кг/gi, 'kg')
-        .replace(/м/gi, 'm')
-        .replace(/с/gi, 's')
-        .replace(/н/gi, 'N')
-        .replace(/дж/gi, 'J')
-        .replace(/вт/gi, 'W')
-        .replace(/па/gi, 'Pa');
+        .replace(/[.,;:!?]+$/, '')
+        .replace(
+          /(?:моль|мин|мкс|см|мм|км|мс|мвт|квт|мгц|кгц|кдж|кпа|кг|дж|па|вт|кл|ом|гц|вб|тл|гн|ма|м|с|ч|н|в|а|к|г)/gi,
+          (tok) => cyrillicUnitMap[tok.toLowerCase()] || tok
+        );
     }
 
     const raw = `${lhs} = ${rhs}`;
@@ -396,6 +438,106 @@ function collectAstDomainConstraints(
   return findings;
 }
 
+interface ParsedInequalityClaim {
+  raw: string;
+  op: '<' | '>' | '<=' | '>=';
+  lhsAst: MathAstNode;
+  rhsAst: MathAstNode;
+  variables: string[];
+}
+
+function extractInlineInequality(line: string): ParsedInequalityClaim | null {
+  if (line.includes('=') && !/<=|>=|≤|≥/.test(line)) return null;
+  const cleaned = line
+    .replace(/\$/g, ' ')
+    .replace(/\\leq/g, '<=')
+    .replace(/\\geq/g, '>=')
+    .replace(/≤/g, '<=')
+    .replace(/≥/g, '>=');
+  const colonIdx = cleaned.lastIndexOf(':');
+  const body = (colonIdx >= 0 ? cleaned.slice(colonIdx + 1) : cleaned).trim();
+  const match = /^([a-zA-Z0-9_.()+\-*/^\s]+?)\s*(<=|>=|<|>)\s*([a-zA-Z0-9_.()+\-*/^\s]+)$/.exec(body);
+  if (!match) return null;
+  const op = match[2] as '<' | '>' | '<=' | '>=';
+  const parsedLhs = parseMathAst(match[1].trim());
+  const parsedRhs = parseMathAst(match[3].trim());
+  if (!parsedLhs.ok || !parsedRhs.ok) return null;
+  return {
+    raw: body,
+    op,
+    lhsAst: parsedLhs.ast,
+    rhsAst: parsedRhs.ast,
+    variables: Array.from(new Set([...parsedLhs.variables, ...parsedRhs.variables])),
+  };
+}
+
+function evalInequalityTruth(ineq: ParsedInequalityClaim, env: Record<string, number>): boolean | null {
+  const l = evaluateAst(ineq.lhsAst, env);
+  const r = evaluateAst(ineq.rhsAst, env);
+  if (l === null || r === null) return null;
+  switch (ineq.op) {
+    case '<':
+      return l < r - 1e-9;
+    case '>':
+      return l > r + 1e-9;
+    case '<=':
+      return l <= r + 1e-9;
+    case '>=':
+      return l >= r - 1e-9;
+  }
+}
+
+function checkInequalityTransition(
+  prevIneq: ParsedInequalityClaim,
+  currIneq: ParsedInequalityClaim,
+  knownEnv: Record<string, number>
+): {
+  status: 'verified_transition' | 'broken_transition' | 'unverified_jump';
+  note: string;
+  counterexample: CounterexampleWitness | null;
+} {
+  const vars = Array.from(new Set([...prevIneq.variables, ...currIneq.variables]));
+  if (vars.length !== 1) {
+    return {
+      status: 'unverified_jump',
+      note: 'Неравенство с несколькими переменными требует явного обоснования переходов.',
+      counterexample: null,
+    };
+  }
+  const v = vars[0];
+  const samples = [-10, -5, -3.5, -2.1, -1.2, -0.5, 0, 0.5, 1.2, 2.1, 3.5, 5, 10];
+  let checked = 0;
+  for (const s of samples) {
+    const env = { ...knownEnv, [v]: s };
+    const pt = evalInequalityTruth(prevIneq, env);
+    const ct = evalInequalityTruth(currIneq, env);
+    if (pt === null || ct === null) continue;
+    checked += 1;
+    if (pt !== ct) {
+      return {
+        status: 'broken_transition',
+        note: `Ошибка преобразования неравенства: при ${v} = ${s} «${prevIneq.raw}» (${pt ? 'истинно' : 'ложно'}) не совпадает с «${currIneq.raw}» (${ct ? 'истинно' : 'ложно'}) — проверьте знак при делении/умножении на отрицательное число.`,
+        counterexample: {
+          env,
+          description: `Контрпример ${v}=${s}: ${prevIneq.raw} => ${pt}, но ${currIneq.raw} => ${ct}.`,
+        },
+      };
+    }
+  }
+  if (checked >= 6) {
+    return {
+      status: 'verified_transition',
+      note: `Эквивалентность неравенств проверена на ${checked} контрольных точках.`,
+      counterexample: null,
+    };
+  }
+  return {
+    status: 'unverified_jump',
+    note: 'Недостаточно точек в области определения для проверки неравенства.',
+    counterexample: null,
+  };
+}
+
 /**
  * Checks whether transitioning from equation P (prevLhs = prevRhs) to equation C (currLhs = currRhs)
  * preserves solutions or follows from known variable substitutions.
@@ -403,7 +545,9 @@ function collectAstDomainConstraints(
 function checkEquationTransition(
   prevEq: ParsedEquationClaim,
   currEq: ParsedEquationClaim,
-  knownEnv: Record<string, number>
+  knownEnv: Record<string, number>,
+  constraintContextText: string = '',
+  siblingAssignedValues: Set<number> = new Set()
 ): {
   status: 'verified_transition' | 'broken_transition' | 'unverified_jump';
   note: string;
@@ -473,33 +617,85 @@ function checkEquationTransition(
 
   // If current equation fixes numeric solution (e.g. x = 3 or x = 4), test directly in previous equation!
   if (currEq.isNumericAssignment && currEq.assignedVar && currEq.assignedValue !== undefined) {
-    const testEnv = { ...knownEnv, [currEq.assignedVar]: currEq.assignedValue };
+    const v = currEq.assignedVar;
+    const val = currEq.assignedValue;
+    const testEnv = { ...knownEnv, [v]: val };
     const residual = evaluateAst(prevDiffAst, testEnv);
-    if (residual !== null) {
-      if (Math.abs(residual) <= 1e-6) {
-        return {
-          status: 'verified_transition',
-          note: `Подстановка ${currEq.assignedVar} = ${currEq.assignedValue} удовлетворяет предыдущему уравнению (${prevEq.raw}).`,
-          counterexample: null,
-        };
-      }
-      const lhsVal = evaluateAst(prevEq.lhsAst, testEnv);
-      const rhsVal = evaluateAst(prevEq.rhsAst, testEnv);
+    if (residual === null) {
       return {
         status: 'broken_transition',
-        note: `Логический/вычислительный сбой: значение ${currEq.assignedVar} = ${currEq.assignedValue} не удовлетворяет предыдущему шагу (${prevEq.raw}).`,
+        note: `Нарушение ОДЗ: значение ${v} = ${val} вызывает деление на ноль или выход за область определения в «${prevEq.raw}».`,
         counterexample: {
           env: testEnv,
-          description: `При ${currEq.assignedVar}=${currEq.assignedValue}: LHS=${lhsVal?.toFixed(4) ?? '?'} ≠ RHS=${rhsVal?.toFixed(4) ?? '?'}.`,
+          description: `Точка ${v}=${val} не входит в область определения предыдущего уравнения «${prevEq.raw}».`,
         },
       };
     }
+
+    if (Math.abs(residual) <= 1e-6) {
+      // Detect silent root loss (e.g. x^2 = 9 -> x = 3 OR x^2 = 5*x -> x = 5 losing x = 0)
+      if (prevEq.variables.length === 1) {
+        const hasPosRestriction =
+          new RegExp(`\\b${v}\\s*(?:>=|≥|>)\\s*0`, 'i').test(constraintContextText) ||
+          /(?:±|\\pm|положител|неотрицател|positive|non-negative)/i.test(constraintContextText);
+        const hasNonZeroRestriction =
+          new RegExp(`\\b${v}\\s*(?:!=|≠|<>)\\s*0`, 'i').test(constraintContextText) ||
+          new RegExp(`\\b${v}\\s*>\\s*0`, 'i').test(constraintContextText) ||
+          /(?:ненулев|отличн\p{L}*\s+от\s+нуля|nonzero)/iu.test(constraintContextText);
+
+        const candidates = Array.from(new Set([-val, 0, 1, -1, 2, -2]));
+        for (const cand of candidates) {
+          if (Math.abs(cand - val) <= 1e-6) continue;
+          // Do not flag roots that are explicitly listed alongside val in the same step (e.g. "x = 3, x = -3")
+          let listedInStep = false;
+          for (const sv of siblingAssignedValues) {
+            if (Math.abs(sv - cand) <= 1e-6) {
+              listedInStep = true;
+              break;
+            }
+          }
+          if (listedInStep) continue;
+          if (cand === 0 && hasNonZeroRestriction) continue;
+          if (cand < 0 && hasPosRestriction) continue;
+
+          const candEnv = { ...knownEnv, [v]: cand };
+          const candResidual = evaluateAst(prevDiffAst, candEnv);
+          if (candResidual !== null && Math.abs(candResidual) <= 1e-6) {
+            return {
+              status: 'broken_transition',
+              note: `Потеря корня: уравнению «${prevEq.raw}» удовлетворяет также ${v} = ${cand}, но ограничение области определения для ${v} не указано.`,
+              counterexample: {
+                env: candEnv,
+                description: `Потерянный корень ${v}=${cand} также обращает «${prevEq.raw}» в верное равенство.`,
+              },
+            };
+          }
+        }
+      }
+
+      return {
+        status: 'verified_transition',
+        note: `Подстановка ${v} = ${val} удовлетворяет предыдущему уравнению (${prevEq.raw}).`,
+        counterexample: null,
+      };
+    }
+
+    const lhsVal = evaluateAst(prevEq.lhsAst, testEnv);
+    const rhsVal = evaluateAst(prevEq.rhsAst, testEnv);
+    return {
+      status: 'broken_transition',
+      note: `Логический/вычислительный сбой: значение ${v} = ${val} не удовлетворяет предыдущему шагу (${prevEq.raw}).`,
+      counterexample: {
+        env: testEnv,
+        description: `При ${v}=${val}: LHS=${lhsVal?.toFixed(4) ?? '?'} ≠ RHS=${rhsVal?.toFixed(4) ?? '?'}.`,
+      },
+    };
   }
 
   // Compare scaled ratio F_prev / F_curr across deterministic points to verify linear/equivalent equation transform
   const sharedVars = Array.from(new Set([...prevEq.variables, ...currEq.variables]));
   if (sharedVars.length > 0 && sharedVars.length <= 3) {
-    const samples = [-3.1, -1.7, 0.85, 2.3, 4.7];
+    const samples = [-3.1, -1.7, 0.85, 1.5, 2.3, 4.7, 6.2];
     const ratios: number[] = [];
     for (const val of samples) {
       const env: Record<string, number> = { ...knownEnv };
@@ -558,13 +754,14 @@ export function verifyStepByStepReasoning(params: {
   const knownEnv: Record<string, number> = {};
   const groundedVariables = new Set<string>();
   const lastVerifiedEquationByStep: Array<{ stepNumber: number; eq: ParsedEquationClaim }> = [];
+  let lastVerifiedInequality: { stepNumber: number; ineq: ParsedInequalityClaim } | null = null;
   const allUnstatedAssumptions: ImplicitAssumptionFinding[] = [];
 
   const normalizedProblem = safeProblem.replace(/\s+/g, '').toLowerCase();
   const isSolvingTaskPrompt =
-    /(?:реш|найд|вычисл|уравнен|solve|find|equation)/i.test(safeProblem) ||
+    /(?:реш|найд|вычисл|уравнен|неравенств|solve|find|equation|inequalit)/i.test(safeProblem) ||
     (rawSteps.length >= 2 &&
-      /(?:ответ|x\s*=|y\s*=|t\s*=|answer)/i.test(rawSteps[rawSteps.length - 1].text));
+      /(?:ответ|x\s*[=<>]|y\s*[=<>]|t\s*[=<>]|answer)/i.test(rawSteps[rawSteps.length - 1].text));
 
   let priorContextText = `${safeProblem}\n${params.givenContext || ''}`;
   let numericalExecuted = false;
@@ -582,6 +779,7 @@ export function verifyStepByStepReasoning(params: {
       : classifyStepKind(item.text, i, rawSteps.length);
 
     const equations = extractInlineEquations(item.text);
+    const inequality = equations.length === 0 ? extractInlineInequality(item.text) : null;
     const certificates: VerificationCertificate[] = [];
     const assumptionsDetected: ImplicitAssumptionFinding[] = [];
     const issues: string[] = [];
@@ -605,6 +803,26 @@ export function verifyStepByStepReasoning(params: {
     let hasVerifiedEq = false;
     let hasSiVerifiedEq = false;
     const priorEqEntry = lastVerifiedEquationByStep[lastVerifiedEquationByStep.length - 1];
+
+    if (inequality) {
+      if (lastVerifiedInequality) {
+        const ineqTrans = checkInequalityTransition(lastVerifiedInequality.ineq, inequality, knownEnv);
+        numericalExecuted = true;
+        dependsOn.push(lastVerifiedInequality.stepNumber);
+        if (ineqTrans.status === 'verified_transition') {
+          hasVerifiedEq = true;
+        } else if (ineqTrans.status === 'broken_transition') {
+          hasInvalidEq = true;
+          numericalFailed = true;
+          issues.push(ineqTrans.note);
+          if (!counterexample && ineqTrans.counterexample) {
+            counterexample = ineqTrans.counterexample;
+          }
+        }
+      } else if (kind === 'given' || kind === 'assumption' || stepNum === 1) {
+        hasVerifiedEq = true;
+      }
+    }
 
     for (const eq of equations) {
       if (eq.unitSuffix && eq.assignedVar && !activeUnitOverrides[eq.assignedVar]) {
@@ -641,6 +859,32 @@ export function verifyStepByStepReasoning(params: {
       if (isPremiseEquation && eq.lhsAst && eq.rhsAst) {
         const hasVars = eq.variables.length > 0;
         if (hasVars) {
+          // Reject impossible contradictory single-variable premises like x + 1 = x + 2 (constant non-zero residual)
+          if (eq.variables.length === 1) {
+            const v = eq.variables[0];
+            const diffAst: MathAstNode = { type: 'binary', op: '-', left: eq.lhsAst, right: eq.rhsAst };
+            const pts = [-2.3, -0.7, 1.1, 3.4, 5.8];
+            const vals = pts
+              .map((p) => evaluateAst(diffAst, { ...knownEnv, [v]: p }))
+              .filter((x): x is number => x !== null && Number.isFinite(x));
+            if (vals.length >= 4) {
+              const r0 = vals[0];
+              const maxDev = Math.max(...vals.map((val) => Math.abs(val - r0)));
+              if (Math.abs(r0) > 1e-6 && maxDev <= 1e-6 * Math.max(1, Math.abs(r0))) {
+                hasInvalidEq = true;
+                numericalExecuted = true;
+                numericalFailed = true;
+                issues.push(
+                  `Противоречивое условие: равенство «${eq.raw}» не выполняется ни при каких значениях ${v} (невязка константна: ${r0.toFixed(4)}).`
+                );
+                counterexample = {
+                  env: { [v]: pts[2] },
+                  description: `При ${v}=${pts[2]} разность левой и правой частей равна ${r0.toFixed(4)} ≠ 0.`,
+                };
+                continue;
+              }
+            }
+          }
           hasVerifiedEq = true;
           continue;
         }
@@ -649,7 +893,19 @@ export function verifyStepByStepReasoning(params: {
       if (eq.lhsAst && eq.rhsAst) {
         // Check if this step is a direct algebraic/root transition from the previous equation step
         if (priorEqEntry) {
-          const preTrans = checkEquationTransition(priorEqEntry.eq, eq, knownEnv);
+          const siblingVals = new Set<number>();
+          for (const otherEq of equations) {
+            if (otherEq.isNumericAssignment && otherEq.assignedVar === eq.assignedVar && otherEq.assignedValue !== undefined) {
+              siblingVals.add(otherEq.assignedValue);
+            }
+          }
+          const preTrans = checkEquationTransition(
+            priorEqEntry.eq,
+            eq,
+            knownEnv,
+            `${priorContextText}\n${item.text}`,
+            siblingVals
+          );
           if (preTrans.status === 'verified_transition') {
             hasVerifiedEq = true;
             numericalExecuted = true;
@@ -687,7 +943,69 @@ export function verifyStepByStepReasoning(params: {
           }
         }
 
+        // Do not run SI dimension guesses on standalone unitless numeric assignments like "при n = 3"
+        if (!priorEqEntry && eq.isNumericAssignment && !eq.unitSuffix && eq.assignedVar && eq.assignedValue !== undefined) {
+          if (knownEnv[eq.assignedVar] !== undefined) {
+            numericalExecuted = true;
+            const expected = knownEnv[eq.assignedVar];
+            if (Math.abs(expected - eq.assignedValue) <= 1e-6 * Math.max(1, Math.abs(expected))) {
+              hasVerifiedEq = true;
+            } else {
+              numericalFailed = true;
+              hasInvalidEq = true;
+              issues.push(
+                `Вычислительная ошибка: ${eq.assignedVar} ранее определено как ${expected}, но указано ${eq.assignedValue}.`
+              );
+              counterexample = {
+                env: { ...knownEnv },
+                description: `Ожидалось ${eq.assignedVar}=${expected}, получено ${eq.assignedValue}.`,
+              };
+            }
+          }
+          continue;
+        }
+
         const rhsCheckWithEnv = evaluateAst(eq.rhsAst, knownEnv);
+        // When every variable in the equation is already bound from Given / prior steps,
+        // verify the concrete numeric equality under knownEnv instead of sampling random values!
+        // Skip single-variable LHS definitions (e.g., physics `E = m*v^2/2` where `E` is energy, not Euler's `e`)
+        // unless that variable was already explicitly assigned in knownEnv.
+        const lhsIsTestableWithEnv =
+          eq.lhsAst.type !== 'var' || knownEnv[eq.lhsAst.name] !== undefined;
+        if (
+          lhsIsTestableWithEnv &&
+          eq.variables.length > 0 &&
+          !eq.unitSuffix &&
+          eq.variables.every((v) => knownEnv[v] !== undefined)
+        ) {
+          const lhsWithEnv = evaluateAst(eq.lhsAst, knownEnv);
+          if (
+            lhsWithEnv !== null &&
+            Number.isFinite(lhsWithEnv) &&
+            rhsCheckWithEnv !== null &&
+            Number.isFinite(rhsCheckWithEnv)
+          ) {
+            numericalExecuted = true;
+            symbolicExecuted = true;
+            const tol = 1e-6 * Math.max(1, Math.abs(lhsWithEnv), Math.abs(rhsCheckWithEnv));
+            if (Math.abs(lhsWithEnv - rhsCheckWithEnv) <= tol) {
+              hasVerifiedEq = true;
+            } else {
+              numericalFailed = true;
+              hasInvalidEq = true;
+              const envStr = eq.variables.map((v) => `${v}=${knownEnv[v]}`).join(', ');
+              issues.push(
+                `Вычислительная ошибка в «${eq.raw}»: при (${envStr}) левая часть = ${lhsWithEnv}, правая часть = ${rhsCheckWithEnv}.`
+              );
+              counterexample = {
+                env: Object.fromEntries(eq.variables.map((v) => [v, knownEnv[v]])),
+                description: `При (${envStr}): LHS = ${lhsWithEnv} ≠ RHS = ${rhsCheckWithEnv}.`,
+              };
+            }
+            continue;
+          }
+        }
+
         const cert = verifyFormulaOrEquation(eq.raw, { unitOverrides: activeUnitOverrides });
         certificates.push(cert);
 
@@ -779,7 +1097,19 @@ export function verifyStepByStepReasoning(params: {
       }
 
       if (equations.length > 0 && priorEqEntry) {
-        const trans = checkEquationTransition(priorEqEntry.eq, equations[0], knownEnv);
+        const siblingVals = new Set<number>();
+        for (const otherEq of equations) {
+          if (otherEq.isNumericAssignment && otherEq.assignedVar === equations[0].assignedVar && otherEq.assignedValue !== undefined) {
+            siblingVals.add(otherEq.assignedValue);
+          }
+        }
+        const trans = checkEquationTransition(
+          priorEqEntry.eq,
+          equations[0],
+          knownEnv,
+          `${priorContextText}\n${item.text}`,
+          siblingVals
+        );
         if (trans.status === 'verified_transition') {
           transitionStatus = hasInvalidEq ? 'broken_transition' : 'verified_transition';
           transitionNote = hasInvalidEq ? issues[0] || trans.note : trans.note;
@@ -802,6 +1132,19 @@ export function verifyStepByStepReasoning(params: {
           transitionStatus = 'unverified_jump';
           transitionNote = trans.note;
         }
+      } else if (inequality) {
+        transitionStatus = hasInvalidEq
+          ? 'broken_transition'
+          : hasVerifiedEq
+          ? lastVerifiedInequality
+            ? 'verified_transition'
+            : 'grounded'
+          : 'unverified_jump';
+        transitionNote = hasInvalidEq
+          ? issues[0] || 'Ошибка преобразования неравенства.'
+          : hasVerifiedEq
+          ? 'Неравенство и его преобразование проверены на контрольных точках.'
+          : 'Недостаточно опоры на предыдущий шаг неравенства.';
       } else if (equations.length === 0) {
         transitionStatus = 'unverified_jump';
         transitionNote =
@@ -821,9 +1164,12 @@ export function verifyStepByStepReasoning(params: {
     }
 
     const isScalarGivenOnly =
-      (kind === 'given' || kind === 'assumption') && equations.length === 1 && equations[0].isNumericAssignment;
+      (kind === 'given' || kind === 'assumption') && equations.every((e) => e.isNumericAssignment);
     if (!hasInvalidEq && equations.length > 0 && !isScalarGivenOnly) {
-      lastVerifiedEquationByStep.push({ stepNumber: stepNum, eq: equations[0] });
+      lastVerifiedEquationByStep.push({ stepNumber: stepNum, eq: equations[equations.length - 1] });
+    }
+    if (!hasInvalidEq && inequality) {
+      lastVerifiedInequality = { stepNumber: stepNum, ineq: inequality };
     }
 
     // Check explicit justification cues on inferences without formula
@@ -1057,5 +1403,49 @@ export function verifyStepByStepReasoning(params: {
       'Синтаксис тригонометрических и дифференциальных переходов проверяется через safeAst и CAS-дифференцирование без Lean 4 ядра.',
     ],
     reproChecksum: computeFnvChecksum(payload),
+  };
+}
+
+export interface SelectivePredictionConfusion {
+  tp: number;
+  tn: number;
+  fp: number;
+  fn: number;
+  abstainValid: number;
+  abstainInvalid: number;
+}
+
+export interface SelectivePredictionMetrics {
+  total: number;
+  decidedCount: number;
+  abstainCount: number;
+  errorsAmongDecided: number;
+  /** Fraction of all tasks receiving an automatic verdict: N_decided / N_total. */
+  coverage: number;
+  /** Error rate among issued automatic verdicts: (FP + FN) / N_decided (null if no verdicts issued). */
+  selectiveRisk: number | null;
+  /** Fraction of all tasks withheld via honest abstention: N_abstain / N_total. */
+  abstentionRate: number;
+}
+
+/**
+ * Computes selective prediction metrics (Coverage & SelectiveRisk) so verifier accuracy
+ * is always evaluated alongside the cost of abstention.
+ */
+export function computeSelectivePredictionMetrics(
+  confusion: SelectivePredictionConfusion
+): SelectivePredictionMetrics {
+  const decidedCount = confusion.tp + confusion.tn + confusion.fp + confusion.fn;
+  const abstainCount = confusion.abstainValid + confusion.abstainInvalid;
+  const total = decidedCount + abstainCount;
+  const errorsAmongDecided = confusion.fp + confusion.fn;
+  return {
+    total,
+    decidedCount,
+    abstainCount,
+    errorsAmongDecided,
+    coverage: total > 0 ? decidedCount / total : 0,
+    selectiveRisk: decidedCount > 0 ? errorsAmongDecided / decidedCount : null,
+    abstentionRate: total > 0 ? abstainCount / total : 0,
   };
 }

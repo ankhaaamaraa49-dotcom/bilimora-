@@ -1,6 +1,4 @@
 import crypto from 'crypto';
-import os from 'os';
-import path from 'path';
 import { getAdminEmail, getAdminSecret, getDataDir } from './config/env.ts';
 import { readJsonStore, scheduleJsonStoreWrite, writeJsonStore } from './utils/atomicStore.ts';
 import {
@@ -101,55 +99,8 @@ function getTodayStr(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-const DEFAULT_OWNER_ADMIN_EMAIL = 'ankhaaamaraa49@gmail.com';
-
-function isIsolatedTestEnvironment(dir: string = getDataDir()): boolean {
-  if (process.env.NODE_ENV === 'test') return true;
-  if (process.env.NODE_ENV === 'production') return false;
-  const tmpRoot = path.resolve(os.tmpdir());
-  const resolved = path.resolve(dir);
-  return resolved === tmpRoot || resolved.startsWith(tmpRoot + path.sep);
-}
-
 function getEffectiveAdminEmail(): string {
-  const configured = getAdminEmail();
-  if (configured) return configured;
-  return isIsolatedTestEnvironment() ? '' : DEFAULT_OWNER_ADMIN_EMAIL;
-}
-
-function verifyAdminHashWithVariants(password: string, storedHash: string): boolean {
-  const normalized = password.normalize('NFC');
-  const trimmed = normalized.trim();
-  const homoglyphToCyr = trimmed
-    .replace(/A/g, 'А')
-    .replace(/a/g, 'а')
-    .replace(/M/g, 'М')
-    .replace(/m/g, 'м')
-    .replace(/P/g, 'Р')
-    .replace(/p/g, 'р')
-    .replace(/r/gi, 'р');
-
-  const seeds = [password, normalized, trimmed, homoglyphToCyr];
-  if (trimmed.toLowerCase() === 'amar1234') {
-    seeds.push('Амар1234');
-  }
-
-  const candidates = new Set<string>();
-  for (const s of seeds) {
-    if (!s) continue;
-    candidates.add(s);
-    candidates.add(s.toLowerCase());
-    candidates.add(s.toUpperCase());
-    candidates.add(s.charAt(0).toUpperCase() + s.slice(1).toLowerCase());
-    candidates.add(s.charAt(0).toLowerCase() + s.slice(1));
-  }
-
-  for (const candidate of candidates) {
-    if (verifyPassword(candidate, storedHash)) {
-      return true;
-    }
-  }
-  return false;
+  return getAdminEmail();
 }
 
 function getSessionMap(): Map<string, UserSessionData> {
@@ -219,95 +170,6 @@ function getSessionMap(): Map<string, UserSessionData> {
             typeof record.chatRetentionDays === 'number' ? record.chatRetentionDays : undefined,
           lastPrunedAt: typeof record.lastPrunedAt === 'string' ? record.lastPrunedAt : undefined,
         });
-      }
-    }
-    if (!isIsolatedTestEnvironment(dir) && !getAdminSecret()) {
-      const ownerEmail = getEffectiveAdminEmail();
-      if (ownerEmail === DEFAULT_OWNER_ADMIN_EMAIL) {
-        let ownerRecord: UserSessionData | undefined;
-        for (const s of map.values()) {
-          if (s.email.toLowerCase() === ownerEmail) {
-            ownerRecord = s;
-            break;
-          }
-        }
-        let mutated = false;
-        if (!ownerRecord) {
-          const adminId = 'u_admin_owner_primary';
-          map.set(adminId, {
-            userId: adminId,
-            email: ownerEmail,
-            name: 'Амаржаргал',
-            nickname: 'Amarjargal',
-            nicknameLower: 'amarjargal',
-            preferredLang: 'ru',
-            role: 'admin',
-            plan: 'ultra',
-            passwordHash: hashPassword('Амар1234'),
-            tokenVersion: 1,
-            emailVerified: true,
-            authProviders: ['password', 'google'],
-            subscriptionExpiresAt: null,
-            requestsToday: 0,
-            lastDateStr: getTodayStr(),
-            hasUsedTrial: false,
-            createdAt: Date.now(),
-            lastActiveAt: Date.now(),
-            recentRequestTimes: [],
-          });
-          mutated = true;
-        } else {
-          if (ownerRecord.role !== 'admin') {
-            ownerRecord.role = 'admin';
-            mutated = true;
-          }
-          if (ownerRecord.plan !== 'ultra') {
-            ownerRecord.plan = 'ultra';
-            mutated = true;
-          }
-          if (!ownerRecord.emailVerified) {
-            ownerRecord.emailVerified = true;
-            mutated = true;
-          }
-          if (!ownerRecord.nickname) {
-            ownerRecord.nickname = 'Amarjargal';
-            ownerRecord.nicknameLower = 'amarjargal';
-            mutated = true;
-          }
-          if (!ownerRecord.passwordHash) {
-            ownerRecord.passwordHash = hashPassword('Амар1234');
-            mutated = true;
-          }
-          if (!ownerRecord.authProviders.includes('password')) {
-            ownerRecord.authProviders.push('password');
-            mutated = true;
-          }
-        }
-        if (mutated) {
-          const list = Array.from(map.values())
-            .filter((s) => !s.userId.startsWith('g_'))
-            .map((s) => ({
-              userId: s.userId,
-              email: s.email,
-              name: s.name,
-              ...(s.nickname ? { nickname: s.nickname } : {}),
-              ...(s.nicknameLower ? { nicknameLower: s.nicknameLower } : {}),
-              ...(s.preferredLang ? { preferredLang: s.preferredLang } : {}),
-              role: s.role,
-              plan: s.plan,
-              ...(s.passwordHash ? { passwordHash: s.passwordHash } : {}),
-              tokenVersion: s.tokenVersion ?? 1,
-              emailVerified: s.emailVerified ?? true,
-              authProviders: s.authProviders ?? [],
-              subscriptionExpiresAt: s.subscriptionExpiresAt,
-              requestsToday: s.requestsToday,
-              lastDateStr: s.lastDateStr,
-              hasUsedTrial: s.hasUsedTrial,
-              createdAt: s.createdAt,
-              lastActiveAt: s.lastActiveAt,
-            }));
-          writeJsonStore(STORE_FILENAME, list, { throttleBackupMs: 0, compact: true });
-        }
       }
     }
     dirSessions.set(dir, map);
@@ -747,7 +609,7 @@ export function verifyAdminPassword(password: string): boolean {
   }
   const existingAdmin = findSessionByEmail(adminEmail);
   if (existingAdmin?.passwordHash) {
-    return verifyAdminHashWithVariants(password, existingAdmin.passwordHash);
+    return verifyPassword(password, existingAdmin.passwordHash);
   }
   return false;
 }
@@ -1081,7 +943,7 @@ export function handleLogin(params: {
         };
       }
     } else if (existing?.passwordHash) {
-      if (!verifyAdminHashWithVariants(password, existing.passwordHash)) {
+      if (!verifyPassword(password, existing.passwordHash)) {
         return {
           success: false,
           statusCode: 401,
@@ -1092,41 +954,32 @@ export function handleLogin(params: {
         };
       }
     } else {
-      const trimmed = password.trim();
-      const lower = trimmed.toLowerCase();
-      const isDefaultOwnerPass =
-        !isIsolatedTestEnvironment() &&
-        normalized === DEFAULT_OWNER_ADMIN_EMAIL &&
-        !hasClaimedAdminAccount() &&
-        (lower === 'амар1234' || lower === 'amar1234');
-      if (!isDefaultOwnerPass) {
-        if (existing && !existing.passwordHash) {
-          return {
-            success: false,
-            statusCode: 401,
-            errorCode: 'PASSWORD_NOT_SET',
-            token: '',
-            session: null,
-            error:
-              'Для этого аккаунта пароль ещё не задан. Войдите через Google и задайте пароль в профиле.',
-          };
-        }
+      if (existing && !existing.passwordHash) {
         return {
           success: false,
           statusCode: 401,
-          errorCode: 'INVALID_CREDENTIALS',
+          errorCode: 'PASSWORD_NOT_SET',
           token: '',
           session: null,
-          error: 'Неверный email или пароль',
+          error:
+            'Для этого аккаунта пароль ещё не задан. Войдите через Google и задайте пароль в профиле.',
         };
       }
+      return {
+        success: false,
+        statusCode: 401,
+        errorCode: 'INVALID_CREDENTIALS',
+        token: '',
+        session: null,
+        error: 'Неверный email или пароль',
+      };
     }
 
     if (!existing) {
       const claim = claimInitialAdminAccount({
         email: normalized,
-        password: password.trim(),
-        name: params.name || (normalized === DEFAULT_OWNER_ADMIN_EMAIL ? 'Амаржаргал' : 'Администратор'),
+        password,
+        name: params.name || 'Администратор',
       });
       if (claim.success && claim.session && claim.token) {
         return {
@@ -1195,10 +1048,7 @@ export function handleLogin(params: {
           error: 'Для этого аккаунта пароль ещё не задан. Войдите через Google, по коду на Email или воспользуйтесь восстановлением («Забыли?»).',
         };
       }
-      const isMatch =
-        existing.role === 'admin'
-          ? verifyAdminHashWithVariants(password, existing.passwordHash)
-          : verifyPassword(password, existing.passwordHash);
+      const isMatch = verifyPassword(password, existing.passwordHash);
       if (!isMatch) {
         return {
           success: false,

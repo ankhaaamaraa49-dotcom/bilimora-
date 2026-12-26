@@ -8,6 +8,7 @@ import type {
 } from '../../src/types.ts';
 import { readJsonStore, writeJsonStore } from '../utils/atomicStore.ts';
 import { recordLearningEvent, recordConfidenceCalibration } from '../cognitiveService.ts';
+import { verifyStepByStepReasoning } from '../../src/math/reasoningVerifier.ts';
 
 const THINKING_STORE_FILENAME = '.server_thinking_store.json';
 
@@ -151,7 +152,7 @@ export function getDefaultModalityScores(): Record<ThinkingModalityId, ThinkingM
       id: 'abstract',
       nameRu: 'Абстрактное мышление',
       nameEn: 'Abstract Thinking',
-      level: 50,
+      level: 0,
       tasksAttempted: 0,
       tasksMastered: 0,
       lastPracticedAt: null,
@@ -161,7 +162,7 @@ export function getDefaultModalityScores(): Record<ThinkingModalityId, ThinkingM
       id: 'critical',
       nameRu: 'Критическое мышление',
       nameEn: 'Critical Thinking',
-      level: 50,
+      level: 0,
       tasksAttempted: 0,
       tasksMastered: 0,
       lastPracticedAt: null,
@@ -171,7 +172,7 @@ export function getDefaultModalityScores(): Record<ThinkingModalityId, ThinkingM
       id: 'logical',
       nameRu: 'Логическое мышление',
       nameEn: 'Logical Thinking',
-      level: 50,
+      level: 0,
       tasksAttempted: 0,
       tasksMastered: 0,
       lastPracticedAt: null,
@@ -181,7 +182,7 @@ export function getDefaultModalityScores(): Record<ThinkingModalityId, ThinkingM
       id: 'spatial',
       nameRu: 'Пространственное мышление',
       nameEn: 'Spatial Thinking',
-      level: 50,
+      level: 0,
       tasksAttempted: 0,
       tasksMastered: 0,
       lastPracticedAt: null,
@@ -191,7 +192,7 @@ export function getDefaultModalityScores(): Record<ThinkingModalityId, ThinkingM
       id: 'systems',
       nameRu: 'Системное мышление',
       nameEn: 'Systems Thinking',
-      level: 50,
+      level: 0,
       tasksAttempted: 0,
       tasksMastered: 0,
       lastPracticedAt: null,
@@ -201,7 +202,7 @@ export function getDefaultModalityScores(): Record<ThinkingModalityId, ThinkingM
       id: 'analytical',
       nameRu: 'Аналитическое мышление',
       nameEn: 'Analytical Thinking',
-      level: 50,
+      level: 0,
       tasksAttempted: 0,
       tasksMastered: 0,
       lastPracticedAt: null,
@@ -211,7 +212,7 @@ export function getDefaultModalityScores(): Record<ThinkingModalityId, ThinkingM
       id: 'creative',
       nameRu: 'Креативное мышление',
       nameEn: 'Creative Thinking',
-      level: 50,
+      level: 0,
       tasksAttempted: 0,
       tasksMastered: 0,
       lastPracticedAt: null,
@@ -221,7 +222,7 @@ export function getDefaultModalityScores(): Record<ThinkingModalityId, ThinkingM
       id: 'scientific',
       nameRu: 'Научное мышление',
       nameEn: 'Scientific Thinking',
-      level: 50,
+      level: 0,
       tasksAttempted: 0,
       tasksMastered: 0,
       lastPracticedAt: null,
@@ -231,7 +232,7 @@ export function getDefaultModalityScores(): Record<ThinkingModalityId, ThinkingM
       id: 'metacognition',
       nameRu: 'Метапознание',
       nameEn: 'Metacognition',
-      level: 50,
+      level: 0,
       tasksAttempted: 0,
       tasksMastered: 0,
       lastPracticedAt: null,
@@ -246,7 +247,7 @@ export function getDefaultCapabilityMetrics(): Record<CognitiveCapabilityId, Cog
       id: 'memory',
       nameRu: 'Память и актуализация',
       nameEn: 'Working & Spaced Memory',
-      score: 55,
+      score: 0,
       trend: 'stable',
       history: [],
       scientificNote: 'Точность воспроизведения формул и определений с интервальным повторением (SM-2 динамика).',
@@ -255,7 +256,7 @@ export function getDefaultCapabilityMetrics(): Record<CognitiveCapabilityId, Cog
       id: 'attention',
       nameRu: 'Внимание к деталям',
       nameEn: 'Selective Attention',
-      score: 55,
+      score: 0,
       trend: 'stable',
       history: [],
       scientificNote: 'Способность замечать скрытые условия, размерности и граничные ограничения задачи.',
@@ -264,7 +265,7 @@ export function getDefaultCapabilityMetrics(): Record<CognitiveCapabilityId, Cog
       id: 'concentration',
       nameRu: 'Концентрация и глубина',
       nameEn: 'Concentration Endurance',
-      score: 55,
+      score: 0,
       trend: 'stable',
       history: [],
       scientificNote: 'Длина непрерывной цепочки доказательства и устойчивость к внешним отвлечениям.',
@@ -273,7 +274,7 @@ export function getDefaultCapabilityMetrics(): Record<CognitiveCapabilityId, Cog
       id: 'logic',
       nameRu: 'Логика вывода',
       nameEn: 'Logical Coherence',
-      score: 55,
+      score: 0,
       trend: 'stable',
       history: [],
       scientificNote: 'Строгость переходов между шагами без недоказанных логических скачков.',
@@ -282,7 +283,7 @@ export function getDefaultCapabilityMetrics(): Record<CognitiveCapabilityId, Cog
       id: 'abstract_thinking',
       nameRu: 'Абстрактное мышление',
       nameEn: 'Abstract Generalization',
-      score: 55,
+      score: 0,
       trend: 'stable',
       history: [],
       scientificNote: 'Скорость перехода от частных примеров к общей буквенной модели.',
@@ -291,7 +292,7 @@ export function getDefaultCapabilityMetrics(): Record<CognitiveCapabilityId, Cog
       id: 'spatial_thinking',
       nameRu: 'Пространственное воображение',
       nameEn: 'Spatial Rotation & Projection',
-      score: 55,
+      score: 0,
       trend: 'stable',
       history: [],
       scientificNote: 'Точность мысленного моделирования 3D структур, сечений и ориентаций.',
@@ -300,7 +301,7 @@ export function getDefaultCapabilityMetrics(): Record<CognitiveCapabilityId, Cog
       id: 'critical_thinking',
       nameRu: 'Критическая верификация',
       nameEn: 'Critical Skepticism & Biases',
-      score: 55,
+      score: 0,
       trend: 'stable',
       history: [],
       scientificNote: 'Устойчивость к ловушкам очевидности, поиск контрпримеров и проверка размерностей.',
@@ -398,12 +399,12 @@ function computeCapabilityTrend(
   history: Array<{ date: string; score: number; taskType: string }>,
   currentScore: number
 ): CognitiveCapabilityMetric['trend'] {
-  if (currentScore < 48) return 'needs_practice';
-  if (history.length < 2) return currentScore > 55 ? 'rising' : 'stable';
+  if (history.length === 0 && currentScore === 0) return 'stable';
+  if (history.length < 2) return currentScore > 0 ? 'rising' : 'stable';
   const prev = history[history.length - 2].score;
   const diff = currentScore - prev;
   if (diff >= 2) return 'rising';
-  if (diff < 0) return 'needs_practice';
+  if (diff < 0 || (history.length >= 3 && currentScore < 40)) return 'needs_practice';
   return 'stable';
 }
 
@@ -508,10 +509,38 @@ export function processUnifiedCognitiveLoop(input: UnifiedCognitiveLoopInput): U
   const { userId, modality, studentReasoning, hintsUsed, isSelfSolved, reflection } = input;
   const now = new Date().toISOString();
 
-  // Check substantive engagement & bias BEFORE awarding mastery
+  // Check substantive engagement, bias, AND formal mathematical correctness BEFORE awarding mastery
   const substantive = isSubstantiveReasoning(studentReasoning);
   const detectedBias = reflection?.identifiedBias || detectCognitiveBiases(studentReasoning);
-  const effectiveSelfMastery = isSelfSolved && substantive && !detectedBias;
+
+  let formalMathErrorNote: string | undefined;
+  if (/[=<>]/.test(studentReasoning)) {
+    const mathReport = verifyStepByStepReasoning({
+      problemStatement: input.taskTitle,
+      solutionText: studentReasoning,
+    });
+    const hasExplicitSiUnits = /\b(?:kg|m\/s|N|J|Pa|W|Hz|mol|Ohm|кг|м\/с|Н|Дж|Па|Вт|Гц|моль)\b/i.test(
+      `${input.taskTitle} ${studentReasoning}`
+    );
+    const faultyStep = mathReport.steps.find((s) => {
+      if (s.status !== 'invalid') return false;
+      const onlyDimensionIssues =
+        s.issues.length > 0 &&
+        s.issues.every((iss) => /размерност[иья]\s+СИ|SI mismatch/i.test(iss));
+      if (onlyDimensionIssues && !hasExplicitSiUnits) {
+        return false;
+      }
+      if (s.transitionStatus === 'broken_transition') return true;
+      const nonDimError = s.certificates.some((c) => c.mode !== 'dimensions' && c.status === 'mismatch');
+      const dimError = hasExplicitSiUnits && s.certificates.some((c) => c.mode === 'dimensions' && c.status === 'mismatch');
+      return nonDimError || dimError || s.certificates.length === 0;
+    });
+    if (faultyStep) {
+      formalMathErrorNote = `Шаг ${faultyStep.stepNumber}: ${faultyStep.issues[0] || mathReport.verdictSummary}`;
+    }
+  }
+
+  const effectiveSelfMastery = isSelfSolved && substantive && !detectedBias && !formalMathErrorNote;
 
   // 1. Single read + single atomic write for Modalities
   const allModalities = readJsonStore<Record<string, Record<ThinkingModalityId, ThinkingModalityScore>>>(
@@ -523,11 +552,14 @@ export function processUnifiedCognitiveLoop(input: UnifiedCognitiveLoopInput): U
   currentMod.tasksAttempted += 1;
   currentMod.lastPracticedAt = now;
 
-  let delta = 1;
-  if (substantive) {
-    delta = effectiveSelfMastery ? 4 : isSelfSolved ? 3 : 2;
-    if (hintsUsed === 0 && substantive) delta += 2;
-    if (studentReasoning.trim().length > 80) delta += 2;
+  let delta = 0;
+  if (!formalMathErrorNote) {
+    delta = 1;
+    if (substantive) {
+      delta = effectiveSelfMastery ? 4 : isSelfSolved ? 3 : 2;
+      if (hintsUsed === 0 && substantive) delta += 2;
+      if (studentReasoning.trim().length > 80) delta += 2;
+    }
   }
 
   currentMod.level = Math.min(100, currentMod.level + delta);
@@ -569,7 +601,15 @@ export function processUnifiedCognitiveLoop(input: UnifiedCognitiveLoopInput): U
 
   let calibrationNote: string | undefined;
   if (reflection && typeof reflection.confidenceScore === 'number') {
-    const actualQuality = !substantive ? 30 : detectedBias ? 55 : isSelfSolved ? 90 : 72;
+    const actualQuality = formalMathErrorNote
+      ? 30
+      : !substantive
+      ? 30
+      : detectedBias
+      ? 55
+      : isSelfSolved
+      ? 90
+      : 72;
     const cal = recordConfidenceCalibration(userId, reflection.confidenceScore, actualQuality);
     updatedProfile = cal.profile;
     calibrationNote = cal.calibrationNote;
@@ -580,7 +620,9 @@ export function processUnifiedCognitiveLoop(input: UnifiedCognitiveLoopInput): U
   const recommendedNextModality = sortedModalities[0]?.id || 'abstract';
 
   let feedback: string;
-  if (!substantive) {
+  if (formalMathErrorNote) {
+    feedback = `Обнаружена ошибка в формальном выводе по теме «${input.taskTitle}» (${formalMathErrorNote}). Повышение балла заблокировано (+0) — перепроверьте переход самостоятельно.`;
+  } else if (!substantive) {
     feedback = `Попытка по теме «${input.taskTitle}» слишком краткая для подтверждения вывода. Зафиксируйте хотя бы 2 логических шага или обнаруженный инвариант (+${delta} за попытку).`;
   } else if (detectedBias) {
     feedback = `Рассуждение по задаче «${input.taskTitle}» принято к анализу (+${delta}), однако обнаружена потенциальная когнитивная ловушка: ${detectedBias}. Проверьте граничный случай.`;

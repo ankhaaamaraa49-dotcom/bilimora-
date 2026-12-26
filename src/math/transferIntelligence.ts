@@ -290,9 +290,28 @@ export function generateParametricTransferTask(params: {
         expectedValue: opt,
         unit: 'м',
         toleranceRel: 0.01,
-        expectedExplanationCues: ['вершина параболы', 'производная равна нулю'],
+        expectedExplanationCues: ['экстремум параболы', 'производная равна нулю'],
         hintConceptual: 'Найдите точку максимума квадратичной функции -x^2 + Kx.',
         antiMemorizationNote: 'Знакомый шаблон максимума параболы.',
+      };
+    }
+
+    if (params.variantKind === 'incomplete_data') {
+      return {
+        taskId: `tr_${params.principleId}_inc_${seed}`,
+        principleId: params.principleId,
+        principleTitle: meta.titleRu,
+        domain: 'Экономика производства (неполные данные)',
+        variantKind: 'incomplete_data',
+        isTrueTransfer: true,
+        difficulty,
+        prompt: `Известно, что выручка фирмы линейно падает с объёмом скидок, а издержки на единицу товара положительны, однако точный коэффициент эластичности и верхняя граница спроса в условии не заданы.`,
+        givenFacts: [`Функция прибыли зависит от неизвестных параметров спроса`],
+        question: `Можно ли однозначно назвать числовой оптимальный объём выпуска N? Если нет — введите «недостаточно».`,
+        expectedKind: 'unidentifiable',
+        expectedExplanationCues: ['не заданы параметры', 'недостаточно данных'],
+        hintConceptual: 'Проверьте, можно ли вычислить точку обнуления производной без численных коэффициентов модели.',
+        antiMemorizationNote: 'Ловушка неполноты параметров для оптимизационных задач.',
       };
     }
 
@@ -318,7 +337,7 @@ export function generateParametricTransferTask(params: {
       expectedValue: opt,
       unit: params.variantKind === 'cross_domain' ? 'особей' : 'передатчиков',
       toleranceRel: 0.02,
-      expectedExplanationCues: ['оптимум при K/2', 'производная по N = 0'],
+      expectedExplanationCues: ['приравнять производную нулю', 'симметрия корней квадратичной функции'],
       hintConceptual: 'Несмотря на новую область (экология/сети), зависимость квадратична с отрицательным старшим коэффициентом.',
       antiMemorizationNote: 'Перенос оптимизации на логистическую/инженерную кривую.',
     };
@@ -350,6 +369,34 @@ export function generateParametricTransferTask(params: {
     };
   }
 
+  if (params.variantKind !== 'incomplete_data') {
+    const servers = seededPick(seed, [6, 8, 10]);
+    const degree = seededPick(seed + 2, [3, 4]);
+    const channels = (servers * degree) / 2;
+    return {
+      taskId: `tr_${params.principleId}_${params.variantKind}_${seed}`,
+      principleId: params.principleId,
+      principleTitle: meta.titleRu,
+      domain: params.variantKind === 'cross_domain' ? 'Распределённые микросервисы' : 'Молекулярные связи',
+      variantKind: params.variantKind,
+      isTrueTransfer: true,
+      difficulty,
+      prompt:
+        params.variantKind === 'cross_domain'
+          ? `Кластер состоит из ${servers} серверов, каждый из которых поддерживает ровно ${degree} двусторонних защищённых канала с соседними узлами.`
+          : `Молекулярный каркас объединяет ${servers} атомов, каждый из которых образует ровно ${degree} ковалентных мостика с другими атомами кластера.`,
+      givenFacts: [`Число узлов = ${servers}`, `связей на каждый узел = ${degree}`],
+      question: `Сколько всего двусторонних связей (рёбер) необходимо проложить в системе?`,
+      expectedKind: 'numeric',
+      expectedValue: channels,
+      unit: 'связей',
+      toleranceRel: 0.01,
+      expectedExplanationCues: ['каждая связь учитывается дважды', 'сумма степеней делится на 2'],
+      hintConceptual: 'Каждое двустороннее соединение даёт вклад 1 в степень обоих своих концов.',
+      antiMemorizationNote: 'Междоменный перенос леммы о рукопожатиях.',
+    };
+  }
+
   return {
     taskId: `tr_${params.principleId}_inc_${seed}`,
     principleId: params.principleId,
@@ -371,7 +418,7 @@ export function generateParametricTransferTask(params: {
 export function evaluateTransferChallengeAnswer(
   task: TransferChallengeItem,
   rawAnswer: string,
-  explanationText: string = ''
+  _explanationText: string = ''
 ): { correct: boolean; feedback: string } {
   const cleaned = rawAnswer.trim().toLowerCase().replace(',', '.');
   if (!cleaned) {
@@ -380,7 +427,7 @@ export function evaluateTransferChallengeAnswer(
 
   if (task.expectedKind === 'unidentifiable') {
     const matched = /(?:недостаточ|невозмож|нельзя|не существует|insufficient|impossible|cannot)/i.test(
-      `${cleaned} ${explanationText}`
+      cleaned
     );
     return {
       correct: matched,

@@ -52,6 +52,10 @@ import {
   sanitizeAiOutputForClient,
 } from '../utils/promptGuard.ts';
 import { wrapUntrustedStudentAttempt } from '../utils/minorSafety.ts';
+import {
+  getUserActiveIndependenceMode,
+  setUserActiveIndependenceMode,
+} from '../services/independenceEngine.ts';
 
 const lab3dExperimentSchema = z.object({
   prompt: z.string().trim().min(2).max(500),
@@ -250,6 +254,12 @@ export function createAiRouter(
       const userKey = req.auth?.authenticated
         ? req.auth.email || req.auth.userId
         : req.auth?.userId || undefined;
+      if (userKey && payload.independenceMode) {
+        setUserActiveIndependenceMode(userKey, payload.independenceMode);
+      }
+      const effectiveIndependenceMode =
+        payload.independenceMode ?? (userKey ? getUserActiveIndependenceMode(userKey) ?? undefined : undefined);
+
       const safetyPolicy =
         req.auth?.authenticated && !req.auth.userId.startsWith('g_')
           ? getUserSafetyPolicy(req.auth.userId)
@@ -275,7 +285,7 @@ export function createAiRouter(
         agentId: payload.agentId,
         userKey,
         isOwnerOrAdmin,
-        independenceMode: payload.independenceMode,
+        independenceMode: effectiveIndependenceMode,
       });
 
       res.json({
@@ -309,6 +319,12 @@ export function createAiRouter(
       const userKey = req.auth?.authenticated
         ? req.auth.email || req.auth.userId
         : req.auth?.userId || undefined;
+      if (userKey && payload.independenceMode) {
+        setUserActiveIndependenceMode(userKey, payload.independenceMode);
+      }
+      const effectiveIndependenceMode =
+        payload.independenceMode ?? (userKey ? getUserActiveIndependenceMode(userKey) ?? undefined : undefined);
+
       const safetyPolicy =
         req.auth?.authenticated && !req.auth.userId.startsWith('g_')
           ? getUserSafetyPolicy(req.auth.userId)
@@ -373,7 +389,7 @@ export function createAiRouter(
             agentId: payload.agentId,
             userKey,
             isOwnerOrAdmin,
-            independenceMode: payload.independenceMode,
+            independenceMode: effectiveIndependenceMode,
             abortSignal: abortController.signal,
           },
           (chunk) => {
@@ -521,6 +537,26 @@ export function createAiRouter(
   router.post('/api/solve-problem', ...aiGuard, async (req: Request, res: Response, next) => {
     try {
       const payload = validateInput(solveProblemSchema, req.body);
+      const userKey = req.auth?.authenticated
+        ? req.auth.email || req.auth.userId
+        : req.auth?.userId || undefined;
+      const effectiveIndependenceMode =
+        payload.independenceMode ?? (userKey ? getUserActiveIndependenceMode(userKey) ?? undefined : undefined);
+      const hasStudentDraft = Boolean(payload.studentDraft?.trim());
+
+      if (
+        effectiveIndependenceMode === 'independent' &&
+        payload.solveMode !== 'describe_drawing' &&
+        !hasStudentDraft
+      ) {
+        res.status(403).json({
+          error:
+            'Активен строгий режим MODE A (Independent): прямой решатель заблокирован до вашей собственной попытки (передайте черновик решения или переключите режим автономии).',
+          code: 'MODE_A_INDEPENDENT_ACTIVE',
+        });
+        return;
+      }
+
       const token = req.auth?.rawToken;
       const quota = validateAndConsumeQuota(token, 'solve');
       if (!quota.allowed) {
@@ -528,12 +564,19 @@ export function createAiRouter(
         return;
       }
 
+      const effectiveSolveMode =
+        effectiveIndependenceMode === 'independent' &&
+        payload.solveMode !== 'describe_drawing' &&
+        hasStudentDraft
+          ? 'verify_attempt'
+          : payload.solveMode;
+
       const solution = await handleSolveProblem(
         payload.problemText || 'Реши задачу с прикреплённого изображения',
         payload.subject,
         {
           imageDataUrl: payload.imageDataUrl,
-          solveMode: payload.solveMode,
+          solveMode: effectiveSolveMode,
           studentDraft: payload.studentDraft,
           lang: payload.lang,
         }

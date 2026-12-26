@@ -1076,7 +1076,7 @@ export async function handleTeacherChatWithRouting(
   const apiKey = process.env.GEMINI_API_KEY;
 
   if (!apiKey) {
-    if ((!history || history.length === 0) && !studentAttempt?.trim()) {
+    if ((!history || history.length === 0) && !studentAttempt?.trim() && mode !== 'checker' && mode !== 'socrates') {
       const instantAnswer = checkInstantAnswer(trimmed);
       if (instantAnswer) return { text: instantAnswer, activeAgent };
     }
@@ -1236,7 +1236,10 @@ export async function handleTeacherChatWithRouting(
     if (finalText) {
       return { text: sanitizeAiOutputForClient(finalText), activeAgent };
     }
-    const instantFallback = (!history || history.length === 0) ? checkInstantAnswer(trimmed) : null;
+    const instantFallback =
+      (!history || history.length === 0) && mode !== 'checker' && mode !== 'socrates'
+        ? checkInstantAnswer(trimmed)
+        : null;
     return {
       text: sanitizeAiOutputForClient(
         instantFallback || generateSmartOfflineAnswer(trimmed, mode, history, answerStyle)
@@ -1250,7 +1253,10 @@ export async function handleTeacherChatWithRouting(
     const errorMsg = err?.message || String(err);
     console.warn(`AI generation fallback triggered: ${errorMsg}`);
 
-    const instantFallback = (!history || history.length === 0) ? checkInstantAnswer(trimmed) : null;
+    const instantFallback =
+      (!history || history.length === 0) && mode !== 'checker' && mode !== 'socrates'
+        ? checkInstantAnswer(trimmed)
+        : null;
     if (instantFallback) return { text: instantFallback, activeAgent };
 
     const offlineAnswer = generateSmartOfflineAnswer(trimmed, mode, history, answerStyle);
@@ -1328,7 +1334,10 @@ export async function handleTeacherChatStreamWithRouting(params: {
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    const instant = (!history.length && !params.studentAttempt?.trim()) ? checkInstantAnswer(trimmed) : null;
+    const instant =
+      (!history.length && !params.studentAttempt?.trim() && mode !== 'checker' && mode !== 'socrates')
+        ? checkInstantAnswer(trimmed)
+        : null;
     const offline = instant || generateSmartOfflineAnswer(trimmed, mode, history, answerStyle);
     await emitChunkedText(offline);
     return { text: offline, activeAgent, source: 'local_knowledge_fallback' };
@@ -1555,7 +1564,10 @@ export async function handleTeacherChatStreamWithRouting(params: {
     console.warn('[TeacherChatStream] Switching to local 2,280-lesson & Knowledge Graph fallback:', err?.message || String(err));
   }
 
-  const instantFallback = (!history || history.length === 0) ? checkInstantAnswer(trimmed) : null;
+  const instantFallback =
+    (!history || history.length === 0) && mode !== 'checker' && mode !== 'socrates'
+      ? checkInstantAnswer(trimmed)
+      : null;
   const localReply = instantFallback || generateSmartOfflineAnswer(trimmed, mode, history, answerStyle);
   await emitChunkedText(localReply);
   return { text: localReply, activeAgent, source: 'local_knowledge_fallback', finishReason: 'STOP', truncated: false };
@@ -1855,6 +1867,14 @@ function generateSmartOfflineAnswer(
   if (isProjectDefenseQuery(query)) {
     const matched = matchJuryKnowledgeBase(query, 'all');
     return `${matched.directThesis}\n\n• ${matched.evidencePoints.join('\n• ')}\n\nЕсли уточнить: ${matched.toughFollowUp} — ${matched.followUpRebuttal}`;
+  }
+
+  // 6c. Respect Human-First Checker / Socratic autonomy before emitting canned problem answers
+  if (mode === 'checker') {
+    return '🔒 **Активен режим самостоятельной проверки (MODE A / Checker):** в автономном режиме я не открываю готовые формулы или решения по теме запроса.\n\nПришлите ваш собственный ход решения или гипотезу по шагам (в поле «Моя попытка»), и я проверю корректность переходов и граничных условий.';
+  }
+  if (mode === 'socrates' && /[=<>^√]|реш|найд|уравн|почему|формул/i.test(q)) {
+    return `🤔 **Сократовский режим (MODE B):** не буду выдавать готовый ответ по запросу «${query.slice(0, 120)}». Какие известные величины, ограничения или законы, по-вашему, управляют этой задачей в первую очередь?`;
   }
 
   // 7. Math & Logic Specific Solvers

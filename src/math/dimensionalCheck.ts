@@ -45,6 +45,13 @@ export const NAMED_UNITS: Record<string, SiVector> = {
   cd: [0, 0, 0, 0, 0, 0, 1],
 
   // Derived SI
+  us: [0, 0, 1, 0, 0, 0, 0],
+  kHz: [0, 0, -1, 0, 0, 0, 0],
+  MHz: [0, 0, -1, 0, 0, 0, 0],
+  kJ: [1, 2, -2, 0, 0, 0, 0],
+  kPa: [1, -1, -2, 0, 0, 0, 0],
+  mW: [1, 2, -3, 0, 0, 0, 0],
+  kW: [1, 2, -3, 0, 0, 0, 0],
   Hz: [0, 0, -1, 0, 0, 0, 0],
   N: [1, 1, -2, 0, 0, 0, 0],
   Pa: [1, -1, -2, 0, 0, 0, 0],
@@ -130,6 +137,9 @@ export const DEFAULT_SYMBOL_DIMENSIONS: Record<string, { dim: SiVector; label: s
   omega: { dim: [0, 0, -1, 0, 0, 0, 0], label: 'angular frequency (rad/s)' },
   ω: { dim: [0, 0, -1, 0, 0, 0, 0], label: 'angular frequency (rad/s)' },
   G: { dim: [-1, 3, -2, 0, 0, 0, 0], label: 'grav. constant (m^3/(kg·s^2))' },
+  dT: { dim: [0, 0, 0, 0, 1, 0, 0], label: 'temperature change (K)' },
+  deltaT: { dim: [0, 0, 0, 0, 1, 0, 0], label: 'temperature change (K)' },
+  kB: { dim: [1, 2, -2, 0, -1, 0, 0], label: 'Boltzmann constant (J/K)' },
   pi: { dim: [0, 0, 0, 0, 0, 0, 0], label: 'dimensionless' },
   e: { dim: [0, 0, 0, 0, 0, 0, 0], label: 'dimensionless' },
   tau: { dim: [0, 0, 0, 0, 0, 0, 0], label: 'dimensionless' },
@@ -371,6 +381,17 @@ export interface EquationDimensionReport {
   summary: string;
 }
 
+function collectAstVariables(node: MathAstNode, out: Set<string>): void {
+  if (node.type === 'var') {
+    out.add(node.name);
+  } else if (node.type === 'unary' || node.type === 'call') {
+    collectAstVariables(node.arg, out);
+  } else if (node.type === 'binary') {
+    collectAstVariables(node.left, out);
+    collectAstVariables(node.right, out);
+  }
+}
+
 export function checkEquationDimensions(
   lhsAst: MathAstNode,
   rhsAst: MathAstNode,
@@ -378,6 +399,36 @@ export function checkEquationDimensions(
 ): EquationDimensionReport {
   const symbolUnitMap: Record<string, SiVector> = {};
   const errors: string[] = [];
+
+  const allVars = new Set<string>();
+  collectAstVariables(lhsAst, allVars);
+  collectAstVariables(rhsAst, allVars);
+
+  const hasPeriodMarkers = allVars.has('L') || allVars.has('l') || allVars.has('g') || allVars.has('f') || allVars.has('omega') || allVars.has('ω');
+  const hasElectricMarkers = allVars.has('U') || allVars.has('I') || allVars.has('q');
+  const isIdealGasEquation =
+    allVars.has('V') &&
+    allVars.has('n') &&
+    allVars.has('T') &&
+    (allVars.has('P') || allVars.has('p')) &&
+    !hasElectricMarkers;
+  const isCalorimetryEquation =
+    allVars.has('Q') &&
+    allVars.has('m') &&
+    allVars.has('c') &&
+    (allVars.has('dT') || allVars.has('deltaT') || (allVars.has('T') && !hasPeriodMarkers));
+
+  if (isIdealGasEquation) {
+    if (allVars.has('P')) symbolUnitMap.P = [1, -1, -2, 0, 0, 0, 0]; // Pressure (Pa)
+    if (allVars.has('p')) symbolUnitMap.p = [1, -1, -2, 0, 0, 0, 0]; // Pressure (Pa)
+    if (allVars.has('T')) symbolUnitMap.T = [0, 0, 0, 0, 1, 0, 0]; // Temperature (K)
+    if (allVars.has('R')) symbolUnitMap.R = [1, 2, -2, 0, -1, -1, 0]; // Gas constant J/(mol*K)
+  } else if (isCalorimetryEquation) {
+    symbolUnitMap.c = [0, 2, -2, 0, -1, 0, 0]; // Specific heat J/(kg*K)
+    if (allVars.has('T')) symbolUnitMap.T = [0, 0, 0, 0, 1, 0, 0]; // Temperature (K)
+  } else if ((allVars.has('Q') || allVars.has('kB') || allVars.has('n')) && allVars.has('T') && !hasPeriodMarkers && !hasElectricMarkers) {
+    symbolUnitMap.T = [0, 0, 0, 0, 1, 0, 0];
+  }
 
   for (const [sym, unitStr] of Object.entries(overrides)) {
     const parsed = parseUnitString(unitStr);

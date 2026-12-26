@@ -613,6 +613,7 @@ export class PredictivePreGenerationEngine {
     // --- Strategy C: Hybrid Predictive Pre-gen (L1 Exact + L2 Semantic + L3 Fallback) ---
     const latenciesC: number[] = [];
     let hitsC = 0;
+    let simSumC = 0;
     let tokensC = 0;
     let tokensSavedC = 0;
     for (const q of workload) {
@@ -620,13 +621,21 @@ export class PredictivePreGenerationEngine {
       latenciesC.push(res.latencyMs);
       if (res.source === 'L1_EXACT_CACHE' || res.source === 'L2_SEMANTIC_PREGEN') {
         hitsC++;
+        simSumC += res.similarityScore ?? (res.source === 'L1_EXACT_CACHE' ? 1 : 0.78);
         tokensSavedC += res.tokensSaved || 160;
       } else {
         tokensC += res.tokensConsumed || 160;
       }
     }
 
-    const calcMetrics = (strategy: BenchmarkMetrics['strategy'], latencies: number[], hits: number, tokensConsumed: number, tokensSaved: number): BenchmarkMetrics => {
+    const calcMetrics = (
+      strategy: BenchmarkMetrics['strategy'],
+      latencies: number[],
+      hits: number,
+      tokensConsumed: number,
+      tokensSaved: number,
+      measuredMatchScorePct: number
+    ): BenchmarkMetrics => {
       latencies.sort((a, b) => a - b);
       const p50 = latencies[Math.floor(latencies.length * 0.5)] || 0;
       const p95 = latencies[Math.floor(latencies.length * 0.95)] || latencies[latencies.length - 1] || 0;
@@ -648,14 +657,17 @@ export class PredictivePreGenerationEngine {
         totalTokensConsumed: tokensConsumed,
         totalTokensSaved: tokensSaved,
         estimatedCostUsd: cost,
-        semanticRelevanceScorePercent: strategy === 'B_EXACT_CACHE' ? 70 : 96,
+        semanticRelevanceScorePercent: measuredMatchScorePct,
       };
     };
 
+    const scoreB = Math.round((hitsB / workload.length) * 100);
+    const scoreC = hitsC > 0 ? Math.round((simSumC / hitsC) * 100) : 0;
+
     return [
-      calcMetrics('A_REALTIME_LLM', latenciesA, 0, tokensA, 0),
-      calcMetrics('B_EXACT_CACHE', latenciesB, hitsB, tokensB, 0),
-      calcMetrics('C_HYBRID_PREGEN', latenciesC, hitsC, tokensC, tokensSavedC),
+      calcMetrics('A_REALTIME_LLM', latenciesA, 0, tokensA, 0, 0),
+      calcMetrics('B_EXACT_CACHE', latenciesB, hitsB, tokensB, 0, scoreB),
+      calcMetrics('C_HYBRID_PREGEN', latenciesC, hitsC, tokensC, tokensSavedC, scoreC),
     ];
   }
 

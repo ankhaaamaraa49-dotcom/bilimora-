@@ -40,7 +40,6 @@ export const ObservatoryIndexBar: React.FC<ObservatoryIndexBarProps> = ({
       icon: BrainCircuit,
       links: [
         { label: tr('ОГЭ / ЕГЭ (ФИПИ)', 'ОГЭ / ЕГЭ (ФИПИ)', 'OGE / EGE (FIPI)'), id: 'exam-prep' },
-        { label: tr('Гарвард (SAT / AP)', 'Харвард (SAT / AP)', 'Harvard (SAT / AP)'), id: 'harvard-prep' },
         { label: tr('Верификатор шагов', 'Алхам шалгагч', 'Step Verifier'), id: 'reasoning-verifier' },
         { label: tr('Открыть репетитор', 'Багш нээх', 'Open tutor'), id: 'ai-teacher' },
         { label: tr('Доска', 'Самбар', 'Whiteboard'), id: 'whiteboard' },

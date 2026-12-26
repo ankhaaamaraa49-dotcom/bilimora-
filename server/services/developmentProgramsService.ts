@@ -398,7 +398,7 @@ export function getOrInitProgramState(
     let baselineSum = 0;
 
     for (const k of modKeys) {
-      const lvl = Math.round(currentModalities[k]?.level ?? 50);
+      const lvl = Math.round(currentModalities[k]?.level ?? 0);
       baselineSum += lvl;
       baselineComparison[k] = { baseline: lvl, current: lvl, delta: 0 };
     }
@@ -483,7 +483,7 @@ export function completeProgramMissionDay(
     const modKeys: ThinkingModalityId[] = ['abstract', 'critical', 'logical', 'spatial', 'systems'];
     const currentModalities = getUserThinkingModalityScores(userId);
     const modAvg = Math.round(
-      modKeys.reduce((acc, k) => acc + (currentModalities[k]?.level ?? 50), 0) / modKeys.length
+      modKeys.reduce((acc, k) => acc + (currentModalities[k]?.level ?? 0), 0) / modKeys.length
     );
 
     const completedScores = state.missions
@@ -506,7 +506,7 @@ export function completeProgramMissionDay(
         const baselineComparison: Record<string, { baseline: number; current: number; delta: number }> = {};
 
         for (const k of modKeys) {
-          const baseVal = Math.round(baselineSnap[k]?.baseline ?? state.baselineScore ?? 50);
+          const baseVal = Math.round(baselineSnap[k]?.baseline ?? state.baselineScore ?? 0);
           const curVal = Math.round(currentModalities[k]?.level ?? baseVal);
           baselineComparison[k] = {
             baseline: baseVal,
@@ -519,7 +519,7 @@ export function completeProgramMissionDay(
         const deltaStr = totalDelta >= 0 ? `+${totalDelta}` : `${totalDelta}`;
         const lowestMod = modKeys
           .slice()
-          .sort((a, b) => (currentModalities[a]?.level ?? 50) - (currentModalities[b]?.level ?? 50))[0];
+          .sort((a, b) => (currentModalities[a]?.level ?? 0) - (currentModalities[b]?.level ?? 0))[0];
 
         const cp: ProgramCheckpoint = {
           checkpointDay: day,

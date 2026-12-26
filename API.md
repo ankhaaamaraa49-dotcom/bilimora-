@@ -3,61 +3,55 @@
 All routes are mounted under `/api/*` via `createApiApp()` (`server/app.ts`) in both Vite dev and production Express servers. Validation errors return HTTP `400` with `{ error, code: "VALIDATION_ERROR", details }`.
 
 ## Health & Platform
-- `GET /api/health` | `GET /healthz` — Service status, total AI agent count (`101`), and whether `GEMINI_API_KEY` is configured.
+- `GET /api/health` | `GET /healthz` — Service status, Safety Core status, AI agent count (`101`), and whether `GEMINI_API_KEY` is configured.
 
-## Authentication & Account (`/api/auth/*`, `/api/user/*`)
+## Authentication, Safety & Account (`/api/auth/*`, `/api/safety/*`, `/api/user/*`, `/api/admin/*`)
 - `GET /api/auth/session` — Returns `{ authenticated, isGuest, user, quota }`.
-- `POST /api/auth/login` — Email/password login (`mode: "login" | "register"`) or verified Google/Firebase auth (`isGoogleAuth: true` + `idToken` or `x-google-token`). Sets `HttpOnly` `bilimora_session` cookie.
+- `POST /api/auth/admin-claim` — One-time admin password claim when `ADMIN_SECRET` is not preconfigured.
+- `POST /api/auth/login` | `POST /api/auth/register` — Account login/registration (`scrypt`), uniform 5-attempt lockout, or verified Google/Firebase auth (`idToken` / `x-google-token`). Sets `HttpOnly` `bilimora_session` cookie.
 - `POST /api/auth/logout` — Clears session cookie.
-- `POST /api/auth/set-password` *(auth required)* — Updates `scrypt` password for authenticated user.
-- `POST /api/auth/send-code` — Issues 6-digit OTP challenge when valid `x-google-token` Gmail transport is supplied; never returns raw codes in JSON.
-- `POST /api/auth/verify-code` — Verifies 6-digit OTP (max 5 attempts) and sets `HttpOnly` session cookie.
+- `POST /api/auth/set-password` | `POST /api/auth/forgot-password` | `POST /api/auth/reset-password` | `POST /api/auth/verify-email` | `POST /api/auth/send-password` — Credential lifecycle & verification routes.
+- `POST /api/auth/send-code` | `POST /api/auth/verify-code` — CSPRNG 6-digit OTP challenge (never exposed in JSON) and verification.
+- `GET /api/safety/policy` | `POST /api/safety/consent` | `POST /api/safety/prune` *(auth required)* — Age-band policy, minor parental consent, and chat retention pruning.
 - `GET|POST /api/user/sync` — Synchronizes current session quota & sanitized public profile.
-- `GET /api/user/export` *(auth required)* — Exports user account and cognitive profile JSON.
-- `DELETE /api/user/account` *(auth required)* — Deletes account, deletes cognitive profile, and clears session cookie.
+- `GET /api/user/export` | `DELETE /api/user/account` *(auth required)* — Full JSON export and permanent account deletion.
 - `POST /api/user/upgrade` *(admin required)* — Updates account subscription tier.
-- `GET /api/admin/status` *(admin required)* — Returns administrative session verification.
+- `GET /api/admin/status` | `GET /api/admin/accounts` | `GET /api/admin/storage/backup-bundle` *(admin required)* — Administrative diagnostics and backup export.
 
-## AI Mentor & Material Generation (`/api/chat`, `/api/agents/*`, `/api/generate-*`)
-- `POST /api/chat` — ARCHI orchestrated response (`{ text, reply, activeAgent, orchestration, quota }`).
-- `GET /api/agents/catalog` — Summary of all 10 divisions, 101 AI agents, and sample execution contracts.
-- `GET /api/agents/metrics` *(admin required)* — Orchestrator execution metrics, loop guard counts, and AI telemetry.
-- `POST /api/generate-material` — Generates presentations/lessons/summaries/tests/flashcards (`{ material, quota }`).
-- `POST /api/regenerate-slide` — Regenerates a single slide (`{ slide, quota }`).
-- `POST /api/refine-slide` — Refines an existing slide according to instructions (`{ slide, quota }`).
-- `POST /api/solve-problem` — Step-by-step physics/math/science analysis (`{ solution, quota }`).
-- `POST /api/generate-quiz` — Generates interactive quiz questions (`{ questions, quota }`).
+## AI Mentor, Solver & Material Generation (`/api/chat*`, `/api/agents/*`, `/api/generate-*`)
+*Protected by `enforceSafetyCoreActiveMiddleware` (`503`), `enforceMinorAndSchoolSafetyMiddleware` (`403`), and rate limiters.*
+- `POST /api/chat` | `POST /api/chat/stream` — ARCHI orchestrated response / SSE stream honoring persisted `independenceMode` and running post-generation CAS/SI verification.
+- `POST /api/solve-problem` — Step-by-step analysis; blocked (`403 MODE_A_INDEPENDENT_ACTIVE`) in MODE A without `studentDraft`, and forces `verify_attempt` when a draft is submitted in MODE A.
+- `POST /api/generate-material` | `POST /api/regenerate-slide` | `POST /api/refine-slide` — Presentation, lesson, summary, test, and flashcard authoring.
+- `POST /api/generate-quiz` | `POST /api/draw` | `POST /api/tts` | `POST /api/jury/answer` — Quiz, vector illustration, TTS, and contest jury endpoints.
+- `POST /api/lab3d/experiment` — Deterministic 3D physics/chem presets publicly; live Gemini scene synthesis gated to authenticated sessions.
+- `GET /api/agents/catalog` — Summary of all 10 divisions and 101 AI agents.
+- `GET /api/agents/metrics` *(admin required)* — Orchestrator metrics, loop guard counts, and telemetry.
 
-## Cognitive Engine (`/api/cognitive/*`)
-*Strict ownership enforced (`resolveScopedCognitiveUser`).*
-- `GET /api/cognitive/profile` — Fetches or initializes user cognitive profile (`skills`, `errorDna`, `humanFirst`, `knowledgeDecay`, `personalProfile`).
-- `GET /api/cognitive/export` — Exports full cognitive profile JSON.
-- `PUT /api/cognitive/profile` — Updates `personalProfile` learning preferences.
-- `DELETE /api/cognitive/profile` — Resets user cognitive profile.
-- `POST /api/cognitive/record-event` — Records learning events (`self_attempt`, `hint_used`, `direct_answer_request`, `reverse_learning`, `checker_audit`, `transfer_attempt`, `chat_turn`).
-- `POST /api/cognitive/mirror` — Cognitive Mirror diagnostic analysis.
-- `POST /api/cognitive/error-drill` — Error DNA targeted remediation drill.
-- `POST /api/cognitive/decay/review` — SM-2 spaced repetition review update.
-- `POST /api/cognitive/transfer/generate` — Generates isomorphic transfer challenge.
-- `POST /api/cognitive/transfer/evaluate` — Evaluates student transfer attempt.
-- `POST /api/cognitive/reverse/evaluate` — Evaluates student Reverse Learning explanation.
+## Cognitive Engine, Reasoning Verifier, Simulation & Programs
+*User state scoped strictly via `resolveScopedCognitiveUser`.*
+- `GET|PUT|DELETE /api/cognitive/profile` & `GET /api/cognitive/export` — Core cognitive profile management.
+- `POST /api/cognitive/record-event` | `POST /api/cognitive/mirror` | `POST /api/cognitive/error-drill` | `POST /api/cognitive/decay/review` — Cognitive telemetry, Error DNA drills, SM-2 decay.
+- `POST /api/cognitive/transfer/generate` | `POST /api/cognitive/transfer/evaluate` | `POST /api/cognitive/reverse/evaluate` — Transfer & reverse-learning flows.
+- `POST /api/cognitive/verify-reasoning` — Deterministic step-by-step proof DAG, domain assumption, inequality, and CAS/SI verifier.
+- `GET /api/cognitive/independence` | `POST /api/cognitive/independence/session` | `POST /api/cognitive/independence/check-action` — Modes A–D metrics & action policy.
+- `GET|PUT /api/cognitive/independence/mode` — Server-side persistence of active learning independence mode (`independent`, `socrates`, `guided`, `demonstration`).
+- `GET /api/cognitive/transfer-lab/analytics` | `POST /api/cognitive/transfer-lab/generate` | `POST /api/cognitive/transfer-lab/submit` — Isomorphic parametric transfer lab & analytics.
+- `GET /api/thinking/modalities` | `GET /api/thinking/capabilities` | `GET /api/thinking/challenges` | `POST /api/thinking/loop` — 9 modalities (initialized at 0), 7 capabilities, and unified cognitive loop with formal math verification.
+- `GET /api/simulation/scenarios` | `POST /api/simulation/run` | `POST /api/simulation/evaluate` — Mental simulation engine & hypothesis evaluation.
+- `GET /api/programs/:track` | `POST /api/programs/:track/complete-day` — 30-day & 90-day structured development programs.
+- `GET /api/amar-laboratory/spec` — Hardware/robotics compatibility architecture specification.
 
-## Research, Pedagogy, Predictive Engine & Knowledge Graph
-- `POST /api/pedagogy/socratic-step` — Evaluates step or provides tiered Socratic hint (`1`, `2`, `3`).
-- `POST /api/pedagogy/compare` — Compares direct LLM answer vs. Bilimora Socratic dialog.
-- `GET /api/research/batteries` — Lists calibrated Pre/Post/Transfer diagnostic batteries.
-- `POST /api/research/record-session` — Persists experimental Pre/Learning/Post session.
-- `GET /api/research/sessions` — Lists current user's experiment sessions (admins may filter across users).
-- `GET /api/research/report` — Generates empirical research Markdown report.
-- `GET /api/predictive/stats` — Returns predictive pre-generation L1/L2 cache metrics.
-- `POST /api/predictive/query` — Resolves query via L1 exact, L2 semantic cosine, or L3 LLM fallback.
-- `POST /api/predictive/run-nightly` *(admin required)* — Runs curriculum batch pre-generation.
-- `POST /api/predictive/benchmark` — Benchmarks real-time LLM vs. exact cache vs. hybrid predictive cache (`{ metrics, results }`).
-- `POST /api/knowledge/verify` — Verifies scientific claims and model applicability boundaries (`{ report }`).
+## Research, Innovation, SHIVA 3D, AGI & Predictive Engine
+- `POST /api/pedagogy/socratic-step` | `POST /api/pedagogy/compare` — Tiered Socratic scaffolding (`1`–`3`) and comparison.
+- `GET /api/research/batteries` | `POST /api/research/record-session` | `GET /api/research/sessions` | `GET /api/research/report` — Pre/Post/Transfer diagnostic sessions and experimental vs. control empirical reports.
+- `POST /api/knowledge/verify` — Scientific claim & applicability-boundary verification.
+- `GET /api/predictive/stats` | `POST /api/predictive/query` | `POST /api/predictive/benchmark` | `POST /api/predictive/run-nightly` *(admin)* — L1/L2/L3 cache & benchmark harness.
+- `POST /api/innovation/council` | `idea-genome` | `universal-problem` | `human-vs-ai` | `invention-review` | `research-review` — Protected by Safety Core & minor consent middlewares.
+- `GET /api/shiva/state` | `POST /api/shiva/sync` | `command` | `event` | `settings` | `proactive` | `experiment` | `converse` | `GET|POST /api/shiva/backups*` | `DELETE /api/shiva/memory` — Server-authoritative autonomous 3D companion world.
+- `GET /api/agi/architecture` | `POST /api/agi/safety-stop` *(admin)* — Runtime architecture snapshot and Safety Core kill switch.
 
 ## Media & Gmail Workspace
-- `GET /api/proxy-image?url=...` — SSRF-protected external image proxy.
-- `GET /api/search-images?q=...` — Searches Wikimedia/Wikipedia educational image archives (`{ results, images }`).
-- `GET /api/gmail/messages` — Lists Gmail metadata via user-supplied `x-google-token`.
-- `GET /api/gmail/message/:id` — Reads full Gmail message via user-supplied `x-google-token`.
-- `POST /api/gmail/send` — Sends email via user-supplied `x-google-token`.
+- `GET /api/proxy-image?url=...` — SSRF-protected external image proxy with magic-byte validation.
+- `GET /api/search-images?q=...` — Wikimedia/Wikipedia educational image search.
+- `GET /api/gmail/messages` | `GET /api/gmail/message/:id` | `POST /api/gmail/send` — Gmail Workspace endpoints via caller-supplied `x-google-token`.

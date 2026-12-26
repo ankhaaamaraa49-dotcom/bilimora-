@@ -12,7 +12,6 @@ import {
   ExternalLink,
   Flag,
   FlaskConical,
-  GraduationCap,
   HelpCircle,
   Lightbulb,
   PenTool,
@@ -479,14 +478,6 @@ export const FipiExamPrepSection: React.FC<FipiExamPrepSectionProps> = ({
               >
                 <Award className="w-3.5 h-3.5" />
                 <span>{tr('Открыть полный тренажёр ОГЭ Математика на «5» (№1–25 · 31 балл)', 'ОГЭ Математик «5» бүрэн дасгалыг нээх', 'Open full OGE Math Grade 5 Trainer (#1–25 · 31 pts)')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigateSection('harvard-prep')}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#A51C30]/40 bg-[#A51C30]/8 text-xs font-semibold text-[#A51C30] dark:text-[#F06478] hover:border-[#A51C30] cursor-pointer transition-colors"
-              >
-                <GraduationCap className="w-3.5 h-3.5" />
-                <span>{tr('Подготовка к Гарварду (SAT · ACT · AP · Эссе)', 'Харвардын бэлтгэл (SAT · ACT · AP)', 'Harvard Prep (SAT · ACT · AP · Essays)')}</span>
               </button>
             </div>
           </div>

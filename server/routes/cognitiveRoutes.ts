@@ -17,6 +17,7 @@ import {
   reasoningVerifySchema,
   independenceSessionSchema,
   independenceActionCheckSchema,
+  independenceModeSetSchema,
   transferGenerateParametricSchema,
   transferSubmitAttemptSchema,
   validateInput,
@@ -62,8 +63,10 @@ import {
   checkHintPolicyForMode,
   deleteUserIndependenceMetrics,
   getIndependenceModeSpec,
+  getUserActiveIndependenceMode,
   getUserIndependenceMetrics,
   recordIndependenceSession,
+  setUserActiveIndependenceMode,
 } from '../services/independenceEngine.ts';
 import {
   deleteUserTransferData,
@@ -632,6 +635,32 @@ export function createCognitiveRouter(
         solvedSuccessfully: payload.solvedSuccessfully,
       });
       res.json({ metrics, summary });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/api/cognitive/independence/mode', (req: Request, res: Response) => {
+    const requested = typeof req.query.userId === 'string' ? req.query.userId : undefined;
+    const scoped = resolveScopedCognitiveUser(req, res, requested);
+    if (!scoped.allowed) {
+      res.status(scoped.status).json({ error: scoped.error, code: 'FORBIDDEN' });
+      return;
+    }
+    const mode = getUserActiveIndependenceMode(scoped.targetKey);
+    res.json({ mode });
+  });
+
+  router.put('/api/cognitive/independence/mode', (req: Request, res: Response, next) => {
+    try {
+      const payload = validateInput(independenceModeSetSchema, req.body);
+      const scoped = resolveScopedCognitiveUser(req, res, payload.userId);
+      if (!scoped.allowed) {
+        res.status(scoped.status).json({ error: scoped.error, code: 'FORBIDDEN' });
+        return;
+      }
+      const mode = setUserActiveIndependenceMode(scoped.targetKey, payload.mode);
+      res.json({ mode });
     } catch (err) {
       next(err);
     }

@@ -18,17 +18,27 @@ import {
   reviewResearchProject,
   runAiCouncil,
 } from '../services/innovationService.ts';
-import { handleAiRouteError } from './aiRoutes.ts';
+import {
+  enforceMinorAndSchoolSafetyMiddleware,
+  enforceSafetyCoreActiveMiddleware,
+  handleAiRouteError,
+} from './aiRoutes.ts';
 
 function buildDefaultInnovationGuard(): RequestHandler[] {
   const { ipLimiter, userLimiter } = createAiRateLimiters();
-  return [requireAuthenticatedUser, ipLimiter, userLimiter];
+  return [
+    requireAuthenticatedUser,
+    enforceSafetyCoreActiveMiddleware,
+    enforceMinorAndSchoolSafetyMiddleware,
+    ipLimiter,
+    userLimiter,
+  ];
 }
 
 /**
  * Innovation & Bilimora Research router.
  * Endpoints gracefully degrade to structured deterministic analysis when unauthenticated or AI is unavailable
- * so learners can always explore every mode cleanly. Rate limiting still applies on IP.
+ * so learners can always explore every mode cleanly. Safety Core kill switch, parental consent gates, and rate limiting enforce strictly.
  */
 export function createInnovationRouter(
   aiGuard: RequestHandler[] = buildDefaultInnovationGuard(),
@@ -36,9 +46,12 @@ export function createInnovationRouter(
 ): Router {
   const router = Router();
   const ipLimiter = sharedIpLimiter || createAiRateLimiters().ipLimiter;
-  const lightGuard: RequestHandler[] = [ipLimiter];
+  const lightGuard: RequestHandler[] = [
+    enforceSafetyCoreActiveMiddleware,
+    enforceMinorAndSchoolSafetyMiddleware,
+    ipLimiter,
+  ];
 
-  // Keep guard reference used cleanly if strict mode is desired on future routes
   void aiGuard;
 
   router.post('/api/innovation/council', ...lightGuard, async (req: Request, res: Response, next) => {

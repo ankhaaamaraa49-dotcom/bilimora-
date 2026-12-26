@@ -15,6 +15,7 @@ import { readJsonStore, writeJsonStore } from '../utils/atomicStore.ts';
 import type { TeacherMode } from '../../src/types.ts';
 
 const STORE_FILENAME = '.server_independence_store.json';
+const MODES_STORE_FILENAME = '.server_independence_modes.json';
 
 export type IndependenceMode = 'independent' | 'socrates' | 'guided' | 'demonstration';
 
@@ -179,6 +180,45 @@ function saveStore(store: Record<string, UserIndependenceMetrics>): void {
   writeJsonStore(STORE_FILENAME, store, { throttleBackupMs: 10_000, compact: true });
 }
 
+function loadModesStore(): Record<string, IndependenceMode> {
+  return readJsonStore<Record<string, IndependenceMode>>(MODES_STORE_FILENAME, {}, (raw) =>
+    raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as Record<string, IndependenceMode>)
+      : null
+  );
+}
+
+function saveModesStore(store: Record<string, IndependenceMode>): void {
+  writeJsonStore(MODES_STORE_FILENAME, store, { throttleBackupMs: 2_000, compact: true });
+}
+
+export function getUserActiveIndependenceMode(rawUserId?: string): IndependenceMode | null {
+  if (!rawUserId) return null;
+  const key = normalizeUserKey(rawUserId);
+  const store = loadModesStore();
+  const mode = store[key];
+  return mode && mode in MODE_DESCRIPTIONS ? mode : null;
+}
+
+export function setUserActiveIndependenceMode(
+  rawUserId: string | undefined,
+  mode: IndependenceMode | null
+): IndependenceMode | null {
+  if (!rawUserId) return null;
+  const key = normalizeUserKey(rawUserId);
+  const store = loadModesStore();
+  if (mode === null) {
+    if (key in store) {
+      delete store[key];
+      saveModesStore(store);
+    }
+    return null;
+  }
+  store[key] = mode;
+  saveModesStore(store);
+  return mode;
+}
+
 export function getUserIndependenceMetrics(rawUserId?: string): UserIndependenceMetrics {
   const key = normalizeUserKey(rawUserId);
   const store = loadStore();
@@ -191,6 +231,11 @@ export function deleteUserIndependenceMetrics(rawUserId?: string): void {
   if (key in store) {
     delete store[key];
     saveStore(store);
+  }
+  const modes = loadModesStore();
+  if (key in modes) {
+    delete modes[key];
+    saveModesStore(modes);
   }
 }
 
@@ -226,6 +271,70 @@ export function resolveTeacherModeForIndependence(
       : 'teacher';
   }
   return requestedTeacherMode || 'teacher';
+}
+
+export function enforceIndependenceOutputGuard(
+  text: string,
+  mode?: IndependenceMode,
+  hasStudentAttempt: boolean = false
+): { text: string; stripped: boolean } {
+  if (!mode || mode === 'demonstration' || mode === 'guided') {
+    return { text, stripped: false };
+  }
+
+  const trimmed = text.trim();
+  const explicitAnswerRegex =
+    /(?:^|\n|\s)(?:\*\*|#{1,3}\s*)?(?:финальн\p{L}*\s+ответ|итогов\p{L}*\s+ответ|готовый\s+ответ|правильн\p{L}*\s+ответ|ответ\s*[:=]|результат\s+(?:равен|составит|будет)\s*-?\d|в\s+итоге\s+(?:получим|получится|выходит)\s+[^\n]{0,20}\d|получим\s*[:=]?\s*[a-zA-Z]?\s*=?\s*-?\d|равняется\s*-?\d|final\s+answer|correct\s+answer|answer\s*[:=]|(?:therefore|thus|hence)\b[^\n.]{0,40}(?:=|equals\b|\bis\s+-?\d)|the\s+(?:result|value)\s+(?:of\s+[a-zA-Z]\s+)?is\s+-?\d|эцсийн\s+хариу|зөв\s+хариу|хариу\s*[:=]|иймд(?=\s|[,;:.!?]|$)[^\n.]{0,40}(?:=|тэнцүү))/imu;
+  const latexConclusionRegex =
+    /(?:\\boxed\s*\{[^}]+\}|\\therefore\b[^\n]*|(?:\\Rightarrow|\\implies|=>)\s*\$?\s*[a-zA-Z]\s*=\s*-?\d)/i;
+  const workedDerivationRegex =
+    /(?:###\s*решение|(?:^|\n)\s*шаг\s*1[\s.:]|(?:^|\n)\s*step\s*1[\s.:]|дискриминант\s*[:\n]|D\s*=\s*b\^?2\s*[-−]\s*4ac|x_?\{?1,?2\}?\s*=|(?:^|\n|\$)\s*[a-zA-Z]\s*=\s*-?\d+(?:[.,]\d+)?(?:\s*(?:\$|;|,|\n|$)))/im;
+
+  const hasExplicitLeak = explicitAnswerRegex.test(trimmed) || latexConclusionRegex.test(trimmed);
+
+  const redactAnswerLines = (input: string, notice: string): string =>
+    input
+      .replace(/\\boxed\s*\{[^}]+\}/gi, notice)
+      .replace(/\\therefore[^\n]*/gi, notice)
+      .replace(/(?:\\Rightarrow|\\implies|=>)\s*\$?\s*[a-zA-Z]\s*=\s*-?\d[^\n$]*/gi, notice)
+      .replace(
+        /(?:^|\n)[^\n]*(?:финальн\p{L}*\s+ответ|итогов\p{L}*\s+ответ|готовый\s+ответ|правильн\p{L}*\s+ответ|ответ\s*[:=]|результат\s+(?:равен|составит|будет)\s*-?\d|в\s+итоге\s+(?:получим|получится|выходит)\s+[^\n]{0,20}\d|получим\s*[:=]?\s*[a-zA-Z]?\s*=?\s*-?\d|равняется\s*-?\d|final\s+answer|correct\s+answer|answer\s*[:=]|(?:therefore|thus|hence)\b[^\n.]{0,40}(?:=|equals\b|\bis\s+-?\d)|the\s+(?:result|value)\s+(?:of\s+[a-zA-Z]\s+)?is\s+-?\d|эцсийн\s+хариу|зөв\s+хариу|хариу\s*[:=]|иймд(?=\s|[,;:.!?]|$)[^\n.]{0,40}(?:=|тэнцүү))[^\n]*/giu,
+        `\n${notice}`
+      )
+      .trim();
+
+  if (mode === 'independent') {
+    if (!hasStudentAttempt) {
+      if (hasExplicitLeak || workedDerivationRegex.test(trimmed)) {
+        return {
+          text:
+            '🔒 **Активен строгий режим MODE A (Independent):** подсказки, формулы решения и прямые ответы отключены, пока не передана ваша собственная попытка.\n\n' +
+            'Напишите ваш ход рассуждения, выбранную модель или первый шаг (в поле **«Моя попытка»** или в следующем сообщении), и я проверю корректность каждого перехода.',
+          stripped: true,
+        };
+      }
+    } else if (hasExplicitLeak) {
+      return {
+        text: redactAnswerLines(
+          trimmed,
+          '[MODE A: финальный ответ скрыт — завершите расчёт самостоятельно после проверки шага]'
+        ),
+        stripped: true,
+      };
+    }
+  }
+
+  if (mode === 'socrates' && hasExplicitLeak) {
+    return {
+      text: redactAnswerLines(
+        trimmed,
+        '[MODE B (Socrates): готовый ответ скрыт — попробуйте вывести последний шаг самостоятельно]'
+      ),
+      stripped: true,
+    };
+  }
+
+  return { text, stripped: false };
 }
 
 export function recordIndependenceSession(

@@ -89,9 +89,10 @@ describe('Universal Thinking Engine — 5 Modalities & 7 Capabilities', () => {
     assert.ok(modalities.metacognition);
 
     assert.strictEqual(modalities.abstract.id, 'abstract');
-    assert.ok(modalities.abstract.level > 0);
-    assert.ok(modalities.spatial.level > 0);
-    assert.ok(modalities.systems.level > 0);
+    assert.strictEqual(modalities.abstract.level, 0);
+    assert.strictEqual(modalities.spatial.level, 0);
+    assert.strictEqual(modalities.systems.level, 0);
+    assert.strictEqual(modalities.abstract.evidenceCount, 0);
     assert.strictEqual(modalities.scientific.isPreliminary, true);
   });
 

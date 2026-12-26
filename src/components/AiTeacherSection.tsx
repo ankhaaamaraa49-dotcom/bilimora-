@@ -2966,11 +2966,16 @@ export const AiTeacherSection: React.FC<AiTeacherSectionProps> = ({
                   <select
                     aria-label={tr('Режим самостоятельности (MODE A–D)', 'Бие даасан байдлын горим', 'Autonomy mode (MODE A–D)')}
                     value={independenceMode}
-                    onChange={(e) =>
-                      setIndependenceMode(
-                        e.target.value as 'auto' | 'independent' | 'socrates' | 'guided' | 'demonstration'
-                      )
-                    }
+                    onChange={(e) => {
+                      const nextMode = e.target.value as 'auto' | 'independent' | 'socrates' | 'guided' | 'demonstration';
+                      setIndependenceMode(nextMode);
+                      fetch('/api/cognitive/independence/mode', {
+                        method: 'PUT',
+                        credentials: 'include',
+                        headers: buildRequestHeaders({ 'Content-Type': 'application/json' }),
+                        body: JSON.stringify({ mode: nextMode === 'auto' ? null : nextMode }),
+                      }).catch(() => {});
+                    }}
                     className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#262A33] bg-white dark:bg-[#121418] text-[11px] font-mono text-[#0F172A] dark:text-[#F4F1EA]"
                   >
                     <option value="auto">{tr('Автономия: Авто', 'Авто: Горим', 'Autonomy: Auto')}</option>

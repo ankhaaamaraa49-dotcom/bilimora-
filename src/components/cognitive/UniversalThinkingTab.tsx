@@ -286,7 +286,7 @@ export const UniversalThinkingTab: React.FC<UniversalThinkingTabProps> = ({
               <div className="px-4 py-2.5 rounded-xl border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#16181D] flex flex-wrap items-center justify-between gap-3 text-xs">
                 <span className="text-[#475569] dark:text-[#B8B3A8]">
                   <strong className="text-[#0F172A] dark:text-[#F4F1EA]">
-                    {tr('Гостевой режим (демо-баллы 50/100)', 'Зочны горим (демо оноо 50/100)', 'Guest mode (demo score 50/100)')}
+                    {tr('Гостевой режим (стартовые баллы 0/100)', 'Зочны горим (эхлэх оноо 0/100)', 'Guest mode (starting score 0/100)')}
                   </strong>{' '}
                   — {tr(
                     'личная качественная оценка (16 типов мышления) открывается после входа в аккаунт владельца.',
@@ -343,7 +343,9 @@ export const UniversalThinkingTab: React.FC<UniversalThinkingTabProps> = ({
                             </span>
                           ) : (
                             <span className="font-mono text-sm font-bold tabular-nums text-[#1D4ED8] dark:text-[#3B82F6]">
-                              {m.level}/100
+                              {isMeasured
+                                ? `${m.level}/100`
+                                : tr('Не оценено · 0/100', 'Үнэлээгүй · 0/100', 'Unassessed · 0/100')}
                             </span>
                           )}
                         </div>

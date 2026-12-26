@@ -1473,7 +1473,9 @@ export const ResearchLabSection: React.FC<ResearchLabProps> = ({
                           </td>
                           <td className="py-2.5 text-center text-slate-500 dark:text-[#848077]">{s.preTestResult.scorePercent}%</td>
                           <td className="py-2.5 text-center font-bold text-blue-600 dark:text-[#3B82F6]">{s.postTestResult.scorePercent}%</td>
-                          <td className="py-2.5 text-center font-bold text-emerald-600 dark:text-[#34D399]">+{s.deltaScorePercent}%</td>
+                          <td className="py-2.5 text-center font-bold text-emerald-600 dark:text-[#34D399]">
+                            {s.deltaScorePercent >= 0 ? `+${s.deltaScorePercent}%` : `${s.deltaScorePercent}%`}
+                          </td>
                           <td className="py-2.5 text-center">{s.learningPhase.hintsUsedCount} {tr('шт.', 'ш.', 'x')}</td>
                           <td className="py-2.5 text-center">
                             {s.postTestResult.transferTaskSolved

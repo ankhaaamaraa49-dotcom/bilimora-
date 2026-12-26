@@ -24,11 +24,21 @@ import {
 import { predictiveEngine } from '../predictivePreGenEngine.ts';
 import { verifyScientificClaim } from '../cognitiveService.ts';
 import { validateAndConsumeQuota } from '../quotaService.ts';
-import { handleAiRouteError } from './aiRoutes.ts';
+import {
+  enforceMinorAndSchoolSafetyMiddleware,
+  enforceSafetyCoreActiveMiddleware,
+  handleAiRouteError,
+} from './aiRoutes.ts';
 
 function buildDefaultLabAiGuard(): RequestHandler[] {
   const { ipLimiter, userLimiter } = createAiRateLimiters();
-  return [ensureVisitorOrUserSession, ipLimiter, userLimiter];
+  return [
+    ensureVisitorOrUserSession,
+    enforceSafetyCoreActiveMiddleware,
+    enforceMinorAndSchoolSafetyMiddleware,
+    ipLimiter,
+    userLimiter,
+  ];
 }
 
 export function createResearchAndKnowledgeRouter(

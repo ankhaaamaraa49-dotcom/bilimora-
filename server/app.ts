@@ -17,6 +17,7 @@ import { createShivaRouter } from './routes/shivaRoutes.ts';
 import { createAgiRouter } from './routes/agiRoutes.ts';
 import { createInnovationRouter } from './routes/innovationRoutes.ts';
 import { createDeepResearchRouter } from './routes/deepResearchRoutes.ts';
+import { createLearningDynamicsRouter } from './routes/learningDynamicsRoutes.ts';
 import { isSafetyStopActive } from './services/agiArchitectureService.ts';
 import { getAiTelemetry } from './services/aiClient.ts';
 import { BILIMORA_AGENTS } from '../src/data/agentsCatalog.ts';
@@ -91,6 +92,7 @@ export function createApiApp(): Express {
       '.server_predictive_store.json',
       '.server_independence_store.json',
       '.server_transfer_store.json',
+      '.server_learning_dynamics_store.json',
     ].map((f) => verifyLatestBackupIntegrity(f));
 
     res.json({
@@ -122,6 +124,7 @@ export function createApiApp(): Express {
   app.use(createAgiRouter());
   app.use(createInnovationRouter(aiGuard, aiIpLimiter));
   app.use(createDeepResearchRouter(aiGuard));
+  app.use(createLearningDynamicsRouter());
 
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'API endpoint не найден', code: 'NOT_FOUND' });

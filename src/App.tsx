@@ -95,11 +95,6 @@ const OgeMathTrainerSection = lazyWithRetry(() =>
     default: m.OgeMathTrainerSection,
   }))
 );
-const HarvardExamPrepSection = lazyWithRetry(() =>
-  import('./components/HarvardExamPrepSection.tsx').then((m) => ({
-    default: m.HarvardExamPrepSection,
-  }))
-);
 
 const DiscoveryDetailModal = lazyWithRetry(() =>
   import('./components/DiscoveryDetailModal.tsx').then((m) => ({ default: m.DiscoveryDetailModal }))
@@ -697,30 +692,6 @@ export default function App() {
               setLab3dPreset(preset);
               scrollToSection('lab-3d');
             }}
-            onRecordSelfAttempt={(subject, topic) => {
-              apiFetch('/api/cognitive/record-event', {
-                method: 'POST',
-                body: {
-                  eventType: 'self_attempt',
-                  subject,
-                  topic,
-                  hasStudentAttempt: true,
-                },
-              })
-                .then(() => setCognitiveRefreshTrigger((n) => n + 1))
-                .catch(() => {});
-            }}
-          />
-        </DeferredSection>
-
-        <DeferredSection
-          id="harvard-prep"
-          fallbackTitle={tr('Ошибка отображения подготовки к Гарварду', 'Харвардын бэлтгэл хэсгийн алдаа', 'Harvard prep display error')}
-          minHeightClass="min-h-[520px]"
-          forceMount={forcedSections.has('harvard-prep')}
-        >
-          <HarvardExamPrepSection
-            onOpenAiTeacher={handleOpenAiTeacher}
             onRecordSelfAttempt={(subject, topic) => {
               apiFetch('/api/cognitive/record-event', {
                 method: 'POST',

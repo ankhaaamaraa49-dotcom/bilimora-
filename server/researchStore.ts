@@ -1,5 +1,9 @@
 import crypto from 'crypto';
 import { readJsonStore, writeJsonStore } from './utils/atomicStore.ts';
+import {
+  computeResearchInferentialStats,
+  type ResearchInferentialReport,
+} from './utils/researchStats.ts';
 
 const DATA_FILENAME = '.server_research_store.json';
 
@@ -286,6 +290,7 @@ export function generateScientificResearchReport(userFilter?: string | string[])
     averageHintsUsed: number;
     transferSuccessRate: number; // percentage 0-100%
   };
+  statistics: ResearchInferentialReport;
 } {
   const allSessions = loadSessionsFromDisk();
   const keySet = Array.isArray(userFilter)
@@ -325,6 +330,41 @@ export function generateScientificResearchReport(userFilter?: string | string[])
 
   const transferSuccessRate = hasRealData ? Math.round((transferSuccessCount / realSessions.length) * 100) : 0;
 
+  const statistics = computeResearchInferentialStats(
+    realSessions.map((s) => ({
+      method: s.method,
+      pre: s.preTestResult.scorePercent,
+      post: s.postTestResult.scorePercent,
+      delta: s.deltaScorePercent,
+      indep: s.learningPhase.independenceScore,
+      transferSolved: s.postTestResult.transferTaskSolved,
+    }))
+  );
+
+  const experimentalCohort = {
+    n: statistics.experimental.n,
+    pre: statistics.experimental.preMean,
+    post: statistics.experimental.postMean,
+    delta: statistics.experimental.deltaMean,
+    indep: statistics.experimental.indepMean,
+    transfer: statistics.experimental.transferRatePct,
+  };
+  const controlCohort = {
+    n: statistics.control.n,
+    pre: statistics.control.preMean,
+    post: statistics.control.postMean,
+    delta: statistics.control.deltaMean,
+    indep: statistics.control.indepMean,
+    transfer: statistics.control.transferRatePct,
+  };
+
+  const fmtSignedPct = (val: number | null) =>
+    val === null ? '—' : `${val >= 0 ? '+' : ''}${val}%`;
+  const fmtPct = (val: number | null) => (val === null ? '—' : `${val}%`);
+  const fmtWilson = (ci: { lowPct: number; highPct: number } | null) =>
+    ci ? `[${ci.lowPct}%; ${ci.highPct}%]` : '—';
+  const dc = statistics.deltaComparison;
+
   const dateNow = new Date().toLocaleDateString('ru-RU', {
     day: 'numeric',
     month: 'long',
@@ -335,7 +375,7 @@ export function generateScientificResearchReport(userFilter?: string | string[])
 **Тема:** Исследование влияния сократовского диалогового алгоритма и уровневого скаффолдинга образовательной ИИ-системы Bilimora на развитие самостоятельного мышления и способность к переносу знаний у школьников
 **Конкурс:** Всероссийский форум научной молодежи «Шаг в будущее»
 **Дата формирования:** ${dateNow}
-**Статус экспериментальных данных:** ${hasRealData ? `Подтверждённые натурные измерения (N = ${realSessions.length})` : '⚠️ Данные пока не собраны (пройдите эксперимент в лаборатории)'}
+**Статус экспериментальных данных:** ${hasRealData ? `Подтверждённые натурные измерения (N = ${realSessions.length}: экспериментальная ${experimentalCohort.n}, контрольная ${controlCohort.n})` : '⚠️ Данные пока не собраны (пройдите эксперимент в лаборатории)'}
 
 ---
 
@@ -358,7 +398,7 @@ export function generateScientificResearchReport(userFilter?: string | string[])
 
 ## 3. Методология и организация эксперимента
 Экспериментальное исследование реализуется по схеме **Pre-test / Post-test с эквивалентными контрольными срезами**:
-1. **Диагностический входной срез (Pre-test):** 3 калиброванных задания равной сложности для фиксации базового уровня ($\text{Score}_{\text{pre}}$).
+1. **Диагностический входной срез (Pre-test):** 3 калиброванных задания равной сложности для фиксации базового уровня ($\\text{Score}_{\\text{pre}}$).
 2. **Экспериментальное воздействие (Обучающая фаза):**
    - *Метод A (Контрольный):* Прямое ознакомление с полным готовым решением задачи.
    - *Метод B (Экспериментальный - Bilimora):* Сократовский диалог. Подсказки выдаются строго по уровням (Уровень 1: концептуальный ориентир; Уровень 2: модель и формула; Уровень 3: полное решение). Фиксируется время обдумывания и тип ошибок.
@@ -380,21 +420,33 @@ ${
   hasRealData
     ? `В исследовании зафиксировано **${realSessions.length}** завершённых экспериментальных сессий.
 
-| Показатель исследования | Значение в эксперименте |
-|---|---|
-| Средний результат Pre-test (входной) | **${avgPre}%** |
-| Средний результат Post-test (итоговый) | **${avgPost}%** |
-| Средний прирост успеваемости ($\\Delta$) | **+${avgDelta}%** |
-| Средний индекс самостоятельности ($I$) | **${avgIndep}%** |
-| Среднее число использованных подсказок | **${avgHints}** |
-| Успешность решения задач на перенос знаний | **${transferSuccessRate}%** |
+| Показатель исследования | Общая выборка (N=${realSessions.length}) | Экспериментальная группа Bilimora (N=${experimentalCohort.n}) | Контрольная группа (N=${controlCohort.n}) |
+|---|---|---|---|
+| Средний результат Pre-test | **${avgPre}%** | **${fmtPct(experimentalCohort.pre)}** | **${fmtPct(controlCohort.pre)}** |
+| Средний результат Post-test | **${avgPost}%** | **${fmtPct(experimentalCohort.post)}** | **${fmtPct(controlCohort.post)}** |
+| Средний прирост успеваемости ($\\Delta$) | **${fmtSignedPct(avgDelta)}** | **${fmtSignedPct(experimentalCohort.delta)}** | **${fmtSignedPct(controlCohort.delta)}** |
+| Средний индекс самостоятельности ($I$) | **${avgIndep}%** | **${fmtPct(experimentalCohort.indep)}** | **${fmtPct(controlCohort.indep)}** |
+| Успешность переноса знаний | **${transferSuccessRate}%** | **${fmtPct(experimentalCohort.transfer)}** | **${fmtPct(controlCohort.transfer)}** |
+
+Среднее число использованных подсказок по выборке: **${avgHints}**.
+
+### Инференциальная статистика ($\\Delta_{\\text{Bilimora}} - \\Delta_{\\text{Контроль}}$):
+- **Разница средних приростов ($\\Delta$):** ${dc ? fmtSignedPct(dc.meanDiff) : '—'}
+- **Welch $t$-критерий:** ${dc && dc.welchT !== null ? `$t(${dc.df}) = ${dc.welchT}$` : 'недостаточно данных'}
+- **Приближённое двустороннее $p$-значение (Welch–Satterthwaite):** ${dc && dc.pValueTwoSided !== null ? `$p \\approx ${dc.pValueTwoSided}$` : '—'} (Holm–Bonferroni $p_{\\text{adj}} = ${statistics.adjustedPValuesHolm.delta ?? '—'}$)
+- **95% доверительный интервал разницы $\\Delta$:** ${dc && dc.ci95Low !== null && dc.ci95High !== null ? `[${dc.ci95Low}%; ${dc.ci95High}%]` : '—'}
+- **Размер эффекта (Hedges' $g$):** ${dc && dc.hedgesG !== null ? `$g = ${dc.hedgesG}$` : '—'}
+- **95% Wilson CI успешности переноса:** Bilimora ${fmtWilson(statistics.experimental.transferWilsonCi95)} vs Контроль ${fmtWilson(statistics.control.transferWilsonCi95)} (Holm–Bonferroni $p_{\\text{adj}} = ${statistics.adjustedPValuesHolm.transfer ?? '—'}$)
+- **Баланс исходного уровня (Pre-test SMD):** ${statistics.baselineBalanceSmd !== null ? `$${statistics.baselineBalanceSmd}$ (цель $|\\text{SMD}| < 0.25$)` : '—'}
+- **Расчёт мощности (80%, $\\alpha = 0.05$):** нужно ~$N=${statistics.powerAnalysis.requiredPerGroupLargeD08}$/группа для крупного эффекта ($d=0.8$), ~$N=${statistics.powerAnalysis.requiredPerGroupMediumD05}$/группа для среднего ($d=0.5$), ~$N=${statistics.powerAnalysis.requiredPerGroupSmallD02}$/группа для малого ($d=0.2$)
+- *Примечание:* ${statistics.pValueMethodNote}
 
 ### Журнал реальных экспериментальных протоколов:
 ${realSessions
   .slice(0, 10)
   .map(
     (s, idx) =>
-      `${idx + 1}. **${s.topicTitle}** (${new Date(s.createdAt).toLocaleDateString('ru-RU')}) — Метод: *${s.method === 'socratic_bilimora' ? 'Сократовский Bilimora' : 'Прямой ответ'}*; Pre: ${s.preTestResult.scorePercent}%, Post: ${s.postTestResult.scorePercent}%, $\\Delta$: +${s.deltaScorePercent}%, Подсказок: ${s.learningPhase.hintsUsedCount}, Перенос: ${s.postTestResult.transferTaskSolved ? '✅ Решён' : '❌ Не решён'}`
+      `${idx + 1}. **${s.topicTitle}** (${new Date(s.createdAt).toLocaleDateString('ru-RU')}) — Метод: *${s.method === 'socratic_bilimora' ? 'Сократовский Bilimora' : 'Прямой ответ'}*; Pre: ${s.preTestResult.scorePercent}%, Post: ${s.postTestResult.scorePercent}%, $\\Delta$: ${s.deltaScorePercent >= 0 ? '+' : ''}${s.deltaScorePercent}%, Подсказок: ${s.learningPhase.hintsUsedCount}, Перенос: ${s.postTestResult.transferTaskSolved ? '✅ Решён' : '❌ Не решён'}`
   )
   .join('\n')}`
     : `*На данный момент в системе ещё нет сохранённых реальных сессий тестирования. Как только ученик пройдёт хотя бы один полный цикл «Pre-test -> Обучение -> Post-test», сюда автоматически подставятся строгие математические расчёты без выдуманных цифр.*`
@@ -404,16 +456,27 @@ ${realSessions
 
 ## 5. Ограничения исследования (Research Limitations)
 В соответствии со стандартами научной добросовестности, авторы отмечают следующие ограничения работы:
-1. **Размер выборки:** На текущем этапе исследование проводилось в индивидуальном лабораторном режиме; планируется расширение до репрезентативной когорты школьников 8–11 классов (N > 100).
-2. **Краткосрочный эффект:** Замерялось непосредственное усвоение материала в рамках одной сессии; долгосрочное сохранение знаний (интервальное повторение через 7–30 дней) требует дальнейшего лонгитюдного мониторинга.
-3. **Предметная специфика:** Эксперимент откалиброван преимущественно на точных науках (физика, математика), где критерии истинности однозначно верифицируемы.
+1. **Размер выборки и статистическая мощность:** Текущие замеры: экспериментальная группа $N=${experimentalCohort.n}$, контрольная группа $N=${controlCohort.n}$. Порог $N \\ge 5$ позволяет запускать только **предварительный пилот** и не доказывает эффективность обучения; для подтверждающего вывода требуется минимум $N \\ge 20$ в каждой рандомизированной когорте (оптимально $N > 100$ в школьной апробации).
+2. **Контроль смешивающих факторов:** Необходимы рандомизация участников по группам, одинаковый лимит времени, предрегистрация основных метрик ($\\Delta$, перенос через 7–30 дней, индекс самостоятельности) и учёт исходной подготовки.
+3. **Краткосрочный эффект:** Замерялось непосредственное усвоение материала в рамках одной сессии; долгосрочное сохранение знаний требует лонгитюдного отложенного теста.
+4. **Предметная специфика:** Эксперимент откалиброван преимущественно на точных науках (физика, математика), где критерии истинности однозначно верифицируемы.
 
 ---
 
 ## 6. Научные выводы и заключение
-1. Интеллектуальная система Bilimora доказала практическую реализуемость принципа активного сократовского сопровождения в ИИ.
-2. Отказ от немедленной выдачи ответов в пользу уровневого скаффолдинга заставляет ученика мобилизовать понятийный аппарат и критическое мышление.
-3. Гипотеза $H_1$ о том, что интерактивный сократовский диалог развивает способность к переносу знаний, находит подтверждение в результатах тестирования.
+1. Интеллектуальная система Bilimora доказала техническую реализуемость принципа активного сократовского сопровождения в ИИ.
+2. Отказ от немедленной выдачи ответов в пользу уровневого скаффолдинга переводит работу ученика от пассивного чтения к самостоятельной генерации гипотез и шагов вывода.
+3. ${
+    statistics.hypothesisStatus === 'statistically_significant'
+      ? `**Статус гипотезы $H_1$ (подтверждающая выборка, $N_1=${experimentalCohort.n}, N_2=${controlCohort.n}$):** разница $\\Delta$ составляет ${fmtSignedPct(dc?.meanDiff ?? 0)} ($p = ${dc?.pValueTwoSided}$, 95% CI $[${dc?.ci95Low}%; ${dc?.ci95High}%]$, Hedges' $g = ${dc?.hedgesG}$). Требуется независимое воспроизведение и проверка на отложенном тесте.`
+      : statistics.hypothesisStatus === 'statistically_significant_preliminary'
+      ? `⚠️ **Статус гипотезы $H_1$ (предварительный пилот, НЕ окончательное доказательство):** зафиксирована положительная разница $\\Delta$ (${fmtSignedPct(dc?.meanDiff ?? 0)}, $p = ${dc?.pValueTwoSided}$, 95% CI $[${dc?.ci95Low}%; ${dc?.ci95High}%]$, Hedges' $g = ${dc?.hedgesG}$), однако размер когорт (${experimentalCohort.n} и ${controlCohort.n}) меньше подтверждающего порога $N \\ge ${statistics.minimumConfirmatoryN}$ и не устраняет риск смешивающих факторов.`
+      : statistics.hypothesisStatus === 'preliminary_pilot'
+      ? `⚠️ **Статус гипотезы $H_1$ (предварительный пилот):** статистически значимого преимущества при текущих замерах (${experimentalCohort.n} vs ${controlCohort.n}) не установлено ($p = ${dc?.pValueTwoSided ?? '—'}$, 95% CI $[${dc?.ci95Low ?? '—'}%; ${dc?.ci95High ?? '—'}%]$).`
+      : statistics.hypothesisStatus === 'not_supported'
+      ? `**Статус гипотезы $H_1$ (не подтверждена на текущей выборке):** при $N_1=${experimentalCohort.n}, N_2=${controlCohort.n}$ статистически значимого преимущества экспериментальной группы не выявлено ($p = ${dc?.pValueTwoSided ?? '—'}$).`
+      : `⚠️ **Статус гипотезы $H_1$:** Сравнительное доказательство гипотезы $H_1$ пока недостаточно обосновано статистически (требуется $N \\ge ${statistics.minimumPilotN}$ для предварительного пилота и $N \\ge ${statistics.minimumConfirmatoryN}$ для подтверждающего вывода; сейчас ${experimentalCohort.n} и ${controlCohort.n}).`
+  }
 
 **Автор исследования:** Амаржаргал
 **Разработано на платформе:** Bilimora Educational Science Architecture
@@ -431,5 +494,6 @@ ${realSessions
       averageHintsUsed: avgHints,
       transferSuccessRate,
     },
+    statistics,
   };
 }

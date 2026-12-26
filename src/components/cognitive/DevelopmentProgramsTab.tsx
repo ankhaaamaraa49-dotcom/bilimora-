@@ -341,7 +341,7 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                 {/* Modality Deltas Grid */}
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                   {(['abstract', 'critical', 'logical', 'spatial', 'systems'] as ThinkingModalityId[]).map((modKey) => {
-                    const comp = cp.baselineComparison[modKey] || { delta: 0, current: 50 };
+                    const comp = cp.baselineComparison[modKey] || { delta: 0, current: 0 };
                     const delta = comp.delta;
                     const modMeta = getModalityMeta(modKey);
                     return (
@@ -360,7 +360,7 @@ export const DevelopmentProgramsTab: React.FC<DevelopmentProgramsTabProps> = ({
                               : 'text-amber-600 dark:text-amber-400'
                           }`}
                         >
-                          {delta >= 0 ? `+${delta}%` : `${delta}%`}
+                          {delta >= 0 ? `+${delta}` : `${delta}`}
                         </div>
                         <div className="text-[10px] text-[#64748B] dark:text-[#848077]">
                           {tr('текущий', 'одоогийн', 'current')}: {comp.current}

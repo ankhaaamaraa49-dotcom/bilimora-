@@ -265,6 +265,7 @@ function writeRawJsonSidecar(filename: string, obj: unknown): void {
     fs.closeSync(fd);
   }
   fs.renameSync(tmpPath, targetPath);
+  fsyncDirectory(dirPath);
   trySetPrivatePermissions(targetPath);
 }
 
@@ -329,6 +330,7 @@ export function writeJsonStore<T>(
         fs.closeSync(fd);
       }
       fs.renameSync(tmpPath, targetPath);
+      fsyncDirectory(dirPath);
       trySetPrivatePermissions(targetPath);
       updateIntegrityRecord(filename, payload);
       try {
@@ -589,6 +591,180 @@ export function runStoreMigrations(targetFilename?: string): Array<{
   return results;
 }
 
+const LOCK_STALE_MS = 5_000;
+const LOCK_WAIT_TIMEOUT_MS = 3_000;
+
+interface LockRecord {
+  pid: number;
+  token: string;
+  createdAt: number;
+}
+
+export interface FileLockHandle {
+  lockPath: string;
+  token: string;
+  acquired: boolean;
+}
+
+function fsyncDirectory(dirPath: string): void {
+  let dirFd: number | undefined;
+  try {
+    dirFd = fs.openSync(dirPath, 'r');
+    fs.fsyncSync(dirFd);
+  } catch {
+    // Ignore on filesystems that do not support directory fsync
+  } finally {
+    if (dirFd !== undefined) {
+      try {
+        fs.closeSync(dirFd);
+      } catch {
+        // Ignore close errors
+      }
+    }
+  }
+}
+
+export function isProcessAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err: any) {
+    // EPERM means the process exists under another UID; ESRCH means it does not exist.
+    return err?.code === 'EPERM';
+  }
+}
+
+function parseLockRecord(raw: string): LockRecord | null {
+  try {
+    const parsed = JSON.parse(raw) as Partial<LockRecord>;
+    if (
+      typeof parsed?.pid === 'number' &&
+      Number.isInteger(parsed.pid) &&
+      typeof parsed?.token === 'string' &&
+      parsed.token.length > 0 &&
+      typeof parsed?.createdAt === 'number'
+    ) {
+      return { pid: parsed.pid, token: parsed.token, createdAt: parsed.createdAt };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function sleepSyncMs(ms: number): void {
+  try {
+    const sab = new SharedArrayBuffer(4);
+    Atomics.wait(new Int32Array(sab), 0, 0, Math.max(1, ms));
+  } catch {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      // fallback busy wait
+    }
+  }
+}
+
+function tryReclaimDeadLock(lockPath: string, staleMs: number): boolean {
+  let st: fs.Stats;
+  try {
+    st = fs.statSync(lockPath);
+  } catch {
+    return true; // Already removed by another process
+  }
+
+  let record: LockRecord | null;
+  try {
+    record = parseLockRecord(fs.readFileSync(lockPath, 'utf-8'));
+  } catch {
+    return true;
+  }
+
+  if (record) {
+    // NEVER steal a lock whose owning PID is still alive (even if older than staleMs).
+    if (isProcessAlive(record.pid)) {
+      return false;
+    }
+  } else {
+    // Unparseable/truncated lock file: only reclaim after grace window to avoid racing fresh O_CREAT writer.
+    if (Date.now() - st.mtimeMs <= staleMs) {
+      return false;
+    }
+  }
+
+  // Reclaim via unique quarantine rename check so concurrent reclaimers don't blindly unlink a fresh lock.
+  try {
+    const latestRaw = fs.readFileSync(lockPath, 'utf-8');
+    const latestRec = parseLockRecord(latestRaw);
+    if (latestRec && isProcessAlive(latestRec.pid)) {
+      return false;
+    }
+    if (record && latestRec && latestRec.token !== record.token) {
+      return false; // Replaced by a fresh owner between reads
+    }
+    fs.unlinkSync(lockPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function acquireFileLock(
+  targetPath: string,
+  opts?: { waitTimeoutMs?: number; staleMs?: number }
+): FileLockHandle {
+  const lockPath = `${targetPath}.lock`;
+  const token = crypto.randomBytes(12).toString('hex');
+  const waitTimeoutMs = opts?.waitTimeoutMs ?? LOCK_WAIT_TIMEOUT_MS;
+  const staleMs = opts?.staleMs ?? LOCK_STALE_MS;
+  const dirPath = path.dirname(targetPath);
+  ensureDir(dirPath);
+  const deadline = Date.now() + waitTimeoutMs;
+
+  while (Date.now() <= deadline) {
+    try {
+      const fd = fs.openSync(lockPath, 'wx', 0o600);
+      try {
+        const payload: LockRecord = {
+          pid: process.pid,
+          token,
+          createdAt: Date.now(),
+        };
+        fs.writeFileSync(fd, JSON.stringify(payload), 'utf-8');
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+      return { lockPath, token, acquired: true };
+    } catch (err: any) {
+      if (err?.code !== 'EEXIST') {
+        return { lockPath, token, acquired: false };
+      }
+      if (tryReclaimDeadLock(lockPath, staleMs)) {
+        continue;
+      }
+      sleepSyncMs(12 + Math.floor(Math.random() * 12));
+    }
+  }
+  return { lockPath, token, acquired: false };
+}
+
+export function releaseFileLock(lock: FileLockHandle): boolean {
+  if (!lock.acquired) return false;
+  try {
+    const raw = fs.readFileSync(lock.lockPath, 'utf-8');
+    const record = parseLockRecord(raw);
+    if (!record || record.token !== lock.token) {
+      // Lock is no longer owned by this handle — refuse to delete another owner's lock!
+      return false;
+    }
+    fs.unlinkSync(lock.lockPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function runStoreTransaction<T>(
   filename: string,
   defaultValue: T,
@@ -602,51 +778,66 @@ export function runStoreTransaction<T>(
   error?: string;
 } {
   const targetPath = getStoreFilePath(filename);
-  flushAllPendingStores();
-
-  const preExisted = fs.existsSync(targetPath);
-  const preRawDisk = preExisted ? fs.readFileSync(targetPath, 'utf-8') : null;
-  const preManifest = loadIntegrityManifest();
-  const currentData = readJsonStore<T>(filename, structuredClone(defaultValue), options?.validator);
-
-  try {
-    const nextData = mutator(structuredClone(currentData));
-    if (options?.validator && options.validator(nextData) === null) {
-      throw new Error(`Transaction validation rejected output for ${filename}`);
-    }
-    const ok = writeJsonStore(filename, nextData, {
-      ...options,
-      createBackup: options?.createBackup ?? true,
-    });
-    if (!ok) {
-      throw new Error(`Atomic disk write failed for ${filename}`);
-    }
-    const chk = verifyStoreChecksum(filename);
-    return {
-      committed: true,
-      rolledBack: false,
-      checksumSha256: chk.checksumSha256 || undefined,
-      data: nextData,
-    };
-  } catch (err: any) {
-    // Full disk + cache + manifest rollback
-    try {
-      storeReadCache.delete(targetPath);
-      pendingWrites.delete(targetPath);
-      if (preRawDisk !== null) {
-        writeRawJsonSidecar(path.basename(filename), JSON.parse(preRawDisk));
-      } else if (fs.existsSync(targetPath)) {
-        fs.unlinkSync(targetPath);
-      }
-      writeRawJsonSidecar(INTEGRITY_MANIFEST_FILE, preManifest);
-    } catch {
-      // Best-effort rollback completed
-    }
+  const lock = acquireFileLock(targetPath);
+  if (!lock.acquired) {
     return {
       committed: false,
-      rolledBack: true,
-      error: err instanceof Error ? err.message : String(err || 'Transaction failed'),
+      rolledBack: false,
+      error: `Could not acquire cross-process lock for ${filename}`,
     };
+  }
+
+  try {
+    flushAllPendingStores();
+    // Always bypass stale in-memory cache once cross-process lock is acquired
+    storeReadCache.delete(targetPath);
+
+    const preExisted = fs.existsSync(targetPath);
+    const preRawDisk = preExisted ? fs.readFileSync(targetPath, 'utf-8') : null;
+    const preManifest = loadIntegrityManifest();
+    const currentData = readJsonStore<T>(filename, structuredClone(defaultValue), options?.validator);
+
+    try {
+      const nextData = mutator(structuredClone(currentData));
+      if (options?.validator && options.validator(nextData) === null) {
+        throw new Error(`Transaction validation rejected output for ${filename}`);
+      }
+      const ok = writeJsonStore(filename, nextData, {
+        ...options,
+        createBackup: options?.createBackup ?? true,
+      });
+      if (!ok) {
+        throw new Error(`Atomic disk write failed for ${filename}`);
+      }
+      const chk = verifyStoreChecksum(filename);
+      return {
+        committed: true,
+        rolledBack: false,
+        checksumSha256: chk.checksumSha256 || undefined,
+        data: nextData,
+      };
+    } catch (err: any) {
+      // Full disk + cache + manifest rollback
+      try {
+        storeReadCache.delete(targetPath);
+        pendingWrites.delete(targetPath);
+        if (preRawDisk !== null) {
+          writeRawJsonSidecar(path.basename(filename), JSON.parse(preRawDisk));
+        } else if (fs.existsSync(targetPath)) {
+          fs.unlinkSync(targetPath);
+        }
+        writeRawJsonSidecar(INTEGRITY_MANIFEST_FILE, preManifest);
+      } catch {
+        // Best-effort rollback completed
+      }
+      return {
+        committed: false,
+        rolledBack: true,
+        error: err instanceof Error ? err.message : String(err || 'Transaction failed'),
+      };
+    }
+  } finally {
+    releaseFileLock(lock);
   }
 }
 

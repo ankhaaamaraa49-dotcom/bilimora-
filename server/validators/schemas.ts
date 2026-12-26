@@ -291,6 +291,7 @@ export const solveProblemSchema = z
       .optional()
       .default('step_by_step'),
     studentDraft: z.string().trim().max(8000).optional(),
+    independenceMode: z.enum(['independent', 'socrates', 'guided', 'demonstration']).optional(),
     imageDataUrl: z
       .string()
       .max(2_400_000, 'Изображение слишком велико (макс. 1.8 МБ)')
@@ -666,6 +667,11 @@ export const independenceSessionSchema = z.object({
 export const independenceActionCheckSchema = z.object({
   mode: z.enum(INDEPENDENCE_MODES),
   requestedAction: z.enum(['ask_hint', 'show_solution', 'verify_attempt']),
+});
+
+export const independenceModeSetSchema = z.object({
+  userId: z.string().trim().max(128).optional(),
+  mode: z.enum(INDEPENDENCE_MODES).nullable(),
 });
 
 export const transferGenerateParametricSchema = z.object({

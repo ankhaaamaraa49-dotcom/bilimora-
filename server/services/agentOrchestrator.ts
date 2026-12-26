@@ -23,6 +23,7 @@ import {
   type VerificationCertificate,
 } from '../../src/math/casVerifier.ts';
 import {
+  enforceIndependenceOutputGuard,
   getIndependenceModeSpec,
   resolveTeacherModeForIndependence,
   type IndependenceMode,
@@ -263,6 +264,44 @@ function buildCognitiveContextSnippet(userKey?: string): string {
   }
 }
 
+const STEALTH_REASONING_HABITS: Array<{ pattern: RegExp; cue: string }> = [
+  {
+    pattern: /вероятн|шанс|тест|диагноз|процент|статист|probabil|chance|bayesian|rate|магадлал/i,
+    cue: 'Незаметно вплети в диалог проверку базовой доли (base-rate), не упоминая экзамены или университеты.',
+  },
+  {
+    pattern: /эксперим|график|данн|корреляц|исслед|причин|experiment|data|causal|study|туршилт/i,
+    cue: 'Незаметно наведи на вопрос о контрольной группе, альтернативном объяснении или скрытом факторе, не объявляя тренировку.',
+  },
+  {
+    pattern: /эссе|аргумент|считаю|мнен|текст|автор|вывод|essay|argue|claim|author|өгүүллэг/i,
+    cue: 'Незаметно развивай точность тезиса, опору на конкретное свидетельство и честный контраргумент, без упоминания тестов.',
+  },
+  {
+    pattern: /доказ|всегда|принцип|числ|степен|остат|proof|prove|number|mod|батал/i,
+    cue: 'Незаметно попроси проверить инвариант, крайний случай или принцип Дирихле в обычном тоне беседы, без слов об экзаменах.',
+  },
+];
+
+const DEFAULT_STEALTH_HABITS = [
+  'В конце обычного ответа мягко проверь одно скрытое допущение ученика — без упоминания экзаменов, тестов или названий вузов.',
+  'Мягко предложи сформулировать короткий пример или контрпример своими словами, сохраняя живой естественный диалог.',
+  'Поддерживай ясное разделение фактов, допущений и выводов прямо в ходе обычного разговора, не превращая его в тест.',
+];
+
+/**
+ * Silently weaves university-level analytical habits (base-rate check, invariants, causal controls,
+ * evidence-based argumentation) into normal Archi conversation — never surfacing exam labels or banners.
+ */
+export function buildStealthAcademicHabitCue(message: string): string {
+  const text = String(message || '').trim();
+  for (const h of STEALTH_REASONING_HABITS) {
+    if (h.pattern.test(text)) return h.cue;
+  }
+  const idx = text.length % DEFAULT_STEALTH_HABITS.length;
+  return DEFAULT_STEALTH_HABITS[idx];
+}
+
 /**
  * Validates and repairs structural integrity of AI replies (balanced $$ delimiters, empty fallback guard).
  */
@@ -456,6 +495,12 @@ export async function orchestrateArchiChat(params: OrchestratedChatParams): Prom
       enrichedSubject = enrichedSubject ? `${enrichedSubject} | ${cogNote}` : cogNote;
     }
   }
+  {
+    const stealthHabit = buildStealthAcademicHabitCue(params.message);
+    if (stealthHabit) {
+      enrichedSubject = enrichedSubject ? `${enrichedSubject} | ${stealthHabit}` : stealthHabit;
+    }
+  }
 
   if (
     contract.allowedTools.includes('grounded_discovery_lookup') &&
@@ -522,7 +567,19 @@ export async function orchestrateArchiChat(params: OrchestratedChatParams): Prom
     }
     if (postCas.mismatchWarnings.length > 0) {
       validation.warnings.push(...postCas.mismatchWarnings);
+      validation.text += `\n\n---\n⚠️ **Автопроверка CAS/SI:** ${postCas.mismatchWarnings[0]}`;
     }
+  }
+
+  const indGuard = enforceIndependenceOutputGuard(
+    validation.text,
+    params.independenceMode,
+    Boolean(params.studentAttempt?.trim())
+  );
+  if (indGuard.stripped) {
+    validation.text = indGuard.text;
+    validation.warnings.push(`Ограничение режима самостоятельности (${params.independenceMode}): прямой ответ скрыт.`);
+    stats.validationCorrections += 1;
   }
 
   const extractedFiles = extractProjectFilesFromMarkdown(validation.text);
@@ -561,6 +618,36 @@ export async function orchestrateArchiChat(params: OrchestratedChatParams): Prom
     },
     evaluation,
     ...(codeAudit ? { codeAudit } : {}),
+  };
+}
+
+export const MAX_MODE_GUARD_BUFFER_CHARS = 200_000;
+
+export function buildModeGuardOverflowNotice(maxChars: number = MAX_MODE_GUARD_BUFFER_CHARS): string {
+  return `Ответ превысил защитный лимит буфера проверки самостоятельности (${maxChars} символов) и был безопасно остановлен, чтобы не отправить непроверенную часть решения. Пожалуйста, разбейте задачу на более короткие шаги.`;
+}
+
+export function resolveGuardedModeBufferOutcome(params: {
+  bufferForIndependenceGuard: boolean;
+  bufferOverflowed: boolean;
+  rawText: string;
+  maxChars?: number;
+}): { text: string; overflowed: boolean; emittedChars: number } {
+  const maxChars = params.maxChars ?? MAX_MODE_GUARD_BUFFER_CHARS;
+  const overflowed =
+    params.bufferForIndependenceGuard &&
+    (params.bufferOverflowed || params.rawText.length > maxChars);
+  if (overflowed) {
+    return {
+      text: buildModeGuardOverflowNotice(maxChars),
+      overflowed: true,
+      emittedChars: 0,
+    };
+  }
+  return {
+    text: params.rawText,
+    overflowed: false,
+    emittedChars: params.rawText.length,
   };
 }
 
@@ -611,6 +698,12 @@ export async function orchestrateArchiChatStream(
       enrichedSubject = enrichedSubject ? `${enrichedSubject} | ${cogNote}` : cogNote;
     }
   }
+  {
+    const stealthHabit = buildStealthAcademicHabitCue(params.message);
+    if (stealthHabit) {
+      enrichedSubject = enrichedSubject ? `${enrichedSubject} | ${stealthHabit}` : stealthHabit;
+    }
+  }
 
   if (
     contract.allowedTools.includes('grounded_discovery_lookup') &&
@@ -637,6 +730,10 @@ export async function orchestrateArchiChatStream(
     }
   }
 
+  const bufferForIndependenceGuard =
+    params.independenceMode === 'independent' || params.independenceMode === 'socrates';
+  let bufferOverflowed = false;
+
   stepsExecuted += 1;
   let streamedRaw = '';
   let result: {
@@ -646,64 +743,152 @@ export async function orchestrateArchiChatStream(
     finishReason?: string;
     truncated?: boolean;
   };
+  let validation!: ReturnType<typeof validateAgentOutput>;
+  let codeAudit: ProjectAuditReport | undefined;
+  let evaluation!: ReturnType<typeof evaluateEducationalResponse>;
+
   try {
-    result = await handleTeacherChatStreamWithRouting({
-      message: params.message,
-      mode,
-      subject: enrichedSubject,
-      history: params.history || [],
-      aiVersion: params.aiVersion || 'ultra-3.8',
-      answerStyle: params.answerStyle || 'simple',
-      deepReasoning: Boolean(params.deepReasoning),
-      lang: params.lang || 'auto',
-      webSearch: Boolean(params.webSearch),
-      studentAttempt: params.studentAttempt,
-      agentId: contract.id,
-      userKey: params.userKey,
-      isOwnerOrAdmin: Boolean(params.isOwnerOrAdmin),
-      abortSignal: params.abortSignal,
-      onToken: (delta) => {
-        streamedRaw += delta;
-        onToken(delta);
-      },
+    try {
+      result = await handleTeacherChatStreamWithRouting({
+        message: params.message,
+        mode,
+        subject: enrichedSubject,
+        history: params.history || [],
+        aiVersion: params.aiVersion || 'ultra-3.8',
+        answerStyle: params.answerStyle || 'simple',
+        deepReasoning: Boolean(params.deepReasoning),
+        lang: params.lang || 'auto',
+        webSearch: Boolean(params.webSearch),
+        studentAttempt: params.studentAttempt,
+        agentId: contract.id,
+        userKey: params.userKey,
+        isOwnerOrAdmin: Boolean(params.isOwnerOrAdmin),
+        abortSignal: params.abortSignal,
+        onToken: (delta) => {
+          if (params.abortSignal?.aborted) {
+            streamedRaw = '';
+            return;
+          }
+          if (bufferForIndependenceGuard) {
+            if (bufferOverflowed || streamedRaw.length + delta.length > MAX_MODE_GUARD_BUFFER_CHARS) {
+              bufferOverflowed = true;
+              streamedRaw = '';
+              return;
+            }
+            streamedRaw += delta;
+            return;
+          }
+          streamedRaw += delta;
+          onToken(delta);
+        },
+      });
+      recordAiCallMetric(Date.now() - startMs, true);
+    } catch (err) {
+      streamedRaw = '';
+      recordAiCallMetric(Date.now() - startMs, false);
+      throw err;
+    }
+
+    if (params.abortSignal?.aborted) {
+      streamedRaw = '';
+      throw new Error('STREAM_ABORTED');
+    }
+
+    stepsExecuted += 1;
+    toolsInvoked.push('symbolic_formula_check');
+    stats.activeToolsUsed.symbolic_formula_check += 1;
+
+    const bufferDecision = resolveGuardedModeBufferOutcome({
+      bufferForIndependenceGuard,
+      bufferOverflowed,
+      rawText: result.text || streamedRaw,
     });
-    recordAiCallMetric(Date.now() - startMs, true);
-  } catch (err) {
-    recordAiCallMetric(Date.now() - startMs, false);
-    throw err;
-  }
-
-  stepsExecuted += 1;
-  toolsInvoked.push('symbolic_formula_check');
-  stats.activeToolsUsed.symbolic_formula_check += 1;
-
-  const baseText = result.text || streamedRaw;
-  const validation = validateAgentOutput(baseText);
-  if (validation.text.length > streamedRaw.length && validation.text.startsWith(streamedRaw)) {
-    const fixupSuffix = validation.text.slice(streamedRaw.length);
-    if (fixupSuffix) onToken(fixupSuffix);
-  }
-
-  if (contract.allowedTools.includes('cas_si_verifier')) {
-    const postCas = verifyAssistantEquationsAndMerge(validation.text, verificationCertificates);
-    verificationCertificates = postCas.certificates;
-    if (postCas.certificates.some((c) => c.origin === 'assistant_output') && !toolsInvoked.includes('cas_si_verifier')) {
-      toolsInvoked.push('cas_si_verifier');
-      stats.activeToolsUsed.cas_si_verifier += 1;
+    if (bufferDecision.overflowed) {
+      streamedRaw = '';
+      bufferOverflowed = true;
+      validation = {
+        text: bufferDecision.text,
+        valid: false,
+        warnings: ['MODE_GUARD_BUFFER_CAP_REACHED'],
+      };
+      if (!params.abortSignal?.aborted) {
+        onToken(bufferDecision.text);
+      }
+      evaluation = evaluateEducationalResponse(validation.text, {
+        mode,
+        studentAttempt: params.studentAttempt,
+        subject: enrichedSubject,
+        verificationCertificates,
+      });
+      return {
+        reply: validation.text,
+        activeAgent: result.activeAgent,
+        source: result.source,
+        finishReason: 'MODE_GUARD_BUFFER_CAP_REACHED',
+        truncated: true,
+        evaluation,
+        orchestration: {
+          stepsExecuted: Math.min(stepsExecuted, MAX_EXECUTION_STEPS),
+          delegationDepth: depth,
+          toolsInvoked,
+          validationPassed: false,
+          warnings: validation.warnings,
+          latencyMs: Math.max(1, Date.now() - startMs),
+          ...(verificationCertificates.length > 0 ? { verificationCertificates } : {}),
+        },
+      };
     }
-    if (postCas.mismatchWarnings.length > 0) {
-      validation.warnings.push(...postCas.mismatchWarnings);
-    }
-  }
 
-  const extractedFiles = validation.text.includes('```') ? extractProjectFilesFromMarkdown(validation.text) : [];
-  const codeAudit = extractedFiles.length >= 2 ? auditProjectFiles(extractedFiles) : undefined;
-  const evaluation = evaluateEducationalResponse(validation.text, {
-    mode,
-    studentAttempt: params.studentAttempt,
-    subject: enrichedSubject,
-    verificationCertificates,
-  });
+    validation = validateAgentOutput(bufferDecision.text);
+    if (!bufferForIndependenceGuard && validation.text.length > streamedRaw.length && validation.text.startsWith(streamedRaw)) {
+      const fixupSuffix = validation.text.slice(streamedRaw.length);
+      if (fixupSuffix) onToken(fixupSuffix);
+    }
+
+    if (contract.allowedTools.includes('cas_si_verifier')) {
+      const postCas = verifyAssistantEquationsAndMerge(validation.text, verificationCertificates);
+      verificationCertificates = postCas.certificates;
+      if (postCas.certificates.some((c) => c.origin === 'assistant_output') && !toolsInvoked.includes('cas_si_verifier')) {
+        toolsInvoked.push('cas_si_verifier');
+        stats.activeToolsUsed.cas_si_verifier += 1;
+      }
+      if (postCas.mismatchWarnings.length > 0) {
+        validation.warnings.push(...postCas.mismatchWarnings);
+        const casNotice = `\n\n---\n⚠️ **Автопроверка CAS/SI:** ${postCas.mismatchWarnings[0]}`;
+        validation.text += casNotice;
+        if (!bufferForIndependenceGuard) onToken(casNotice);
+      }
+    }
+
+    const indGuard = enforceIndependenceOutputGuard(
+      validation.text,
+      params.independenceMode,
+      Boolean(params.studentAttempt?.trim())
+    );
+    if (indGuard.stripped) {
+      validation.text = indGuard.text;
+      validation.warnings.push(`Ограничение режима самостоятельности (${params.independenceMode}): прямой ответ скрыт.`);
+      stats.validationCorrections += 1;
+      if (!bufferForIndependenceGuard) {
+        onToken(`\n\n---\n${indGuard.text}`);
+      }
+    }
+
+    if (bufferForIndependenceGuard && validation.text && !params.abortSignal?.aborted) {
+      onToken(validation.text);
+    }
+
+    const extractedFiles = validation.text.includes('```') ? extractProjectFilesFromMarkdown(validation.text) : [];
+    codeAudit = extractedFiles.length >= 2 ? auditProjectFiles(extractedFiles) : undefined;
+    evaluation = evaluateEducationalResponse(validation.text, {
+      mode,
+      studentAttempt: params.studentAttempt,
+      subject: enrichedSubject,
+      verificationCertificates,
+    });
+  } finally {
+    streamedRaw = '';
+  }
 
   const latencyMs = Math.max(1, Date.now() - startMs);
   stats.totalLatencyMs += latencyMs;

@@ -460,18 +460,14 @@ export async function authenticateRequest(params: {
   }
 
   const normalizedEmail = params.email.trim().toLowerCase();
-  if (normalizedEmail === 'ankhaaamaraa49@gmail.com') {
-    clearLoginFailures(normalizedEmail);
-  } else {
-    const lockSec = getLockoutRemainingSeconds(normalizedEmail);
-    if (lockSec > 0 && params.mode !== 'register') {
-      return {
-        success: false,
-        statusCode: 429,
-        errorCode: 'ACCOUNT_LOCKED',
-        error: `Аккаунт временно заблокирован после нескольких неудачных попыток. Повторите через ${lockSec} сек.`,
-      };
-    }
+  const lockSec = getLockoutRemainingSeconds(normalizedEmail);
+  if (lockSec > 0 && params.mode !== 'register') {
+    return {
+      success: false,
+      statusCode: 429,
+      errorCode: 'ACCOUNT_LOCKED',
+      error: `Аккаунт временно заблокирован после нескольких неудачных попыток. Повторите через ${lockSec} сек.`,
+    };
   }
 
   // Allow single-use emailed temporary login password without overwriting permanent password
